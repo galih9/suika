@@ -246,6 +246,20 @@ const MAPS := {
 		"............",
 		"............",
 	],
+	"trophy": [
+		"............",
+		".XXXXXXXXXX.",
+		"XX.XXXXXX.XX",
+		"X..XXXXXX..X",
+		".XX.XXXX.XX.",
+		"....XXXX....",
+		".....XX.....",
+		".....XX.....",
+		"....XXXX....",
+		"...XXXXXX...",
+		"..XXXXXXXX..",
+		"............",
+	],
 }
 
 static var _cache: Dictionary = {}

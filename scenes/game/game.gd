@@ -64,6 +64,7 @@ const BOARD_HEIGHT := 860.0
 @onready var _run_fruits_row: HBoxContainer = %RunFruitsRow
 @onready var _run_info_label: Label = %RunInfoLabel
 @onready var _play_again_button: Button = %PlayAgainButton
+@onready var _game_over_leaderboard_button: Button = %GameOverLeaderboardButton
 @onready var _game_over_menu_button: Button = %GameOverMenuButton
 
 var _top_hud_bottom: float = 170.0
@@ -71,6 +72,7 @@ var _bottom_bar_height: float = 124.0
 var _power_up_modal: PowerUpModal
 var _frenzy_intro_modal: FrenzyIntroModal
 var _skin_modal: SkinModal
+var _leaderboard_modal: LeaderboardModal
 var _language_modal: LanguageModal
 var _edge_splatter: EdgeSplatter
 var _power_info_button: Button
@@ -130,6 +132,7 @@ func _ready() -> void:
 	_pause_language_button.pressed.connect(_on_language_pressed)
 	_pause_menu_button.pressed.connect(_on_menu_pressed)
 	_play_again_button.pressed.connect(_on_restart_pressed)
+	_game_over_leaderboard_button.pressed.connect(_on_leaderboard_pressed)
 	_game_over_menu_button.pressed.connect(_on_menu_pressed)
 
 	# Juice splats on the screen edges for combo splashes: above the HUD, below the modals.
@@ -147,6 +150,9 @@ func _ready() -> void:
 
 	_skin_modal = SkinModal.new()
 	add_child(_skin_modal)
+
+	_leaderboard_modal = LeaderboardModal.new()
+	add_child(_leaderboard_modal)
 
 	_language_modal = LanguageModal.new()
 	add_child(_language_modal)
@@ -306,6 +312,8 @@ func _apply_styles() -> void:
 
 	UITheme.style_primary_button(_play_again_button)
 	UITheme.set_button_content(_play_again_button, "restart", Loc.t("game.play_again"), 36, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	UITheme.style_chunky_button(_game_over_leaderboard_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 26, 26)
+	UITheme.set_button_content(_game_over_leaderboard_button, "trophy", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.style_secondary_button(_game_over_menu_button)
 	UITheme.set_button_content(_game_over_menu_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 
@@ -613,6 +621,9 @@ func _on_board_danger_changed(is_triggered: bool, progress: float) -> void:
 func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_danger_banner.visible = false
 	SaveManager.record_run(_run_merges)
+	if final_score > 0:
+		var best_to_submit := maxi(final_score, SaveManager.get_high_score(_board.game_mode))
+		PlayGamesManager.submit_score(best_to_submit, _board.game_mode, false)
 	_add_shake(10.0)
 	AudioManager.play_pop(0.7)
 
@@ -830,6 +841,10 @@ func _on_skins_pressed() -> void:
 	_skin_modal.open()
 
 
+func _on_leaderboard_pressed() -> void:
+	_leaderboard_modal.open(int(_board.game_mode))
+
+
 func _on_language_pressed() -> void:
 	_language_modal.open()
 
@@ -847,6 +862,7 @@ func _on_language_changed(_code: String) -> void:
 	_next_title.text = Loc.t("game.next")
 	_new_best_label.text = Loc.t("game.new_best_badge")
 	UITheme.set_button_content(_play_again_button, "restart", Loc.t("game.play_again"), 36, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	UITheme.set_button_content(_game_over_leaderboard_button, "trophy", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_game_over_menu_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 
 	var best_key := "game.frenzy_best" if _board.game_mode == GameMode.Mode.FRENZY else "game.best"
@@ -862,6 +878,7 @@ func _on_language_changed(_code: String) -> void:
 	_power_up_modal.refresh_language()
 	_frenzy_intro_modal.refresh_language()
 	_skin_modal.refresh_language()
+	_leaderboard_modal.refresh_language()
 	_language_modal.refresh_language()
 
 

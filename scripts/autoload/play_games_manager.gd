@@ -1,0 +1,225 @@
+extends Node
+
+## Manages Google Play Games Services (PGS v2) sign-in, high score submission, and native
+## leaderboards UI via the in-project PlayGamesPlugin Android singleton.
+
+signal sign_in_changed(is_signed_in: bool, message: String)
+signal score_submitted(mode: int, score: int, success: bool, message: String)
+signal leaderboard_opened(mode: int)
+signal leaderboard_failed(reason: String)
+
+const PLUGIN_NAME := "PlayGamesPlugin"
+## Paste your Google Play Console Leaderboard IDs here.
+const LEADERBOARD_NORMAL_ID := "CgkIsO-U8bYREAIQAQ"
+const LEADERBOARD_FRENZY_ID := "CgkIsO-U8bYREAIQAg"
+
+var _plugin: Object = null
+var _signed_in: bool = false
+var _sign_in_in_progress: bool = false
+var _pending_scores: Dictionary = {}
+var _pending_explicit_modes: Dictionary = {}
+var _pending_open_mode: int = -2
+var _override_normal_id: String = ""
+var _override_frenzy_id: String = ""
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() != "headless" and OS.get_name() == "Android" and Engine.has_singleton(PLUGIN_NAME):
+		_bind_plugin(Engine.get_singleton(PLUGIN_NAME))
+		if is_plugin_configured():
+			_plugin.checkSignIn()
+
+
+func _bind_plugin(plugin: Object) -> void:
+	_unbind_plugin()
+	_plugin = plugin
+	if _plugin == null:
+		return
+	if _plugin.has_signal("sign_in_result") and not _plugin.is_connected("sign_in_result", _on_plugin_sign_in_result):
+		_plugin.connect("sign_in_result", _on_plugin_sign_in_result)
+	if _plugin.has_signal("score_submitted") and not _plugin.is_connected("score_submitted", _on_plugin_score_submitted):
+		_plugin.connect("score_submitted", _on_plugin_score_submitted)
+	if _plugin.has_signal("leaderboard_error") and not _plugin.is_connected("leaderboard_error", _on_plugin_leaderboard_error):
+		_plugin.connect("leaderboard_error", _on_plugin_leaderboard_error)
+
+
+func _unbind_plugin() -> void:
+	if _plugin == null:
+		return
+	if _plugin.has_signal("sign_in_result") and _plugin.is_connected("sign_in_result", _on_plugin_sign_in_result):
+		_plugin.disconnect("sign_in_result", _on_plugin_sign_in_result)
+	if _plugin.has_signal("score_submitted") and _plugin.is_connected("score_submitted", _on_plugin_score_submitted):
+		_plugin.disconnect("score_submitted", _on_plugin_score_submitted)
+	if _plugin.has_signal("leaderboard_error") and _plugin.is_connected("leaderboard_error", _on_plugin_leaderboard_error):
+		_plugin.disconnect("leaderboard_error", _on_plugin_leaderboard_error)
+	_plugin = null
+
+
+func is_runtime_supported() -> bool:
+	return _plugin != null
+
+
+func is_plugin_configured() -> bool:
+	return _plugin != null and bool(_plugin.isConfigured())
+
+
+func get_leaderboard_id(mode: GameMode.Mode) -> String:
+	if mode == GameMode.Mode.FRENZY:
+		return _override_frenzy_id if not _override_frenzy_id.is_empty() else LEADERBOARD_FRENZY_ID
+	return _override_normal_id if not _override_normal_id.is_empty() else LEADERBOARD_NORMAL_ID
+
+
+func is_mode_configured(mode: GameMode.Mode) -> bool:
+	return is_plugin_configured() and not get_leaderboard_id(mode).is_empty()
+
+
+func has_any_leaderboard_configured() -> bool:
+	return is_mode_configured(GameMode.Mode.NORMAL) or is_mode_configured(GameMode.Mode.FRENZY)
+
+
+func is_signed_in() -> bool:
+	return _signed_in
+
+
+func sign_in() -> void:
+	if not is_runtime_supported():
+		sign_in_changed.emit(false, "android_only")
+		return
+	if not is_plugin_configured():
+		sign_in_changed.emit(false, "not_configured")
+		return
+	if _sign_in_in_progress:
+		return
+	_sign_in_in_progress = true
+	_plugin.signIn()
+
+
+func submit_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMAL, prompt_sign_in: bool = false) -> bool:
+	if score <= 0:
+		if prompt_sign_in:
+			score_submitted.emit(int(mode), score, false, "no_score")
+		return false
+	if not is_runtime_supported():
+		if prompt_sign_in:
+			score_submitted.emit(int(mode), score, false, "android_only")
+		return false
+	if not is_mode_configured(mode):
+		if prompt_sign_in:
+			score_submitted.emit(int(mode), score, false, "not_configured")
+		return false
+	if _signed_in:
+		_plugin.submitScore(get_leaderboard_id(mode), score)
+		return true
+
+	var mode_key := int(mode)
+	_pending_scores[mode_key] = maxi(int(_pending_scores.get(mode_key, 0)), score)
+	if prompt_sign_in:
+		_pending_explicit_modes[mode_key] = true
+		sign_in()
+		return true
+	return false
+
+
+func submit_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL, prompt_sign_in: bool = true) -> bool:
+	var best := SaveManager.get_high_score(mode)
+	return submit_score(best, mode, prompt_sign_in)
+
+
+func sync_saved_high_scores() -> void:
+	if not _signed_in:
+		return
+	for mode in [GameMode.Mode.NORMAL, GameMode.Mode.FRENZY]:
+		var mode_key := int(mode)
+		var best := maxi(SaveManager.get_high_score(mode), int(_pending_scores.get(mode_key, 0)))
+		_pending_scores.erase(mode_key)
+		_pending_explicit_modes.erase(mode_key)
+		if best > 0 and is_mode_configured(mode):
+			_plugin.submitScore(get_leaderboard_id(mode), best)
+
+
+func show_leaderboard(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> void:
+	if not is_runtime_supported():
+		leaderboard_failed.emit("android_only")
+		return
+	if not is_mode_configured(mode):
+		leaderboard_failed.emit("not_configured")
+		return
+	if not _signed_in:
+		_pending_open_mode = int(mode)
+		sign_in()
+		return
+	_plugin.showLeaderboard(get_leaderboard_id(mode))
+	leaderboard_opened.emit(int(mode))
+
+
+func show_all_leaderboards() -> void:
+	if not is_runtime_supported():
+		leaderboard_failed.emit("android_only")
+		return
+	if not has_any_leaderboard_configured():
+		leaderboard_failed.emit("not_configured")
+		return
+	if not _signed_in:
+		_pending_open_mode = -1
+		sign_in()
+		return
+	_plugin.showAllLeaderboards()
+	leaderboard_opened.emit(-1)
+
+
+func _on_plugin_sign_in_result(authenticated: bool, message: String) -> void:
+	_sign_in_in_progress = false
+	_signed_in = authenticated
+	sign_in_changed.emit(authenticated, message)
+
+	if authenticated:
+		sync_saved_high_scores()
+		if _pending_open_mode != -2:
+			var mode_to_open := _pending_open_mode
+			_pending_open_mode = -2
+			if mode_to_open == -1:
+				show_all_leaderboards()
+			else:
+				show_leaderboard(mode_to_open as GameMode.Mode)
+	else:
+		for mode_key in _pending_explicit_modes.keys():
+			score_submitted.emit(int(mode_key), int(_pending_scores.get(mode_key, 0)), false, "sign_in_failed")
+		_pending_explicit_modes.clear()
+		if _pending_open_mode != -2:
+			_pending_open_mode = -2
+			leaderboard_failed.emit("sign_in_failed")
+
+
+func _on_plugin_score_submitted(lb_id: String, score: int, success: bool, message: String) -> void:
+	var frenzy_id := get_leaderboard_id(GameMode.Mode.FRENZY)
+	var mode := GameMode.Mode.FRENZY if (not lb_id.is_empty() and lb_id == frenzy_id) else GameMode.Mode.NORMAL
+	score_submitted.emit(int(mode), score, success, message)
+
+
+func _on_plugin_leaderboard_error(message: String) -> void:
+	leaderboard_failed.emit(message)
+
+
+# --- Test Helpers -----------------------------------------------------------------------------
+
+func set_test_backend(backend: Object) -> void:
+	_unbind_plugin()
+	_signed_in = false
+	_sign_in_in_progress = false
+	_pending_scores.clear()
+	_pending_explicit_modes.clear()
+	_pending_open_mode = -2
+	if backend != null:
+		_bind_plugin(backend)
+
+
+func set_test_leaderboard_ids(normal_id: String, frenzy_id: String) -> void:
+	_override_normal_id = normal_id
+	_override_frenzy_id = frenzy_id
+
+
+func reset_for_tests() -> void:
+	_override_normal_id = ""
+	_override_frenzy_id = ""
+	set_test_backend(null)

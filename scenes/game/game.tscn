@@ -494,10 +494,22 @@ custom_minimum_size = Vector2(0, 96)
 layout_mode = 2
 focus_mode = 0
 
-[node name="GameOverMenuButton" type="Button" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+[node name="GameOverSecondaryRow" type="HBoxContainer" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GameOverLeaderboardButton" type="Button" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/GameOverSecondaryRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="GameOverMenuButton" type="Button" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/GameOverSecondaryRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
 
 [node name="Toasts" type="Control" parent="."]

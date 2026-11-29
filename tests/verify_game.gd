@@ -44,6 +44,7 @@ func _run_all() -> void:
 	await _test_localization_and_language_modal()
 	_test_splash_and_loading_config()
 	await _test_versioning()
+	await _test_play_games_leaderboards()
 
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1616,3 +1617,166 @@ func _test_versioning() -> void:
 		_assert(menu._version_label.text == AppVersion.get_display_version(), "Menu version label must match AppVersion.get_display_version()")
 		_assert(menu._version_label.visible, "Menu version label must be visible")
 	menu.queue_free()
+
+
+class _MockPlayGamesBackend extends RefCounted:
+	signal sign_in_result(authenticated: bool, message: String)
+	signal score_submitted(leaderboard_id: String, score: int, success: bool, message: String)
+	signal leaderboard_error(message: String)
+
+	var configured: bool = true
+	var auto_sign_in_ok: bool = true
+	var check_sign_in_calls: int = 0
+	var sign_in_calls: int = 0
+	var submitted_scores: Array[Dictionary] = []
+	var shown_leaderboards: Array[String] = []
+	var show_all_calls: int = 0
+
+	func isConfigured() -> bool:
+		return configured
+
+	func checkSignIn() -> void:
+		check_sign_in_calls += 1
+
+	func signIn() -> void:
+		sign_in_calls += 1
+		if auto_sign_in_ok:
+			sign_in_result.emit(true, "")
+
+	func submitScore(leaderboard_id: String, score: int) -> void:
+		submitted_scores.append({"id": leaderboard_id, "score": score})
+		score_submitted.emit(leaderboard_id, score, true, "")
+
+	func showLeaderboard(leaderboard_id: String) -> void:
+		shown_leaderboards.append(leaderboard_id)
+
+	func showAllLeaderboards() -> void:
+		show_all_calls += 1
+
+
+func _test_play_games_leaderboards() -> void:
+	var prev_normal := SaveManager._high_score
+	var prev_frenzy := SaveManager._frenzy_high_score
+	var prev_merges := SaveManager._total_merges
+	var prev_games := SaveManager._games_played
+	var prev_lang := Loc.language
+	var prev_saved_lang := SaveManager.get_language()
+
+	# 1. Autoload & trophy icon
+	_assert(PlayGamesManager != null, "PlayGamesManager autoload must exist")
+	_assert(PlayGamesManager.process_mode == Node.PROCESS_MODE_ALWAYS, "PlayGamesManager must stay active while paused")
+	_assert(PixelIcons.has_icon("trophy"), "PixelIcons must define 'trophy' icon")
+	_assert(PixelIcons.get_icon("trophy") != null, "PixelIcons.get_icon('trophy') must return a texture")
+
+	var backend := _MockPlayGamesBackend.new()
+	backend.configured = false
+	backend.auto_sign_in_ok = false
+	PlayGamesManager.set_test_backend(backend)
+	PlayGamesManager.set_test_leaderboard_ids("lb_normal_id", "lb_frenzy_id")
+
+	var submit_events: Array[Dictionary] = []
+	var on_score_submitted := func(mode: int, score: int, success: bool, msg: String) -> void:
+		submit_events.append({"mode": mode, "score": score, "success": success, "msg": msg})
+	PlayGamesManager.score_submitted.connect(on_score_submitted)
+
+	# 2. Unconfigured & zero-score guards
+	_assert(not PlayGamesManager.submit_score(500, GameMode.Mode.NORMAL, true), "Unconfigured submit_score must return false")
+	_assert(submit_events.size() == 1 and not submit_events[0]["success"] and submit_events[0]["msg"] == "not_configured", "Unconfigured explicit submit must emit not_configured failure")
+	backend.configured = true
+	_assert(not PlayGamesManager.submit_score(0, GameMode.Mode.NORMAL, true), "Zero-score submit must return false")
+	_assert(submit_events.size() == 2 and not submit_events[1]["success"] and submit_events[1]["msg"] == "no_score", "Zero-score explicit submit must emit no_score failure")
+
+	# 3. Signed-out submit with prompt_sign_in = true queues & flushes after sign_in_result(true)
+	SaveManager._high_score = 420
+	SaveManager._frenzy_high_score = 880
+	SaveManager._save()
+
+	submit_events.clear()
+	_assert(PlayGamesManager.submit_score(420, GameMode.Mode.NORMAL, true), "Signed-out explicit submit must initiate sign-in")
+	_assert(backend.sign_in_calls == 1, "Explicit signed-out submit must call backend.signIn()")
+	_assert(backend.submitted_scores.is_empty(), "Score must wait for sign-in completion before submitting")
+
+	backend.sign_in_result.emit(true, "")
+	_assert(PlayGamesManager.is_signed_in(), "PlayGamesManager must mark signed_in after sign_in_result(true)")
+	_assert(backend.submitted_scores.size() == 2, "Sign-in completion must sync both Normal and Frenzy saved high scores")
+	_assert(backend.submitted_scores[0]["id"] == "lb_normal_id" and backend.submitted_scores[0]["score"] == 420, "Normal high score must submit to lb_normal_id")
+	_assert(backend.submitted_scores[1]["id"] == "lb_frenzy_id" and backend.submitted_scores[1]["score"] == 880, "Frenzy high score must submit to lb_frenzy_id")
+	_assert(submit_events.size() == 2 and submit_events[0]["success"] and submit_events[1]["success"], "Successful submissions must emit score_submitted(..., true)")
+
+	# 4. Signed-in direct submit routes Normal vs Frenzy
+	backend.submitted_scores.clear()
+	_assert(PlayGamesManager.submit_score(1500, GameMode.Mode.FRENZY, false), "Signed-in Frenzy submit must return true")
+	_assert(backend.submitted_scores.size() == 1 and backend.submitted_scores[0]["id"] == "lb_frenzy_id" and backend.submitted_scores[0]["score"] == 1500, "Signed-in Frenzy submit must route to lb_frenzy_id")
+
+	# 5. Show leaderboard while signed out signs in first, then opens requested board; show_all works
+	PlayGamesManager.set_test_backend(backend)
+	backend.auto_sign_in_ok = true
+	backend.sign_in_calls = 0
+	backend.shown_leaderboards.clear()
+	backend.submitted_scores.clear()
+	PlayGamesManager.show_leaderboard(GameMode.Mode.FRENZY)
+	_assert(backend.sign_in_calls == 1, "show_leaderboard while signed out must trigger signIn()")
+	_assert(backend.shown_leaderboards == ["lb_frenzy_id"], "showLeaderboard(lb_frenzy_id) must fire after sign-in completes")
+
+	PlayGamesManager.show_all_leaderboards()
+	_assert(backend.show_all_calls == 1, "show_all_leaderboards must call backend.showAllLeaderboards()")
+
+	# 6. LeaderboardModal UI & live language switching
+	Loc.set_language("en")
+	var modal := LeaderboardModal.new()
+	add_child(modal)
+	await get_tree().process_frame
+	modal.open(int(GameMode.Mode.NORMAL))
+	_assert(modal.is_open(), "LeaderboardModal must report is_open() == true after open()")
+	await get_tree().process_frame
+	_assert(modal._mode_entries[0]["score_label"].text == UITheme.format_number(420), "Modal must display Normal high score")
+	_assert(modal._mode_entries[1]["score_label"].text == UITheme.format_number(880), "Modal must display Frenzy high score")
+
+	backend.submitted_scores.clear()
+	(modal._mode_entries[0]["submit_button"] as Button).pressed.emit()
+	_assert(backend.submitted_scores.size() == 1 and backend.submitted_scores[0]["id"] == "lb_normal_id" and backend.submitted_scores[0]["score"] == 420, "Modal Normal submit button must submit Normal high score")
+
+	backend.shown_leaderboards.clear()
+	(modal._mode_entries[1]["view_button"] as Button).pressed.emit()
+	_assert(backend.shown_leaderboards == ["lb_frenzy_id"], "Modal Frenzy view button must open Frenzy leaderboard")
+
+	Loc.set_language("id")
+	modal.refresh_language()
+	_assert(modal._title_label.text == Loc.t("lb.title"), "LeaderboardModal title must update on language change")
+	modal.close()
+	_assert(not modal.is_open(), "LeaderboardModal must report is_open() == false after close()")
+	modal.queue_free()
+
+	# 7. Menu & Game scene wiring + auto-submit on game over
+	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu_scene)
+	await get_tree().process_frame
+	_assert(menu_scene._leaderboard_button != null, "Menu scene must create _leaderboard_button")
+	_assert(menu_scene._leaderboard_modal != null, "Menu scene must create _leaderboard_modal")
+	menu_scene.queue_free()
+
+	SceneManager.selected_mode = GameMode.Mode.FRENZY
+	var game_scene := (ResourceLoader.load(SceneManager.GAME_SCENE) as PackedScene).instantiate()
+	add_child(game_scene)
+	await get_tree().process_frame
+	_assert(game_scene._game_over_leaderboard_button != null, "Game scene must have _game_over_leaderboard_button")
+	_assert(game_scene._leaderboard_modal != null, "Game scene must create _leaderboard_modal")
+	backend.submitted_scores.clear()
+	game_scene._board.score = 1337
+	game_scene._board._trigger_game_over(GameBoard.GameOverReason.OVERFLOW)
+	_assert(backend.submitted_scores.size() == 1 and backend.submitted_scores[0]["id"] == "lb_frenzy_id" and backend.submitted_scores[0]["score"] == 1337, "Game over must auto-submit best Frenzy score to PGS when signed in")
+	await get_tree().create_timer(0.7).timeout
+	game_scene.queue_free()
+	await get_tree().process_frame
+
+	PlayGamesManager.score_submitted.disconnect(on_score_submitted)
+	PlayGamesManager.reset_for_tests()
+	SceneManager.selected_mode = GameMode.Mode.NORMAL
+	Loc._apply(prev_lang)
+	if SaveManager.get_language() != prev_saved_lang:
+		SaveManager.set_language(prev_saved_lang)
+	SaveManager._high_score = prev_normal
+	SaveManager._frenzy_high_score = prev_frenzy
+	SaveManager._total_merges = prev_merges
+	SaveManager._games_played = prev_games
+	SaveManager._save()

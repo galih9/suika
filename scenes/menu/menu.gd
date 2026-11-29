@@ -25,9 +25,11 @@ const SLOT_SIZE := 100.0
 var _quit_button: Button
 var _sound_button: Button
 var _skins_button: Button
+var _leaderboard_button: Button
 var _lang_button: Button
 var _power_up_modal: PowerUpModal
 var _skin_modal: SkinModal
+var _leaderboard_modal: LeaderboardModal
 var _language_modal: LanguageModal
 var _trio_icons: Array[TextureRect] = []
 var _goal_slot: Control
@@ -54,6 +56,9 @@ func _ready() -> void:
 
 	_skin_modal = SkinModal.new()
 	add_child(_skin_modal)
+
+	_leaderboard_modal = LeaderboardModal.new()
+	add_child(_leaderboard_modal)
 
 	_language_modal = LanguageModal.new()
 	add_child(_language_modal)
@@ -125,6 +130,11 @@ func _build_top_bar() -> void:
 	UITheme.set_button_content(_skins_button, "palette", Loc.t("menu.skins"), 24, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 26.0)
 	_skins_button.pressed.connect(_on_skins_pressed)
 	_top_bar.add_child(_skins_button)
+
+	_leaderboard_button = UITheme.make_icon_button("trophy", UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 72.0, 34.0)
+	_leaderboard_button.tooltip_text = Loc.t("menu.leaderboard")
+	_leaderboard_button.pressed.connect(_on_leaderboard_pressed)
+	_top_bar.add_child(_leaderboard_button)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -388,6 +398,10 @@ func _on_skins_pressed() -> void:
 	_skin_modal.open()
 
 
+func _on_leaderboard_pressed() -> void:
+	_leaderboard_modal.open()
+
+
 func _on_skin_changed(_skin_id: String) -> void:
 	_build_fruit_trio()
 	_build_collection()
@@ -412,6 +426,8 @@ func _on_language_changed(_code: String) -> void:
 	if _skins_button != null:
 		_skins_button.tooltip_text = Loc.t("menu.skins")
 		UITheme.set_button_content(_skins_button, "palette", Loc.t("menu.skins"), 24, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 26.0)
+	if _leaderboard_button != null:
+		_leaderboard_button.tooltip_text = Loc.t("menu.leaderboard")
 	if _lang_button != null:
 		_lang_button.tooltip_text = Loc.t("menu.language")
 		UITheme.set_button_texture_content(_lang_button, FlagIcons.get_flag(Loc.language), Loc.language.to_upper(), 24, UITheme.TEXT_DARK, Color(0, 0, 0, 0), Vector2(36.0, 24.0))
@@ -426,6 +442,7 @@ func _on_language_changed(_code: String) -> void:
 	_update_info_label()
 	_power_up_modal.refresh_language()
 	_skin_modal.refresh_language()
+	_leaderboard_modal.refresh_language()
 	_language_modal.refresh_language()
 
 
