@@ -76,7 +76,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="CollectionCard" type="PanelContainer" parent="SafeMargin/Column"]
@@ -118,7 +118,7 @@ horizontal_alignment = 1
 
 [node name="PlayButton" type="Button" parent="SafeMargin/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 112)
+custom_minimum_size = Vector2(0, 92)
 layout_mode = 2
 focus_mode = 0
 
@@ -128,14 +128,20 @@ theme_override_constants/separation = 14
 
 [node name="FrenzyButton" type="Button" parent="SafeMargin/Column/FrenzyRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 96)
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 
 [node name="PowerUpsButton" type="Button" parent="SafeMargin/Column/FrenzyRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(236, 96)
+custom_minimum_size = Vector2(236, 82)
+layout_mode = 2
+focus_mode = 0
+
+[node name="SlashButton" type="Button" parent="SafeMargin/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 focus_mode = 0
 

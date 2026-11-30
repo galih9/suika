@@ -44,6 +44,10 @@ var _stream_shadow_split: AudioStreamWAV
 var _stream_wave_clear: AudioStreamWAV
 var _stream_unlock: AudioStreamWAV
 var _stream_pop: AudioStreamWAV
+var _stream_whoosh: AudioStreamWAV
+var _stream_slice: AudioStreamWAV
+var _stream_heart_loss: AudioStreamWAV
+var _last_whoosh_ms: int = -100000
 var _stream_splash_combo: AudioStream
 var _splash_player: AudioStreamPlayer
 var _last_splash_ms: int = -100000
@@ -93,6 +97,9 @@ func _exit_tree() -> void:
 	_stream_wave_clear = null
 	_stream_unlock = null
 	_stream_pop = null
+	_stream_whoosh = null
+	_stream_slice = null
+	_stream_heart_loss = null
 	_stream_splash_combo = null
 	_land_streams.clear()
 	_stream_toast = null
@@ -121,6 +128,9 @@ func _build_streams() -> void:
 	_stream_wave_clear = _synth_chime([523.25, 659.25, 783.99, 1046.5], 0.24, 0.34)
 	_stream_unlock = _synth_chime([659.25, 783.99, 1046.5, 1318.5], 0.11, 0.34)
 	_stream_pop = _synth_tone(520.0, 900.0, 0.07, 0.26)
+	_stream_whoosh = _synth_explosion(920.0, 340.0, 0.11, 0.24, 0.72)
+	_stream_slice = _synth_slice(0.13, 0.40)
+	_stream_heart_loss = _synth_chime([330.0, 220.0], 0.22, 0.36)
 
 
 func _synth_tone(start_hz: float, end_hz: float, duration: float, volume: float) -> AudioStreamWAV:
@@ -173,6 +183,26 @@ func _synth_explosion(start_hz: float, end_hz: float, duration: float, volume: f
 		var boom := sin(phase)
 		var noise := rng.randf_range(-1.0, 1.0)
 		var sample := lerpf(boom, noise, noise_mix) * env * volume
+		var val := clampi(int(sample * 32767.0), -32768, 32767)
+		pcm.encode_s16(i * 2, val)
+	return _wrap_wav(pcm)
+
+
+func _synth_slice(duration: float, volume: float) -> AudioStreamWAV:
+	var sample_count := int(duration * float(SAMPLE_RATE))
+	var pcm := PackedByteArray()
+	pcm.resize(sample_count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var phase := 0.0
+	for i in range(sample_count):
+		var t := float(i) / float(sample_count)
+		var freq := lerpf(1350.0, 380.0, pow(t, 0.7))
+		var env := (1.0 - t) * (1.0 - t * 0.4)
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var tone := sin(phase)
+		var crisp := rng.randf_range(-1.0, 1.0) * (1.0 - minf(t * 2.4, 1.0))
+		var sample := (tone * 0.65 + crisp * 0.35) * env * volume
 		var val := clampi(int(sample * 32767.0), -32768, 32767)
 		pcm.encode_s16(i * 2, val)
 	return _wrap_wav(pcm)
@@ -250,6 +280,24 @@ func play_unlock() -> void:
 ## Short bubbly pop for UI moments (toasts, fruit guide pop).
 func play_pop(pitch: float = 1.0) -> void:
 	_play_stream(_stream_pop, pitch)
+
+
+func play_whoosh() -> void:
+	if not SaveManager.is_sfx_enabled():
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_whoosh_ms < 160:
+		return
+	_last_whoosh_ms = now
+	_play_stream(_stream_whoosh, randf_range(0.92, 1.12))
+
+
+func play_slice(combo: int = 1) -> void:
+	_play_stream(_stream_slice, 0.96 + 0.06 * float(mini(maxi(combo - 1, 0), 6)))
+
+
+func play_heart_loss() -> void:
+	_play_stream(_stream_heart_loss, 1.0)
 
 
 # --- Asset-based sounds -----------------------------------------------------------------------

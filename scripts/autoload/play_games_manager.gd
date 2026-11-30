@@ -67,6 +67,8 @@ func is_plugin_configured() -> bool:
 func get_leaderboard_id(mode: GameMode.Mode) -> String:
 	if mode == GameMode.Mode.FRENZY:
 		return _override_frenzy_id if not _override_frenzy_id.is_empty() else LEADERBOARD_FRENZY_ID
+	if mode == GameMode.Mode.SLASH:
+		return ""
 	return _override_normal_id if not _override_normal_id.is_empty() else LEADERBOARD_NORMAL_ID
 
 
