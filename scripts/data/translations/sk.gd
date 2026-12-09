@@ -157,6 +157,7 @@ const STRINGS := {
 	"merge.juice_4": "Džúsový kútik",
 	"merge.juice_5": "Džúsový bar",
 	"merge.juice_6": "Obchod s džúsmi",
+	"merge.bush": "Ker",
 	"merge.unlocked": "%s odomknutý!",
 	"merge.need_space": "Potrebuje voľné miesto 2x2!",
 	"juice.prompt": "Čerstvé ovocie čaká! Zahraj si hru s padajúcim ovocím a zarob peniaze pre svoj ostrov.",

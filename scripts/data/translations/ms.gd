@@ -157,6 +157,7 @@ const STRINGS := {
 	"merge.juice_4": "Sudut Jus",
 	"merge.juice_5": "Bar Jus",
 	"merge.juice_6": "Kedai Jus",
+	"merge.bush": "Semak",
 	"merge.unlocked": "%s dibuka!",
 	"merge.need_space": "Perlukan ruang kosong 2x2 untuk membesar!",
 	"juice.prompt": "Buah segar sedang menunggu! Main permainan buah jatuh dan dapatkan wang untuk pulau anda.",

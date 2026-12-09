@@ -16,8 +16,13 @@ const BOX_PRICES: Array[int] = [25, 60, 150]
 ## Merge two into a cart, two carts into the full stand.
 const JUICE_TABLE_PRICE := 100
 
+## Store price of a Bush, where Juice Stand customers come from.
+const BUSH_PRICE := 40
+## Cash a customer pays after drinking at each Juice Stand tier (table ... store).
+const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
+
 ## What the Store sells, top to bottom (Merge Mode item ids).
-const STORE_ITEMS: Array[int] = [0, 1, 2, 3]
+const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 9]
 
 
 ## Price of the next 8x8 land plot: grows with every plot already owned.
@@ -38,11 +43,17 @@ static func box_price(level: int) -> int:
 
 ## Store price of any Merge Mode item id (boxes, or a Juice Stand tier).
 static func item_price(item_id: int) -> int:
+	if item_id == MergeBoard.BUSH:
+		return BUSH_PRICE
 	if item_id < BOX_PRICES.size():
 		return box_price(item_id)
 	# Juice Stand line: each tier is worth a little more than two of the one below.
 	var tier := MergeBoard.tier_of(item_id)
 	return JUICE_TABLE_PRICE * int(pow(2.4, tier))
+
+
+static func customer_pay(juice_tier: int) -> int:
+	return CUSTOMER_PAY[clampi(juice_tier, 0, CUSTOMER_PAY.size() - 1)]
 
 
 ## Pays out a finished run and returns the amount, for the game-over card.

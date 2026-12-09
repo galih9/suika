@@ -32,6 +32,7 @@ func _ready() -> void:
 	_board.land_changed.connect(_on_land_changed)
 	_board.item_tapped.connect(_on_item_tapped)
 	_board.merge_blocked.connect(_on_merge_blocked)
+	_board.customer_paid.connect(_on_customer_paid)
 	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
@@ -179,6 +180,20 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	elif not juice and MergeBoard.is_max_tier(new_level):
 		_toasts.show_toast(Loc.t("merge.max_toast"), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
+
+
+## A customer finished their juice: a little "+cash" pops up over their seat.
+func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
+	var lbl := UITheme.make_label("+%d" % amount, 26, UITheme.GOLD, true, 8, UITheme.OUTLINE_DARK)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_layer.add_child(lbl)
+	lbl.size = lbl.get_combined_minimum_size()
+	lbl.position = screen_pos - lbl.size * 0.5
+	var tw := lbl.create_tween().set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 46.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.35).set_delay(0.6)
+	tw.chain().tween_callback(lbl.queue_free)
+	AudioManager.play_pop(1.5)
 
 
 ## Two items matched but the bigger result has no free 2x2 space around the target.

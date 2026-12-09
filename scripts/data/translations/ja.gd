@@ -157,6 +157,7 @@ const STRINGS := {
 	"merge.juice_4": "ジュースコーナー",
 	"merge.juice_5": "ジュースバー",
 	"merge.juice_6": "ジュースショップ",
+	"merge.bush": "しげみ",
 	"merge.unlocked": "%sが解放された！",
 	"merge.need_space": "大きくなるには2x2の空きが必要！",
 	"juice.prompt": "新鮮なフルーツが待ってるよ！フルーツ落としゲームで遊んで、島のためのお金を稼ごう。",

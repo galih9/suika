@@ -157,6 +157,7 @@ const STRINGS := {
 	"merge.juice_4": "Juice Corner",
 	"merge.juice_5": "Juice Bar",
 	"merge.juice_6": "Juice Store",
+	"merge.bush": "Bush",
 	"merge.unlocked": "%s unlocked!",
 	"merge.need_space": "Needs a free 2x2 space to grow!",
 	"juice.prompt": "Fresh fruit is waiting! Play the falling-fruit game and earn cash for your island.",

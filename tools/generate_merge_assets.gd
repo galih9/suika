@@ -46,6 +46,9 @@ func _init() -> void:
 	_save(_make_juice_4(), "juice_4.png")
 	_save(_make_juice_5(), "juice_5.png")
 	_save(_make_juice_6(), "juice_6.png")
+	_save(_make_bush(), "bush.png")
+	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
+	_save_if_missing(_make_customers(), "customers.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -665,3 +668,143 @@ func _make_juice_6() -> Image:
 	_box(img, 7.4, 0.0, fz + 5.0, 1.0, 15.6, 1, WOOD_TOP, WOOD_L, WOOD_R)
 	_outline(img, JUICE_OUTLINE)
 	return img
+
+
+# --- Bush --------------------------------------------------------------------------------------
+
+## Bush item (32x40, like the boxes): a round leafy clump with berries. Customers walk out of it.
+func _make_bush() -> Image:
+	var img := Image.create(ITEM_W, ITEM_H, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var dark := Color("#3E9A3A")
+	var mid := Color("#5CBF4A")
+	var light := Color("#8DDB69")
+	# Three overlapping leaf blobs, back to front, each shaded darker towards the bottom right.
+	var blobs := [[Vector2(12, 21), 7.0], [Vector2(21, 20), 7.5], [Vector2(16, 25), 8.0]]
+	for b in blobs:
+		var c: Vector2 = b[0]
+		var r: float = b[1]
+		for y in range(img.get_height()):
+			for x in range(img.get_width()):
+				var d := Vector2(float(x) + 0.5, (float(y) + 0.5 - c.y) * 1.25 + c.y) - c
+				if d.length() <= r:
+					var shade := d.dot(Vector2(0.6, 0.8)) / r
+					img.set_pixel(x, y, light if shade < -0.45 else (dark if shade > 0.35 else mid))
+	# Leaf ticks and berries.
+	for t in [Vector2i(10, 18), Vector2i(19, 16), Vector2i(23, 22), Vector2i(14, 27), Vector2i(18, 24)]:
+		_put(img, t.x, t.y, dark)
+		_put(img, t.x + 1, t.y - 1, light)
+	for b in [Vector2i(13, 22), Vector2i(20, 19), Vector2i(18, 28), Vector2i(23, 25)]:
+		_put(img, b.x, b.y, Color("#E8423F"))
+		_put(img, b.x + 1, b.y, Color("#E8423F"))
+		_put(img, b.x, b.y - 1, Color("#FF8A80"))
+	_outline(img, Color("#245B2A"))
+	return img
+
+
+# --- Customers ---------------------------------------------------------------------------------
+# customers.png: 4 columns x 5 rows of 12x18 frames. Columns: stand, stand + drink, sit,
+# sit + drink. Rows: 5 customers. The feet (or, sitting, the seat) are at frame pixel (6, 16).
+# The outline goes around the figure (not over it) so 2 px legs and arms keep their colour.
+
+const CUST_W := 12
+const CUST_H := 18
+const CUSTOMERS := [
+	{"skin": "#F6D2B3", "hair": "#6B3E26", "style": "short", "shirt": "#4FA6E2", "pants": "#3B4A6B"},
+	{"skin": "#D9A27A", "hair": "#2B2B33", "style": "long", "shirt": "#F2545B", "pants": "#5A4636"},
+	{"skin": "#8D5A3B", "hair": "#2B2B33", "style": "puff", "shirt": "#8CD14A", "pants": "#3B3B4A"},
+	{"skin": "#F6D2B3", "hair": "#F2C94C", "style": "pigtails", "shirt": "#B76CE0", "pants": "#2E5E8C"},
+	{"skin": "#C68B62", "hair": "#D9692B", "style": "cap", "shirt": "#FFD04A", "pants": "#4A4A5A"},
+]
+
+
+func _make_customers() -> Image:
+	var sheet := Image.create(CUST_W * 4, CUST_H * CUSTOMERS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CUSTOMERS.size()):
+		for col in range(4):
+			var f := _customer_frame(CUSTOMERS[row], col >= 2, col % 2 == 1)
+			sheet.blit_rect(f, Rect2i(0, 0, CUST_W, CUST_H), Vector2i(col * CUST_W, row * CUST_H))
+	return sheet
+
+
+## One tiny person. Sitting lowers the body 3 px and bends the legs; drinking raises a juice cup.
+func _customer_frame(c: Dictionary, sitting: bool, drinking: bool) -> Image:
+	var img := Image.create(CUST_W, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var skin := Color(c["skin"])
+	var hair := Color(c["hair"])
+	var shirt := Color(c["shirt"])
+	var pants := Color(c["pants"])
+	var shoe := Color("#3A2A22")
+	var dy := 3 if sitting else 0
+	# Legs.
+	if sitting:
+		_rect(img, 4, 12, 8, 13, pants)  # Lap.
+		_rect(img, 3, 14, 4, 14, pants)  # Shins hang down in front.
+		_rect(img, 8, 14, 9, 14, pants)
+		_put(img, 3, 15, shoe)
+		_put(img, 9, 15, shoe)
+	else:
+		_rect(img, 4, 11, 5, 14, pants)
+		_rect(img, 7, 11, 8, 14, pants)
+		_rect(img, 4, 15, 5, 15, shoe)
+		_rect(img, 7, 15, 8, 15, shoe)
+	# Body and arms.
+	_rect(img, 4, 6 + dy, 8, 10 + dy - (1 if sitting else 0), shirt)
+	_rect(img, 3, 6 + dy, 3, 9 + dy - (1 if sitting else 0), shirt)
+	_put(img, 3, 10 + dy - (1 if sitting else 0), skin)
+	if drinking:
+		# Right arm up, cup at the mouth.
+		_put(img, 9, 6 + dy, shirt)
+		_put(img, 9, 5 + dy, skin)
+		_rect(img, 9, 3 + dy, 10, 4 + dy, Color("#FFD84A"))
+		_put(img, 10, 2 + dy, Color("#F2545B"))
+	else:
+		_rect(img, 9, 6 + dy, 9, 9 + dy - (1 if sitting else 0), shirt)
+		_put(img, 9, 10 + dy - (1 if sitting else 0), skin)
+	# Head.
+	_rect(img, 4, 1 + dy, 8, 5 + dy, skin)
+	_put(img, 5, 3 + dy, Color("#2B2B33"))
+	_put(img, 7, 3 + dy, Color("#2B2B33"))
+	# Hair.
+	_rect(img, 4, 0 + dy, 8, 1 + dy, hair)
+	match String(c["style"]):
+		"long":
+			_rect(img, 3, 1 + dy, 3, 6 + dy, hair)
+			_rect(img, 9, 1 + dy, 9, 6 + dy, hair)
+		"puff":
+			_rect(img, 3, 0 + dy, 9, 1 + dy, hair)
+			_rect(img, 3, 2 + dy, 3, 3 + dy, hair)
+			_rect(img, 9, 2 + dy, 9, 3 + dy, hair)
+		"pigtails":
+			_put(img, 3, 2 + dy, hair)
+			_put(img, 9, 2 + dy, hair)
+			_put(img, 2, 3 + dy, hair)
+			_put(img, 10, 3 + dy, hair)
+		"cap":
+			_rect(img, 4, 0 + dy, 9, 1 + dy, hair)
+			_rect(img, 9, 2 + dy, 10, 2 + dy, hair)
+		_:
+			_put(img, 4, 2 + dy, hair)
+			_put(img, 8, 2 + dy, hair)
+	var out := Image.create(CUST_W, CUST_H, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0, 0, 0, 0))
+	out.blit_rect(img, Rect2i(0, 0, CUST_W, 16), Vector2i(0, 1))
+	_outline_outside(out, Color("#2A1F1A"))
+	return out
+
+
+## Darkens every transparent pixel that touches an opaque one: an outline around the shape.
+func _outline_outside(img: Image, col: Color) -> void:
+	var src := img.duplicate() as Image
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			if src.get_pixel(x, y).a > 0.5:
+				continue
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx: int = x + o.x
+				var ny: int = y + o.y
+				if nx >= 0 and ny >= 0 and nx < img.get_width() and ny < img.get_height() and src.get_pixel(nx, ny).a > 0.5:
+					img.set_pixel(x, y, col)
+					break

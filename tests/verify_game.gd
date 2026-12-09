@@ -2025,7 +2025,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 9, "Merge Mode must have 3 boxes and 6 Juice Stand tiers")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 10, "Merge Mode must have 3 boxes, 6 Juice Stand tiers and a Bush")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2073,6 +2073,25 @@ func _test_cash_store_and_merge_island() -> void:
 	await get_tree().process_frame
 	_assert(not board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 4)]), "The Juice Store is the last tier and must not merge")
 	_assert(MergeBoard.saved_empty_cells().size() == MergeBoard.island_cells().size() - 8, "Two 2x2 items must take 8 tiles")
+
+	# Customers: no bush, no customers; with a bush they walk to a stand, drink and pay.
+	var crowd: MergeCustomers = board.get_customers()
+	SaveManager.set_merge_items({Vector2i(3, 3): js + 3}, true)
+	await get_tree().process_frame
+	_assert(not crowd.try_spawn(), "Customers must only come out of bushes")
+	_assert(Economy.STORE_ITEMS.has(MergeBoard.BUSH), "The Store must sell bushes")
+	_assert(not MergeBoard.is_juice_stand(MergeBoard.BUSH) and MergeBoard.is_max_tier(MergeBoard.BUSH), "A bush is not a juice stand and doesn't merge")
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.BUSH, Vector2i(3, 3): js + 3}, true)
+	await get_tree().process_frame
+	var spawned := 0
+	while crowd.try_spawn():
+		spawned += 1
+	_assert(spawned == MergeCustomers.seats_for(js + 3).size(), "Customers must fill each free seat once (got %d)" % spawned)
+	var cash_before_customers := SaveManager.get_cash()
+	for i in range(200):
+		crowd.step(0.1)
+	_assert(SaveManager.get_cash() >= cash_before_customers + spawned * MergeCustomers.pay_for(js + 3), "Customers must pay after drinking")
+	_assert(MergeCustomers.pay_for(js + 5) > MergeCustomers.pay_for(js), "Bigger juice stands must earn more per customer")
 	scene.queue_free()
 	await get_tree().process_frame
 

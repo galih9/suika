@@ -15,6 +15,8 @@ extends Node2D
 signal merged(new_level: int, screen_pos: Vector2)
 ## A merge was refused because the bigger result has no free space around the target.
 signal merge_blocked(screen_pos: Vector2)
+## A Juice Stand customer paid (see MergeCustomers); screen_pos is where to show the cash.
+signal customer_paid(amount: int, screen_pos: Vector2)
 ## The player tapped (pressed and released without dragging) an item.
 signal item_tapped(item_id: int, screen_pos: Vector2)
 ## The board moved or zoomed (screen positions of plots changed).
@@ -36,6 +38,7 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/juice_4.png"),
 	preload("res://assets/merge/juice_5.png"),
 	preload("res://assets/merge/juice_6.png"),
+	preload("res://assets/merge/bush.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -49,10 +52,12 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Line 0: cardboard box, blue crate, gift box.
 ## Line 1: juice table, cart, stand (1x1), then juice corner, bar and store (2x2).
 ## Tapping any Juice Stand tier offers the falling-fruit game.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8]]
+## Line 2: the Bush (doesn't merge). Juice Stand customers walk out of bushes.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
+const BUSH := 9
 ## Tiles per side for items bigger than one tile (id -> size).
 const ITEM_SIZES := {6: 2, 7: 2, 8: 2}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -75,6 +80,7 @@ var _cell_set := {}
 var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
 var _occ := {}  # Every covered cell -> its item's anchor cell
 var _items_layer: Node2D
+var _customers: MergeCustomers
 
 var _drag_item: Sprite2D
 var _drag_from := Vector2i(-1, -1)
@@ -114,6 +120,12 @@ func _ready() -> void:
 	_build_island()
 	ensure_island_started()
 	_sync_from_save(false)
+	_customers = MergeCustomers.new()
+	_customers.setup(self)
+	_customers.paid.connect(func(amount: int, local_pos: Vector2) -> void:
+		customer_paid.emit(amount, get_global_transform_with_canvas() * local_pos)
+	)
+	add_child(_customers)
 	SaveManager.merge_items_changed.connect(_on_save_changed)
 	SaveManager.merge_land_changed.connect(_on_land_changed)
 
@@ -218,6 +230,8 @@ static func is_juice_stand(item_id: int) -> bool:
 
 
 static func item_name_key(item_id: int) -> String:
+	if item_id == BUSH:
+		return "merge.bush"
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
@@ -408,6 +422,19 @@ func local_to_cell(p: Vector2) -> Vector2i:
 
 func has_cell(cell: Vector2i) -> bool:
 	return _cell_set.has(cell)
+
+
+## Sprites of every item on the board (customers use them to find stands and bushes).
+func get_item_sprites() -> Array:
+	return _items.values()
+
+
+func get_items_layer() -> Node2D:
+	return _items_layer
+
+
+func get_customers() -> MergeCustomers:
+	return _customers
 
 
 func get_empty_cells() -> Array[Vector2i]:
