@@ -1,8 +1,9 @@
 class_name MergeCustomers
 extends Node
 
-## Juice Stand customers for Merge Mode. Tiny people walk out of Bush items to a free seat (or
-## standing spot) at any Juice Stand, sit straight down, drink, pay cash and walk back into a bush.
+## Juice Stand customers for Merge Mode. Tiny people jump out of Bush items (the bush rustles),
+## walk to a free seat (or standing spot) at any Juice Stand, sit straight down, drink, pay cash,
+## then walk back and jump into a bush.
 ## Walking isn't animated (just a little bob); poses come from assets/merge/customers.png, which
 ## can be edited by hand: 4 columns (stand, stand + drink, sit, sit + drink) x 5 customers.
 ## Customers aren't saved: they only come by while Merge Mode is open.
@@ -24,6 +25,11 @@ const DRINK_TIME := 8.0
 const SPAWN_EVERY := 8.0  # Seconds between customers for one bush; more bushes, more customers.
 const MIN_SPAWN_GAP := 1.5
 const MAX_CUSTOMERS := 16
+## Jumping out of / into a bush.
+const HOP_TIME := 0.45
+const HOP_HEIGHT := 14.0
+const HOP_LAND := 9.0  # How far in front of the bush a customer lands (board px, towards the viewer).
+const LEAF_COLORS := [Color("#5CBF4A"), Color("#8DDB69"), Color("#3E9A3A")]
 
 ## Where customers go at each Juice Stand tier, in the item art's iso units (see
 ## tools/generate_merge_assets.gd): u, v from the footprint centre, z = seat height in px
@@ -87,7 +93,7 @@ func step(delta: float) -> void:
 		return
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
-		var bushes := _bushes().size()
+		var bushes: int = _bushes().size()
 		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / float(maxi(bushes, 1))) * randf_range(0.8, 1.2)
 		try_spawn()
 	for c in _customers.duplicate():
@@ -111,7 +117,7 @@ func try_spawn() -> bool:
 		return false
 	var spot: Array = spots[randi() % spots.size()]
 	var item: Sprite2D = spot[0]
-	var home: Vector2 = _nearest(bushes, item.position)
+	var bush := _nearest(bushes, item.position)
 	var sprite := Sprite2D.new()
 	sprite.texture = SHEET
 	sprite.hframes = COLUMNS
@@ -120,34 +126,88 @@ func try_spawn() -> bool:
 	sprite.offset = -FRAME_ANCHOR
 	var variant := randi() % VARIANTS
 	sprite.frame = variant * COLUMNS + STAND
-	sprite.position = home + Vector2(0.0, 2.0)
+	# Starts just behind the bush (hidden by its leaves), then jumps out over the front.
+	var from := bush.position - Vector2(0.0, 1.0)
+	var to := bush.position + Vector2(randf_range(-8.0, 8.0), HOP_LAND)
+	sprite.position = from
+	sprite.scale = Vector2(0.5, 0.5)
+	sprite.flip_h = to.x < from.x
 	_board.get_items_layer().add_child(sprite)
 	_customers.append({
 		"sprite": sprite, "item": item, "seat": spot[1], "variant": variant,
-		"state": "walk_in", "t": 0.0, "home": home,
+		"state": "hop_out", "t": 0.0, "home": bush.position, "from": from, "to": to,
 	})
+	_rustle(bush)
 	return true
 
 
-func _bushes() -> Array[Vector2]:
-	var out: Array[Vector2] = []
+func _bushes() -> Array[Sprite2D]:
+	var out: Array[Sprite2D] = []
 	for item in _board.get_item_sprites():
 		if int(item.get_meta("level")) == MergeBoard.BUSH:
-			out.append(item.position)
+			out.append(item)
 	return out
 
 
-func _nearest(points: Array[Vector2], to: Vector2) -> Vector2:
-	var best := points[0]
-	for p in points:
-		if p.distance_squared_to(to) < best.distance_squared_to(to):
-			best = p
+func _nearest(bushes: Array[Sprite2D], to: Vector2) -> Sprite2D:
+	var best := bushes[0]
+	for b in bushes:
+		if b.position.distance_squared_to(to) < best.position.distance_squared_to(to):
+			best = b
 	return best
+
+
+## Shakes a bush and throws a few leaves, as if someone just jumped through it.
+func _rustle(bush: Sprite2D) -> void:
+	if not is_instance_valid(bush) or bush.z_index > 0:  # Leave a dragged bush alone.
+		return
+	var tw := bush.create_tween()
+	tw.tween_property(bush, "scale", Vector2(1.12, 0.88), 0.06)
+	tw.tween_property(bush, "scale", Vector2(0.94, 1.07), 0.08)
+	tw.tween_property(bush, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in range(4):
+		var leaf := Sprite2D.new()
+		leaf.texture = _leaf_texture()
+		leaf.modulate = LEAF_COLORS[i % LEAF_COLORS.size()]
+		leaf.position = bush.position + Vector2(randf_range(-7.0, 7.0), randf_range(-14.0, -6.0))
+		leaf.z_index = 5
+		_board.add_child(leaf)
+		var drift := Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, -3.0))
+		var lt := leaf.create_tween().set_parallel(true)
+		lt.tween_property(leaf, "position", leaf.position + drift, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		lt.tween_property(leaf, "position:y", leaf.position.y + drift.y + 8.0, 0.25).set_delay(0.35)
+		lt.tween_property(leaf, "modulate:a", 0.0, 0.25).set_delay(0.35)
+		lt.chain().tween_callback(leaf.queue_free)
+
+
+static var _leaf_tex: Texture2D
+
+
+static func _leaf_texture() -> Texture2D:
+	if _leaf_tex == null:
+		var img := Image.create(2, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_leaf_tex = ImageTexture.create_from_image(img)
+	return _leaf_tex
+
+
+## Places a hopping customer t (0..1) of the way along its jump, high in the middle.
+## While on the bush's side of the jump (first half out, second half in) the customer is sorted just
+## behind the bush, so its leaves cover them; only the drawn position moves forward.
+func _hop(s: Sprite2D, c: Dictionary, t: float) -> void:
+	var from: Vector2 = c["from"]
+	var to: Vector2 = c["to"]
+	var at := from.lerp(to, t)
+	var going_out := String(c["state"]) == "hop_out"
+	var in_bush := t < 0.5 if going_out else t > 0.5
+	var sort_y := (from.y if going_out else to.y) if in_bush else at.y
+	s.position = Vector2(at.x, sort_y)
+	s.offset = -FRAME_ANCHOR + Vector2(0.0, roundf(at.y - sort_y - sin(t * PI) * HOP_HEIGHT))
 
 
 func _is_taken(item: Sprite2D, seat: int) -> bool:
 	for c in _customers:
-		if c["item"] == item and int(c["seat"]) == seat and c["state"] != "leave":
+		if c["item"] == item and int(c["seat"]) == seat and ["hop_out", "walk_in", "drink"].has(c["state"]):
 			return true
 	return false
 
@@ -170,6 +230,27 @@ func _update(c: Dictionary, delta: float) -> void:
 	var s := sprite as Sprite2D
 	c["t"] = float(c["t"]) + delta
 	match String(c["state"]):
+		"hop_out":
+			var t := minf(float(c["t"]) / HOP_TIME, 1.0)
+			_hop(s, c, t)
+			var grow := minf(t / 0.35, 1.0)
+			s.scale = Vector2.ONE * lerpf(0.5, 1.0, grow)
+			if t >= 1.0:
+				s.offset = -FRAME_ANCHOR
+				s.scale = Vector2(1.25, 0.75)  # Squash on landing.
+				s.create_tween().tween_property(s, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				c["state"] = "walk_in"
+				c["t"] = 0.0
+		"hop_in":
+			var t := minf(float(c["t"]) / HOP_TIME, 1.0)
+			_hop(s, c, t)
+			s.scale = Vector2.ONE * lerpf(1.0, 0.5, maxf(0.0, (t - 0.6) / 0.4))
+			if t >= 1.0:
+				_customers.erase(c)
+				var bush: Variant = c.get("bush")
+				if is_instance_valid(bush):
+					_rustle(bush)
+				s.queue_free()
 		"walk_in":
 			if not _item_ok(c):
 				_leave(c, s.position)
@@ -195,13 +276,17 @@ func _update(c: Dictionary, delta: float) -> void:
 				paid.emit(amount, at - Vector2(0.0, 18.0))
 				_leave(c, item.position + seat_ground(_seat(c)))
 		"leave":
+			# Walk to just in front of the nearest bush, then jump into it.
 			var bushes := _bushes()
-			var home: Vector2 = _nearest(bushes, s.position) if not bushes.is_empty() else c["home"]
-			if _walk(s, home + Vector2(0.0, 2.0), delta, float(c["t"])):
-				_customers.erase(c)
-				var tw := s.create_tween()
-				tw.tween_property(s, "modulate:a", 0.0, 0.2)
-				tw.tween_callback(s.queue_free)
+			var bush: Sprite2D = _nearest(bushes, s.position) if not bushes.is_empty() else null
+			var home: Vector2 = bush.position if bush != null else c["home"]
+			if _walk(s, home + Vector2(0.0, HOP_LAND), delta, float(c["t"])):
+				c["state"] = "hop_in"
+				c["t"] = 0.0
+				c["from"] = s.position
+				c["to"] = home - Vector2(0.0, 1.0)
+				c["bush"] = bush
+				s.flip_h = false
 
 
 ## Moves a walking customer towards target with a small hop. Returns true on arrival.
