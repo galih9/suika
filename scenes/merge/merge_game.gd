@@ -24,6 +24,7 @@ var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
 var _tutorial: MergeTutorial
+var _play_item := MergeBoard.JUICE_STAND  # What opened the play popup (Juice Stand or Dojo).
 
 
 func _ready() -> void:
@@ -193,7 +194,10 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if juice and tier >= 2:
+	if MergeBoard.is_dojo(new_level):
+		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
+		AudioManager.play_toast(true)
+	elif juice and tier >= 2:
 		# Every Juice Stand tier from the full stand up gets announced by name.
 		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
@@ -225,7 +229,8 @@ func _on_merge_blocked(_screen_pos: Vector2) -> void:
 func _on_item_tapped(item_id: int, _screen_pos: Vector2, cell: Vector2i) -> void:
 	if _board.is_expand_mode():
 		return
-	if MergeBoard.is_juice_stand(item_id):
+	if MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id):
+		_play_item = item_id
 		_juice_modal.open(item_id)
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
@@ -287,6 +292,12 @@ func _announce_forest_result() -> void:
 ## Confirmed in the Juice Stand popup: off to the falling-fruit game.
 func _on_juice_play_confirmed() -> void:
 	AudioManager.play_click()
+	if MergeBoard.is_dojo(_play_item):
+		# The Dojo plays Fruit Slash (a normal run, not a forest challenge).
+		SceneManager.forest_challenge = {}
+		SceneManager.selected_mode = GameMode.Mode.SLASH
+		SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
+		return
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.filling"))
 

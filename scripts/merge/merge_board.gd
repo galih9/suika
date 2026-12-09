@@ -45,6 +45,8 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/trash.png"),
 	preload("res://assets/merge/path.png"),  # Autotile sheets: see item_texture().
 	preload("res://assets/merge/hedge.png"),
+	preload("res://assets/merge/dojo_1.png"),
+	preload("res://assets/merge/dojo_2.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -62,7 +64,8 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Line 3: the Forest, a 2x2 obstacle that can't be moved, merged or bought. Tap it to clear it.
 ## Lines 4-6: support items (Toilet, Cherry Blossom, Trash Can) that boost Juice Stands in range.
 ## Lines 7-8: decorations (Pathway, Hedge) that join up with their neighbours.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15]]
+## Line 9: the Dojo (2x2, 2 tiers): tap it to play Slash; customers go inside to train.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15], [16, 17]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -73,6 +76,7 @@ const CHERRY := 12
 const TRASH := 13
 const PATH := 14
 const HEDGE := 15
+const DOJO := 16
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
 const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE]
@@ -84,7 +88,7 @@ const NAME_KEYS := {9: "merge.bush", 10: "merge.forest", 11: "merge.toilet", 12:
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
@@ -274,6 +278,8 @@ static func is_juice_stand(item_id: int) -> bool:
 static func item_name_key(item_id: int) -> String:
 	if NAME_KEYS.has(item_id):
 		return NAME_KEYS[item_id]
+	if is_dojo(item_id):
+		return "merge.dojo_%d" % (tier_of(item_id) + 1)
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
@@ -297,6 +303,10 @@ static func item_texture(item_id: int, mask: int = 0) -> Texture2D:
 		at.region = Rect2((mask % 4) * fw, (mask / 4) * fh, fw, fh)
 		_atlas_cache[key] = at
 	return _atlas_cache[key]
+
+
+static func is_dojo(item_id: int) -> bool:
+	return line_of(item_id) == line_of(DOJO)
 
 
 static func is_support(item_id: int) -> bool:
@@ -326,14 +336,19 @@ func supports_for(anchor: Vector2i) -> Dictionary:
 	return out
 
 
-## What one juice from the stand at `anchor` is worth, as a multiple of the base price.
+## What one juice from the stand at `anchor` is worth, as a multiple of the base price (support
+## items only help Juice Stands).
 func juice_multiplier(anchor: Vector2i) -> float:
+	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
+		return 1.0
 	var s := supports_for(anchor)
 	return 1.0 + Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0))
 
 
 ## How strongly the stand at `anchor` draws customers (1 = normal).
 func customer_weight(anchor: Vector2i) -> float:
+	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
+		return 1.0
 	return 1.0 + Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0))
 
 

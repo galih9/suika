@@ -98,7 +98,7 @@ func _build() -> void:
 func refresh_language() -> void:
 	_icon.texture = MergeBoard.ITEM_TEXTURES[MergeBoard.clamp_item(_item_id)]
 	_title_label.text = Loc.t(MergeBoard.item_name_key(_item_id))
-	_body_label.text = Loc.t("juice.prompt")
+	_body_label.text = Loc.t("dojo.prompt" if MergeBoard.is_dojo(_item_id) else "juice.prompt")
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
 

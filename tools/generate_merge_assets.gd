@@ -53,6 +53,8 @@ func _init() -> void:
 	_save(_make_trash(), "trash.png")
 	_save(_make_autotile_sheet(_draw_path_piece), "path.png")
 	_save(_make_autotile_sheet(_draw_hedge_piece), "hedge.png")
+	_save(_make_dojo(1), "dojo_1.png")
+	_save(_make_dojo(2), "dojo_2.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	print("Merge assets written to ", OUT_DIR)
@@ -1024,3 +1026,70 @@ func _draw_hedge_piece(img: Image, mask: int) -> void:
 	var leaves := func(u: float, v: float) -> Color:
 		return Color("#6CC64F") if posmod(floori(u * 1.3) + floori(v * 1.7), 3) == 0 else Color("#5CBF4A")
 	_prism(img, _autotile_parts(mask, 2.25), 10, Color("#5CBF4A"), Color("#3E9A3A"), Color("#2E7A32"), leaves)
+
+
+# --- Dojo (2x2 production item, 2 levels) -------------------------------------------------------
+
+const DOJO_STONE := [Color("#C9C3B8"), Color("#A8A196"), Color("#8E877C")]
+const DOJO_PAPER_L := Color("#F6EEDF")
+const DOJO_PAPER_R := Color("#DDD0BA")
+const DOJO_WOOD := Color("#5A3A28")
+const DOJO_WOOD_R := Color("#462C1F")
+const DOJO_ROOF := [Color("#4A5878"), Color("#3A4663"), Color("#2C3650")]  # top, left, right
+const DOJO_ROOF_LIGHT := Color("#6878A0")
+
+
+## Walls of one storey: paper panels in a dark wooden frame (corner posts, top and bottom beams,
+## a middle post on each face), half extent `e` units, from z0 to z1.
+func _dojo_walls(img: Image, e: float, z0: float, z1: float) -> void:
+	_box(img, 0.0, 0.0, z0, e * 2.0, e * 2.0, int(z1 - z0), DOJO_PAPER_L, DOJO_PAPER_L, DOJO_PAPER_R)
+	for z in [z0, z0 + 1.0, z1 - 1.0]:
+		_face(img, true, e, -e, e, int(z), int(z), DOJO_WOOD)
+		_face(img, false, e, -e, e, int(z), int(z), DOJO_WOOD_R)
+	for a in [-e, 0.0, e]:
+		_face(img, true, e, a, a, int(z0), int(z1), DOJO_WOOD)
+		_face(img, false, e, a, a, int(z0), int(z1), DOJO_WOOD_R)
+	# Lattice on the paper: a thin cross bar half-way up.
+	var mid := int((z0 + z1) * 0.5)
+	_face(img, true, e, -e, e, mid, mid, DOJO_PAPER_R)
+	_face(img, false, e, -e, e, mid, mid, Color("#C4B59C"))
+
+
+## A hipped tile roof: stacked layers shrinking towards the ridge, eaves hanging over the walls.
+func _dojo_roof(img: Image, eave: float, z0: float, layers: int, step: float) -> float:
+	var z := z0
+	var e := eave
+	for k in range(layers):
+		var top: Color = DOJO_ROOF_LIGHT if k % 2 == 0 else DOJO_ROOF[0]
+		_box(img, 0.0, 0.0, z, e * 2.0, e * 2.0, 1, top, DOJO_ROOF[1], DOJO_ROOF[2])
+		z += 1.0
+		e -= step
+	# Ridge cap.
+	_box(img, 0.0, 0.0, z, maxf(e * 2.0, 2.0), maxf(e * 2.0, 2.0), 2, Color("#2C3650"), Color("#232B40"), Color("#1B2131"))
+	return z + 2.0
+
+
+func _make_dojo(level: int) -> Image:
+	var img := _big_canvas(84 if level == 1 else 104)
+	# Stone platform and a step up to the door.
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 3, DOJO_STONE[0], DOJO_STONE[1], DOJO_STONE[2])
+	_box(img, 0.0, 7.0, 0.0, 4.0, 2.0, 1, DOJO_STONE[0], DOJO_STONE[1], DOJO_STONE[2])
+	var e := 5.5
+	var wall_top := 21.0 if level == 1 else 25.0
+	_dojo_walls(img, e, 3.0, wall_top)
+	# Door on the front-left face: dark opening with a red half-curtain, and a sign above it.
+	var door_top := 3.0 + 10.0
+	_face(img, true, e, -1.75, 1.75, 3, int(door_top), Color("#2A1C14"))
+	_face(img, true, e, -1.75, 1.75, int(door_top) - 4, int(door_top), Color("#D8433C"))
+	_face(img, true, e, -0.1, 0.1, int(door_top) - 4, int(door_top) - 1, Color("#2A1C14"))
+	_face(img, true, e, -1.25, 1.25, int(door_top) + 2, int(door_top) + 4, Color("#E8C27A"))
+	_face(img, true, e, -0.5, 0.5, int(door_top) + 3, int(door_top) + 3, DOJO_WOOD)
+	var z := _dojo_roof(img, e + 2.5, wall_top, 8 if level == 1 else 4, 0.9)
+	if level == 2:
+		# Second storey with its own smaller roof: a taller, grander dojo.
+		_dojo_walls(img, 3.5, z - 2.0, z + 9.0)
+		_face(img, true, 3.5, -1.0, 1.0, int(z + 2.0), int(z + 5.0), Color("#2A1C14"))
+		_face(img, false, 3.5, -1.0, 1.0, int(z + 2.0), int(z + 5.0), Color("#2A1C14"))
+		z = _dojo_roof(img, 5.5, z + 9.0, 7, 0.75)
+	_outline(img, Color("#1E2433"))
+	return img

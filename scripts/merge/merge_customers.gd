@@ -43,6 +43,11 @@ const SEATS := [
 	[[-0.5, -4.5, 33.0], [-4.5, -0.5, 33.0], [1.0, 4.5, 33.0], [4.5, 1.0, 33.0]],  # Juice Store terrace.
 ]
 const DOOR := Vector2(0.75, 8.5)  # Juice Store door, for the terrace seats.
+## Dojo: up to 4 customers at a time walk up to the door (z = -1 marks "goes inside"), vanish
+## into the building, train for a while, then come back out and pay.
+const DOJO_SPOTS := [[-0.5, 8.0, -1.0], [0.5, 8.5, -1.0], [-1.0, 9.0, -1.0], [1.0, 9.0, -1.0]]
+const DOJO_DOOR := Vector2(0.0, 6.0)  # Where they step in (on the wall, behind the spots).
+const TRAIN_TIME := 10.0
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -56,10 +61,14 @@ func setup(board: MergeBoard) -> void:
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
 static func pay_for(item_id: int) -> int:
+	if MergeBoard.is_dojo(item_id):
+		return Economy.DOJO_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.DOJO_PAY.size() - 1)]
 	return Economy.customer_pay(MergeBoard.tier_of(item_id))
 
 
 static func seats_for(item_id: int) -> Array:
+	if MergeBoard.is_dojo(item_id):
+		return DOJO_SPOTS
 	if not MergeBoard.is_juice_stand(item_id):
 		return []
 	return SEATS[clampi(MergeBoard.tier_of(item_id), 0, SEATS.size() - 1)]
@@ -229,7 +238,7 @@ func _hop(s: Sprite2D, c: Dictionary, t: float) -> void:
 
 func _is_taken(item: Sprite2D, seat: int) -> bool:
 	for c in _customers:
-		if c["item"] == item and int(c["seat"]) == seat and ["hop_out", "walk_in", "drink"].has(c["state"]):
+		if c["item"] == item and int(c["seat"]) == seat and ["hop_out", "walk_in", "drink", "inside"].has(c["state"]):
 			return true
 	return false
 
@@ -280,7 +289,27 @@ func _update(c: Dictionary, delta: float) -> void:
 			var item: Sprite2D = c["item"]
 			var target := item.position + seat_ground(_seat(c))
 			if _follow(c, s, target, delta):
-				_sit_down(c, s)
+				if float(_seat(c)[2]) < 0.0:
+					_go_inside(c, s)
+				else:
+					_sit_down(c, s)
+		"inside":
+			# Training in the Dojo, out of sight. Comes back out to pay (or right away if the
+			# Dojo was moved or merged).
+			var item_ok := _item_ok(c)
+			if item_ok and float(c["t"]) < TRAIN_TIME:
+				return
+			var door: Vector2 = c["door"]
+			if item_ok:
+				var dojo: Sprite2D = c["item"]
+				door = dojo.position + seat_ground(_seat(c))
+				var amount := pay_for(int(dojo.get_meta("level")))
+				SaveManager.add_cash(amount)
+				paid.emit(amount, door - Vector2(0.0, 18.0))
+			s.visible = true
+			s.modulate.a = 0.0
+			s.create_tween().tween_property(s, "modulate:a", 1.0, 0.3)
+			_leave(c, door)
 		"drink":
 			if not _item_ok(c):
 				_customers.erase(c)
@@ -347,6 +376,21 @@ func _walk(s: Sprite2D, target: Vector2, delta: float, t: float) -> bool:
 
 ## Hops straight onto the seat: the customer becomes a child of the stand's sprite, so it moves
 ## (and disappears) with the stand.
+## Steps through the Dojo door and fades out of sight.
+func _go_inside(c: Dictionary, s: Sprite2D) -> void:
+	var item: Sprite2D = c["item"]
+	var door := item.position + Vector2(2.0 * DOJO_DOOR.x - 2.0 * DOJO_DOOR.y, DOJO_DOOR.x + DOJO_DOOR.y)
+	c["state"] = "inside"
+	c["t"] = 0.0
+	c["door"] = s.position
+	s.offset = -FRAME_ANCHOR
+	s.flip_h = false
+	var tw := s.create_tween().set_parallel(true)
+	tw.tween_property(s, "position", s.position.lerp(door, 0.6), 0.35)
+	tw.tween_property(s, "modulate:a", 0.0, 0.35)
+	tw.chain().tween_callback(func() -> void: s.visible = false)
+
+
 func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	var item: Sprite2D = c["item"]
 	var off := seat_offset(_seat(c))

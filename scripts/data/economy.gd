@@ -34,17 +34,19 @@ const TOILET_CUSTOMER_BONUS := 0.5  # +50% chance a new customer picks that stan
 const CHERRY_JUICE_BONUS := 0.5  # +50% cash per juice
 const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250}
+## Cash a customer pays after training inside each Dojo tier.
+const DOJO_PAY: Array[int] = [3, 5]
 
 ## The Store's tabs, left to right: a name (translation key) and the item ids it sells, top to
 ## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [0, 1, 2, 3, 9]},  # Boxes, Juice Table, Bush
+	{"key": "store.tab_production", "items": [0, 1, 2, 3, 16, 9]},  # Boxes, Juice Table, Dojo, Bush
 	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
 	{"key": "store.tab_decoration", "items": [14, 15]},  # Pathway, Hedge
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 9, 11, 12, 13, 14, 15]
+const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 16, 9, 11, 12, 13, 14, 15]
 
 
 ## Index of the Store tab selling this item (-1 if none).

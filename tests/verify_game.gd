@@ -2031,7 +2031,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 16, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items and 2 decorations")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 18, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 decorations and 2 Dojo tiers")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2160,6 +2160,36 @@ func _test_cash_store_and_merge_island() -> void:
 	board._try_pick(board.footprint_center(Vector2i(5, 4), MergeBoard.PATH))
 	board._drop(board.footprint_center(Vector2i(5, 6), MergeBoard.PATH))
 	_assert(board.autotile_mask(Vector2i(4, 4), MergeBoard.PATH) == 4, "Moving a path away must update its old neighbour")
+	# Dojo: a 2x2 production item with 2 tiers; tap to play Slash; 4 customers at a time go inside.
+	var dojo := MergeBoard.DOJO
+	_assert(MergeBoard.item_size(dojo) == 2 and MergeBoard.item_size(dojo + 1) == 2 and MergeBoard.is_max_tier(dojo + 1), "The Dojo must be 2x2 with 2 tiers")
+	_assert(Economy.store_tab_of(dojo) == 0 and not Economy.STORE_ITEMS.has(dojo + 1), "The Store must sell the first Dojo tier in the Production tab")
+	SaveManager.set_merge_items({Vector2i(0, 0): dojo, Vector2i(4, 0): dojo, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	_assert(board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 0)]), "Two Dojos must merge into a Grand Dojo")
+	scene._on_item_tapped(dojo, Vector2.ZERO, Vector2i(0, 0))
+	_assert(scene._juice_modal.is_open() and scene._play_item == dojo, "Tapping a Dojo must open the play popup for Slash")
+	scene._juice_modal.close()
+	SaveManager.set_merge_items({Vector2i(0, 0): dojo, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	var dojo_guests := 0
+	while crowd.try_spawn():
+		dojo_guests += 1
+	_assert(dojo_guests == 4, "A Dojo must take 4 customers at a time (got %d)" % dojo_guests)
+	for i in range(80):
+		crowd.step(0.1)
+	await get_tree().create_timer(0.5).timeout  # Let the step-inside fade play.
+	var inside := 0
+	for c in crowd._customers:
+		if c["state"] == "inside":
+			inside += 1
+			_assert(not (c["sprite"] as Sprite2D).visible or (c["sprite"] as Sprite2D).modulate.a < 0.5, "Customers must vanish into the Dojo")
+	_assert(inside > 0, "Customers must go inside the Dojo")
+	var dojo_cash := SaveManager.get_cash()
+	for i in range(160):
+		crowd.step(0.1)
+	_assert(SaveManager.get_cash() >= dojo_cash + inside * MergeCustomers.pay_for(dojo), "Customers must pay after training in the Dojo")
+
 	# Customers prefer pathways: with a path along the island's edge, the route follows it.
 	var route_items := {}
 	for i in range(8):
