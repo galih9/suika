@@ -16,6 +16,11 @@ const FADE_COLOR := Color("#BFEFFF")
 var next_scene_path: String = MENU_SCENE
 var loading_hint: String = "Loading..."
 var selected_mode: GameMode.Mode = GameMode.Mode.NORMAL
+## Set by Merge Mode before starting a forest challenge: {"cell": Vector2i, "target": int}.
+## The Slash game reads and clears it at game over.
+var forest_challenge := {}
+## Outcome of the last forest challenge, for Merge Mode to announce: {"won": bool, "bonus": int}.
+var forest_result := {}
 
 var _fade_layer: CanvasLayer
 var _fade_rect: ColorRect

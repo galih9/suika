@@ -17,8 +17,8 @@ signal merged(new_level: int, screen_pos: Vector2)
 signal merge_blocked(screen_pos: Vector2)
 ## A Juice Stand customer paid (see MergeCustomers); screen_pos is where to show the cash.
 signal customer_paid(amount: int, screen_pos: Vector2)
-## The player tapped (pressed and released without dragging) an item.
-signal item_tapped(item_id: int, screen_pos: Vector2)
+## The player tapped (pressed and released without dragging) an item at anchor `cell`.
+signal item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i)
 ## The board moved or zoomed (screen positions of plots changed).
 signal view_changed
 ## The island grew; the scene should re-run its layout.
@@ -39,6 +39,7 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/juice_5.png"),
 	preload("res://assets/merge/juice_6.png"),
 	preload("res://assets/merge/bush.png"),
+	preload("res://assets/merge/forest.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -53,13 +54,17 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Line 1: juice table, cart, stand (1x1), then juice corner, bar and store (2x2).
 ## Tapping any Juice Stand tier offers the falling-fruit game.
 ## Line 2: the Bush (doesn't merge). Juice Stand customers walk out of bushes.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9]]
+## Line 3: the Forest, a 2x2 obstacle that can't be moved, merged or bought. Tap it to clear it.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
 const BUSH := 9
+const FOREST := 10
+## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
+const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
@@ -88,6 +93,7 @@ var _hover_cell := Vector2i(-1, -1)  # Where the dragged item would land (its an
 var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragging.
 var _drag_offset := Vector2.ZERO
 var _press_screen := Vector2.ZERO
+var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) pressed: tap, no drag.
 var _time := 0.0
 
 # View (zoom + pan), in viewport pixels.
@@ -232,9 +238,67 @@ static func is_juice_stand(item_id: int) -> bool:
 static func item_name_key(item_id: int) -> String:
 	if item_id == BUSH:
 		return "merge.bush"
+	if item_id == FOREST:
+		return "merge.forest"
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
+
+
+## Items that stay where they are (they can still be tapped).
+static func is_fixed(item_id: int) -> bool:
+	return item_id == FOREST
+
+
+## 2x2 forest anchors covering a plot, minus the blocks listed in `skip` (block coords 0..3).
+static func forest_anchors(plot: Vector2i, skip: Array = []) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var blocks := GRID_SIZE / 2
+	for by in range(blocks):
+		for bx in range(blocks):
+			if not skip.has(Vector2i(bx, by)):
+				out.append(plot * GRID_SIZE + Vector2i(bx * 2, by * 2))
+	return out
+
+
+static func forest_price() -> int:
+	return Economy.forest_clear_price(SaveManager.get_forests_cleared())
+
+
+static func forest_challenge_target() -> int:
+	return Economy.forest_challenge_target(SaveManager.get_forests_cleared())
+
+
+## Removes the forest anchored at `cell` from the saved island and counts it. False if none.
+static func clear_forest(cell: Vector2i) -> bool:
+	var items := SaveManager.get_merge_items()
+	if int(items.get(cell, -1)) != FOREST:
+		return false
+	items.erase(cell)
+	SaveManager.set_forests_cleared(SaveManager.get_forests_cleared() + 1)
+	SaveManager.set_merge_items(items)
+	return true
+
+
+## Pays cash to clear the forest at `cell`. False if there isn't one there or not enough cash.
+static func pay_to_clear_forest(cell: Vector2i) -> bool:
+	if int(SaveManager.get_merge_items().get(cell, -1)) != FOREST:
+		return false
+	if not SaveManager.spend_cash(forest_price()):
+		return false
+	return clear_forest(cell)
+
+
+## Beat (or not) a forest challenge with `score`. On a win the forest goes and the bonus is paid.
+## Returns the bonus paid (0 when the score fell short or the forest is already gone).
+static func resolve_forest_challenge(cell: Vector2i, target: int, score: int) -> int:
+	if score < target:
+		return 0
+	var bonus := Economy.forest_challenge_bonus(SaveManager.get_forests_cleared())
+	if not clear_forest(cell):
+		return 0
+	SaveManager.add_cash(bonus)
+	return bonus
 
 
 static func clamp_item(item_id: int) -> int:
@@ -290,6 +354,16 @@ static func buy_plot(plot: Vector2i) -> bool:
 	if not SaveManager.spend_cash(next_land_price()):
 		return false
 	SaveManager.add_merge_plot(plot)
+	# New land comes overgrown: forest on every 2x2 block but a couple of random clearings.
+	var blocks: Array = []
+	for by in range(GRID_SIZE / 2):
+		for bx in range(GRID_SIZE / 2):
+			blocks.append(Vector2i(bx, by))
+	blocks.shuffle()
+	var items := SaveManager.get_merge_items()
+	for a in forest_anchors(plot, blocks.slice(0, NEW_PLOT_CLEARINGS)):
+		items[a] = FOREST
+	SaveManager.set_merge_items(items)
 	return true
 
 
@@ -364,12 +438,21 @@ func get_island_center() -> Vector2:
 	return get_island_rect().get_center()
 
 
-## First visit (or first Store purchase): a few free boxes so there's something to merge.
+## First visit (or first Store purchase): the island starts overgrown, with forest on every 2x2
+## block except a 4x4 clearing in the middle, which holds a few free boxes to merge.
 static func ensure_island_started() -> void:
 	if SaveManager.is_merge_started():
 		return
 	var items := {}
-	var empty := island_cells()
+	var clearing := [Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2)]
+	for plot in SaveManager.get_merge_plots():
+		for a in forest_anchors(plot, clearing if plot == Vector2i.ZERO else []):
+			items[a] = FOREST
+	var occ := occupied_cells(items)
+	var empty: Array[Vector2i] = []
+	for c in island_cells():
+		if not occ.has(c):
+			empty.append(c)
 	empty.shuffle()
 	for i in range(mini(START_ITEMS.size(), empty.size())):
 		items[empty[i]] = int(START_ITEMS[i])
@@ -755,6 +838,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var p := (make_input_local(event) as InputEventMouse).position
 		if event.pressed:
 			_press_screen = (event as InputEventMouse).position
+			_press_fixed = NO_CELL
 			if not _expand_mode:
 				_try_pick(p)
 			if _drag_item == null:
@@ -762,8 +846,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_panning = true
 				_pan_last = (event as InputEventMouse).position
 		else:
+			var is_tap := (event as InputEventMouse).position.distance_to(_press_screen) <= TAP_SLOP
 			if _drag_item != null:
-				_drop(p, (event as InputEventMouse).position.distance_to(_press_screen) <= TAP_SLOP)
+				_drop(p, is_tap)
+			elif is_tap and _items.has(_press_fixed):
+				var fixed_id := int(_items[_press_fixed].get_meta("level"))
+				item_tapped.emit(fixed_id, get_global_transform_with_canvas() * (footprint_center(_press_fixed, fixed_id) - Vector2(0.0, 16.0)), _press_fixed)
+			_press_fixed = NO_CELL
 			_panning = false
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _drag_item != null:
@@ -785,6 +874,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _try_pick(p: Vector2) -> void:
 	var cell := _pick_cell(p)
 	if not _items.has(cell):
+		return
+	if is_fixed(int(_items[cell].get_meta("level"))):
+		_press_fixed = cell  # Can't be dragged; a tap on it still counts (see release).
 		return
 	_drag_item = _items[cell]
 	_drag_from = cell
@@ -840,7 +932,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 
 	if is_tap:
 		_settle(item, from)
-		item_tapped.emit(id, get_global_transform_with_canvas() * (footprint_center(from, id) - Vector2(0.0, 16.0)))
+		item_tapped.emit(id, get_global_transform_with_canvas() * (footprint_center(from, id) - Vector2(0.0, 16.0)), from)
 	elif target_at != NO_CELL and target_at != from:
 		var target: Sprite2D = _items[target_at]
 		if _can_merge(item, target):

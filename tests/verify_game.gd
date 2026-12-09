@@ -2025,7 +2025,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 10, "Merge Mode must have 3 boxes, 6 Juice Stand tiers and a Bush")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 11, "Merge Mode must have 3 boxes, 6 Juice Stand tiers, a Bush and a Forest")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2036,7 +2036,7 @@ func _test_cash_store_and_merge_island() -> void:
 	board._save_board()
 	_assert(int(SaveManager.get_merge_items().get(Vector2i(2, 1), -1)) == js + 1, "Two Juice Tables must merge into a Juice Cart")
 	var tapped := [-1]
-	board.item_tapped.connect(func(id: int, _p: Vector2) -> void: tapped[0] = id)
+	board.item_tapped.connect(func(id: int, _p: Vector2, _c: Vector2i) -> void: tapped[0] = id)
 	var stand_at := board.cell_to_local(Vector2i(5, 5))
 	board._try_pick(stand_at)
 	board._drop(stand_at, true)
@@ -2092,6 +2092,45 @@ func _test_cash_store_and_merge_island() -> void:
 		crowd.step(0.1)
 	_assert(SaveManager.get_cash() >= cash_before_customers + spawned * MergeCustomers.pay_for(js + 3), "Customers must pay after drinking")
 	_assert(MergeCustomers.pay_for(js + 5) > MergeCustomers.pay_for(js), "Bigger juice stands must earn more per customer")
+
+	# Forests: fixed 2x2 obstacles, cleared with cash or by beating the Slash challenge.
+	var forest := MergeBoard.FOREST
+	var prev_cleared := SaveManager.get_forests_cleared()
+	SaveManager.set_forests_cleared(0)
+	_assert(MergeBoard.item_size(forest) == 2 and MergeBoard.is_fixed(forest) and not Economy.STORE_ITEMS.has(forest), "A forest must be a fixed 2x2 item that isn't sold")
+	SaveManager.set_merge_items({Vector2i(0, 0): forest, Vector2i(4, 4): forest, Vector2i(2, 0): 0}, true)
+	await get_tree().process_frame
+	var forest_sprite: Sprite2D = board._items[Vector2i(0, 0)]
+	board._try_pick(board.footprint_center(Vector2i(0, 0), forest) - Vector2(0, 10))
+	_assert(board._drag_item == null, "A forest must not be picked up")
+	_assert(not board._can_merge(forest_sprite, board._items[Vector2i(4, 4)]), "Forests must not merge")
+	var forest_tap := [Vector2i(-9, -9)]
+	board.item_tapped.connect(func(_id: int, _p: Vector2, c: Vector2i) -> void: forest_tap[0] = c)
+	scene._on_item_tapped(forest, Vector2.ZERO, Vector2i(0, 0))
+	_assert(scene._forest_modal.is_open(), "Tapping a forest must open the clear-forest popup")
+	scene._forest_modal.close()
+	SaveManager.spend_cash(SaveManager.get_cash())
+	_assert(not MergeBoard.pay_to_clear_forest(Vector2i(0, 0)), "Clearing a forest without enough cash must fail")
+	SaveManager.add_cash(MergeBoard.forest_price())
+	var first_price := MergeBoard.forest_price()
+	_assert(MergeBoard.pay_to_clear_forest(Vector2i(0, 0)), "Paying the price must clear the forest")
+	_assert(SaveManager.get_cash() == 0 and not SaveManager.get_merge_items().has(Vector2i(0, 0)), "Clearing must spend the price and remove the forest")
+	_assert(MergeBoard.forest_price() > first_price, "Each cleared forest must make the next one cost more")
+	var target := MergeBoard.forest_challenge_target()
+	_assert(MergeBoard.resolve_forest_challenge(Vector2i(4, 4), target, target - 1) == 0 and SaveManager.get_merge_items().has(Vector2i(4, 4)), "Missing the challenge target must keep the forest")
+	var bonus := MergeBoard.resolve_forest_challenge(Vector2i(4, 4), target, target)
+	_assert(bonus > 0 and SaveManager.get_cash() == bonus and not SaveManager.get_merge_items().has(Vector2i(4, 4)), "Beating the challenge must clear the forest and pay a bonus")
+	# A new island starts overgrown around a clearing; bought land comes forested too.
+	SaveManager.set_merge_plots([Vector2i.ZERO])
+	SaveManager.clear_merge_island()
+	MergeBoard.ensure_island_started()
+	var fresh := SaveManager.get_merge_items()
+	_assert(fresh.values().count(forest) == 12, "A new island must start with 12 forests around a 4x4 clearing")
+	_assert(fresh.values().count(0) + fresh.values().count(1) == MergeBoard.START_ITEMS.size(), "Starter boxes must fit in the clearing")
+	SaveManager.add_cash(MergeBoard.next_land_price())
+	MergeBoard.buy_plot(Vector2i(1, 0))
+	_assert(SaveManager.get_merge_items().values().count(forest) == 12 + 16 - MergeBoard.NEW_PLOT_CLEARINGS, "Bought land must come forested (with a couple of clearings)")
+	SaveManager.set_forests_cleared(prev_cleared)
 	scene.queue_free()
 	await get_tree().process_frame
 

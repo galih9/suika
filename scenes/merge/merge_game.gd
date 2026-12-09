@@ -22,6 +22,7 @@ var _plot_buttons := {}  # Vector2i plot -> Button
 var _cash_chip: CashChip
 var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
+var _forest_modal: ForestModal
 
 
 func _ready() -> void:
@@ -39,6 +40,12 @@ func _ready() -> void:
 	_juice_modal = JuiceStandModal.new()
 	_juice_modal.play_confirmed.connect(_on_juice_play_confirmed)
 	add_child(_juice_modal)
+	_forest_modal = ForestModal.new()
+	_forest_modal.pay_pressed.connect(_on_forest_pay)
+	_forest_modal.challenge_pressed.connect(_on_forest_challenge)
+	add_child(_forest_modal)
+	SceneManager.forest_challenge = {}
+	_announce_forest_result.call_deferred()
 	Loc.language_changed.connect(_on_language_changed)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
 	get_viewport().size_changed.connect(_layout)
@@ -202,9 +209,59 @@ func _on_merge_blocked(_screen_pos: Vector2) -> void:
 	_toasts.show_toast(Loc.t("merge.need_space"), "", PixelIcons.get_icon("land"), UITheme.ORANGE)
 
 
-func _on_item_tapped(item_id: int, _screen_pos: Vector2) -> void:
-	if MergeBoard.is_juice_stand(item_id) and not _board.is_expand_mode():
+func _on_item_tapped(item_id: int, _screen_pos: Vector2, cell: Vector2i) -> void:
+	if _board.is_expand_mode():
+		return
+	if MergeBoard.is_juice_stand(item_id):
 		_juice_modal.open(item_id)
+	elif item_id == MergeBoard.FOREST:
+		_forest_modal.open(cell)
+
+
+# --- Forests -----------------------------------------------------------------------------------
+
+func _on_forest_pay(cell: Vector2i) -> void:
+	var at := _board.get_global_transform_with_canvas() * _board.footprint_center(cell, MergeBoard.FOREST)
+	if not MergeBoard.pay_to_clear_forest(cell):
+		AudioManager.play_pop(0.6)
+		_forest_modal.show_not_enough()
+		return
+	_forest_modal.close()
+	_forest_cleared_fx(at)
+
+
+func _forest_cleared_fx(at: Vector2) -> void:
+	AudioManager.play_unlock()
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GREEN
+	burst.count = 22
+	burst.position = at
+	_fx_layer.add_child(burst)
+	_toasts.show_toast(Loc.t("forest.cleared"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.6, true)
+
+
+## Off to Fruit Slash: beating the target there clears this forest (see slash_game.gd).
+func _on_forest_challenge(cell: Vector2i) -> void:
+	AudioManager.play_click()
+	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target()}
+	SceneManager.selected_mode = GameMode.Mode.SLASH
+	SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
+
+
+## Back from a forest challenge: say how it went.
+func _announce_forest_result() -> void:
+	var result := SceneManager.forest_result
+	SceneManager.forest_result = {}
+	if result.is_empty():
+		return
+	await get_tree().create_timer(0.6).timeout
+	if not is_inside_tree():
+		return
+	if bool(result.get("won", false)):
+		_toasts.show_toast(Loc.t("forest.cleared"), Loc.t("forest.bonus", [UITheme.format_number(int(result.get("bonus", 0)))]), PixelIcons.get_icon("land"), UITheme.GREEN, 2.2, true)
+		AudioManager.play_unlock()
+	else:
+		_toasts.show_toast(Loc.t("forest.still_there"), "", PixelIcons.get_icon("land"), UITheme.ORANGE, 2.0)
 
 
 ## Confirmed in the Juice Stand popup: off to the falling-fruit game.
@@ -320,5 +377,6 @@ func _on_language_changed(_code: String) -> void:
 	_refresh_texts()
 	_store_modal.refresh_language()
 	_juice_modal.refresh_language()
+	_forest_modal.refresh_language()
 	_rebuild_plot_buttons()
 	_layout()

@@ -47,6 +47,7 @@ func _init() -> void:
 	_save(_make_juice_5(), "juice_5.png")
 	_save(_make_juice_6(), "juice_6.png")
 	_save(_make_bush(), "bush.png")
+	_save(_make_forest(), "forest.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	print("Merge assets written to ", OUT_DIR)
@@ -808,3 +809,71 @@ func _outline_outside(img: Image, col: Color) -> void:
 				if nx >= 0 and ny >= 0 and nx < img.get_width() and ny < img.get_height() and src.get_pixel(nx, ny).a > 0.5:
 					img.set_pixel(x, y, col)
 					break
+
+
+# --- Forest (2x2 obstacle) ---------------------------------------------------------------------
+
+const PINE_L := Color("#3E9A3A")
+const PINE_R := Color("#2E7A32")
+const PINE_LIGHT := Color("#5CBF4A")
+const CANOPY := Color("#5CBF4A")
+const CANOPY_DARK := Color("#3E9A3A")
+const CANOPY_LIGHT := Color("#8DDB69")
+const TRUNK_L := Color("#8A5A36")
+const TRUNK_R := Color("#6E4428")
+
+
+## A pine: trunk plus three stacked triangles, lit from the left.
+func _pine(img: Image, u: float, v: float, tall: int) -> void:
+	_post(img, u, v, 0.0, 4.0, TRUNK_L, TRUNK_R)
+	var base := _p(u, v, 0.0)
+	var cx := floori(base.x)
+	for k in range(3):
+		var bottom := floori(base.y) - 3 - k * (tall / 3)
+		var half := 10 - k * 3
+		var height := 8 + (tall / 12)
+		for r in range(height):
+			var w := int(round(float(half) * float(r + 1) / float(height)))
+			var y := bottom - height + 1 + r
+			for x in range(cx - w, cx + w):
+				var col := PINE_L if x < cx else PINE_R
+				if x == cx - w and r > 1:
+					col = PINE_LIGHT
+				_put(img, x, y, col)
+
+
+## A round broadleaf tree: trunk plus a shaded ball of leaves with a few highlights.
+func _round_tree(img: Image, u: float, v: float, r: float) -> void:
+	_post(img, u, v, 0.0, 5.0, TRUNK_L, TRUNK_R)
+	var c := _p(u, v, 4.0 + r)
+	for y in range(floori(c.y - r) - 1, floori(c.y + r) + 2):
+		for x in range(floori(c.x - r) - 1, floori(c.x + r) + 2):
+			var d := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			if d.length() <= r:
+				var shade := d.dot(Vector2(0.6, 0.8)) / r
+				_put(img, x, y, CANOPY_LIGHT if shade < -0.5 else (CANOPY_DARK if shade > 0.3 else CANOPY))
+	for o in [Vector2i(-3, -2), Vector2i(1, -4), Vector2i(3, 1), Vector2i(-1, 3)]:
+		_put(img, floori(c.x) + o.x, floori(c.y) + o.y, CANOPY_DARK)
+		_put(img, floori(c.x) + o.x + 1, floori(c.y) + o.y - 1, CANOPY_LIGHT)
+
+
+## Forest: a dense clump of pines and round trees on a dark forest floor covering 2x2 tiles.
+func _make_forest() -> Image:
+	var img := _big_canvas(78)
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 1, Color("#4FA342"), Color("#3E8A36"), Color("#2F6E2B"), func(u: float, v: float) -> Color:
+		return Color("#5BB04B") if posmod(floori(u * 1.7 + v * 2.3), 5) == 0 else Color("#4FA342")
+	)
+	# Back to front so nearer trees overlap the ones behind.
+	_pine(img, -4.5, -4.5, 30)
+	_round_tree(img, 3.5, -4.0, 9.5)
+	_round_tree(img, -4.0, 3.5, 9.0)
+	_pine(img, 0.0, 0.0, 34)
+	_pine(img, 5.0, 2.5, 24)
+	_pine(img, 2.0, 5.5, 26)
+	# A stump and a mushroom at the front edge.
+	_box(img, -2.0, 6.5, 0.0, 2.0, 2.0, 2, Color("#D9A066"), TRUNK_L, TRUNK_R)
+	var m := _p(6.5, 6.0, 0.0)
+	_rect(img, floori(m.x), floori(m.y) - 2, floori(m.x), floori(m.y), Color("#FFF4E8"))
+	_rect(img, floori(m.x) - 1, floori(m.y) - 3, floori(m.x) + 1, floori(m.y) - 3, Color("#E8423F"))
+	_outline(img, Color("#1F4A24"))
+	return img

@@ -40,6 +40,8 @@ const KEY_MERGE_ITEMS := "items"
 const KEY_MERGE_STARTED := "started"
 ## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
 const KEY_MERGE_PLOTS := "plots"
+## How many forests the player has cleared (prices and challenge targets grow with it).
+const KEY_FORESTS_CLEARED := "forests_cleared"
 
 var _config := ConfigFile.new()
 var _high_score: int = 0
@@ -59,6 +61,7 @@ var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
+var _forests_cleared: int = 0
 
 
 func _ready() -> void:
@@ -87,6 +90,7 @@ func _load() -> void:
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
 		_load_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
+		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 	else:
 		_high_score = 0
 		_frenzy_high_score = 0
@@ -104,6 +108,7 @@ func _load() -> void:
 		_merge_items = {}
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
+		_forests_cleared = 0
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -135,6 +140,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
+	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.save(SAVE_PATH)
 
 
@@ -386,6 +392,7 @@ func clear_merge_island() -> void:
 	_merge_items = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
+	_forests_cleared = 0
 	_save()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
@@ -410,6 +417,15 @@ static func _pack_merge_items(items: Dictionary) -> PackedInt32Array:
 	return out
 
 ## The 8x8 land plots the player owns (always includes the free starting plot (0, 0)).
+func get_forests_cleared() -> int:
+	return _forests_cleared
+
+
+func set_forests_cleared(count: int) -> void:
+	_forests_cleared = maxi(count, 0)
+	_save()
+
+
 func get_merge_plots() -> Array[Vector2i]:
 	return _merge_plots.duplicate()
 

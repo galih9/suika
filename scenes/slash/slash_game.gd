@@ -60,8 +60,15 @@ var _milestone_index: int = 0
 var _shake: float = 0.0
 
 
+## Forest challenge from Merge Mode ({"cell", "target"}), empty for a normal run.
+var _challenge := {}
+var _challenge_done := false
+var _challenge_hit := false
+
+
 func _ready() -> void:
 	FruitRegistry.ensure_textures_ready()
+	_challenge = SceneManager.forest_challenge.duplicate()
 	UITheme.apply_to(self)
 	_apply_styles()
 	_build_hearts()
@@ -73,6 +80,8 @@ func _ready() -> void:
 	_arena.bomb_slashed.connect(_on_arena_bomb_slashed)
 	_arena.fruit_missed.connect(_on_arena_fruit_missed)
 	_arena.game_over.connect(_on_arena_game_over)
+	if not _challenge.is_empty():
+		_announce_challenge.call_deferred()
 
 	_pause_button.pressed.connect(_on_pause_pressed)
 	_resume_button.pressed.connect(_on_resume_pressed)
@@ -264,8 +273,18 @@ func _refresh_hearts(current: int) -> void:
 
 # --- Arena Signal Handlers ---------------------------------------------------------------------
 
+func _announce_challenge() -> void:
+	await get_tree().create_timer(0.9).timeout
+	if is_inside_tree() and not _challenge_done:
+		_toasts.show_toast(Loc.t("forest.goal", [UITheme.format_number(int(_challenge["target"]))]), "", PixelIcons.get_icon("land"), UITheme.GREEN, 2.6, true)
+
+
 func _on_arena_score_changed(new_score: int, new_best: int, delta_points: int) -> void:
 	_target_score = new_score
+	if not _challenge.is_empty() and not _challenge_done and not _challenge_hit and new_score >= int(_challenge["target"]):
+		_challenge_hit = true
+		_toasts.show_toast(Loc.t("forest.goal_reached"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.8, true)
+		AudioManager.play_toast(true)
 	if delta_points <= 0:
 		_displayed_score = float(new_score)
 		_score_value.text = UITheme.format_number(new_score)
@@ -346,6 +365,9 @@ func _on_arena_game_over(final_score: int, is_new_best: bool, slashed_count: int
 		Loc.t("slash.best_combo", [best_combo_val]),
 		Loc.t("game.cash_earned", [UITheme.format_number(run_cash)]),
 	]
+	var challenge_line := _resolve_challenge(final_score)
+	if not challenge_line.is_empty():
+		_run_info_label.text += "\n" + challenge_line
 
 	await get_tree().create_timer(0.55).timeout
 	if not _arena.is_game_over:
@@ -496,6 +518,27 @@ func _refresh_sound_button() -> void:
 	UITheme.set_button_content(_pause_sound_button, "sound" if on else "mute", Loc.t("game.sound_on") if on else Loc.t("game.sound_off"), 24, UITheme.TEXT_DARK if on else UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 28.0)
 
 
+## Settles a forest challenge at game over: a win clears the forest and pays the bonus.
+## Returns the summary line ("" for a normal run).
+func _resolve_challenge(final_score: int) -> String:
+	if _challenge.is_empty() or _challenge_done:
+		return ""
+	_challenge_done = true
+	SceneManager.forest_challenge = {}
+	var target := int(_challenge["target"])
+	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
+	var won := final_score >= target
+	SceneManager.forest_result = {"won": won, "bonus": bonus}
+	if won:
+		return Loc.t("forest.result_won", [UITheme.format_number(bonus)])
+	return Loc.t("forest.result_lost", [UITheme.format_number(target)])
+
+
 func _on_menu_pressed() -> void:
 	AudioManager.play_click()
+	if not _challenge.is_empty():
+		# Came from a forest in Merge Mode: go back there.
+		SceneManager.forest_challenge = {}
+		SceneManager.goto_scene_with_loading(SceneManager.MERGE_SCENE, Loc.t("load.stacking"))
+		return
 	SceneManager.goto_scene_with_loading(SceneManager.MENU_SCENE, Loc.t("load.home"))

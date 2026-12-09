@@ -21,6 +21,14 @@ const BUSH_PRICE := 40
 ## Cash a customer pays after drinking at each Juice Stand tier (table ... store).
 const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
 
+## Forests (Merge Mode obstacles): the cash price to clear one, and the Slash score that clears
+## one for free plus a bonus. Both grow with every forest already cleared.
+const FOREST_BASE_PRICE := 60
+const FOREST_PRICE_STEP := 20
+const FOREST_CHALLENGE_BASE := 150
+const FOREST_CHALLENGE_STEP := 50
+const FOREST_CHALLENGE_MAX := 800
+
 ## What the Store sells, top to bottom (Merge Mode item ids).
 const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 9]
 
@@ -50,6 +58,19 @@ static func item_price(item_id: int) -> int:
 	# Juice Stand line: each tier is worth a little more than two of the one below.
 	var tier := MergeBoard.tier_of(item_id)
 	return JUICE_TABLE_PRICE * int(pow(2.4, tier))
+
+
+static func forest_clear_price(forests_cleared: int) -> int:
+	return FOREST_BASE_PRICE + FOREST_PRICE_STEP * maxi(forests_cleared, 0)
+
+
+static func forest_challenge_target(forests_cleared: int) -> int:
+	return mini(FOREST_CHALLENGE_BASE + FOREST_CHALLENGE_STEP * maxi(forests_cleared, 0), FOREST_CHALLENGE_MAX)
+
+
+## Bonus cash for beating a forest challenge: the price the player didn't have to pay.
+static func forest_challenge_bonus(forests_cleared: int) -> int:
+	return forest_clear_price(forests_cleared)
 
 
 static func customer_pay(juice_tier: int) -> int:
