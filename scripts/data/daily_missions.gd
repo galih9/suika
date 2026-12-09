@@ -1,0 +1,198 @@
+class_name DailyMissions
+extends RefCounted
+
+## Daily missions: every day (the device's local date) the player gets COUNT random missions,
+## such as playing a few mini-game runs or reaching a score. Progress is tracked as they play and
+## each finished mission pays its cash reward when claimed in the Missions popup.
+## Stored in the save (SaveManager.get/set_daily_missions) as {"day": "YYYY-MM-DD", "list": [...]};
+## each mission is {"type", "goal", "mode", "progress", "reward", "claimed"}.
+
+const COUNT := 3
+
+## Mission kinds. Each day's missions are all of different kinds.
+const PLAY_ANY := "play_any"  # Play `goal` runs of any mini-game.
+const PLAY_MODE := "play_mode"  # Play `goal` runs of one mini-game (`mode`).
+const SCORE_MODE := "score_mode"  # Score `goal` points in one run of `mode`.
+const FRUIT_MERGES := "fruit_merges"  # Merge `goal` fruits in falling-fruit runs.
+const MERGE_ITEMS := "merge_items"  # Merge `goal` items on the island.
+const CLEAR_FOREST := "clear_forest"  # Clear `goal` forests.
+const CUSTOMER_CASH := "customer_cash"  # Earn `goal` cash from customers.
+
+## Per kind: possible goals and the cash reward.
+const GOALS := {
+	PLAY_ANY: [3, 4, 5],
+	PLAY_MODE: [2, 3],
+	FRUIT_MERGES: [30, 45, 60],
+	MERGE_ITEMS: [5, 8, 10],
+	CLEAR_FOREST: [1, 2],
+	CUSTOMER_CASH: [30, 45, 60],
+}
+## Score goals per mini-game (GameMode.Mode), on each game's own scale.
+const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450]}
+const REWARDS := {
+	PLAY_ANY: 40, PLAY_MODE: 40, SCORE_MODE: 60, FRUIT_MERGES: 40,
+	MERGE_ITEMS: 40, CLEAR_FOREST: 50, CUSTOMER_CASH: 50,
+}
+const MINIGAMES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
+
+## Missions completed since a scene last announced them (descriptions), whatever completed them.
+## Run summaries and Merge Mode's toasts take them with take_completed().
+static var _completed: Array[String] = []
+
+
+static func take_completed() -> Array[String]:
+	var out := _completed.duplicate()
+	_completed.clear()
+	return out
+
+
+static func today() -> String:
+	return Time.get_date_string_from_system()
+
+
+## Today's missions, making a fresh set first if the day changed.
+static func get_missions() -> Array:
+	ensure_today()
+	return SaveManager.get_daily_missions().get("list", [])
+
+
+static func ensure_today() -> void:
+	var data := SaveManager.get_daily_missions()
+	if String(data.get("day", "")) == today() and (data.get("list", []) as Array).size() == COUNT:
+		return
+	SaveManager.set_daily_missions({"day": today(), "list": generate(today())})
+
+
+## A day's missions: random but the same for the same day, from kinds that make sense for the
+## island right now (no forest missions without forests, no customer missions without a bush and
+## a place for customers to go).
+static func generate(day: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("missions-" + day)
+	var kinds: Array = [PLAY_ANY, PLAY_MODE, SCORE_MODE, FRUIT_MERGES, MERGE_ITEMS]
+	var items: Array = SaveManager.get_merge_items().values()
+	if items.has(MergeBoard.FOREST):
+		kinds.append(CLEAR_FOREST)
+	var has_venue := false
+	for id in items:
+		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)):
+			has_venue = true
+	if has_venue and items.has(MergeBoard.BUSH):
+		kinds.append(CUSTOMER_CASH)
+	# Shuffle with the day's RNG so the set is stable for the day.
+	for i in range(kinds.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t: Variant = kinds[i]
+		kinds[i] = kinds[j]
+		kinds[j] = t
+	var out: Array = []
+	for kind in kinds.slice(0, COUNT):
+		var m := {"type": kind, "goal": 1, "mode": -1, "progress": 0, "reward": int(REWARDS[kind]), "claimed": false}
+		if kind == SCORE_MODE or kind == PLAY_MODE:
+			m["mode"] = MINIGAMES[rng.randi_range(0, MINIGAMES.size() - 1)]
+		if kind == SCORE_MODE:
+			var goals: Array = SCORE_GOALS[m["mode"]]
+			m["goal"] = int(goals[rng.randi_range(0, goals.size() - 1)])
+		else:
+			var goals: Array = GOALS[kind]
+			m["goal"] = int(goals[rng.randi_range(0, goals.size() - 1)])
+		out.append(m)
+	return out
+
+
+static func is_complete(m: Dictionary) -> bool:
+	return int(m.get("progress", 0)) >= int(m.get("goal", 1))
+
+
+## Missions finished but not claimed yet (for the badge on the Missions button).
+static func claimable_count() -> int:
+	var n := 0
+	for m in get_missions():
+		if is_complete(m) and not bool(m.get("claimed", false)):
+			n += 1
+	return n
+
+
+## Adds progress to every mission of `kind` (and `mode`, when given). `best` sets progress to at
+## least `amount` instead of adding (score missions). Returns the missions this just completed.
+static func add(kind: String, amount: int, mode: int = -1, best: bool = false) -> Array:
+	if amount <= 0:
+		return []
+	ensure_today()
+	var data := SaveManager.get_daily_missions()
+	var list: Array = data.get("list", [])
+	var done: Array = []
+	var changed := false
+	for m in list:
+		if String(m["type"]) != kind or is_complete(m):
+			continue
+		if int(m.get("mode", -1)) >= 0 and int(m["mode"]) != mode:
+			continue
+		var before := int(m["progress"])
+		m["progress"] = mini(int(m["goal"]), maxi(before, amount) if best else before + amount)
+		if int(m["progress"]) != before:
+			changed = true
+			if is_complete(m):
+				done.append(m)
+				_completed.append(describe(m))
+	if changed:
+		data["list"] = list
+		SaveManager.set_daily_missions(data)
+	return done
+
+
+## A mini-game run ended. Returns the missions it completed.
+static func record_run(mode: int, score: int, fruit_merges: int = 0) -> Array:
+	var done: Array = []
+	done.append_array(add(PLAY_ANY, 1))
+	done.append_array(add(PLAY_MODE, 1, mode))
+	done.append_array(add(SCORE_MODE, score, mode, true))
+	if mode != GameMode.Mode.SLASH:
+		done.append_array(add(FRUIT_MERGES, fruit_merges))
+	return done
+
+
+## Pays a finished mission's reward. Returns the cash paid (0 if not claimable).
+static func claim(index: int) -> int:
+	ensure_today()
+	var data := SaveManager.get_daily_missions()
+	var list: Array = data.get("list", [])
+	if index < 0 or index >= list.size():
+		return 0
+	var m: Dictionary = list[index]
+	if not is_complete(m) or bool(m.get("claimed", false)):
+		return 0
+	m["claimed"] = true
+	data["list"] = list
+	SaveManager.set_daily_missions(data)
+	SaveManager.add_cash(int(m["reward"]))
+	return int(m["reward"])
+
+
+## What the mission asks, in the current language.
+static func describe(m: Dictionary) -> String:
+	var goal := int(m.get("goal", 1))
+	var game := GameMode.get_minigame_name(int(m.get("mode", 0)))
+	match String(m.get("type", "")):
+		PLAY_ANY:
+			return Loc.t("mission.play_any", [goal])
+		PLAY_MODE:
+			return Loc.t("mission.play_mode", [goal, game])
+		SCORE_MODE:
+			return Loc.t("mission.score_mode", [UITheme.format_number(goal), game])
+		FRUIT_MERGES:
+			return Loc.t("mission.fruit_merges", [goal])
+		MERGE_ITEMS:
+			return Loc.t("mission.merge_items", [goal])
+		CLEAR_FOREST:
+			return Loc.t("mission.clear_forest_1") if goal == 1 else Loc.t("mission.clear_forest", [goal])
+		CUSTOMER_CASH:
+			return Loc.t("mission.customer_cash", [UITheme.format_number(goal)])
+	return ""
+
+
+## Time left until tomorrow's missions, like "5h 12m".
+static func time_left_text() -> String:
+	var t := Time.get_time_dict_from_system()
+	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	return "%dh %02dm" % [left / 3600, (left % 3600) / 60]

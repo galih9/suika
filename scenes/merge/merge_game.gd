@@ -17,6 +17,9 @@ extends Control
 @onready var _toasts: ToastStack = %Toasts
 
 var _settings_button: Button
+var _missions_button: Button
+var _missions_badge: Label
+var _missions_modal: MissionsModal
 var _store_button: Button
 var _recenter_button: Button
 var _expand_button: Button
@@ -55,6 +58,11 @@ func _ready() -> void:
 	_forest_modal.challenge_pressed.connect(_on_forest_challenge)
 	add_child(_forest_modal)
 	_build_settings()
+	_missions_modal = MissionsModal.new()
+	add_child(_missions_modal)
+	SaveManager.missions_changed.connect(_refresh_missions_badge)
+	_refresh_missions_badge()
+	_announce_missions.call_deferred()
 	SceneManager.forest_challenge = {}
 	SceneManager.selected_mode = GameMode.Mode.MERGE
 	_announce_forest_result.call_deferred()
@@ -83,6 +91,8 @@ func _exit_tree() -> void:
 		SaveManager.cash_changed.disconnect(_on_cash_changed)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if SaveManager.missions_changed.is_connected(_refresh_missions_badge):
+		SaveManager.missions_changed.disconnect(_refresh_missions_badge)
 	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):
 		FruitRegistry.skin_changed.disconnect(_on_skin_changed)
 	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
@@ -101,6 +111,25 @@ func _build_hud() -> void:
 	_settings_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_settings_button.pressed.connect(_on_settings_pressed)
 	top_row.add_child(_settings_button)
+
+	# Daily missions, with a badge counting rewards waiting to be claimed.
+	_missions_button = UITheme.make_icon_button("trophy", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.GOLD_SHADOW, 84.0, 40.0)
+	_missions_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_missions_button.pressed.connect(func() -> void: _missions_modal.open())
+	top_row.add_child(_missions_button)
+	_missions_badge = UITheme.make_label("", 20, Color.WHITE, true)
+	_missions_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_missions_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var badge_bg := StyleBoxFlat.new()
+	badge_bg.bg_color = UITheme.DANGER_RED
+	badge_bg.set_corner_radius_all(16)
+	badge_bg.set_border_width_all(3)
+	badge_bg.border_color = Color.WHITE
+	_missions_badge.add_theme_stylebox_override("normal", badge_bg)
+	_missions_badge.custom_minimum_size = Vector2(34, 34)
+	_missions_badge.position = Vector2(60, -8)
+	_missions_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_missions_button.add_child(_missions_badge)
 
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -144,6 +173,7 @@ func _build_hud() -> void:
 
 func _refresh_texts() -> void:
 	_settings_button.tooltip_text = Loc.t("settings.title")
+	_missions_button.tooltip_text = Loc.t("missions.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_refresh_expand_texts()
@@ -185,6 +215,8 @@ func _layout() -> void:
 # --- Board events ------------------------------------------------------------------------------
 
 func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
+	DailyMissions.add(DailyMissions.MERGE_ITEMS, 1)
+	_announce_missions.call_deferred()
 	var tier := MergeBoard.tier_of(new_level)
 	var juice := MergeBoard.is_juice_stand(new_level)
 	var colors := [UITheme.GOLD, UITheme.ORANGE, UITheme.PINK, UITheme.GREEN, UITheme.BLUE, UITheme.GOLD] if juice else [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
@@ -208,6 +240,23 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 ## A customer finished their juice: a little "+cash" pops up over their seat.
 func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
 	_show_cash_pop(amount, screen_pos, 1.5)
+	DailyMissions.add(DailyMissions.CUSTOMER_CASH, amount)
+	_announce_missions()
+
+
+# --- Daily missions ----------------------------------------------------------------------------
+
+func _refresh_missions_badge() -> void:
+	var n := DailyMissions.claimable_count()
+	_missions_badge.text = str(n)
+	_missions_badge.visible = n > 0
+
+
+## A toast for each mission just completed (here, or in a mini-game run before coming back).
+func _announce_missions() -> void:
+	for text in DailyMissions.take_completed():
+		_toasts.show_toast(Loc.t("missions.complete_toast"), text, PixelIcons.get_icon("trophy"), UITheme.GOLD, 2.2, true)
+		AudioManager.play_toast(true)
 
 
 func _show_cash_pop(amount: int, screen_pos: Vector2, pop_pitch: float = 1.5) -> void:
@@ -268,6 +317,7 @@ func _on_forest_pay(cell: Vector2i) -> void:
 		return
 	_forest_modal.close()
 	_forest_cleared_fx(at)
+	_announce_missions()
 
 
 func _forest_cleared_fx(at: Vector2) -> void:
@@ -283,9 +333,11 @@ func _forest_cleared_fx(at: Vector2) -> void:
 ## Off to Fruit Slash: beating the target there clears this forest (see slash_game.gd).
 func _on_forest_challenge(cell: Vector2i) -> void:
 	AudioManager.play_click()
-	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target()}
-	SceneManager.selected_mode = GameMode.Mode.SLASH
-	SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
+	var mode := MergeBoard.forest_challenge_mode(cell)
+	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
+	SceneManager.selected_mode = mode as GameMode.Mode
+	var hint := "load.sharpening" if mode == GameMode.Mode.SLASH else ("load.charging" if mode == GameMode.Mode.FRENZY else "load.filling")
+	SceneManager.goto_scene_with_loading(MergeBoard.challenge_scene(mode), Loc.t(hint))
 
 
 ## Back from a forest challenge: say how it went.
@@ -470,6 +522,7 @@ func _on_language_changed(_code: String) -> void:
 	_store_modal.refresh_language()
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
+	_missions_modal.refresh_language()
 	_settings_modal.refresh_language()
 	_power_up_modal.refresh_language()
 	_skin_modal.refresh_language()

@@ -68,7 +68,8 @@ var _challenge_hit := false
 
 func _ready() -> void:
 	FruitRegistry.ensure_textures_ready()
-	_challenge = SceneManager.forest_challenge.duplicate()
+	if int(SceneManager.forest_challenge.get("mode", GameMode.Mode.SLASH)) == GameMode.Mode.SLASH:
+		_challenge = SceneManager.forest_challenge.duplicate()
 	UITheme.apply_to(self)
 	_apply_styles()
 	_build_hearts()
@@ -368,6 +369,9 @@ func _on_arena_game_over(final_score: int, is_new_best: bool, slashed_count: int
 	var challenge_line := _resolve_challenge(final_score)
 	if not challenge_line.is_empty():
 		_run_info_label.text += "\n" + challenge_line
+	DailyMissions.record_run(GameMode.Mode.SLASH, final_score)
+	for text in DailyMissions.take_completed():
+		_run_info_label.text += "\n" + Loc.t("missions.done_line", [text])
 
 	await get_tree().create_timer(0.55).timeout
 	if not _arena.is_game_over:

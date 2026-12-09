@@ -440,8 +440,21 @@ static func forest_price() -> int:
 	return Economy.forest_clear_price(SaveManager.get_forests_cleared())
 
 
-static func forest_challenge_target() -> int:
-	return Economy.forest_challenge_target(SaveManager.get_forests_cleared())
+static func forest_challenge_target(mode: int = GameMode.Mode.SLASH) -> int:
+	return Economy.forest_challenge_target(SaveManager.get_forests_cleared(), mode)
+
+
+## Which mini-game clears the forest at `cell`. Random-looking but fixed for that forest until
+## another forest is cleared, so closing and reopening the popup doesn't reroll an easier game.
+static func forest_challenge_mode(cell: Vector2i) -> int:
+	var modes := Economy.FOREST_CHALLENGE_MODES
+	var h := hash([cell, SaveManager.get_forests_cleared(), "forest"])
+	return modes[posmod(h, modes.size())]
+
+
+## The scene that plays a challenge mode.
+static func challenge_scene(mode: int) -> String:
+	return SceneManager.SLASH_SCENE if mode == GameMode.Mode.SLASH else SceneManager.GAME_SCENE
 
 
 ## Removes the forest anchored at `cell` from the saved island and counts it. False if none.
@@ -451,6 +464,7 @@ static func clear_forest(cell: Vector2i) -> bool:
 		return false
 	items.erase(cell)
 	SaveManager.set_forests_cleared(SaveManager.get_forests_cleared() + 1)
+	DailyMissions.add(DailyMissions.CLEAR_FOREST, 1)
 	SaveManager.set_merge_items(items)
 	return true
 

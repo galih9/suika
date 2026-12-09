@@ -105,12 +105,21 @@ var _wave_timer_normal: StyleBoxFlat
 var _wave_timer_cleared: StyleBoxFlat
 var _wave_timer_urgent: StyleBoxFlat
 var _wave_timer_state: int = -1
+## Forest challenge from Merge Mode ({"cell", "target", "mode"}), empty for a normal run. Only the
+## first run counts: playing again afterwards is a normal run.
+var _challenge := {}
+var _challenge_hit := false
+var _challenge_line := ""
 
 
 func _ready() -> void:
 	FruitRegistry.ensure_textures_ready()
 	UITheme.apply_to(self)
 	_apply_styles()
+	var challenge: Dictionary = SceneManager.forest_challenge
+	if not challenge.is_empty() and int(challenge.get("mode", -1)) == int(SceneManager.selected_mode):
+		_challenge = challenge.duplicate()
+		_announce_challenge.call_deferred()
 
 	_board.score_changed.connect(_on_board_score_changed)
 	_board.next_fruit_changed.connect(_on_board_next_fruit_changed)
@@ -402,8 +411,31 @@ func _reset_run_state() -> void:
 
 # --- Board signal handlers -------------------------------------------------------------------
 
+func _announce_challenge() -> void:
+	await get_tree().create_timer(0.9).timeout
+	if is_inside_tree() and not _challenge.is_empty():
+		_toasts.show_toast(Loc.t("forest.goal", [UITheme.format_number(int(_challenge["target"]))]), "", PixelIcons.get_icon("land"), UITheme.GREEN, 2.6, true)
+
+
+## Settles a forest challenge at game over: a win clears the forest and pays the bonus.
+func _resolve_challenge(final_score: int) -> void:
+	_challenge_line = ""
+	if _challenge.is_empty():
+		return
+	var target := int(_challenge["target"])
+	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
+	var won := final_score >= target
+	SceneManager.forest_challenge = {}
+	SceneManager.forest_result = {"won": won, "bonus": bonus}
+	_challenge_line = Loc.t("forest.result_won", [UITheme.format_number(bonus)]) if won else Loc.t("forest.result_lost", [UITheme.format_number(target)])
+	_challenge = {}
+
+
 func _on_board_score_changed(new_score: int, new_best: int, delta_points: int) -> void:
 	_target_score = new_score
+	if not _challenge.is_empty() and not _challenge_hit and new_score >= int(_challenge["target"]):
+		_challenge_hit = true
+		_toasts.show_toast(Loc.t("forest.goal_reached"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.8, true)
 	if delta_points <= 0:
 		_displayed_score = float(new_score)
 		_score_value.text = UITheme.format_number(new_score)
@@ -648,6 +680,8 @@ func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	SaveManager.record_run(_run_merges)
 	# Every finished run pays cash for the Store (Google Play still gets the plain score).
 	_run_cash = Economy.award_run(final_score)
+	_resolve_challenge(final_score)
+	DailyMissions.record_run(_board.game_mode, final_score, _run_merges)
 	if final_score > 0:
 		var best_to_submit := maxi(final_score, SaveManager.get_high_score(_board.game_mode))
 		PlayGamesManager.submit_score(best_to_submit, _board.game_mode, false)
@@ -717,6 +751,11 @@ func _build_run_summary() -> void:
 	lines.append(Loc.t("game.merges", [_run_merges]))
 	if _run_cash > 0:
 		lines.append(Loc.t("game.cash_earned", [UITheme.format_number(_run_cash)]))
+	if not _challenge_line.is_empty():
+		lines.append(_challenge_line)
+		_challenge_line = ""
+	for text in DailyMissions.take_completed():
+		lines.append(Loc.t("missions.done_line", [text]))
 	_run_info_label.text = "\n".join(PackedStringArray(lines))
 
 

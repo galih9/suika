@@ -52,6 +52,7 @@ func _run_all() -> void:
 	await _test_cash_store_and_merge_island()
 	await _test_touch_scroll()
 	await _test_store_tabs_and_merge_tutorial()
+	await _test_daily_missions_and_random_challenges()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -2442,3 +2443,68 @@ func _test_store_tabs_and_merge_tutorial() -> void:
 	SaveManager.set_forests_cleared(prev_cleared)
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
+
+
+## Daily missions: 3 different random missions a day, progress from runs and Merge Mode, cash
+## when claimed. Forest challenges use a random mini-game with that game's own target.
+func _test_daily_missions_and_random_challenges() -> void:
+	var prev_missions := SaveManager.get_daily_missions()
+	var prev_cash := SaveManager.get_cash()
+	var a := DailyMissions.generate("2026-01-01")
+	_assert(a.size() == DailyMissions.COUNT, "There must be %d daily missions" % DailyMissions.COUNT)
+	_assert(str(a) == str(DailyMissions.generate("2026-01-01")), "The same day must give the same missions")
+	var kinds := {}
+	for m in a:
+		kinds[m["type"]] = true
+		_assert(not DailyMissions.describe(m).is_empty() and int(m["reward"]) > 0, "Every mission must have a description and a reward")
+	_assert(kinds.size() == DailyMissions.COUNT, "A day's missions must all be different kinds")
+	var differs := false
+	for d in range(2, 12):
+		if str(DailyMissions.generate("2026-01-%02d" % d)) != str(a):
+			differs = true
+	_assert(differs, "Different days must give different missions")
+
+	# A known set: play 3 runs, score 300 in Slash, merge 5 items.
+	SaveManager.set_daily_missions({"day": DailyMissions.today(), "list": [
+		{"type": DailyMissions.PLAY_ANY, "goal": 3, "mode": -1, "progress": 0, "reward": 40, "claimed": false},
+		{"type": DailyMissions.SCORE_MODE, "goal": 300, "mode": GameMode.Mode.SLASH, "progress": 0, "reward": 60, "claimed": false},
+		{"type": DailyMissions.MERGE_ITEMS, "goal": 5, "mode": -1, "progress": 0, "reward": 40, "claimed": false},
+	]})
+	DailyMissions.take_completed()
+	DailyMissions.record_run(GameMode.Mode.NORMAL, 5000, 10)
+	DailyMissions.record_run(GameMode.Mode.SLASH, 120)
+	var ms := DailyMissions.get_missions()
+	_assert(int(ms[0]["progress"]) == 2 and int(ms[1]["progress"]) == 120, "Runs must count, and only the matching game's score counts")
+	_assert(DailyMissions.claimable_count() == 0 and DailyMissions.claim(0) == 0, "Unfinished missions can't be claimed")
+	DailyMissions.record_run(GameMode.Mode.SLASH, 350)
+	_assert(DailyMissions.claimable_count() == 2, "Finishing missions must make them claimable")
+	_assert(DailyMissions.take_completed().size() == 2, "Completed missions must be announced once")
+	SaveManager.spend_cash(SaveManager.get_cash())
+	_assert(DailyMissions.claim(1) == 60 and SaveManager.get_cash() == 60, "Claiming must pay the reward")
+	_assert(DailyMissions.claim(1) == 0, "A mission can only be claimed once")
+	for i in range(5):
+		DailyMissions.add(DailyMissions.MERGE_ITEMS, 1)
+	_assert(DailyMissions.is_complete(DailyMissions.get_missions()[2]), "Merging on the island must count")
+	SaveManager.set_daily_missions({"day": "2000-01-01", "list": []})
+	_assert(DailyMissions.get_missions().size() == DailyMissions.COUNT and String(SaveManager.get_daily_missions()["day"]) == DailyMissions.today(), "A new day must bring new missions")
+	var modal := MissionsModal.new()
+	add_child(modal)
+	modal.open()
+	await get_tree().process_frame
+	_assert(modal._list.get_child_count() == DailyMissions.COUNT, "The Missions popup must list today's missions")
+	modal.queue_free()
+
+	# Forest challenges: a random mini-game per forest, each with its own target.
+	var seen := {}
+	for x in range(0, 16, 2):
+		for y in range(0, 16, 2):
+			seen[MergeBoard.forest_challenge_mode(Vector2i(x, y))] = true
+	_assert(seen.size() == 3, "Forest challenges must use all three mini-games")
+	_assert(MergeBoard.forest_challenge_mode(Vector2i(2, 4)) == MergeBoard.forest_challenge_mode(Vector2i(2, 4)), "A forest's challenge must not reroll")
+	_assert(MergeBoard.forest_challenge_target(GameMode.Mode.NORMAL) > MergeBoard.forest_challenge_target(GameMode.Mode.SLASH), "Each mini-game must have a target on its own scale")
+	_assert(MergeBoard.challenge_scene(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE and MergeBoard.challenge_scene(GameMode.Mode.SLASH) == SceneManager.SLASH_SCENE, "Challenges must open the right game")
+
+	SaveManager.set_daily_missions(prev_missions)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	DailyMissions.take_completed()

@@ -135,8 +135,9 @@ func refresh_language() -> void:
 	_title_label.text = Loc.t("merge.forest")
 	_body_label.text = Loc.t("forest.prompt")
 	_cancel_button.text = Loc.t("juice.cancel")
-	UITheme.set_button_content(_challenge_button, "play", Loc.t("forest.challenge"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
-	_challenge_label.text = Loc.t("forest.challenge_desc", [UITheme.format_number(MergeBoard.forest_challenge_target()), UITheme.format_number(Economy.forest_challenge_bonus(SaveManager.get_forests_cleared()))])
+	var mode := MergeBoard.forest_challenge_mode(_cell)
+	UITheme.set_button_content(_challenge_button, "play", Loc.t("forest.challenge", [GameMode.get_minigame_name(mode)]), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
+	_challenge_label.text = Loc.t("forest.challenge_desc", [UITheme.format_number(MergeBoard.forest_challenge_target(mode)), UITheme.format_number(Economy.forest_challenge_bonus(SaveManager.get_forests_cleared()))])
 	UITheme.set_button_content(_pay_button, "coin", UITheme.format_number(MergeBoard.forest_price()), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	_refresh_pay()
 

@@ -10,6 +10,8 @@ signal cash_changed(cash: int)
 signal merge_items_changed
 signal merge_land_changed
 signal progress_reset
+## Daily missions changed (progress, claims, or a new day's set). See DailyMissions.
+signal missions_changed
 
 const SAVE_PATH := "user://save_data.cfg"
 ## The game used to be called "Fruity-zer" and before that "Buah Merge". On desktop Godot keeps
@@ -36,6 +38,9 @@ const KEY_UNLOCKED_SKINS := "unlocked_skins"
 const SECTION_WALLET := "wallet"
 const KEY_CASH := "cash"
 const SECTION_MERGE := "merge"
+## Today's daily missions: {"day": "YYYY-MM-DD", "list": [{...}, ...]} (see DailyMissions).
+const SECTION_MISSIONS := "missions"
+const KEY_MISSIONS := "daily"
 ## Flat [x, y, level, x, y, level, ...] list of the boxes on the Merge Mode island.
 const KEY_MERGE_ITEMS := "items"
 const KEY_MERGE_STARTED := "started"
@@ -66,6 +71,7 @@ var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
+var _missions := {}
 
 
 func _ready() -> void:
@@ -96,6 +102,8 @@ func _load() -> void:
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
+		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
+		_missions = missions if missions is Dictionary else {}
 	else:
 		_high_score = 0
 		_frenzy_high_score = 0
@@ -115,6 +123,7 @@ func _load() -> void:
 		_merge_plots = [Vector2i.ZERO]
 		_forests_cleared = 0
 		_merge_tutorial_done = false
+		_missions = {}
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -148,6 +157,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
+	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
 	_config.save(SAVE_PATH)
 
 
@@ -191,12 +201,14 @@ func reset_progress() -> void:
 	_merge_plots = [Vector2i.ZERO]
 	_forests_cleared = 0
 	_merge_tutorial_done = false
+	_missions = {}
 	_language = keep_language
 	_sfx_enabled = keep_sfx
 	_save()
 	cash_changed.emit(_cash)
 	merge_land_changed.emit()
 	merge_items_changed.emit()
+	missions_changed.emit()
 	progress_reset.emit()
 
 
@@ -459,6 +471,16 @@ static func _pack_merge_items(items: Dictionary) -> PackedInt32Array:
 	return out
 
 ## The 8x8 land plots the player owns (always includes the free starting plot (0, 0)).
+func get_daily_missions() -> Dictionary:
+	return _missions.duplicate(true)
+
+
+func set_daily_missions(data: Dictionary) -> void:
+	_missions = data.duplicate(true)
+	_save()
+	missions_changed.emit()
+
+
 func is_merge_tutorial_done() -> bool:
 	return _merge_tutorial_done
 

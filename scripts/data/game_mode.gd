@@ -23,6 +23,11 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.normal")
 
 
+## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash").
+static func get_minigame_name(mode: int) -> String:
+	return Loc.t("minigame.%d" % clampi(mode, 0, 2))
+
+
 static func get_badge_text(mode: Mode) -> String:
 	match mode:
 		Mode.FRENZY:

@@ -26,9 +26,14 @@ const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
 ## one for free plus a bonus. Both grow with every forest already cleared.
 const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
-const FOREST_CHALLENGE_BASE := 150
-const FOREST_CHALLENGE_STEP := 50
-const FOREST_CHALLENGE_MAX := 800
+## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
+## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
+const FOREST_CHALLENGE_TARGETS := {
+	0: [600, 150, 2500],  # Normal falling-fruit run
+	1: [300, 75, 1200],  # Frenzy
+	2: [150, 50, 800],  # Slash
+}
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice
 ## Stands in range. Several stack (bonuses add up).
@@ -95,8 +100,9 @@ static func forest_clear_price(forests_cleared: int) -> int:
 	return FOREST_BASE_PRICE + FOREST_PRICE_STEP * maxi(forests_cleared, 0)
 
 
-static func forest_challenge_target(forests_cleared: int) -> int:
-	return mini(FOREST_CHALLENGE_BASE + FOREST_CHALLENGE_STEP * maxi(forests_cleared, 0), FOREST_CHALLENGE_MAX)
+static func forest_challenge_target(forests_cleared: int, mode: int = GameMode.Mode.SLASH) -> int:
+	var t: Array = FOREST_CHALLENGE_TARGETS.get(mode, FOREST_CHALLENGE_TARGETS[GameMode.Mode.SLASH])
+	return mini(int(t[0]) + int(t[1]) * maxi(forests_cleared, 0), int(t[2]))
 
 
 ## Bonus cash for beating a forest challenge: the price the player didn't have to pay.
