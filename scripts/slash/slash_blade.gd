@@ -179,17 +179,20 @@ func _draw_ribbon(max_half_width: float, base_color: Color) -> void:
 		col.a = base_color.a * life_t
 		colors.append(col)
 
+	# Build the ribbon as an explicit triangle strip. draw_polygon() triangulates each quad and
+	# fails on the self-intersecting or zero-area quads a sharp turn or a tapered end produces.
+	var points := PackedVector2Array()
+	var point_colors := PackedColorArray()
+	for i in range(n):
+		points.append(left_pts[i])
+		points.append(right_pts[i])
+		point_colors.append(colors[i])
+		point_colors.append(colors[i])
+	var indices := PackedInt32Array()
 	for i in range(n - 1):
-		var quad := PackedVector2Array([
-			left_pts[i],
-			left_pts[i + 1],
-			right_pts[i + 1],
-			right_pts[i],
-		])
-		var qcols := PackedColorArray([
-			colors[i],
-			colors[i + 1],
-			colors[i + 1],
-			colors[i],
-		])
-		draw_polygon(quad, qcols)
+		var l0 := i * 2
+		var r0 := l0 + 1
+		var l1 := l0 + 2
+		var r1 := l0 + 3
+		indices.append_array([l0, l1, r1, l0, r1, r0])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, point_colors)

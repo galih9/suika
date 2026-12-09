@@ -8,7 +8,6 @@ const REAL_LOAD_WEIGHT := 0.25
 const HOP_FRUIT_COUNT := 5
 const HOP_SIZE := 72.0
 
-@onready var _column: VBoxContainer = %Column
 @onready var _fruit_row: Control = %FruitRow
 @onready var _hint_label: Label = %HintLabel
 @onready var _progress_bar: ProgressBar = %ProgressBar

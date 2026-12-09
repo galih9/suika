@@ -226,7 +226,7 @@ func _tick_spawner(delta: float) -> void:
 
 func _queue_next_wave() -> void:
 	wave_number += 1
-	var item_count := 1 if wave_number == 1 else _rng.randi_range(2, mini(3 + wave_number / 3, 5))
+	var item_count := 1 if wave_number == 1 else _rng.randi_range(2, mini(3 + floori(wave_number / 3.0), 5))
 	if wave_number == 1 and _rng.randf() < 0.65:
 		item_count = 2
 
