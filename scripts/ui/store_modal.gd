@@ -19,6 +19,9 @@ var _rows: Array[Dictionary] = []
 var _row_of := {}  # Item id -> its row
 var _tab_buttons: Array[Button] = []
 var _tab := 0
+var _group_row: HBoxContainer  # Chips for the tab's groups (only tabs with "groups").
+var _group_buttons: Array[Button] = []
+var _group := 0
 var _scroll: TouchScroll
 var _is_open: bool = false
 
@@ -106,6 +109,9 @@ func _build() -> void:
 		)
 		tabs.add_child(tb)
 		_tab_buttons.append(tb)
+	_group_row = HBoxContainer.new()
+	_group_row.add_theme_constant_override("separation", 6)
+	col.add_child(_group_row)
 	_scroll = TouchScroll.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(0.0, 520.0)
@@ -193,6 +199,8 @@ func _refresh_rows() -> void:
 
 ## Second line of a row: what the item does, or its level for items that merge.
 static func _row_detail(level: int) -> String:
+	if Economy.DECOR_BEAUTY.has(level):
+		return Loc.t("store.desc_%d" % level) + " · " + Loc.t("beauty.deco", [int(Economy.DECOR_BEAUTY[level])])
 	if Economy.ITEM_PRICES.has(level):
 		return Loc.t("store.desc_%d" % level)
 	return Loc.t("store.level", [MergeBoard.tier_of(level) + 1])
@@ -219,9 +227,14 @@ func _on_buy_pressed(level: int) -> void:
 
 
 ## Shows one tab's items (see Economy.STORE_TABS).
-func select_tab(index: int) -> void:
+func select_tab(index: int, group: int = 0) -> void:
 	_tab = clampi(index, 0, Economy.STORE_TABS.size() - 1)
 	var shown: Array = Economy.STORE_TABS[_tab]["items"]
+	var groups: Array = Economy.STORE_TABS[_tab].get("groups", [])
+	_group = clampi(group, 0, maxi(groups.size() - 1, 0))
+	if not groups.is_empty():
+		shown = groups[_group]["items"]
+	_build_group_chips(groups)
 	for item_id in _row_of.keys():
 		(_row_of[item_id]["panel"] as Control).visible = shown.has(item_id)
 	for i in range(_tab_buttons.size()):
@@ -239,13 +252,49 @@ func get_tab() -> int:
 	return _tab
 
 
+func get_group() -> int:
+	return _group
+
+
+func _build_group_chips(groups: Array) -> void:
+	if _group_row == null:
+		return
+	for b in _group_buttons:
+		b.queue_free()
+	_group_buttons.clear()
+	_group_row.visible = not groups.is_empty()
+	for g in range(groups.size()):
+		var chip := Button.new()
+		chip.custom_minimum_size = Vector2(0.0, 48.0)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.focus_mode = Control.FOCUS_NONE
+		chip.clip_text = true
+		if g == _group:
+			UITheme.style_chunky_button(chip, UITheme.GREEN, UITheme.GREEN_SHADOW, Color.WHITE, 18, 18)
+		else:
+			UITheme.style_secondary_button(chip, 18, 18)
+		chip.text = Loc.t(groups[g]["key"])
+		var tab := _tab
+		chip.pressed.connect(func() -> void:
+			AudioManager.play_click()
+			select_tab(tab, g)
+		)
+		_group_row.add_child(chip)
+		_group_buttons.append(chip)
+
+
 ## Switches to the item's tab and scrolls its row into view.
 func focus_item(item_id: int) -> void:
 	if not _row_of.has(item_id):
 		return
 	var tab := Economy.store_tab_of(item_id)
-	if tab != _tab:
-		select_tab(tab)
+	var group := 0
+	var groups: Array = Economy.STORE_TABS[tab].get("groups", [])
+	for g in range(groups.size()):
+		if (groups[g]["items"] as Array).has(item_id):
+			group = g
+	if tab != _tab or group != _group:
+		select_tab(tab, group)
 	await get_tree().process_frame
 	if is_instance_valid(_scroll):
 		_scroll.ensure_control_visible(_row_of[item_id]["panel"])
@@ -271,7 +320,7 @@ func refresh_language() -> void:
 	_title_label.text = Loc.t("store.title")
 	_subtitle_label.text = Loc.t("store.subtitle")
 	_done_button.text = Loc.t("skin.done")
-	select_tab(_tab)
+	select_tab(_tab, _group)
 	_refresh_rows()
 
 

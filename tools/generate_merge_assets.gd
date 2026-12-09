@@ -1281,12 +1281,12 @@ func _make_pine_tree() -> Image:
 # cats.png: CAT_COLUMNS columns x 5 rows (one per cat) of 24x20 frames, feet at frame pixel
 # (12, 17). Columns: 0-3 walking towards the viewer (down-right), 4-7 walking away (up-right),
 # 8 standing, 9 standing with the head down to a cup, 10 sitting, 11 sitting and lapping from a
-# cup. Everything faces right; the game mirrors frames to go left. Four-legged iso cats, after
+# cup, 12 curled up asleep (on a bench), 13 drinking water with the head down (at a fountain). Everything faces right; the game mirrors frames to go left. Four-legged iso cats, after
 # the reference walk cycles kiki shared, with a soft shadow under them.
 
 const CAT_W := 24
 const CAT_H := 20
-const CAT_COLUMNS := 12
+const CAT_COLUMNS := 14
 const CATS := [
 	{"fur": "#F2A24A", "mark": "#C8742A", "belly": "#FFE3C2", "collar": "#4FA6E2", "eyes": "#2B2B33", "style": "tabby"},
 	{"fur": "#4A4A5C", "mark": "#35353F", "belly": "#5C5C70", "collar": "#F2545B", "eyes": "#FFD84A", "style": "plain"},
@@ -1319,6 +1319,10 @@ func _cat_frame(c: Dictionary, col: int) -> Image:
 		_cat_walk(img, pal, col % 4, col >= 4, 0)
 	elif col == 8 or col == 9:
 		_cat_walk(img, pal, -1, false, 3 if col == 9 else 0)
+	elif col == 12:
+		_cat_loaf(img, pal)
+	elif col == 13:
+		_cat_walk(img, pal, -1, false, 3, false)
 	else:
 		_cat_sit(img, pal, col == 11)
 	_outline_outside(img, Color("#2A1F1A"))
@@ -1336,7 +1340,7 @@ func _cat_frame(c: Dictionary, col: int) -> Image:
 
 ## A cat on all fours facing right. walk = 0..3 (step of the walk cycle) or -1 standing still;
 ## away = seen from behind (walking up the screen); head_down lowers the head to drink.
-func _cat_walk(img: Image, p: Dictionary, walk: int, away: bool, head_down: int) -> void:
+func _cat_walk(img: Image, p: Dictionary, walk: int, away: bool, head_down: int, cup := true) -> void:
 	var fur: Color = p["fur"]
 	var dark: Color = p["dark"]
 	var belly: Color = p["belly"]
@@ -1410,7 +1414,7 @@ func _cat_walk(img: Image, p: Dictionary, walk: int, away: bool, head_down: int)
 		if head_down == 0:
 			_rect(img, hx + 1, hy + 6, hx + 3, hy + 6, p["collar"])
 			_put(img, hx + 2, hy + 7, Color("#FFD84A"))
-	if head_down > 0:
+	if head_down > 0 and cup:
 		_cup(img, 20, 13)
 
 
@@ -1468,6 +1472,39 @@ func _cat_sit(img: Image, p: Dictionary, lapping: bool) -> void:
 	_put(img, hx + 3, hy + 4, p["pink"])
 	if lapping:
 		_cup(img, 19, 10)
+
+
+## Curled up asleep: a round loaf with the tail wrapped round, eyes shut, and a little "z".
+func _cat_loaf(img: Image, p: Dictionary) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	for y in range(10, 17):
+		var w: int = [4, 6, 7, 7, 7, 7, 6][y - 10]
+		_rect(img, 12 - w, y, 11 + w, y, fur)
+	_rect(img, 6, 16, 17, 16, dark)
+	# Tail round the front.
+	_rect(img, 7, 15, 13, 15, p["mark"] if p["style"] != "plain" else dark)
+	if p["style"] == "tabby":
+		for x in [9, 12, 15]:
+			_put(img, x, 11, p["mark"])
+	elif p["style"] == "calico":
+		_rect(img, 7, 11, 9, 12, p["mark"])
+		_rect(img, 14, 12, 15, 13, Color("#3A3A48"))
+	# Head tucked in on the right.
+	_rect(img, 14, 9, 18, 13, fur)
+	_put(img, 14, 8, fur)
+	_put(img, 18, 8, fur)
+	_put(img, 14, 9, p["pink"])
+	_put(img, 18, 9, p["pink"])
+	_rect(img, 15, 11, 15, 11, Color("#2B2B33"))
+	_rect(img, 17, 11, 17, 11, Color("#2B2B33"))
+	_put(img, 16, 12, p["pink"])
+	# z z
+	_rect(img, 19, 3, 21, 3, Color("#FFFFFF"))
+	_put(img, 20, 4, Color("#FFFFFF"))
+	_rect(img, 19, 5, 21, 5, Color("#FFFFFF"))
+	_rect(img, 21, 0, 22, 0, Color("#FFFFFF"))
+	_rect(img, 21, 1, 22, 1, Color("#FFFFFF"))
 
 
 ## A small juice cup with a straw, top-left corner at (x, y).

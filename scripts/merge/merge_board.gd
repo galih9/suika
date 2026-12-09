@@ -135,6 +135,9 @@ var _drag_item: Sprite2D
 var _drag_from := Vector2i(-1, -1)
 var _hover_cell := Vector2i(-1, -1)  # Where the dragged item would land (its anchor).
 var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragging.
+## An item being dragged in from the stash (not on the island yet), and where it would land.
+var _ext_drag: Sprite2D
+var _ext_cell := NO_CELL
 var _drag_offset := Vector2.ZERO
 var _press_screen := Vector2.ZERO
 var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) pressed: tap, no drag.
@@ -364,20 +367,67 @@ func supports_for(anchor: Vector2i) -> Dictionary:
 	return out
 
 
+## Garden beauty points around the Juice Stand at `anchor`: every decoration (see
+## Economy.DECOR_BEAUTY) with a tile within BEAUTY_RADIUS of the stand's tiles counts.
+func beauty_of(anchor: Vector2i) -> int:
+	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
+		return 0
+	var id := int(_items[anchor].get_meta("level"))
+	var stand := footprint(anchor, id)
+	var points := 0
+	for a in _items.keys():
+		var did := int(_items[a].get_meta("level"))
+		if not Economy.DECOR_BEAUTY.has(did):
+			continue
+		var near := false
+		for c in footprint(a, did):
+			for t in stand:
+				if maxi(absi(c.x - t.x), absi(c.y - t.y)) <= Economy.BEAUTY_RADIUS:
+					near = true
+					break
+			if near:
+				break
+		if near:
+			points += int(Economy.DECOR_BEAUTY[did])
+	return points
+
+
+## Juice stands a decoration at `anchor` makes prettier (within BEAUTY_RADIUS of it).
+func stands_beautified(anchor: Vector2i) -> int:
+	if not _items.has(anchor):
+		return 0
+	var deco := footprint(anchor, int(_items[anchor].get_meta("level")))
+	var n := 0
+	for a in _items.keys():
+		var id := int(_items[a].get_meta("level"))
+		if not is_juice_stand(id):
+			continue
+		var near := false
+		for t in footprint(a, id):
+			for c in deco:
+				if maxi(absi(c.x - t.x), absi(c.y - t.y)) <= Economy.BEAUTY_RADIUS:
+					near = true
+			if near:
+				break
+		if near:
+			n += 1
+	return n
+
+
 ## What one juice from the stand at `anchor` is worth, as a multiple of the base price (support
-## items only help Juice Stands).
+## items and garden beauty only help Juice Stands).
 func juice_multiplier(anchor: Vector2i) -> float:
 	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
 		return 1.0
 	var s := supports_for(anchor)
-	return 1.0 + Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0))
+	return 1.0 + Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0)) + Economy.beauty_bonus(beauty_of(anchor))
 
 
 ## How strongly the stand at `anchor` draws customers (1 = normal).
 func customer_weight(anchor: Vector2i) -> float:
 	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
 		return 1.0
-	return 1.0 + Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0))
+	return 1.0 + Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0)) + Economy.beauty_bonus(beauty_of(anchor))
 
 
 ## Juice stands the support item at `anchor` reaches.
@@ -1020,6 +1070,15 @@ func _draw() -> void:
 	elif _area_time > 0.0 and _items.has(_area_anchor):
 		_draw_support_area(_area_anchor, int(_items[_area_anchor].get_meta("level")), clampf(_area_time / 0.5, 0.0, 1.0))
 
+	if _ext_drag != null:
+		var eid := int(_ext_drag.get_meta("level"))
+		var ok := _fits(_ext_cell, eid, [])
+		var epulse := 0.5 + 0.5 * sin(_time * 8.0)
+		for c in footprint(_ext_cell, eid):
+			if has_cell(c):
+				_draw_diamond(cell_to_local(c), Color(1.0, 1.0, 1.0, 0.3 + 0.15 * epulse) if ok else Color(1.0, 0.35, 0.35, 0.35))
+		if ok and is_support(eid):
+			_draw_support_area(_ext_cell, eid, 1.0)
 	if _drag_item == null:
 		return
 	# Gold light on every tile holding a box the dragged one can merge with.
@@ -1328,6 +1387,63 @@ func _settle(item: Sprite2D, cell: Vector2i) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(item, "position", footprint_center(cell, int(item.get_meta("level"))), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(item, "scale", Vector2.ONE, 0.12)
+
+
+# --- Dragging in from the stash --------------------------------------------------------------
+# The scene's stash buttons keep the touch while it's dragged, so they forward it here in screen
+# (canvas) coordinates.
+
+func begin_stash_drag(item_id: int, screen_pos: Vector2) -> void:
+	end_stash_drag()
+	_ext_drag = Sprite2D.new()
+	_ext_drag.texture = item_texture(item_id)
+	_ext_drag.centered = false
+	_ext_drag.offset = -item_anchor(_ext_drag.texture)
+	_ext_drag.set_meta("level", item_id)
+	_ext_drag.z_index = 10
+	_ext_drag.scale = Vector2(1.15, 1.15)
+	_ext_drag.modulate = Color(1, 1, 1, 0.9)
+	_items_layer.add_child(_ext_drag)
+	AudioManager.play_pop(1.1)
+	move_stash_drag(screen_pos)
+
+
+func move_stash_drag(screen_pos: Vector2) -> void:
+	if _ext_drag == null:
+		return
+	var p := get_global_transform_with_canvas().affine_inverse() * screen_pos
+	_ext_drag.position = p + Vector2(0.0, 4.0)
+	_ext_cell = _drop_anchor(p, int(_ext_drag.get_meta("level")))
+	queue_redraw()
+
+
+## Whether the stash item being dragged would fit where it is now.
+func stash_drag_fits() -> bool:
+	return _ext_drag != null and _fits(_ext_cell, int(_ext_drag.get_meta("level")), [])
+
+
+## Drops the stash item: puts it on the island where it is if it fits. Returns the anchor it was
+## placed at, or NO_CELL (then it stays in the stash).
+func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
+	if _ext_drag == null:
+		return NO_CELL
+	move_stash_drag(screen_pos)
+	var id := int(_ext_drag.get_meta("level"))
+	var at := _ext_cell if _fits(_ext_cell, id, []) else NO_CELL
+	end_stash_drag()
+	if at != NO_CELL:
+		var items := SaveManager.get_merge_items()
+		items[at] = id
+		SaveManager.set_merge_items(items)
+	return at
+
+
+func end_stash_drag() -> void:
+	if _ext_drag != null:
+		_ext_drag.queue_free()
+	_ext_drag = null
+	_ext_cell = NO_CELL
+	queue_redraw()
 
 
 func _cancel_drag() -> void:

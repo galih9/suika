@@ -3,8 +3,23 @@ extends Node
 var _failures: Array[String] = []
 
 
+## The tests change the real save as they go. The whole file is copied aside first and put back
+## at the end, so a test that stops half-way can't leave the player's island or cash changed. If
+## a run was killed before it could put it back, the copy from that run is kept (it's the real
+## save) and restored this time.
+const SAVE_BACKUP := "user://save_data.test_backup.cfg"
+
+
 func _ready() -> void:
+	if not FileAccess.file_exists(SAVE_BACKUP) and FileAccess.file_exists(SaveManager.SAVE_PATH):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SaveManager.SAVE_PATH), ProjectSettings.globalize_path(SAVE_BACKUP))
 	call_deferred("_run_all")
+
+
+func _restore_real_save() -> void:
+	if FileAccess.file_exists(SAVE_BACKUP):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_BACKUP), ProjectSettings.globalize_path(SaveManager.SAVE_PATH))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_BACKUP))
 
 
 func _assert(cond: bool, msg: String) -> void:
@@ -56,11 +71,13 @@ func _run_all() -> void:
 	await _test_new_decorations_and_tester_tools()
 	await _test_stash_and_box_rewards()
 	_test_cat_walk_frames()
+	await _test_decorating_and_beauty()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
 	await get_tree().process_frame
 	await get_tree().process_frame
+	_restore_real_save()
 
 	if _failures.is_empty():
 		print("ALL CHECKS PASSED")
@@ -2667,7 +2684,7 @@ func _test_stash_and_box_rewards() -> void:
 ## walking cat steps through the right one, mirrored when heading left.
 func _test_cat_walk_frames() -> void:
 	var sheet: Texture2D = MergeCustomers.SHEET
-	_assert(sheet.get_width() == MergeCustomers.COLUMNS * 24 and sheet.get_height() == MergeCustomers.VARIANTS * 20, "cats.png must hold 12 frames of 24x20 for each of the 5 cats")
+	_assert(sheet.get_width() == MergeCustomers.COLUMNS * 24 and sheet.get_height() == MergeCustomers.VARIANTS * 20, "cats.png must hold 14 frames of 24x20 for each of the 5 cats")
 	var mc := MergeCustomers.new()
 	var s := Sprite2D.new()
 	s.hframes = MergeCustomers.COLUMNS
@@ -2687,3 +2704,89 @@ func _test_cat_walk_frames() -> void:
 	_assert(frames.size() == 4, "The walk must cycle through 4 steps")
 	s.free()
 	mc.free()
+
+
+## Decorating: stash items drag onto a chosen tile, decorations near a Juice Stand add garden
+## beauty (more customers and cash), cats rest at benches and fountains, and the Store's
+## Decoration tab is split into groups.
+func _test_decorating_and_beauty() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_stash := SaveManager.get_stash()
+	var prev_cash := SaveManager.get_cash()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	var stand := Vector2i(2, 2)
+	SaveManager.set_merge_items({stand: MergeBoard.JUICE_STAND + 2, Vector2i(6, 6): MergeBoard.BUSH}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.3).timeout
+	var board: MergeBoard = scene._board
+	_assert(board.beauty_of(stand) == 0 and is_equal_approx(board.juice_multiplier(stand), 1.0), "A bare stand has no garden beauty")
+
+	# Drag a fountain from the stash onto a chosen spot.
+	SaveManager.add_to_stash(MergeBoard.FOUNTAIN)
+	await get_tree().process_frame
+	var target := Vector2i(3, 0)
+	var screen := board.get_global_transform_with_canvas() * board.footprint_center(target, MergeBoard.FOUNTAIN)
+	board.begin_stash_drag(MergeBoard.FOUNTAIN, screen)
+	_assert(board.stash_drag_fits(), "The fountain must fit on the empty tiles it's dragged over")
+	_assert(scene.drop_stash_item(MergeBoard.FOUNTAIN, screen), "Dropping a stash item on free tiles must place it")
+	var items := SaveManager.get_merge_items()
+	_assert(int(items.get(target, -1)) == MergeBoard.FOUNTAIN and not SaveManager.get_stash().has(MergeBoard.FOUNTAIN), "The fountain must land exactly where it was dropped and leave the stash")
+	SaveManager.add_to_stash(MergeBoard.BENCH)
+	var on_stand := board.get_global_transform_with_canvas() * board.footprint_center(stand, MergeBoard.JUICE_STAND + 2)
+	board.begin_stash_drag(MergeBoard.BENCH, on_stand)
+	_assert(not board.stash_drag_fits(), "A taken tile must not accept the dragged item")
+	_assert(not scene.drop_stash_item(MergeBoard.BENCH, on_stand) and SaveManager.get_stash().has(MergeBoard.BENCH), "Dropping on a taken tile keeps the item in the stash")
+	_assert(scene.place_from_stash(MergeBoard.BENCH), "A tap still places a stash item on a free spot")
+	await get_tree().process_frame
+
+	# Garden beauty.
+	var pts := board.beauty_of(stand)
+	_assert(pts >= int(Economy.DECOR_BEAUTY[MergeBoard.FOUNTAIN]), "A fountain next to a stand must add its beauty")
+	_assert(board.juice_multiplier(stand) > 1.0 and board.customer_weight(stand) > 1.0, "Beauty must raise a stand's pay and how many cats come")
+	_assert(board.stands_beautified(target) == 1, "The fountain must report the stand it makes prettier")
+	_assert(is_equal_approx(Economy.beauty_bonus(999), Economy.BEAUTY_STEP * Economy.BEAUTY_MAX_POINTS), "Beauty must be capped")
+
+	# Cats rest at the fountain on the way home.
+	var cust: MergeCustomers = board._customers
+	_assert(cust.try_spawn(), "A cat must come to the stand")
+	var c: Dictionary = cust._customers[cust._customers.size() - 1]
+	c["state"] = "leave"
+	cust._maybe_rest(c, 1.0)
+	_assert(String(c["state"]) == "to_rest", "A cat heading home must be able to stop at a fountain or bench")
+	for i in range(600):
+		cust._update(c, 0.05)
+		if String(c["state"]) == "rest":
+			break
+	_assert(String(c["state"]) == "rest", "The cat must reach its resting spot")
+	var col := (c["sprite"] as Sprite2D).frame % MergeCustomers.COLUMNS
+	_assert(col == MergeCustomers.SLEEP or col == MergeCustomers.DRINK_WATER or col == MergeCustomers.STAND, "A resting cat naps or drinks")
+
+	# Store groups.
+	var deco_tab := Economy.store_tab_of(MergeBoard.FOUNTAIN)
+	var groups: Array = Economy.STORE_TABS[deco_tab].get("groups", [])
+	var in_groups: Array = []
+	for g in groups:
+		in_groups.append_array(g["items"])
+	in_groups.sort()
+	var all_deco: Array = (Economy.STORE_TABS[deco_tab]["items"] as Array).duplicate()
+	all_deco.sort()
+	_assert(groups.size() >= 3 and in_groups == all_deco, "The Decoration tab's groups must hold every decoration exactly once")
+	var store := StoreModal.new()
+	add_child(store)
+	await get_tree().process_frame
+	store.focus_item(MergeBoard.FOUNTAIN)
+	await get_tree().process_frame
+	_assert(store.get_tab() == deco_tab and (groups[store.get_group()]["items"] as Array).has(MergeBoard.FOUNTAIN), "Focusing an item must open its group")
+	store.queue_free()
+
+	scene.queue_free()
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	SaveManager.set_merge_items(prev_items, true)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	await get_tree().process_frame

@@ -8,13 +8,15 @@ extends Node
 ## 24x20 frames (see tools/generate_merge_assets.gd): a 4-step walk towards the viewer, a 4-step
 ## walk away, stand, stand + drink, sit, sit + drink. Frames face right and are mirrored for left.
 ## (The earlier human sheet, customers.png, has a different layout and isn't used any more.)
+## After paying, a cat may stop at a free Bench for a nap or at a Fountain for a drink before
+## going home (columns 12 asleep and 13 drinking water).
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
 signal paid(amount: int, local_pos: Vector2)
 
 const SHEET := preload("res://assets/merge/cats.png")
-const COLUMNS := 12
+const COLUMNS := 14
 const VARIANTS := 5
 const WALK_FRONT := 0  # 4 frames, walking down the screen.
 const WALK_BACK := 4  # 4 frames, walking up the screen.
@@ -22,6 +24,16 @@ const STAND := 8
 const STAND_DRINK := 9
 const SIT := 10
 const SIT_DRINK := 11
+const SLEEP := 12
+const DRINK_WATER := 13
+## Places to rest on the way home: [u, v, z, ground u, ground v] in iso units from the item's
+## footprint centre (z > 0: up on the seat, asleep; 0: standing at the water, drinking).
+const REST_SPOTS := {
+	MergeBoard.BENCH: [[0.0, -0.3, 5.0, 0.0, 3.5]],
+	MergeBoard.FOUNTAIN: [[8.0, 1.0, 0.0, 8.0, 1.0], [1.0, 8.0, 0.0, 1.0, 8.0]],
+}
+const REST_CHANCE := 0.6
+const REST_TIME := 7.0
 const WALK_FPS := 8.0
 const FRAME_ANCHOR := Vector2(12.0, 17.0)  # Feet (or seat) pixel of a frame.
 
@@ -241,6 +253,54 @@ func _hop(s: Sprite2D, c: Dictionary, t: float) -> void:
 	s.offset = -FRAME_ANCHOR + Vector2(0.0, roundf(at.y - sort_y - sin(t * PI) * HOP_HEIGHT))
 
 
+func _rest_taken(item: Sprite2D, spot: int) -> bool:
+	for c in _customers:
+		if c.get("rest_item") == item and int(c.get("rest_spot", -1)) == spot and ["to_rest", "rest"].has(c["state"]):
+			return true
+	return false
+
+
+## A free bench seat or fountain spot near `from` (board-local), as [item, spot], or [].
+func _free_rest_spot(from: Vector2) -> Array:
+	var best: Array = []
+	var best_d := INF
+	for item in _board.get_item_sprites():
+		var id := int(item.get_meta("level"))
+		if not REST_SPOTS.has(id) or item.z_index > 0:
+			continue
+		var spots: Array = REST_SPOTS[id]
+		for i in range(spots.size()):
+			if _rest_taken(item, i):
+				continue
+			var d: float = (item as Sprite2D).position.distance_squared_to(from)
+			if d < best_d:
+				best_d = d
+				best = [item, i]
+	return best
+
+
+func _rest_ok(c: Dictionary) -> bool:
+	var item: Variant = c.get("rest_item")
+	return is_instance_valid(item) and not (item as Node).is_queued_for_deletion() 		and REST_SPOTS.has(int((item as Sprite2D).get_meta("level"))) and (item as Sprite2D).z_index == 0
+
+
+func _rest_spot(c: Dictionary) -> Array:
+	return REST_SPOTS[int((c["rest_item"] as Sprite2D).get_meta("level"))][int(c["rest_spot"])]
+
+
+static func _iso(u: float, v: float, z: float = 0.0) -> Vector2:
+	return Vector2(2.0 * u - 2.0 * v, u + v - z)
+
+
+## How many cats are napping on a bench or drinking at a fountain right now.
+func resting_count() -> int:
+	var n := 0
+	for c in _customers:
+		if String(c["state"]) == "rest":
+			n += 1
+	return n
+
+
 func _is_taken(item: Sprite2D, seat: int) -> bool:
 	for c in _customers:
 		if c["item"] == item and int(c["seat"]) == seat and ["hop_out", "walk_in", "drink", "inside"].has(c["state"]):
@@ -335,6 +395,33 @@ func _update(c: Dictionary, delta: float) -> void:
 				SaveManager.add_cash(amount)
 				paid.emit(amount, at - Vector2(0.0, 18.0))
 				_leave(c, item.position + seat_ground(_seat(c)))
+				_maybe_rest(c)
+		"to_rest":
+			if not _rest_ok(c):
+				c["state"] = "leave"
+				return
+			var item: Sprite2D = c["rest_item"]
+			var spot := _rest_spot(c)
+			if _follow(c, s, item.position + _iso(spot[3], spot[4]), delta):
+				_settle_rest(c, s)
+		"rest":
+			var t := float(c["t"])
+			if not _rest_ok(c) or t >= float(c.get("rest_time", REST_TIME)):
+				var back: Vector2 = s.global_position
+				var ground := s.position
+				if _rest_ok(c):
+					var spot := _rest_spot(c)
+					ground = (c["rest_item"] as Sprite2D).position + _iso(spot[3], spot[4])
+				else:
+					ground = _board.get_items_layer().to_local(back)
+				_leave(c, ground)
+				return
+			if float(_rest_spot(c)[2]) > 0.0:
+				# Napping: breathe in and out.
+				s.scale = Vector2(1.0 + 0.04 * sin(t * 2.5), 1.0 - 0.04 * sin(t * 2.5))
+			else:
+				var lapping := fmod(t, 1.6) > 0.5
+				s.frame = int(c["variant"]) * COLUMNS + (DRINK_WATER if lapping else STAND)
 		"leave":
 			# Walk to just in front of the nearest bush, then jump into it.
 			var bushes := _bushes()
@@ -413,12 +500,47 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	c["t"] = 0.0
 
 
+## Sometimes a cat heading home stops at a free bench or fountain first.
+func _maybe_rest(c: Dictionary, chance: float = REST_CHANCE) -> void:
+	if randf() >= chance:
+		return
+	var s: Sprite2D = c["sprite"]
+	var spot := _free_rest_spot(s.position)
+	if spot.is_empty():
+		return
+	c["state"] = "to_rest"
+	c["rest_item"] = spot[0]
+	c["rest_spot"] = spot[1]
+	c["rest_time"] = REST_TIME * randf_range(0.8, 1.3)
+	c["t"] = 0.0
+
+
+## Arrives at a bench (hops up and curls up, moving with the bench) or a fountain (stands at the
+## water's edge facing in, and laps).
+func _settle_rest(c: Dictionary, s: Sprite2D) -> void:
+	var item: Sprite2D = c["rest_item"]
+	var spot := _rest_spot(c)
+	c["state"] = "rest"
+	c["t"] = 0.0
+	s.offset = -FRAME_ANCHOR
+	if float(spot[2]) > 0.0:
+		s.get_parent().remove_child(s)
+		item.add_child(s)
+		s.position = _iso(spot[0], spot[1], spot[2]) + Vector2(0.0, 2.0)
+		s.flip_h = randf() < 0.5
+		s.frame = int(c["variant"]) * COLUMNS + SLEEP
+	else:
+		s.flip_h = _iso(spot[0], spot[1]).x > 0.0  # Face in towards the water.
+		s.frame = int(c["variant"]) * COLUMNS + DRINK_WATER
+
+
 func _leave(c: Dictionary, from_local: Vector2) -> void:
 	var s: Sprite2D = c["sprite"]
 	if s.get_parent() != _board.get_items_layer():
 		s.get_parent().remove_child(s)
 		_board.get_items_layer().add_child(s)
 	s.position = from_local
+	s.scale = Vector2.ONE
 	s.frame = int(c["variant"]) * COLUMNS + STAND
 	c["state"] = "leave"
 	c["t"] = 0.0

@@ -15,6 +15,8 @@ var _card: PanelContainer
 var _icon: TextureRect
 var _title_label: Label
 var _body_label: Label
+var _beauty_label: Label
+var _beauty := -1  # Garden beauty points around the stand (-1: not shown, e.g. the Dojo).
 var _play_button: Button
 var _cancel_button: Button
 var _frenzy_button: Button
@@ -76,6 +78,12 @@ func _build() -> void:
 	_body_label.custom_minimum_size = Vector2(500, 0)
 	col.add_child(_body_label)
 
+	_beauty_label = UITheme.make_label("", 22, UITheme.GREEN_SHADOW, true)
+	_beauty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_beauty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_beauty_label.custom_minimum_size = Vector2(500, 0)
+	col.add_child(_beauty_label)
+
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 14)
 	col.add_child(buttons)
@@ -115,14 +123,23 @@ func refresh_language() -> void:
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
 	UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 32, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 32.0)
 	_frenzy_button.visible = not MergeBoard.is_dojo(_item_id)
+	_beauty_label.visible = _beauty >= 0
+	if _beauty > 0:
+		var pct := roundi(Economy.beauty_bonus(_beauty) * 100.0)
+		_beauty_label.text = Loc.t("beauty.stand", [pct])
+		_beauty_label.add_theme_color_override("font_color", UITheme.GREEN_SHADOW)
+	elif _beauty == 0:
+		_beauty_label.text = Loc.t("beauty.stand_none", [roundi(Economy.beauty_bonus(Economy.BEAUTY_MAX_POINTS) * 100.0)])
+		_beauty_label.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
 
 
 ## Shows the popup for the tapped Juice Stand tier (its art and name).
-func open(item_id: int = MergeBoard.JUICE_STAND) -> void:
+func open(item_id: int = MergeBoard.JUICE_STAND, beauty: int = -1) -> void:
 	if _is_open:
 		return
 	_is_open = true
 	_item_id = item_id
+	_beauty = beauty if MergeBoard.is_juice_stand(item_id) else -1
 	refresh_language()
 	visible = true
 	AudioManager.play_click()

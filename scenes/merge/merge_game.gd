@@ -26,6 +26,8 @@ var _stash_bar: PanelContainer
 var _stash_title: Label
 var _stash_row: HBoxContainer
 var _stash_buttons := {}  # item id -> Button
+var _stash_press := {}  # The stash button being pressed: {"id", "at", "dragging"}
+const STASH_DRAG_SLOP := 14.0
 var _store_button: Button
 var _recenter_button: Button
 var _expand_button: Button
@@ -300,6 +302,7 @@ func _refresh_stash() -> void:
 		UITheme.style_secondary_button(btn, 18, 18)
 		btn.tooltip_text = Loc.t(MergeBoard.item_name_key(id))
 		btn.pressed.connect(place_from_stash.bind(id))
+		btn.gui_input.connect(_on_stash_button_input.bind(id, btn))
 		var icon := TextureRect.new()
 		icon.texture = MergeBoard.item_texture(id)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -336,6 +339,53 @@ func _position_stash_bar() -> void:
 	var vp_size := get_viewport_rect().size
 	var bottom_h := _bottom_margin.get_combined_minimum_size().y
 	_stash_bar.position = Vector2((vp_size.x - _stash_bar.size.x) * 0.5, vp_size.y - bottom_h - _stash_bar.size.y - 6.0)
+
+
+## Press a stash item and drag it onto the island to choose its spot (a tap still places it on
+## any free spot). The button keeps the touch while dragging, so it steers the board's preview.
+func _on_stash_button_input(event: InputEvent, item_id: int, btn: Button) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			_stash_press = {"id": item_id, "at": mb.global_position, "dragging": false}
+		elif not _stash_press.is_empty():
+			var was_dragging := bool(_stash_press["dragging"])
+			_stash_press = {}
+			if was_dragging:
+				btn.disabled = false
+				drop_stash_item(item_id, mb.global_position)
+	elif event is InputEventMouseMotion and not _stash_press.is_empty() and int(_stash_press["id"]) == item_id:
+		var pos := (event as InputEventMouseMotion).global_position
+		if not bool(_stash_press["dragging"]) and pos.distance_to(_stash_press["at"]) > STASH_DRAG_SLOP:
+			_stash_press["dragging"] = true
+			btn.disabled = true  # So letting go doesn't count as a tap.
+			_board.begin_stash_drag(item_id, pos)
+		elif bool(_stash_press["dragging"]):
+			_board.move_stash_drag(pos)
+
+
+## Lets go of a stash item dragged to `screen_pos`: it goes there if it fits. Returns true if it
+## was placed.
+func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
+	if not SaveManager.get_stash().has(item_id):
+		_board.end_stash_drag()
+		return false
+	var over_bar := _stash_bar.get_global_rect().has_point(screen_pos)
+	var at := MergeBoard.NO_CELL if over_bar else _board.drop_stash_drag(screen_pos)
+	_board.end_stash_drag()
+	if at == MergeBoard.NO_CELL:
+		if not over_bar:
+			AudioManager.play_pop(0.6)
+			_toasts.show_toast(Loc.t("merge.no_room_here"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.4, false)
+		return false
+	SaveManager.take_from_stash(item_id)
+	AudioManager.play_unlock()
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.count = 14
+	burst.position = _board.get_global_transform_with_canvas() * (_board.footprint_center(at, item_id) - Vector2(0.0, 10.0))
+	_fx_layer.add_child(burst)
+	return true
 
 
 func get_stash_button(item_id: int) -> Button:
@@ -412,7 +462,7 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
 	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id):
 		_play_item = item_id
-		_juice_modal.open(item_id)
+		_juice_modal.open(item_id, _board.beauty_of(cell))
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
 	elif MergeBoard.is_support(item_id):
@@ -422,6 +472,13 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		var sub := Loc.t("merge.boosting", [n]) if n > 0 else Loc.t("merge.boosting_none")
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id) + "
 " + sub, PixelIcons.get_icon("land"), UITheme.GREEN if n > 0 else UITheme.ORANGE, 2.2)
+	elif Economy.DECOR_BEAUTY.has(item_id):
+		# How pretty it makes the stands around it.
+		var pts := int(Economy.DECOR_BEAUTY[item_id])
+		var near := _board.stands_beautified(cell)
+		var line := Loc.t("beauty.deco", [pts]) + "
+" + (Loc.t("beauty.deco_stands", [near]) if near > 0 else Loc.t("beauty.deco_none", [Economy.BEAUTY_RADIUS]))
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), line, PixelIcons.get_icon("sparkle"), UITheme.GREEN if near > 0 else UITheme.ORANGE, 2.2)
 
 
 # --- Forests -----------------------------------------------------------------------------------

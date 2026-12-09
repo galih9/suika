@@ -41,6 +41,22 @@ const SUPPORT_RADIUS := {11: 2, 12: 2, 13: 1}  # Toilet, Cherry Blossom, Trash C
 const TOILET_CUSTOMER_BONUS := 0.5  # +50% chance a new customer picks that stand
 const CHERRY_JUICE_BONUS := 0.5  # +50% cash per juice
 const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
+## Garden beauty: decorations within BEAUTY_RADIUS tiles of a Juice Stand add their points; each
+## point brings BEAUTY_STEP more customers and cash per juice there, up to BEAUTY_MAX_POINTS.
+const DECOR_BEAUTY := {
+	15: 1, 24: 1, 22: 1, 28: 1,  # Hedge, Fence, Pine, Bamboo
+	23: 2, 25: 2, 27: 2, 19: 2, 20: 2, 21: 2,  # Flower Bed, Bench, Stone Lantern, Vending Machines
+	26: 5, 18: 5,  # Fountain, Fishpond
+}
+const BEAUTY_RADIUS := 2
+const BEAUTY_STEP := 0.04
+const BEAUTY_MAX_POINTS := 10
+
+
+static func beauty_bonus(points: int) -> float:
+	return BEAUTY_STEP * float(clampi(points, 0, BEAUTY_MAX_POINTS))
+
+
 ## Flat Store prices of the items that don't merge.
 const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30}
 ## Cash a customer pays after training inside each Dojo tier.
@@ -51,10 +67,16 @@ const DOJO_PAY: Array[int] = [3, 5]
 const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_production", "items": [3, 16, 9]},  # Juice Table, Dojo, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
-	{"key": "store.tab_decoration", "items": [14, 15, 23, 24, 22, 28, 25, 27, 19, 20, 21, 26, 18]},  # Pathway, Hedge, Flower Bed, Fence, Pine, Bamboo, Bench, Stone Lantern, 3 Vending Machines, Fountain, Fishpond
+	# Decorations come in groups, chosen with a second row of chips under the tabs.
+	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18], "groups": [
+		{"key": "store.group_nature", "items": [15, 23, 22, 28]},  # Hedge, Flower Bed, Pine, Bamboo
+		{"key": "store.group_paths", "items": [14, 24]},  # Pathway, Fence
+		{"key": "store.group_furniture", "items": [25, 27, 19, 20, 21]},  # Bench, Stone Lantern, Vending Machines
+		{"key": "store.group_water", "items": [26, 18]},  # Fountain, Fishpond
+	]},
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 9, 11, 12, 13, 14, 15, 23, 24, 22, 28, 25, 27, 19, 20, 21, 26, 18]
+const STORE_ITEMS: Array[int] = [3, 16, 9, 11, 12, 13, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18]
 
 
 ## Index of the Store tab selling this item (-1 if none).
