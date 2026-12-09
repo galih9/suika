@@ -6,8 +6,14 @@ extends Node2D
 ## both into the next level, or onto a different item to swap places.
 ## The island is saved in SaveManager; the Store adds bought boxes through add_box_to_save().
 ## View: pinch or mouse wheel zooms, dragging empty space (or two fingers) pans around.
+## Land: the island is made of 8x8 plots. Plot (0, 0) is free; more are bought in expand mode,
+## one plot to the north (-y), south (+y), east (+x) or west (-x) of land already owned.
 
 signal merged(new_level: int, screen_pos: Vector2)
+## The board moved or zoomed (screen positions of plots changed).
+signal view_changed
+## The island grew; the scene should re-run its layout.
+signal land_changed
 
 const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/grass_a.png"),
@@ -23,7 +29,8 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 const TILE_HALF := Vector2(16.0, 8.0)  # Half a tile step on screen: (x, y) per grid unit.
 const TILE_ANCHOR := Vector2(16.0, 8.0)  # Tile image pixel that sits on the cell centre.
 const ITEM_ANCHOR := Vector2(16.0, 32.0)  # Item image pixel that sits on the cell centre.
-const GRID_SIZE := 8
+const GRID_SIZE := 8  # Tiles per side of one land plot.
+const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0)]
 
 const MAX_LEVEL := 2  # Zero-based: levels 0..2 (three boxes).
 const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
@@ -33,7 +40,7 @@ const GLOW_COLOR := Color(1.0, 0.86, 0.3)
 const BEAM_HEIGHT := 46.0
 
 ## Zoom limits, relative to the fit-to-screen scale the scene sets with set_view_base().
-const MIN_ZOOM := 0.6
+const MIN_ZOOM := 0.6  # Lowered automatically so a big island still fits on screen.
 const MAX_ZOOM := 2.5
 const WHEEL_STEP := 1.12
 
@@ -62,6 +69,11 @@ var _pinching := false
 var _pinch_dist := 0.0
 var _pinch_mid := Vector2.ZERO
 var _reset_from: Array = [1.0, Vector2.ZERO]
+var _min_zoom := MIN_ZOOM
+var _avail_size := Vector2.ZERO
+# Expand mode: show the plots that can be bought.
+var _expand_mode := false
+var _island_rect := Rect2()
 
 
 func _ready() -> void:
@@ -75,9 +87,12 @@ func _ready() -> void:
 	ensure_island_started()
 	_sync_from_save(false)
 	SaveManager.merge_items_changed.connect(_on_save_changed)
+	SaveManager.merge_land_changed.connect(_on_land_changed)
 
 
 func _exit_tree() -> void:
+	if SaveManager.merge_land_changed.is_connected(_on_land_changed):
+		SaveManager.merge_land_changed.disconnect(_on_land_changed)
 	if SaveManager.merge_items_changed.is_connected(_on_save_changed):
 		SaveManager.merge_items_changed.disconnect(_on_save_changed)
 
@@ -87,6 +102,8 @@ func _process(delta: float) -> void:
 	if _drag_item != null:
 		_update_match_glow()
 		queue_redraw()  # Pulse the tile highlights and light beams.
+	elif _expand_mode:
+		queue_redraw()  # Pulse the plots for sale.
 
 
 ## Boxes the dragged box could merge with right now.
@@ -126,22 +143,50 @@ func _clear_match_glow() -> void:
 			s.scale = Vector2.ONE
 
 
-## Island shape: an 8x8 diamond grid with its four tips trimmed so it reads as rounded,
-## sorted back-to-front so each tile's dirt sides are hidden by the tiles in front of it,
-## leaving them visible only along the island's front edges.
+## All tiles of the land the player owns, sorted back-to-front so each tile's dirt sides are
+## hidden by the tiles in front of it, leaving them visible only along the island's outer edges.
 static func island_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	var last := GRID_SIZE - 1
-	var skip := [Vector2i(0, 0), Vector2i(last, last), Vector2i(last, 0), Vector2i(0, last)]
-	for y in range(GRID_SIZE):
-		for x in range(GRID_SIZE):
-			var c := Vector2i(x, y)
-			if c not in skip:
-				cells.append(c)
+	for plot in SaveManager.get_merge_plots():
+		cells.append_array(plot_cells(plot))
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.x + a.y < b.x + b.y if a.x + a.y != b.x + b.y else a.x < b.x
 	)
 	return cells
+
+
+static func plot_cells(plot: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in range(GRID_SIZE):
+		for x in range(GRID_SIZE):
+			cells.append(plot * GRID_SIZE + Vector2i(x, y))
+	return cells
+
+
+## Plots that can be bought next: north, south, east or west of land already owned.
+static func candidate_plots() -> Array[Vector2i]:
+	var owned := SaveManager.get_merge_plots()
+	var out: Array[Vector2i] = []
+	for plot in owned:
+		for d in PLOT_DIRS:
+			var n: Vector2i = plot + d
+			if not owned.has(n) and not out.has(n):
+				out.append(n)
+	return out
+
+
+static func next_land_price() -> int:
+	return Economy.land_price(SaveManager.get_merge_plots().size())
+
+
+## Buys `plot` with cash. Returns false if it isn't next to owned land or there isn't enough cash.
+static func buy_plot(plot: Vector2i) -> bool:
+	if not candidate_plots().has(plot):
+		return false
+	if not SaveManager.spend_cash(next_land_price()):
+		return false
+	SaveManager.add_merge_plot(plot)
+	return true
 
 
 ## Free tiles on the saved island.
@@ -167,15 +212,26 @@ static func add_box_to_save(level: int) -> bool:
 	return true
 
 
+func _on_land_changed() -> void:
+	_build_island()
+	_sync_from_save(false)
+	land_changed.emit()
+
+
 func _build_island() -> void:
 	_cells = island_cells()
 	_cell_set.clear()
 	for c in _cells:
 		_cell_set[c] = true
+	_island_rect = _compute_island_rect()
 	queue_redraw()
 
 ## Bounding box of the island (tile tops plus dirt sides) in board-local source pixels.
 func get_island_rect() -> Rect2:
+	return _island_rect
+
+
+func _compute_island_rect() -> Rect2:
 	var r := Rect2()
 	var first := true
 	for c in _cells:
@@ -207,7 +263,7 @@ static func ensure_island_started() -> void:
 	SaveManager.set_merge_items(items, false)
 
 
-## Makes the sprites match the saved island. With nimate, newly added boxes pop in.
+## Makes the sprites match the saved island. With animate, newly added boxes pop in.
 func _sync_from_save(animate: bool) -> void:
 	_cancel_drag()
 	var saved := SaveManager.get_merge_items()
@@ -275,12 +331,29 @@ func _make_item(level: int, cell: Vector2i) -> Sprite2D:
 
 # --- View: zoom and pan ------------------------------------------------------------------------
 
-## Called by the scene on layout: where the island's centre sits on screen and the scale that
-## fits it. Zoom and pan are applied on top of this.
-func set_view_base(center: Vector2, base_scale: float) -> void:
+## Called by the scene on layout: where the island's centre sits on screen, the scale that fits
+## one land plot, and the free screen area. Zoom and pan are applied on top of this.
+func set_view_base(center: Vector2, base_scale: float, avail_size: Vector2 = Vector2.ZERO) -> void:
 	_view_center = center
 	_base_scale = base_scale
+	_avail_size = avail_size
+	_update_min_zoom()
 	_apply_view()
+
+
+## Lets the player zoom out far enough to see the whole island, however big it grows.
+func _update_min_zoom() -> void:
+	_min_zoom = MIN_ZOOM
+	var island := get_island_size()
+	if _avail_size.x > 0.0 and island.x > 0.0:
+		var fit := minf(_avail_size.x / island.x, _avail_size.y / island.y) / _base_scale
+		_min_zoom = minf(MIN_ZOOM, fit)
+	_zoom = clampf(_zoom, _min_zoom, MAX_ZOOM)
+
+
+## Size of one 8x8 land plot in source pixels.
+static func get_plot_size() -> Vector2:
+	return Vector2(float(GRID_SIZE * 2) * TILE_HALF.x, float(GRID_SIZE * 2) * TILE_HALF.y + 12.0)
 
 
 func get_zoom() -> float:
@@ -304,10 +377,10 @@ func set_view_lerp(t: float) -> void:
 	_apply_view()
 
 
-## Zooms by actor, keeping the point under screen_pos (viewport pixels) still.
+## Zooms by factor, keeping the point under screen_pos (viewport pixels) still.
 func zoom_at(screen_pos: Vector2, factor: float) -> void:
 	var old_s := _base_scale * _zoom
-	var new_zoom := clampf(_zoom * factor, MIN_ZOOM, MAX_ZOOM)
+	var new_zoom := clampf(_zoom * factor, _min_zoom, MAX_ZOOM)
 	if is_equal_approx(new_zoom, _zoom):
 		return
 	var local := (screen_pos - position) / old_s
@@ -332,6 +405,7 @@ func _apply_view() -> void:
 	scale = Vector2(s, s)
 	position = (_view_center + _pan - get_island_center() * s).round()
 	queue_redraw()
+	view_changed.emit()
 
 
 func _handle_view_input(event: InputEvent) -> bool:
@@ -393,6 +467,57 @@ func _start_pinch() -> void:
 	_pinch_mid = (a + b) * 0.5
 
 
+# --- Expand mode ------------------------------------------------------------------------------
+
+func set_expand_mode(on: bool) -> void:
+	_expand_mode = on
+	if on:
+		_cancel_drag()
+	queue_redraw()
+
+
+func is_expand_mode() -> bool:
+	return _expand_mode
+
+
+## Board-local centre of a plot (middle of its 8x8 tiles).
+func plot_local_center(plot: Vector2i) -> Vector2:
+	var mid := float(GRID_SIZE - 1) * 0.5
+	var cx := float(plot.x * GRID_SIZE) + mid
+	var cy := float(plot.y * GRID_SIZE) + mid
+	return Vector2((cx - cy) * TILE_HALF.x, (cx + cy) * TILE_HALF.y)
+
+
+## Where a plot's centre is on screen (canvas pixels), for placing its buy button.
+func plot_screen_center(plot: Vector2i) -> Vector2:
+	return get_global_transform_with_canvas() * plot_local_center(plot)
+
+
+## The plot a board-local point falls on.
+func local_to_plot(p: Vector2) -> Vector2i:
+	var cell := local_to_cell(p)
+	return Vector2i(floori(float(cell.x) / float(GRID_SIZE)), floori(float(cell.y) / float(GRID_SIZE)))
+
+
+func _draw_plot_for_sale(plot: Vector2i, pulse: float) -> void:
+	var o := plot * GRID_SIZE
+	var last := GRID_SIZE - 1
+	var pts := PackedVector2Array([
+		cell_to_local(o) + Vector2(0.0, -TILE_HALF.y),
+		cell_to_local(o + Vector2i(last, 0)) + Vector2(TILE_HALF.x, 0.0),
+		cell_to_local(o + Vector2i(last, last)) + Vector2(0.0, TILE_HALF.y),
+		cell_to_local(o + Vector2i(0, last)) + Vector2(-TILE_HALF.x, 0.0),
+	])
+	draw_colored_polygon(pts, Color(1.0, 1.0, 1.0, 0.18 + 0.1 * pulse))
+	# Dashed border so it reads as "not yours yet".
+	for i in range(4):
+		var a := pts[i]
+		var b := pts[(i + 1) % 4]
+		var steps := 16
+		for k in range(0, steps, 2):
+			draw_line(a.lerp(b, float(k) / steps), a.lerp(b, float(k + 1) / steps), Color(1.0, 1.0, 1.0, 0.85), 1.0)
+
+
 # --- Drawing -----------------------------------------------------------------------------------
 
 func _draw() -> void:
@@ -402,8 +527,13 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, rect.size.x * 0.34, Color(0.18, 0.3, 0.45, 0.12))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+	if _expand_mode:
+		var sale_pulse := 0.5 + 0.5 * sin(_time * 4.0)
+		for plot in candidate_plots():
+			_draw_plot_for_sale(plot, sale_pulse)
+
 	for c in _cells:
-		var tex := TILE_TEXTURES[(c.x + c.y) % 2]
+		var tex := TILE_TEXTURES[posmod(c.x + c.y, 2)]
 		draw_texture(tex, cell_to_local(c) - TILE_ANCHOR)
 
 	if _drag_item == null:
@@ -470,7 +600,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var p := (make_input_local(event) as InputEventMouse).position
 		if event.pressed:
-			_try_pick(p)
+			if not _expand_mode:
+				_try_pick(p)
 			if _drag_item == null:
 				# Pressed on empty space: look around instead.
 				_panning = true

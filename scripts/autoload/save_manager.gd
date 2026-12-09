@@ -8,6 +8,7 @@ signal fruit_discovered(level: int)
 signal skin_unlocked(skin_id: String)
 signal cash_changed(cash: int)
 signal merge_items_changed
+signal merge_land_changed
 
 const SAVE_PATH := "user://save_data.cfg"
 ## The game used to be called "Fruity-zer" and before that "Buah Merge". On desktop Godot keeps
@@ -37,6 +38,8 @@ const SECTION_MERGE := "merge"
 ## Flat [x, y, level, x, y, level, ...] list of the boxes on the Merge Mode island.
 const KEY_MERGE_ITEMS := "items"
 const KEY_MERGE_STARTED := "started"
+## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
+const KEY_MERGE_PLOTS := "plots"
 
 var _config := ConfigFile.new()
 var _high_score: int = 0
@@ -55,6 +58,7 @@ var _hide_slash_intro: bool = false
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _merge_started: bool = false
+var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 
 
 func _ready() -> void:
@@ -82,6 +86,7 @@ func _load() -> void:
 		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
 		_load_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
+		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 	else:
 		_high_score = 0
 		_frenzy_high_score = 0
@@ -98,6 +103,7 @@ func _load() -> void:
 		_cash = 0
 		_merge_items = {}
 		_merge_started = false
+		_merge_plots = [Vector2i.ZERO]
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -128,6 +134,7 @@ func _save() -> void:
 	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
+	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.save(SAVE_PATH)
 
 
@@ -344,7 +351,7 @@ func add_cash(amount: int) -> void:
 	cash_changed.emit(_cash)
 
 
-## Takes mount from the wallet. Returns false (and changes nothing) if there isn't enough.
+## Takes amount from the wallet. Returns false (and changes nothing) if there isn't enough.
 func spend_cash(amount: int) -> bool:
 	if amount < 0 or amount > _cash:
 		return false
@@ -378,7 +385,9 @@ func set_merge_items(items: Dictionary, notify: bool = true) -> void:
 func clear_merge_island() -> void:
 	_merge_items = {}
 	_merge_started = false
+	_merge_plots = [Vector2i.ZERO]
 	_save()
+	merge_land_changed.emit()
 	merge_items_changed.emit()
 
 
@@ -398,4 +407,46 @@ static func _pack_merge_items(items: Dictionary) -> PackedInt32Array:
 		out.append(c.x)
 		out.append(c.y)
 		out.append(int(items[cell]))
+	return out
+
+## The 8x8 land plots the player owns (always includes the free starting plot (0, 0)).
+func get_merge_plots() -> Array[Vector2i]:
+	return _merge_plots.duplicate()
+
+
+func add_merge_plot(plot: Vector2i) -> bool:
+	if _merge_plots.has(plot):
+		return false
+	_merge_plots.append(plot)
+	_save()
+	merge_land_changed.emit()
+	return true
+
+
+## Replaces the owned plots (plot (0, 0) is always kept). Used to restore a saved state.
+func set_merge_plots(plots: Array[Vector2i]) -> void:
+	_merge_plots = [Vector2i.ZERO]
+	for plot in plots:
+		if not _merge_plots.has(plot):
+			_merge_plots.append(plot)
+	_save()
+	merge_land_changed.emit()
+
+
+func _load_merge_plots(raw_value: Variant) -> void:
+	_merge_plots = [Vector2i.ZERO]
+	if not (raw_value is PackedInt32Array or raw_value is Array):
+		return
+	var flat: Array = Array(raw_value)
+	for i in range(0, flat.size() - 1, 2):
+		var plot := Vector2i(int(flat[i]), int(flat[i + 1]))
+		if not _merge_plots.has(plot):
+			_merge_plots.append(plot)
+
+
+static func _pack_merge_plots(plots: Array[Vector2i]) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for plot in plots:
+		out.append(plot.x)
+		out.append(plot.y)
 	return out

@@ -1973,6 +1973,7 @@ func _test_cash_store_and_merge_island() -> void:
 	var prev_cash := SaveManager.get_cash()
 	var prev_items := SaveManager.get_merge_items()
 	var prev_started := SaveManager.is_merge_started()
+	var prev_plots := SaveManager.get_merge_plots()
 
 	# Cash payout per run, and the wallet.
 	_assert(Economy.cash_for_run(0) == Economy.RUN_BASE_CASH, "A 0-point run must still pay the base cash")
@@ -2020,6 +2021,21 @@ func _test_cash_store_and_merge_island() -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
+	# Land: one free 8x8 plot, more bought next to it with cash.
+	SaveManager.set_merge_plots([Vector2i.ZERO])
+	_assert(MergeBoard.island_cells().size() == 64, "Merge island must start as one 8x8 plot")
+	_assert(MergeBoard.candidate_plots().size() == 4, "One plot must offer land to the north, south, east and west")
+	SaveManager.spend_cash(SaveManager.get_cash())
+	_assert(not MergeBoard.buy_plot(Vector2i(1, 0)), "Buying land without enough cash must fail")
+	_assert(not MergeBoard.buy_plot(Vector2i(2, 0)), "Land not next to the island must not be for sale")
+	SaveManager.add_cash(MergeBoard.next_land_price())
+	_assert(MergeBoard.buy_plot(Vector2i(1, 0)), "Buying the east plot with enough cash must work")
+	_assert(SaveManager.get_cash() == 0, "Buying land must spend its price")
+	_assert(MergeBoard.island_cells().size() == 128 and MergeBoard.island_cells().has(Vector2i(15, 7)), "Bought plot must add 64 tiles to the east")
+	_assert(MergeBoard.candidate_plots().size() == 6, "Two plots side by side must offer 6 neighbours")
+	_assert(Economy.land_price(2) > Economy.land_price(1), "Each extra plot must cost more")
+
+	SaveManager.set_merge_plots(prev_plots)
 	if prev_started:
 		SaveManager.set_merge_items(prev_items, false)
 	else:

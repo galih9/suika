@@ -2,8 +2,8 @@ extends Control
 
 ## Merge Mode: a floating isometric grass island over the cloudy pixel sky. Drag boxes around
 ## the grid; drop one onto a matching box to merge them into the next level. Pinch or scroll to
-## zoom, drag empty space to look around. New boxes are bought
-## in the Store with cash earned from the other modes; the island is kept in the save data.
+## zoom, drag empty space to look around. New boxes are bought in the Store with cash earned
+## from the other modes, and Expand buys more 8x8 land next to the island. Everything is saved.
 
 @onready var _board: MergeBoard = %MergeBoard
 @onready var _top_margin: MarginContainer = %TopMargin
@@ -16,6 +16,8 @@ var _title_label: Label
 var _hint_label: Label
 var _store_button: Button
 var _recenter_button: Button
+var _expand_button: Button
+var _plot_buttons := {}  # Vector2i plot -> Button
 var _cash_chip: CashChip
 var _store_modal: StoreModal
 
@@ -24,6 +26,9 @@ func _ready() -> void:
 	UITheme.apply_to(self)
 	_build_hud()
 	_board.merged.connect(_on_board_merged)
+	_board.view_changed.connect(_position_plot_buttons)
+	_board.land_changed.connect(_on_land_changed)
+	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
 	Loc.language_changed.connect(_on_language_changed)
@@ -35,6 +40,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if SaveManager.cash_changed.is_connected(_on_cash_changed):
+		SaveManager.cash_changed.disconnect(_on_cash_changed)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
 	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
@@ -87,6 +94,15 @@ func _build_hud() -> void:
 	_store_button.pressed.connect(_on_store_pressed)
 	bottom_row.add_child(_store_button)
 
+	# Expand: shows the plots of land that can be bought around the island.
+	_expand_button = Button.new()
+	_expand_button.custom_minimum_size = Vector2(0.0, 92.0)
+	_expand_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_expand_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_blue_button(_expand_button, 30, 32)
+	_expand_button.pressed.connect(_on_expand_pressed)
+	bottom_row.add_child(_expand_button)
+
 	# Zoom/pan reset, for when the player gets lost looking around.
 	_recenter_button = UITheme.make_icon_button("focus", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 92.0, 40.0)
 	_recenter_button.pressed.connect(_on_recenter_pressed)
@@ -100,8 +116,17 @@ func _refresh_texts() -> void:
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_title_label.text = Loc.t("merge.title")
-	_hint_label.text = Loc.t("merge.hint")
+	_refresh_expand_texts()
 	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
+
+
+func _refresh_expand_texts() -> void:
+	if _board.is_expand_mode():
+		_hint_label.text = Loc.t("merge.expand_hint", [UITheme.format_number(MergeBoard.next_land_price())])
+		UITheme.set_button_content(_expand_button, "check", Loc.t("skin.done"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
+	else:
+		_hint_label.text = Loc.t("merge.hint")
+		UITheme.set_button_content(_expand_button, "land", Loc.t("merge.expand"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
 
 
 func _layout() -> void:
@@ -120,13 +145,13 @@ func _layout() -> void:
 	_toasts.top_margin = top_h + 12.0
 
 	# Whole-number pixel scale that fits the island into the space between the HUD bars.
-	var island := _board.get_island_size()
+	# The default view fits one 8x8 plot; bigger islands are explored with zoom and pan.
+	var plot := MergeBoard.get_plot_size()
 	var avail := Vector2(vp_size.x - 40.0, vp_size.y - top_h - bottom_h - 40.0)
-	var s := floorf(minf(avail.x / island.x, avail.y / island.y))
-	s = clampf(s, 1.0, 6.0)
+	var s := clampf(minf(avail.x / plot.x, avail.y / plot.y), 1.0, 6.0)
 	var center := Vector2(vp_size.x * 0.5, top_h + (vp_size.y - top_h - bottom_h) * 0.5)
 	# The board adds the player's zoom and pan on top of this fit-to-screen view.
-	_board.set_view_base(center, s)
+	_board.set_view_base(center, s, avail)
 
 
 # --- Board events ------------------------------------------------------------------------------
@@ -141,6 +166,87 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	if new_level >= MergeBoard.MAX_LEVEL:
 		_toasts.show_toast(Loc.t("merge.max_toast"), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
+
+
+# --- Land ------------------------------------------------------------------------------------
+
+func _on_expand_pressed() -> void:
+	AudioManager.play_click()
+	_set_expand_mode(not _board.is_expand_mode())
+
+
+func _set_expand_mode(on: bool) -> void:
+	_board.set_expand_mode(on)
+	_refresh_expand_texts()
+	_rebuild_plot_buttons()
+
+
+## One price button floating over every plot that can be bought.
+func _rebuild_plot_buttons() -> void:
+	for b in _plot_buttons.values():
+		(b as Node).queue_free()
+	_plot_buttons.clear()
+	if not _board.is_expand_mode():
+		return
+	var price := MergeBoard.next_land_price()
+	for plot in MergeBoard.candidate_plots():
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(150.0, 70.0)
+		UITheme.style_chunky_button(btn, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 24)
+		UITheme.set_button_content(btn, "coin", UITheme.format_number(price), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+		btn.pressed.connect(_on_plot_pressed.bind(plot))
+		_fx_layer.add_child(btn)
+		_plot_buttons[plot] = btn
+	_refresh_plot_affordability()
+	_position_plot_buttons.call_deferred()
+
+
+func _position_plot_buttons() -> void:
+	for plot in _plot_buttons.keys():
+		var btn: Button = _plot_buttons[plot]
+		var btn_size := btn.get_combined_minimum_size()
+		btn.size = btn_size
+		var pos := _board.plot_screen_center(plot) - btn_size * 0.5
+		# Keep the price tag on screen even when the plot itself is off the edge.
+		var view := get_viewport().get_visible_rect().size
+		pos.x = clampf(pos.x, 8.0, maxf(8.0, view.x - btn_size.x - 8.0))
+		pos.y = clampf(pos.y, 8.0, maxf(8.0, view.y - btn_size.y - 8.0))
+		btn.position = pos.round()
+
+
+func _refresh_plot_affordability() -> void:
+	var can_afford := SaveManager.get_cash() >= MergeBoard.next_land_price()
+	for btn in _plot_buttons.values():
+		(btn as Button).modulate = Color.WHITE if can_afford else Color(1.0, 1.0, 1.0, 0.6)
+
+
+func _on_plot_pressed(plot: Vector2i) -> void:
+	var price := MergeBoard.next_land_price()
+	if SaveManager.get_cash() < price:
+		AudioManager.play_pop(0.6)
+		_toasts.show_toast(Loc.t("store.not_enough"), "", PixelIcons.get_icon("coin"), UITheme.ORANGE)
+		return
+	var at := _board.plot_screen_center(plot)
+	if not MergeBoard.buy_plot(plot):
+		return
+	AudioManager.play_unlock()
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GREEN
+	burst.count = 18
+	burst.position = at
+	_fx_layer.add_child(burst)
+	_toasts.show_toast(Loc.t("merge.land_bought"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.6, true)
+	_set_expand_mode(false)
+
+
+func _on_land_changed() -> void:
+	_layout()
+	_rebuild_plot_buttons()
+
+
+func _on_cash_changed(_cash: int) -> void:
+	_refresh_plot_affordability()
 
 
 # --- Buttons -----------------------------------------------------------------------------------
@@ -167,4 +273,5 @@ func _on_banner_height_changed(_height_pixels: int) -> void:
 func _on_language_changed(_code: String) -> void:
 	_refresh_texts()
 	_store_modal.refresh_language()
+	_rebuild_plot_buttons()
 	_layout()

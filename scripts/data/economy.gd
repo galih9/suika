@@ -14,6 +14,14 @@ const POINTS_PER_CASH := 5
 const BOX_PRICES: Array[int] = [25, 60, 150]
 
 
+## Price of the next 8x8 land plot: grows with every plot already owned.
+const LAND_BASE_PRICE := 200
+
+
+static func land_price(plots_owned: int) -> int:
+	return LAND_BASE_PRICE * maxi(plots_owned, 1)
+
+
 static func cash_for_run(score: int) -> int:
 	return RUN_BASE_CASH + floori(float(maxi(score, 0)) / float(POINTS_PER_CASH))
 
