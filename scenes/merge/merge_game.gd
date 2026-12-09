@@ -4,8 +4,9 @@ extends Control
 ## splash goes straight here, and every mini-game returns here.
 ## A floating isometric grass island over the cloudy pixel sky. Drag boxes around
 ## the grid; drop one onto a matching box to merge them into the next level. Pinch or scroll to
-## zoom, drag empty space to look around. New boxes are bought in the Store with cash earned
-## from the mini-games, and Expand buys more 8x8 land next to the island. Everything is saved.
+## zoom, drag empty space to look around. Items bought in the Store with cash earned from the
+## mini-games (and boxes won from daily missions) wait in the stash bar until tapped onto the
+## island, and Expand buys more 8x8 land next to the island. Everything is saved.
 ## Production items open the mini-games: a Juice Stand (any tier) plays the falling-fruit game
 ## (normal or Frenzy) and a Dojo plays Fruit Slash. The gear button opens Settings (sound,
 ## language, skins, leaderboards, power-ups, best scores and Reset progress).
@@ -20,6 +21,11 @@ var _settings_button: Button
 var _missions_button: Button
 var _missions_badge: Label
 var _missions_modal: MissionsModal
+## Items bought in the Store or won from missions wait here; tap one to put it on the island.
+var _stash_bar: PanelContainer
+var _stash_title: Label
+var _stash_row: HBoxContainer
+var _stash_buttons := {}  # item id -> Button
 var _store_button: Button
 var _recenter_button: Button
 var _expand_button: Button
@@ -62,6 +68,8 @@ func _ready() -> void:
 	add_child(_missions_modal)
 	SaveManager.missions_changed.connect(_refresh_missions_badge)
 	_refresh_missions_badge()
+	SaveManager.stash_changed.connect(_refresh_stash)
+	_refresh_stash()
 	_announce_missions.call_deferred()
 	SceneManager.forest_challenge = {}
 	SceneManager.selected_mode = GameMode.Mode.MERGE
@@ -93,6 +101,8 @@ func _exit_tree() -> void:
 		Loc.language_changed.disconnect(_on_language_changed)
 	if SaveManager.missions_changed.is_connected(_refresh_missions_badge):
 		SaveManager.missions_changed.disconnect(_refresh_missions_badge)
+	if SaveManager.stash_changed.is_connected(_refresh_stash):
+		SaveManager.stash_changed.disconnect(_refresh_stash)
 	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):
 		FruitRegistry.skin_changed.disconnect(_on_skin_changed)
 	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
@@ -168,10 +178,13 @@ func _build_hud() -> void:
 	_recenter_button.pressed.connect(_on_recenter_pressed)
 	bottom_row.add_child(_recenter_button)
 
+	_build_stash_bar()
 	_refresh_texts()
 
 
 func _refresh_texts() -> void:
+	if _stash_title != null:
+		_stash_title.text = Loc.t("merge.stash")
 	_settings_button.tooltip_text = Loc.t("settings.title")
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
@@ -210,6 +223,7 @@ func _layout() -> void:
 	var center := Vector2(vp_size.x * 0.5, top_h + (vp_size.y - top_h - bottom_h) * 0.5)
 	# The board adds the player's zoom and pan on top of this fit-to-screen view.
 	_board.set_view_base(center, s, avail)
+	_position_stash_bar()
 
 
 # --- Board events ------------------------------------------------------------------------------
@@ -242,6 +256,109 @@ func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
 	_show_cash_pop(amount, screen_pos, 1.5)
 	DailyMissions.add(DailyMissions.CUSTOMER_CASH, amount)
 	_announce_missions()
+
+
+# --- Stash -------------------------------------------------------------------------------------
+
+const STASH_MAX_KINDS := 6
+
+
+func _build_stash_bar() -> void:
+	_stash_bar = PanelContainer.new()
+	_stash_bar.visible = false
+	_stash_bar.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 24, 14, 10, 6))
+	add_child(_stash_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_stash_bar.add_child(row)
+	_stash_title = UITheme.make_label("", 18, UITheme.TEXT_MUTED, true)
+	_stash_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_stash_title)
+	_stash_row = HBoxContainer.new()
+	_stash_row.add_theme_constant_override("separation", 8)
+	row.add_child(_stash_row)
+
+
+## Rebuilds the stash bar: one button per kind of item (oldest first), with a count.
+func _refresh_stash() -> void:
+	if _stash_row == null:
+		return
+	for child in _stash_row.get_children():
+		child.queue_free()
+	_stash_buttons.clear()
+	var counts := {}
+	var order: Array[int] = []
+	for id in SaveManager.get_stash():
+		if not counts.has(id):
+			order.append(id)
+			counts[id] = 0
+		counts[id] += 1
+	for id in order.slice(0, STASH_MAX_KINDS):
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(80, 80)
+		btn.focus_mode = Control.FOCUS_NONE
+		UITheme.style_secondary_button(btn, 18, 18)
+		btn.tooltip_text = Loc.t(MergeBoard.item_name_key(id))
+		btn.pressed.connect(place_from_stash.bind(id))
+		var icon := TextureRect.new()
+		icon.texture = MergeBoard.item_texture(id)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 6
+		icon.offset_top = 4
+		icon.offset_right = -6
+		icon.offset_bottom = -8
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(icon)
+		if int(counts[id]) > 1:
+			var badge := UITheme.make_label("x%d" % int(counts[id]), 16, Color.WHITE, true)
+			var bg := StyleBoxFlat.new()
+			bg.bg_color = UITheme.BLUE_SHADOW
+			bg.set_corner_radius_all(10)
+			bg.content_margin_left = 6
+			bg.content_margin_right = 6
+			badge.add_theme_stylebox_override("normal", bg)
+			badge.position = Vector2(46, -8)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.add_child(badge)
+		_stash_row.add_child(btn)
+		_stash_buttons[id] = btn
+	_stash_bar.visible = not order.is_empty()
+	_position_stash_bar.call_deferred()
+
+
+func _position_stash_bar() -> void:
+	if _stash_bar == null or not is_inside_tree():
+		return
+	_stash_bar.reset_size()
+	var vp_size := get_viewport_rect().size
+	var bottom_h := _bottom_margin.get_combined_minimum_size().y
+	_stash_bar.position = Vector2((vp_size.x - _stash_bar.size.x) * 0.5, vp_size.y - bottom_h - _stash_bar.size.y - 6.0)
+
+
+func get_stash_button(item_id: int) -> Button:
+	return _stash_buttons.get(item_id)
+
+
+## Puts one stashed item on a free spot of the island. Returns false if there was no room.
+func place_from_stash(item_id: int) -> bool:
+	if not SaveManager.get_stash().has(item_id):
+		return false
+	if not MergeBoard.add_box_to_save(item_id):
+		AudioManager.play_pop(0.6)
+		_toasts.show_toast(Loc.t("merge.no_room"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
+		return false
+	SaveManager.take_from_stash(item_id)
+	AudioManager.play_unlock()
+	var cell := MergeBoard.last_added_cell
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.count = 14
+	burst.position = _board.get_global_transform_with_canvas() * (_board.footprint_center(cell, item_id) - Vector2(0.0, 10.0))
+	_fx_layer.add_child(burst)
+	return true
 
 
 # --- Daily missions ----------------------------------------------------------------------------

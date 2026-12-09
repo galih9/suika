@@ -176,7 +176,9 @@ func refresh_language() -> void:
 		return
 	var key: String = TEXT_KEYS[_step]
 	if _step in [Step.STAND, Step.BUSH, Step.EARN] and _store_open():
-		key = "tutorial.close_store" if _step == Step.EARN else key
+		key = "tutorial.close_store" if _step == Step.EARN or _in_stash() else key
+	elif _step in [Step.STAND, Step.BUSH] and _in_stash():
+		key = "tutorial.place"
 	_text.text = Loc.t(key)
 	_skip_button.text = Loc.t("tutorial.skip")
 	_skip_button.visible = _step != Step.DONE
@@ -245,11 +247,15 @@ func _targets() -> Array[Vector2]:
 					out.append(_board_point(pair[1], int(_board._items[pair[1]].get_meta("level")), 10.0))
 		Step.STAND, Step.BUSH:
 			if _store_open():
-				var b: Button = _game._store_modal.get_buy_button(MergeBoard.JUICE_STAND if _step == Step.STAND else MergeBoard.BUSH)
-				if b != null and b.is_visible_in_tree():
-					out.append(_center_of(b))
+				if _in_stash():
+					out.append(_center_of(_game._store_modal.get_done_button()))
+				else:
+					var b: Button = _game._store_modal.get_buy_button(_buy_target())
+					if b != null and b.is_visible_in_tree():
+						out.append(_center_of(b))
 			elif not modal_open:
-				out.append(_center_of(_game._store_button))
+				var sb: Button = _game.get_stash_button(_buy_target()) if _in_stash() else null
+				out.append(_center_of(sb if sb != null and sb.is_visible_in_tree() else _game._store_button))
 		Step.EARN:
 			if _store_open():
 				out.append(_center_of(_game._store_modal.get_done_button()))
@@ -312,6 +318,16 @@ func _place_card() -> void:
 
 
 # --- Island helpers ----------------------------------------------------------------------------
+
+## What the Store step asks to buy.
+func _buy_target() -> int:
+	return MergeBoard.JUICE_STAND if _step == Step.STAND else MergeBoard.BUSH
+
+
+## The item this step asks for is bought and waiting in the stash.
+func _in_stash() -> bool:
+	return _step in [Step.STAND, Step.BUSH] and SaveManager.get_stash().has(_buy_target())
+
 
 func _count(item_id: int) -> int:
 	return SaveManager.get_merge_items().values().count(item_id)

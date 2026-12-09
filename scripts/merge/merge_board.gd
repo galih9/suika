@@ -580,6 +580,10 @@ static func saved_empty_cells() -> Array[Vector2i]:
 
 ## Puts a new item (an id, see ITEM_TEXTURES) on a random free spot of the saved island (used by
 ## the Store, so it works from the menu too). Returns false when there is no room for it.
+## Anchor cell of the last item add_box_to_save() placed (for effects there).
+static var last_added_cell := Vector2i(-1048576, -1048576)
+
+
 static func add_box_to_save(level: int) -> bool:
 	ensure_island_started()
 	var empty := saved_empty_cells()
@@ -594,6 +598,7 @@ static func add_box_to_save(level: int) -> bool:
 	for c in empty:
 		if footprint(c, id).all(func(f: Vector2i) -> bool: return free.has(f)):
 			items[c] = id
+			last_added_cell = c
 			SaveManager.set_merge_items(items)
 			return true
 	return false

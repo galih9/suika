@@ -2,7 +2,8 @@ class_name StoreModal
 extends Control
 
 ## The Store: spend cash earned from mini-game runs on items for the Merge Mode island.
-## Bought items go straight onto a free tile of the saved island (see MergeBoard.add_box_to_save).
+## Bought items go to the stash (SaveManager.get_stash); the player taps them there to put them
+## on the island. Boxes aren't sold: they come from daily mission rewards.
 
 signal closed
 signal purchased(level: int)
@@ -180,17 +181,14 @@ func _make_row(level: int) -> Dictionary:
 
 func _refresh_rows() -> void:
 	var cash := SaveManager.get_cash()
-	var full := MergeBoard.saved_empty_cells().is_empty()
 	for r in _rows:
 		var level: int = r["lvl"]
 		var price := Economy.item_price(level)
 		var buy: Button = r["buy"]
 		UITheme.set_button_content(buy, "coin", UITheme.format_number(price), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
-		buy.disabled = full or cash < price
+		buy.disabled = cash < price
 		(r["name"] as Label).text = Loc.t(MergeBoard.item_name_key(level))
 		(r["level"] as Label).text = _row_detail(level)
-	if full:
-		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
 
 
 ## Second line of a row: what the item does, or its level for items that merge.
@@ -206,17 +204,13 @@ func _on_wallet_changed(_cash: int) -> void:
 
 func _on_buy_pressed(level: int) -> void:
 	var price := Economy.item_price(level)
-	if MergeBoard.saved_empty_cells().is_empty():
-		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
-		AudioManager.play_pop(0.6)
-		return
 	if not SaveManager.spend_cash(price):
 		_set_status(Loc.t("store.not_enough"), UITheme.DANGER_SHADOW)
 		AudioManager.play_pop(0.6)
 		return
-	MergeBoard.add_box_to_save(level)
+	SaveManager.add_to_stash(level)
 	AudioManager.play_unlock()
-	_set_status(Loc.t("store.bought", [Loc.t(MergeBoard.item_name_key(level))]), UITheme.GREEN_SHADOW)
+	_set_status(Loc.t("store.to_stash", [Loc.t(MergeBoard.item_name_key(level))]), UITheme.GREEN_SHADOW)
 	var burst := PixelBurst.new()
 	burst.color = UITheme.GOLD
 	burst.position = get_buy_button(level).get_global_rect().get_center() - get_global_rect().position

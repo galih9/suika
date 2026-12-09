@@ -12,6 +12,8 @@ signal merge_land_changed
 signal progress_reset
 ## Daily missions changed (progress, claims, or a new day's set). See DailyMissions.
 signal missions_changed
+## The Merge stash changed (items bought or won, waiting to be placed on the island).
+signal stash_changed
 
 const SAVE_PATH := "user://save_data.cfg"
 ## The game used to be called "Fruity-zer" and before that "Buah Merge". On desktop Godot keeps
@@ -50,6 +52,7 @@ const KEY_MERGE_PLOTS := "plots"
 const KEY_FORESTS_CLEARED := "forests_cleared"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
 const KEY_MERGE_TUTORIAL := "tutorial_done"
+const KEY_MERGE_STASH := "stash"
 
 var _config := ConfigFile.new()
 var _high_score: int = 0
@@ -72,6 +75,7 @@ var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
 var _missions := {}
+var _stash: Array[int] = []
 
 
 func _ready() -> void:
@@ -102,6 +106,11 @@ func _load() -> void:
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
+		_stash.clear()
+		var stash: Variant = _config.get_value(SECTION_MERGE, KEY_MERGE_STASH, [])
+		if stash is Array:
+			for id in stash:
+				_stash.append(int(id))
 		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
 		_missions = missions if missions is Dictionary else {}
 	else:
@@ -124,6 +133,7 @@ func _load() -> void:
 		_forests_cleared = 0
 		_merge_tutorial_done = false
 		_missions = {}
+		_stash.clear()
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -157,6 +167,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
 	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
 	_config.save(SAVE_PATH)
 
@@ -202,6 +213,7 @@ func reset_progress() -> void:
 	_forests_cleared = 0
 	_merge_tutorial_done = false
 	_missions = {}
+	_stash.clear()
 	_language = keep_language
 	_sfx_enabled = keep_sfx
 	_save()
@@ -209,6 +221,7 @@ func reset_progress() -> void:
 	merge_land_changed.emit()
 	merge_items_changed.emit()
 	missions_changed.emit()
+	stash_changed.emit()
 	progress_reset.emit()
 
 
@@ -471,6 +484,29 @@ static func _pack_merge_items(items: Dictionary) -> PackedInt32Array:
 	return out
 
 ## The 8x8 land plots the player owns (always includes the free starting plot (0, 0)).
+## Items waiting in the Merge stash, oldest first (ids, see MergeBoard.ITEM_TEXTURES).
+func get_stash() -> Array[int]:
+	return _stash.duplicate()
+
+
+func add_to_stash(item_id: int, count: int = 1) -> void:
+	for i in range(count):
+		_stash.append(item_id)
+	_save()
+	stash_changed.emit()
+
+
+## Takes one `item_id` out of the stash. Returns false if there is none.
+func take_from_stash(item_id: int) -> bool:
+	var i := _stash.find(item_id)
+	if i < 0:
+		return false
+	_stash.remove_at(i)
+	_save()
+	stash_changed.emit()
+	return true
+
+
 func get_daily_missions() -> Dictionary:
 	return _missions.duplicate(true)
 

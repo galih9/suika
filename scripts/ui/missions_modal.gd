@@ -163,6 +163,23 @@ func _make_row(m: Dictionary, index: int) -> Control:
 	bar.add_child(count)
 	text_col.add_child(bar)
 
+	# The box that comes with the cash.
+	var box_col := VBoxContainer.new()
+	box_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box_col.add_theme_constant_override("separation", 0)
+	var box_icon := TextureRect.new()
+	box_icon.texture = MergeBoard.item_texture(DailyMissions.reward_box(m))
+	box_icon.custom_minimum_size = Vector2(48, 60)
+	box_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	box_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	box_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	box_icon.tooltip_text = Loc.t(MergeBoard.item_name_key(DailyMissions.reward_box(m)))
+	box_col.add_child(box_icon)
+	var plus := UITheme.make_label("+1", 16, UITheme.TEXT_MUTED, true)
+	plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box_col.add_child(plus)
+	row.add_child(box_col)
+
 	var claim := Button.new()
 	claim.custom_minimum_size = Vector2(150, 72)
 	claim.size_flags_vertical = Control.SIZE_SHRINK_CENTER

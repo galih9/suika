@@ -54,6 +54,7 @@ func _run_all() -> void:
 	await _test_store_tabs_and_merge_tutorial()
 	await _test_daily_missions_and_random_challenges()
 	await _test_new_decorations_and_tester_tools()
+	await _test_stash_and_box_rewards()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -1754,6 +1755,9 @@ func _test_play_games_leaderboards() -> void:
 	var prev_games := SaveManager._games_played
 	var prev_lang := Loc.language
 	var prev_saved_lang := SaveManager.get_language()
+	# A game over below pays run cash and counts for daily missions: put both back afterwards.
+	var prev_cash := SaveManager.get_cash()
+	var prev_missions := SaveManager.get_daily_missions()
 
 	# 1. Autoload & trophy icon
 	_assert(PlayGamesManager != null, "PlayGamesManager autoload must exist")
@@ -1875,6 +1879,9 @@ func _test_play_games_leaderboards() -> void:
 	SaveManager._frenzy_high_score = prev_frenzy
 	SaveManager._total_merges = prev_merges
 	SaveManager._games_played = prev_games
+	SaveManager._cash = prev_cash
+	SaveManager.set_daily_missions(prev_missions)
+	DailyMissions.take_completed()
 	SaveManager._save()
 
 
@@ -2066,24 +2073,27 @@ func _test_cash_store_and_merge_island() -> void:
 	SaveManager.set_merge_items(full, false)
 	_assert(not MergeBoard.add_box_to_save(0), "Store must refuse to add a box to a full island")
 
-	# Store modal buys with cash and refuses without it.
+	# Store modal buys with cash into the stash and refuses without it; boxes aren't for sale.
 	SaveManager.set_merge_items({}, false)
+	var prev_stash := SaveManager.get_stash()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	for b in range(3):
+		_assert(not Economy.STORE_ITEMS.has(b), "Boxes must not be sold in the Store")
 	var store := StoreModal.new()
 	add_child(store)
 	await get_tree().process_frame
-	SaveManager.add_cash(Economy.box_price(0))
-	var cash_before_buy := SaveManager.get_cash()
-	store._on_buy_pressed(0)
-	_assert(SaveManager.get_cash() == cash_before_buy - Economy.box_price(0), "Buying a box must spend its price")
-	_assert(SaveManager.get_merge_items().size() == 1, "Buying a box must add it to the island")
 	SaveManager.spend_cash(SaveManager.get_cash())
-	store._on_buy_pressed(2)
-	_assert(SaveManager.get_merge_items().size() == 1, "Buying without enough cash must not add a box")
+	store._on_buy_pressed(MergeBoard.BUSH)
+	_assert(SaveManager.get_stash().is_empty(), "Buying without enough cash must not add anything")
 	SaveManager.add_cash(Economy.item_price(MergeBoard.JUICE_STAND))
 	store._on_buy_pressed(MergeBoard.JUICE_STAND)
-	_assert(SaveManager.get_merge_items().values().has(MergeBoard.JUICE_STAND), "Buying a Juice Table must put it on the island")
+	_assert(SaveManager.get_stash() == [MergeBoard.JUICE_STAND] and SaveManager.get_merge_items().is_empty(), "A bought Juice Table must wait in the stash, not on the island")
 	_assert(SaveManager.get_cash() == 0, "Buying a Juice Table must spend its price")
 	store.queue_free()
+	SaveManager.take_from_stash(MergeBoard.JUICE_STAND)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
 
 	# Merge scene builds its island from the save.
 	SaveManager.set_merge_items({Vector2i(3, 3): 1}, false)
@@ -2362,7 +2372,9 @@ func _test_touch_scroll() -> void:
 	if scroll == null:
 		store.queue_free()
 		return
-	var btn: Button = store._rows[2]["buy"]
+	store.select_tab(2)  # The longest tab, so there is something to scroll.
+	await get_tree().process_frame
+	var btn: Button = store._row_of[MergeBoard.PATH]["buy"]
 	var clicked := [false]
 	btn.pressed.connect(func() -> void: clicked[0] = true)
 	var start := btn.get_global_rect().get_center()
@@ -2410,7 +2422,7 @@ func _test_store_tabs_and_merge_tutorial() -> void:
 	var store := StoreModal.new()
 	add_child(store)
 	store.select_tab(1)
-	_assert((store._row_of[MergeBoard.TOILET]["panel"] as Control).visible and not (store._row_of[MergeBoard.BOX]["panel"] as Control).visible, "A tab must show only its own items")
+	_assert((store._row_of[MergeBoard.TOILET]["panel"] as Control).visible and not (store._row_of[MergeBoard.JUICE_STAND]["panel"] as Control).visible, "A tab must show only its own items")
 	store.queue_free()
 
 	var prev_items := SaveManager.get_merge_items()
@@ -2447,9 +2459,18 @@ func _test_store_tabs_and_merge_tutorial() -> void:
 	await get_tree().create_timer(0.2).timeout
 	scene._store_modal._on_buy_pressed(MergeBoard.JUICE_STAND)
 	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.STAND and tut._in_stash(), "A bought Juice Table waits in the stash until placed")
+	scene._store_modal.close()
+	await get_tree().create_timer(0.3).timeout
+	_assert(scene.get_stash_button(MergeBoard.JUICE_STAND) != null and tut._targets().size() == 1 and tut._targets()[0].distance_to(scene.get_stash_button(MergeBoard.JUICE_STAND).get_global_rect().get_center()) < 2.0, "The tutorial must point at the Juice Table in the stash")
+	_assert(scene.place_from_stash(MergeBoard.JUICE_STAND), "Tapping the stashed Juice Table must place it")
 	await get_tree().process_frame
-	_assert(tut.get_step() == MergeTutorial.Step.BUSH, "Buying a Juice Table must move on to buying a Bush")
+	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.BUSH, "Placing a Juice Table must move on to buying a Bush")
+	scene._on_store_pressed()
+	await get_tree().create_timer(0.2).timeout
 	scene._store_modal._on_buy_pressed(MergeBoard.BUSH)
+	scene.place_from_stash(MergeBoard.BUSH)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_assert(tut.get_step() == MergeTutorial.Step.EARN, "Buying a Bush must move on to earning from customers")
@@ -2477,6 +2498,7 @@ func _test_store_tabs_and_merge_tutorial() -> void:
 func _test_daily_missions_and_random_challenges() -> void:
 	var prev_missions := SaveManager.get_daily_missions()
 	var prev_cash := SaveManager.get_cash()
+	var prev_stash := SaveManager.get_stash()
 	var a := DailyMissions.generate("2026-01-01")
 	_assert(a.size() == DailyMissions.COUNT, "There must be %d daily missions" % DailyMissions.COUNT)
 	_assert(str(a) == str(DailyMissions.generate("2026-01-01")), "The same day must give the same missions")
@@ -2531,6 +2553,10 @@ func _test_daily_missions_and_random_challenges() -> void:
 	_assert(MergeBoard.forest_challenge_target(GameMode.Mode.NORMAL) > MergeBoard.forest_challenge_target(GameMode.Mode.SLASH), "Each mini-game must have a target on its own scale")
 	_assert(MergeBoard.challenge_scene(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE and MergeBoard.challenge_scene(GameMode.Mode.SLASH) == SceneManager.SLASH_SCENE, "Challenges must open the right game")
 
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
 	SaveManager.set_daily_missions(prev_missions)
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
@@ -2578,4 +2604,55 @@ func _test_new_decorations_and_tester_tools() -> void:
 	game.show_results()
 	_assert(game._game_over_overlay.visible and not game._show_results_button.visible, "The results must come back")
 	game.queue_free()
+	await get_tree().process_frame
+
+
+
+## Stash: Store items and mission boxes wait there; a tap places one on a free spot.
+func _test_stash_and_box_rewards() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_stash := SaveManager.get_stash()
+	var prev_missions := SaveManager.get_daily_missions()
+	var prev_cash := SaveManager.get_cash()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	SaveManager.set_merge_items({Vector2i(0, 0): 0}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.3).timeout
+	_assert(not scene._stash_bar.visible, "An empty stash must not show")
+	SaveManager.add_to_stash(MergeBoard.PINE, 2)
+	SaveManager.add_to_stash(MergeBoard.BUSH)
+	await get_tree().process_frame
+	_assert(scene._stash_bar.visible and scene._stash_buttons.size() == 2, "The stash bar must show one button per kind")
+	_assert(scene.place_from_stash(MergeBoard.PINE), "Tapping a stashed item must place it")
+	_assert(SaveManager.get_merge_items().values().count(MergeBoard.PINE) == 1 and SaveManager.get_stash().count(MergeBoard.PINE) == 1, "Placing takes exactly one from the stash")
+	var full := {}
+	for c in MergeBoard.island_cells():
+		full[c] = MergeBoard.PATH
+	SaveManager.set_merge_items(full, true)
+	_assert(not scene.place_from_stash(MergeBoard.BUSH) and SaveManager.get_stash().has(MergeBoard.BUSH), "With no room the item must stay in the stash")
+	scene.queue_free()
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+
+	# Missions give a box too, straight into the stash.
+	SaveManager.set_daily_missions({"day": DailyMissions.today(), "list": [
+		{"type": DailyMissions.PLAY_ANY, "goal": 1, "mode": -1, "progress": 1, "reward": 60, "box": 0, "claimed": false},
+		{"type": DailyMissions.SCORE_MODE, "goal": 10, "mode": 0, "progress": 10, "reward": 90, "box": 1, "claimed": false},
+		{"type": DailyMissions.MERGE_ITEMS, "goal": 5, "mode": -1, "progress": 0, "reward": 60, "claimed": false},
+	]})
+	DailyMissions.claim(0)
+	DailyMissions.claim(1)
+	_assert(SaveManager.get_stash() == [MergeBoard.BOX, MergeBoard.BOX + 1], "Claiming missions must put their boxes in the stash")
+	for m in DailyMissions.generate("2026-02-02"):
+		_assert(MergeBoard.is_box(DailyMissions.reward_box(m)), "Every mission must reward a box")
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	SaveManager.set_daily_missions(prev_missions)
+	SaveManager.set_merge_items(prev_items, true)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
 	await get_tree().process_frame

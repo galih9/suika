@@ -49,12 +49,12 @@ const DOJO_PAY: Array[int] = [3, 5]
 ## The Store's tabs, left to right: a name (translation key) and the item ids it sells, top to
 ## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [0, 1, 2, 3, 16, 9]},  # Boxes, Juice Table, Dojo, Bush
+	{"key": "store.tab_production", "items": [3, 16, 9]},  # Juice Table, Dojo, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
 	{"key": "store.tab_decoration", "items": [14, 15, 22, 19, 20, 21, 18]},  # Pathway, Hedge, Pine, 3 Vending Machines, Fishpond
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 16, 9, 11, 12, 13, 14, 15, 22, 19, 20, 21, 18]
+const STORE_ITEMS: Array[int] = [3, 16, 9, 11, 12, 13, 14, 15, 22, 19, 20, 21, 18]
 
 
 ## Index of the Store tab selling this item (-1 if none).

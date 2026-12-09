@@ -5,7 +5,9 @@ extends RefCounted
 ## such as playing a few mini-game runs or reaching a score. Progress is tracked as they play and
 ## each finished mission pays its cash reward when claimed in the Missions popup.
 ## Stored in the save (SaveManager.get/set_daily_missions) as {"day": "YYYY-MM-DD", "list": [...]};
-## each mission is {"type", "goal", "mode", "progress", "reward", "claimed"}.
+## each mission is {"type", "goal", "mode", "progress", "reward", "box", "claimed"}: `reward` is
+## cash and `box` the box tier (0-2) that also goes to the Merge stash. Boxes aren't sold in the
+## Store, so missions are where they come from.
 
 const COUNT := 3
 
@@ -29,6 +31,8 @@ const GOALS := {
 }
 ## Score goals per mini-game (GameMode.Mode), on each game's own scale.
 const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450]}
+## Box tier each kind also gives: the harder ones give a bigger box.
+const BOX_REWARDS := {SCORE_MODE: 1, CLEAR_FOREST: 1, CUSTOMER_CASH: 1}
 const REWARDS := {
 	PLAY_ANY: 60, PLAY_MODE: 60, SCORE_MODE: 90, FRUIT_MERGES: 60,
 	MERGE_ITEMS: 60, CLEAR_FOREST: 75, CUSTOMER_CASH: 75,
@@ -87,7 +91,7 @@ static func generate(day: String) -> Array:
 		kinds[j] = t
 	var out: Array = []
 	for kind in kinds.slice(0, COUNT):
-		var m := {"type": kind, "goal": 1, "mode": -1, "progress": 0, "reward": int(REWARDS[kind]), "claimed": false}
+		var m := {"type": kind, "goal": 1, "mode": -1, "progress": 0, "reward": int(REWARDS[kind]), "box": int(BOX_REWARDS.get(kind, 0)), "claimed": false}
 		if kind == SCORE_MODE or kind == PLAY_MODE:
 			m["mode"] = MINIGAMES[rng.randi_range(0, MINIGAMES.size() - 1)]
 		if kind == SCORE_MODE:
@@ -166,7 +170,13 @@ static func claim(index: int) -> int:
 	data["list"] = list
 	SaveManager.set_daily_missions(data)
 	SaveManager.add_cash(int(m["reward"]))
+	SaveManager.add_to_stash(reward_box(m))
 	return int(m["reward"])
+
+
+## The box a mission gives besides its cash (older saved missions give the smallest one).
+static func reward_box(m: Dictionary) -> int:
+	return MergeBoard.BOX + clampi(int(m.get("box", 0)), 0, MergeBoard.MAX_LEVEL)
 
 
 ## What the mission asks, in the current language.
