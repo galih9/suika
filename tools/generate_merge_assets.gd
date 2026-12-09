@@ -60,6 +60,12 @@ func _init() -> void:
 	_save(_make_vending(1), "vending_2.png")
 	_save(_make_vending(2), "vending_3.png")
 	_save(_make_pine_tree(), "pine.png")
+	_save(_make_autotile_sheet(_draw_flowerbed_piece), "flowerbed.png")
+	_save(_make_autotile_sheet(_draw_fence_piece), "fence.png")
+	_save(_make_bench(), "bench.png")
+	_save(_make_fountain(), "fountain.png")
+	_save(_make_lantern(), "lantern.png")
+	_save(_make_bamboo(), "bamboo.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
@@ -1470,3 +1476,158 @@ func _cup(img: Image, x: int, y: int) -> void:
 	_rect(img, x, y, x + 2, y, Color("#FF9A2E"))
 	_put(img, x + 2, y - 1, Color("#F2545B"))
 	_put(img, x + 3, y - 2, Color("#F2545B"))
+
+
+# --- More decorations ---------------------------------------------------------------------------
+
+## Flower bed: a low wooden planter full of leaves and flowers, joining up with its neighbours.
+func _draw_flowerbed_piece(img: Image, mask: int) -> void:
+	var flowers := [Color("#FF8DB5"), Color("#FFD84A"), Color("#FFFFFF"), Color("#B76CE0"), Color("#F2545B")]
+	var top := func(u: float, v: float) -> Color:
+		var gu := floori(u * 1.6 + 16.0)
+		var gv := floori(v * 1.6 + 16.0)
+		if posmod(gu * 3 + gv * 5, 7) == 0:
+			return flowers[posmod(gu + gv * 2, flowers.size())]
+		return Color("#6CC64F") if posmod(gu + gv, 2) == 0 else Color("#4FA342")
+	_prism(img, _autotile_parts(mask, 2.6), 3, Color("#5CBF4A"), Color("#B7814E"), Color("#956238"), top)
+
+
+const FENCE_TOP := Color("#FFF4E8")
+const FENCE_L := Color("#E6D9C6")
+const FENCE_R := Color("#C9B9A2")
+
+
+## White picket fence: a post in the middle of the tile and two rails out to each connected side
+## (lone pieces get short rails either way, so they still read as a fence).
+func _draw_fence_piece(img: Image, mask: int) -> void:
+	var arms: Array = []  # [u, v, ex, ey], back arms first
+	var reach := 4.0
+	if mask == 0:
+		arms = [[-1.25, 0.0, 2.5, 0.5], [1.25, 0.0, 2.5, 0.5]]
+	else:
+		if mask & MASK_N:
+			arms.append([0.0, -reach * 0.5, 0.5, reach])
+		if mask & MASK_W:
+			arms.append([-reach * 0.5, 0.0, reach, 0.5])
+	var front: Array = []
+	if mask & MASK_E:
+		front.append([reach * 0.5, 0.0, reach, 0.5])
+	if mask & MASK_S:
+		front.append([0.0, reach * 0.5, 0.5, reach])
+	for a in arms:
+		_fence_rails(img, a)
+	_box(img, 0.0, 0.0, 0.0, 1.3, 1.3, 11, FENCE_TOP, FENCE_L, FENCE_R)
+	var tip := _p(0.0, 0.0, 12.0)
+	_put(img, floori(tip.x), floori(tip.y), FENCE_TOP)
+	for a in front:
+		_fence_rails(img, a)
+
+
+func _fence_rails(img: Image, a: Array) -> void:
+	for z in [3.0, 7.0]:
+		_box(img, a[0], a[1], z, a[2], a[3], 1, FENCE_TOP, FENCE_L, FENCE_R)
+	# A picket half-way along the arm.
+	var mu: float = a[0] + (0.0 if a[2] < 1.0 else (1.0 if a[0] > 0.0 else -1.0))
+	var mv: float = a[1] + (0.0 if a[3] < 1.0 else (1.0 if a[1] > 0.0 else -1.0))
+	_box(img, mu, mv, 0.0, 0.8, 0.8, 9, FENCE_TOP, FENCE_L, FENCE_R)
+
+
+## Park bench: wooden slats on two dark iron legs, with a backrest.
+func _make_bench() -> Image:
+	var img := _small_canvas()
+	var wood := [Color("#E9B57C"), Color("#C98E58"), Color("#A66F40")]
+	var iron := [Color("#5A6270"), Color("#454C58"), Color("#353B45")]
+	# Backrest (behind the seat), on two iron uprights.
+	for u in [-2.4, 2.4]:
+		_box(img, u, -1.6, 0.0, 0.8, 0.8, 11, iron[0], iron[1], iron[2])
+	_box(img, 0.0, -1.6, 7.0, 6.6, 0.6, 3, wood[0], wood[1], wood[2])
+	# Legs and seat.
+	for u in [-2.4, 2.4]:
+		_box(img, u, 0.6, 0.0, 0.8, 0.8, 4, iron[0], iron[1], iron[2])
+	_box(img, 0.0, -0.3, 4.0, 6.6, 3.2, 1, wood[0], wood[1], wood[2], func(u: float, _v: float) -> Color:
+		return wood[1] if posmod(floori(u * 2.0), 3) == 0 else wood[0]
+	)
+	_outline(img, Color("#4A2E1C"))
+	return img
+
+
+## Fountain (2x2): a square stone basin of water with a tiered bowl in the middle and a spout.
+func _make_fountain() -> Image:
+	var img := _big_canvas(62)
+	var stone := [Color("#D8D2C6"), Color("#B5AEA1"), Color("#958E82")]
+	var water := func(u: float, v: float) -> Color:
+		if posmod(floori(u * 1.2 - v * 0.8), 5) == 0 and posmod(floori(u + v), 3) == 0:
+			return WATER_SHINE
+		return WATER if absf(u) + absf(v) > 4.0 else WATER_SHALLOW
+	_box(img, 0.0, 0.0, 0.0, 14.0, 14.0, 4, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 3.0, 11.0, 11.0, 0, WATER, WATER, WATER, water)
+	# Ripples where the spout lands.
+	for o in [Vector2(-3.0, 2.0), Vector2(2.5, -3.0), Vector2(3.5, 2.5)]:
+		var g := _p(o.x, o.y, 3.0)
+		_rect(img, floori(g.x) - 1, floori(g.y), floori(g.x) + 1, floori(g.y), WATER_SHINE)
+	# Pedestal and upper bowl.
+	_box(img, 0.0, 0.0, 3.0, 2.0, 2.0, 12, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 14.0, 6.0, 6.0, 2, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 15.0, 4.5, 4.5, 0, WATER, WATER, WATER, water)
+	_box(img, 0.0, 0.0, 16.0, 1.0, 1.0, 4, stone[0], stone[1], stone[2])
+	# Water spilling over the bowl's front edges and a spout jet.
+	for e in [Vector2(3.0, 0.5), Vector2(0.5, 3.0), Vector2(3.0, -1.5), Vector2(-1.5, 3.0)]:
+		var top := _p(e.x, e.y, 14.0)
+		_rect(img, floori(top.x), floori(top.y), floori(top.x), floori(top.y) + 9, Color("#9FDDF5"))
+	var jet := _p(0.0, 0.0, 20.0)
+	_rect(img, floori(jet.x), floori(jet.y) - 4, floori(jet.x), floori(jet.y), Color("#9FDDF5"))
+	_put(img, floori(jet.x) - 2, floori(jet.y) - 3, WATER_SHINE)
+	_put(img, floori(jet.x) + 2, floori(jet.y) - 3, WATER_SHINE)
+	_put(img, floori(jet.x), floori(jet.y) - 5, WATER_SHINE)
+	_outline(img, Color("#4E4A44"))
+	return img
+
+
+## Stone lantern (like the Dojo's garden): base, post, a lit fire box and a wide cap.
+func _make_lantern() -> Image:
+	var img := Image.create(ITEM_W, 44, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(16.0, 36.0)
+	var stone := DOJO_STONE
+	_box(img, 0.0, 0.0, 0.0, 4.5, 4.5, 2, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 2.0, 1.8, 1.8, 8, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 10.0, 4.0, 4.0, 1, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 11.0, 3.2, 3.2, 5, stone[0], stone[1], stone[2])
+	# Glowing windows.
+	_face(img, true, 1.6, -0.75, 0.75, 12, 14, Color("#FFD84A"))
+	_face(img, false, 1.6, -0.75, 0.75, 12, 14, Color("#FFB43A"))
+	_box(img, 0.0, 0.0, 16.0, 6.0, 6.0, 2, stone[1], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 18.0, 3.0, 3.0, 1, stone[0], stone[1], stone[2])
+	_box(img, 0.0, 0.0, 19.0, 1.2, 1.2, 2, stone[0], stone[1], stone[2])
+	_outline(img, Color("#4E4A44"))
+	return img
+
+
+## Bamboo: a clump of jointed green stalks with leaves at the top.
+func _make_bamboo() -> Image:
+	var img := Image.create(ITEM_W, 52, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(16.0, 44.0)
+	var stalks := [[-2.0, -1.5, 34], [2.0, -2.0, 38], [-1.0, 2.0, 28], [2.5, 1.5, 31], [0.0, 0.0, 40]]
+	stalks.sort_custom(func(a: Array, b: Array) -> bool: return a[0] + a[1] < b[0] + b[1])
+	for st in stalks:
+		var g := _p(st[0], st[1], 0.0)
+		var x := floori(g.x)
+		var h: int = st[2]
+		for z in range(h):
+			var y := floori(g.y) - z
+			var joint := z > 0 and z % 7 == 0
+			_put(img, x, y, Color("#C7E86A") if joint else Color("#8CC63F"))
+			_put(img, x + 1, y, Color("#A6D85A") if joint else Color("#5FA131"))
+		# Leaves: a few slanted strokes near the top.
+		var ty := floori(g.y) - h
+		for leaf in [[-4, 3], [2, 2], [-3, 7], [3, 6], [-2, 11]]:
+			if leaf[1] >= h - 4:
+				continue
+			var lx: int = x + (1 if leaf[0] > 0 else 0)
+			var ly: int = ty + leaf[1]
+			var dir := 1 if leaf[0] > 0 else -1
+			for k in range(absi(leaf[0])):
+				_put(img, lx + dir * (k + 1), ly + k / 2, Color("#4FA342") if k % 2 == 0 else Color("#6CC64F"))
+	_outline(img, Color("#2F5A1E"))
+	return img

@@ -42,7 +42,7 @@ const TOILET_CUSTOMER_BONUS := 0.5  # +50% chance a new customer picks that stan
 const CHERRY_JUICE_BONUS := 0.5  # +50% cash per juice
 const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[int] = [3, 5]
 
@@ -51,10 +51,10 @@ const DOJO_PAY: Array[int] = [3, 5]
 const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_production", "items": [3, 16, 9]},  # Juice Table, Dojo, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
-	{"key": "store.tab_decoration", "items": [14, 15, 22, 19, 20, 21, 18]},  # Pathway, Hedge, Pine, 3 Vending Machines, Fishpond
+	{"key": "store.tab_decoration", "items": [14, 15, 23, 24, 22, 28, 25, 27, 19, 20, 21, 26, 18]},  # Pathway, Hedge, Flower Bed, Fence, Pine, Bamboo, Bench, Stone Lantern, 3 Vending Machines, Fountain, Fishpond
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 9, 11, 12, 13, 14, 15, 22, 19, 20, 21, 18]
+const STORE_ITEMS: Array[int] = [3, 16, 9, 11, 12, 13, 14, 15, 23, 24, 22, 28, 25, 27, 19, 20, 21, 26, 18]
 
 
 ## Index of the Store tab selling this item (-1 if none).
