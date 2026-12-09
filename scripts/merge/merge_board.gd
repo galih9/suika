@@ -9,7 +9,10 @@ extends Node2D
 ## Land: the island is made of 8x8 plots. Plot (0, 0) is free; more are bought in expand mode,
 ## one plot to the north (-y), south (+y), east (+x) or west (-x) of land already owned.
 
+## new_level is the merged item's id (see ITEM_TEXTURES); tier_of() gives its level in its line.
 signal merged(new_level: int, screen_pos: Vector2)
+## The player tapped (pressed and released without dragging) an item.
+signal item_tapped(item_id: int, screen_pos: Vector2)
 ## The board moved or zoomed (screen positions of plots changed).
 signal view_changed
 ## The island grew; the scene should re-run its layout.
@@ -23,16 +26,27 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/box_1.png"),
 	preload("res://assets/merge/box_2.png"),
 	preload("res://assets/merge/box_3.png"),
+	preload("res://assets/merge/juice_1.png"),
+	preload("res://assets/merge/juice_2.png"),
+	preload("res://assets/merge/juice_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
 const TILE_HALF := Vector2(16.0, 8.0)  # Half a tile step on screen: (x, y) per grid unit.
 const TILE_ANCHOR := Vector2(16.0, 8.0)  # Tile image pixel that sits on the cell centre.
-const ITEM_ANCHOR := Vector2(16.0, 32.0)  # Item image pixel that sits on the cell centre.
+const ITEM_ANCHOR := Vector2(16.0, 32.0)  # Box image pixel that sits on the cell centre.
 const GRID_SIZE := 8  # Tiles per side of one land plot.
 const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0)]
 
-const MAX_LEVEL := 2  # Zero-based: levels 0..2 (three boxes).
+## Item ids are saved as ints: each line of ITEMS_PER_LINE ids merges up to its last tier.
+## Line 0 (ids 0..2): cardboard box, blue crate, gift box.
+## Line 1 (ids 3..5): juice table, juice cart, juice stand. Tapping one offers a fruit game.
+const ITEMS_PER_LINE := 3
+const MAX_LEVEL := ITEMS_PER_LINE - 1  # Last tier of a line (zero-based).
+const BOX := 0
+const JUICE_STAND := 3
+## How far (viewport px) a press may move and still count as a tap.
+const TAP_SLOP := 14.0
 const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
 
 ## Merge-target glow shown while dragging (gold light on every box the dragged one can merge with).
@@ -54,6 +68,7 @@ var _drag_item: Sprite2D
 var _drag_from := Vector2i(-1, -1)
 var _hover_cell := Vector2i(-1, -1)
 var _drag_offset := Vector2.ZERO
+var _press_screen := Vector2.ZERO
 var _time := 0.0
 
 # View (zoom + pan), in viewport pixels.
@@ -143,6 +158,34 @@ func _clear_match_glow() -> void:
 			s.scale = Vector2.ONE
 
 
+## Level (0..MAX_LEVEL) of an item within its line.
+static func tier_of(item_id: int) -> int:
+	return item_id % ITEMS_PER_LINE
+
+
+static func line_of(item_id: int) -> int:
+	return item_id / ITEMS_PER_LINE
+
+
+static func is_juice_stand(item_id: int) -> bool:
+	return line_of(item_id) == line_of(JUICE_STAND)
+
+
+static func item_name_key(item_id: int) -> String:
+	if is_juice_stand(item_id):
+		return "merge.juice_%d" % (tier_of(item_id) + 1)
+	return "merge.box_%d" % (tier_of(item_id) + 1)
+
+
+static func clamp_item(item_id: int) -> int:
+	return clampi(item_id, 0, ITEM_TEXTURES.size() - 1)
+
+
+## Image pixel that sits on the cell centre: the middle of the base, 8 px above the bottom edge.
+static func item_anchor(tex: Texture2D) -> Vector2:
+	return Vector2(floorf(tex.get_width() * 0.5), float(tex.get_height()) - 8.0)
+
+
 ## All tiles of the land the player owns, sorted back-to-front so each tile's dirt sides are
 ## hidden by the tiles in front of it, leaving them visible only along the island's outer edges.
 static func island_cells() -> Array[Vector2i]:
@@ -199,7 +242,7 @@ static func saved_empty_cells() -> Array[Vector2i]:
 	return out
 
 
-## Puts a new box of level on a random free tile of the saved island (used by the Store, so
+## Puts a new item (an id, see ITEM_TEXTURES) on a random free tile of the saved island (used by the Store, so
 ## it works from the menu too). Returns false when the island is full.
 static func add_box_to_save(level: int) -> bool:
 	ensure_island_started()
@@ -207,7 +250,7 @@ static func add_box_to_save(level: int) -> bool:
 	if empty.is_empty():
 		return false
 	var items := SaveManager.get_merge_items()
-	items[empty[randi() % empty.size()]] = clampi(level, 0, MAX_LEVEL)
+	items[empty[randi() % empty.size()]] = clamp_item(level)
 	SaveManager.set_merge_items(items)
 	return true
 
@@ -276,7 +319,7 @@ func _sync_from_save(animate: bool) -> void:
 		var c: Vector2i = cell
 		if _items.has(c) or not has_cell(c):
 			continue
-		var item := _make_item(clampi(int(saved[cell]), 0, MAX_LEVEL), c)
+		var item := _make_item(clamp_item(int(saved[cell])), c)
 		if animate:
 			item.scale = Vector2(0.2, 0.2)
 			var tw := item.create_tween()
@@ -321,7 +364,7 @@ func _make_item(level: int, cell: Vector2i) -> Sprite2D:
 	var item := Sprite2D.new()
 	item.texture = ITEM_TEXTURES[level]
 	item.centered = false
-	item.offset = -ITEM_ANCHOR
+	item.offset = -item_anchor(item.texture)
 	item.position = cell_to_local(cell)
 	item.set_meta("level", level)
 	_items_layer.add_child(item)
@@ -600,6 +643,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var p := (make_input_local(event) as InputEventMouse).position
 		if event.pressed:
+			_press_screen = (event as InputEventMouse).position
 			if not _expand_mode:
 				_try_pick(p)
 			if _drag_item == null:
@@ -608,7 +652,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pan_last = (event as InputEventMouse).position
 		else:
 			if _drag_item != null:
-				_drop(p)
+				_drop(p, (event as InputEventMouse).position.distance_to(_press_screen) <= TAP_SLOP)
 			_panning = false
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _drag_item != null:
@@ -650,7 +694,7 @@ func _pick_cell(p: Vector2) -> Vector2i:
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x + a.y > b.x + b.y)
 	for c in cells:
 		var item: Sprite2D = _items[c]
-		var lp := p - item.position + ITEM_ANCHOR
+		var lp := p - item.position + item_anchor(item.texture)
 		if Rect2(Vector2.ZERO, item.texture.get_size()).has_point(lp):
 			var img := _item_images[int(item.get_meta("level"))]
 			if img == null or img.get_pixelv(Vector2i(lp)).a > 0.5:
@@ -658,10 +702,12 @@ func _pick_cell(p: Vector2) -> Vector2i:
 	return local_to_cell(p)
 
 
-func _drop(p: Vector2) -> void:
+func _drop(p: Vector2, is_tap: bool = false) -> void:
 	var item := _drag_item
 	var from := _drag_from
 	var to := local_to_cell(p)
+	if is_tap:
+		to = from
 	_clear_match_glow()
 	_drag_item = null
 	_hover_cell = Vector2i(-1, -1)
@@ -669,6 +715,8 @@ func _drop(p: Vector2) -> void:
 
 	if not has_cell(to) or to == from:
 		_settle(item, from)
+		if is_tap:
+			item_tapped.emit(int(item.get_meta("level")), get_global_transform_with_canvas() * (cell_to_local(from) - Vector2(0.0, 16.0)))
 	elif not _items.has(to):
 		_items.erase(from)
 		_items[to] = item
@@ -691,7 +739,7 @@ func _drop(p: Vector2) -> void:
 
 func _can_merge(a: Sprite2D, b: Sprite2D) -> bool:
 	var la := int(a.get_meta("level"))
-	return la == int(b.get_meta("level")) and la < MAX_LEVEL
+	return la == int(b.get_meta("level")) and tier_of(la) < MAX_LEVEL
 
 
 func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> void:
@@ -705,7 +753,7 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 	var tw := merged_item.create_tween()
 	tw.tween_property(merged_item, "scale", Vector2(0.85, 1.2), 0.08)
 	tw.tween_property(merged_item, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	AudioManager.play_merge(new_level)
+	AudioManager.play_merge(tier_of(new_level))
 	merged.emit(new_level, get_global_transform_with_canvas() * (cell_to_local(to) - Vector2(0.0, 12.0)))
 
 

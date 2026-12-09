@@ -2009,6 +2009,10 @@ func _test_cash_store_and_merge_island() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash())
 	store._on_buy_pressed(2)
 	_assert(SaveManager.get_merge_items().size() == 1, "Buying without enough cash must not add a box")
+	SaveManager.add_cash(Economy.item_price(MergeBoard.JUICE_STAND))
+	store._on_buy_pressed(MergeBoard.JUICE_STAND)
+	_assert(SaveManager.get_merge_items().values().has(MergeBoard.JUICE_STAND), "Buying a Juice Table must put it on the island")
+	_assert(SaveManager.get_cash() == 0, "Buying a Juice Table must spend its price")
 	store.queue_free()
 
 	# Merge scene builds its island from the save.
@@ -2018,6 +2022,29 @@ func _test_cash_store_and_merge_island() -> void:
 	await get_tree().process_frame
 	var board: MergeBoard = scene.get_node("%MergeBoard")
 	_assert(board._items.size() == 1 and board._items.has(Vector2i(3, 3)), "Merge board must load boxes from the save")
+
+	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
+	var js := MergeBoard.JUICE_STAND
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 6, "Merge Mode must have 3 boxes and 3 Juice Stand tiers")
+	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
+	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
+	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
+	await get_tree().process_frame
+	_assert(board._can_merge(board._items[Vector2i(1, 1)], board._items[Vector2i(2, 1)]), "Two Juice Tables must merge")
+	_assert(not board._can_merge(board._items[Vector2i(1, 1)], board._items[Vector2i(3, 1)]), "A Juice Table must not merge with a box")
+	_assert(not board._can_merge(board._items[Vector2i(5, 5)], board._items[Vector2i(6, 5)]), "Full Juice Stands must not merge further")
+	board._merge(board._items[Vector2i(1, 1)], Vector2i(1, 1), board._items[Vector2i(2, 1)], Vector2i(2, 1))
+	board._save_board()
+	_assert(int(SaveManager.get_merge_items().get(Vector2i(2, 1), -1)) == js + 1, "Two Juice Tables must merge into a Juice Cart")
+	var tapped := [-1]
+	board.item_tapped.connect(func(id: int, _p: Vector2) -> void: tapped[0] = id)
+	var stand_at := board.cell_to_local(Vector2i(5, 5))
+	board._try_pick(stand_at)
+	board._drop(stand_at, true)
+	_assert(tapped[0] == js + 2, "Tapping a Juice Stand must report the tap")
+	_assert(scene._juice_modal.is_open(), "Tapping a Juice Stand must open the play popup")
+	_assert(SaveManager.get_merge_items().has(Vector2i(5, 5)), "A tapped Juice Stand must stay where it is")
+	scene._juice_modal.close()
 	scene.queue_free()
 	await get_tree().process_frame
 

@@ -1,8 +1,8 @@
 class_name StoreModal
 extends Control
 
-## The Store: spend cash earned from mini-game runs on boxes for the Merge Mode island.
-## Bought boxes go straight onto a free tile of the saved island (see MergeBoard.add_box_to_save).
+## The Store: spend cash earned from mini-game runs on items for the Merge Mode island.
+## Bought items go straight onto a free tile of the saved island (see MergeBoard.add_box_to_save).
 
 signal closed
 signal purchased(level: int)
@@ -85,8 +85,8 @@ func _build() -> void:
 	col.add_child(_subtitle_label)
 
 	_rows.clear()
-	for level in range(Economy.BOX_PRICES.size()):
-		var row := _make_row(level)
+	for item_id in Economy.STORE_ITEMS:
+		var row := _make_row(item_id)
 		col.add_child(row["panel"])
 		_rows.append(row)
 
@@ -129,9 +129,9 @@ func _make_row(level: int) -> Dictionary:
 	text_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	text_col.add_theme_constant_override("separation", 0)
 	row.add_child(text_col)
-	var name_lbl := UITheme.make_label(Loc.t("merge.box_%d" % (level + 1)), 26, UITheme.TEXT_DARK, true)
+	var name_lbl := UITheme.make_label(Loc.t(MergeBoard.item_name_key(level)), 26, UITheme.TEXT_DARK, true)
 	text_col.add_child(name_lbl)
-	var level_lbl := UITheme.make_label(Loc.t("store.level", [level + 1]), 18, UITheme.TEXT_MUTED)
+	var level_lbl := UITheme.make_label(Loc.t("store.level", [MergeBoard.tier_of(level) + 1]), 18, UITheme.TEXT_MUTED)
 	text_col.add_child(level_lbl)
 
 	var buy := Button.new()
@@ -150,12 +150,12 @@ func _refresh_rows() -> void:
 	var full := MergeBoard.saved_empty_cells().is_empty()
 	for r in _rows:
 		var level: int = r["lvl"]
-		var price := Economy.box_price(level)
+		var price := Economy.item_price(level)
 		var buy: Button = r["buy"]
 		UITheme.set_button_content(buy, "coin", UITheme.format_number(price), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 		buy.disabled = full or cash < price
-		(r["name"] as Label).text = Loc.t("merge.box_%d" % (level + 1))
-		(r["level"] as Label).text = Loc.t("store.level", [level + 1])
+		(r["name"] as Label).text = Loc.t(MergeBoard.item_name_key(level))
+		(r["level"] as Label).text = Loc.t("store.level", [MergeBoard.tier_of(level) + 1])
 	if full:
 		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
 
@@ -165,7 +165,7 @@ func _on_wallet_changed(_cash: int) -> void:
 
 
 func _on_buy_pressed(level: int) -> void:
-	var price := Economy.box_price(level)
+	var price := Economy.item_price(level)
 	if MergeBoard.saved_empty_cells().is_empty():
 		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
 		AudioManager.play_pop(0.6)
@@ -176,10 +176,10 @@ func _on_buy_pressed(level: int) -> void:
 		return
 	MergeBoard.add_box_to_save(level)
 	AudioManager.play_unlock()
-	_set_status(Loc.t("store.bought", [Loc.t("merge.box_%d" % (level + 1))]), UITheme.GREEN_SHADOW)
+	_set_status(Loc.t("store.bought", [Loc.t(MergeBoard.item_name_key(level))]), UITheme.GREEN_SHADOW)
 	var burst := PixelBurst.new()
 	burst.color = UITheme.GOLD
-	burst.position = (_rows[level]["buy"] as Button).get_global_rect().get_center() - get_global_rect().position
+	burst.position = (_rows[Economy.STORE_ITEMS.find(level)]["buy"] as Button).get_global_rect().get_center() - get_global_rect().position
 	add_child(burst)
 	purchased.emit(level)
 

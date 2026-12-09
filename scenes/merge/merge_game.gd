@@ -4,6 +4,7 @@ extends Control
 ## the grid; drop one onto a matching box to merge them into the next level. Pinch or scroll to
 ## zoom, drag empty space to look around. New boxes are bought in the Store with cash earned
 ## from the other modes, and Expand buys more 8x8 land next to the island. Everything is saved.
+## Tapping a Juice Stand (any tier) asks whether to go play the falling-fruit game.
 
 @onready var _board: MergeBoard = %MergeBoard
 @onready var _top_margin: MarginContainer = %TopMargin
@@ -20,6 +21,7 @@ var _expand_button: Button
 var _plot_buttons := {}  # Vector2i plot -> Button
 var _cash_chip: CashChip
 var _store_modal: StoreModal
+var _juice_modal: JuiceStandModal
 
 
 func _ready() -> void:
@@ -28,9 +30,13 @@ func _ready() -> void:
 	_board.merged.connect(_on_board_merged)
 	_board.view_changed.connect(_position_plot_buttons)
 	_board.land_changed.connect(_on_land_changed)
+	_board.item_tapped.connect(_on_item_tapped)
 	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
+	_juice_modal = JuiceStandModal.new()
+	_juice_modal.play_confirmed.connect(_on_juice_play_confirmed)
+	add_child(_juice_modal)
 	Loc.language_changed.connect(_on_language_changed)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
 	get_viewport().size_changed.connect(_layout)
@@ -157,15 +163,29 @@ func _layout() -> void:
 # --- Board events ------------------------------------------------------------------------------
 
 func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
-	var colors := [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
+	var tier := MergeBoard.tier_of(new_level)
+	var juice := MergeBoard.is_juice_stand(new_level)
+	var colors := [UITheme.GOLD, UITheme.ORANGE, UITheme.PINK] if juice else [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
 	var burst := PixelBurst.new()
-	burst.color = colors[clampi(new_level, 0, colors.size() - 1)]
-	burst.count = 10 + new_level * 4
+	burst.color = colors[clampi(tier, 0, colors.size() - 1)]
+	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if new_level >= MergeBoard.MAX_LEVEL:
-		_toasts.show_toast(Loc.t("merge.max_toast"), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
+	if tier >= MergeBoard.MAX_LEVEL:
+		_toasts.show_toast(Loc.t("merge.juice_max_toast" if juice else "merge.max_toast"), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
+
+
+func _on_item_tapped(item_id: int, _screen_pos: Vector2) -> void:
+	if MergeBoard.is_juice_stand(item_id) and not _board.is_expand_mode():
+		_juice_modal.open(item_id)
+
+
+## Confirmed in the Juice Stand popup: off to the falling-fruit game.
+func _on_juice_play_confirmed() -> void:
+	AudioManager.play_click()
+	SceneManager.selected_mode = GameMode.Mode.NORMAL
+	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.filling"))
 
 
 # --- Land ------------------------------------------------------------------------------------
@@ -273,5 +293,6 @@ func _on_banner_height_changed(_height_pixels: int) -> void:
 func _on_language_changed(_code: String) -> void:
 	_refresh_texts()
 	_store_modal.refresh_language()
+	_juice_modal.refresh_language()
 	_rebuild_plot_buttons()
 	_layout()

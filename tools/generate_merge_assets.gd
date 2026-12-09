@@ -38,6 +38,9 @@ func _init() -> void:
 	_save(_make_box_1(), "box_1.png")
 	_save(_make_box_2(), "box_2.png")
 	_save(_make_box_3(), "box_3.png")
+	_save(_make_juice_1(), "juice_1.png")
+	_save(_make_juice_2(), "juice_2.png")
+	_save(_make_juice_3(), "juice_3.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -150,14 +153,19 @@ func _make_tile(pal: Dictionary, variant: int) -> Image:
 ## Draws an isometric cube with a `w`-wide top diamond and `h`-tall sides, standing on ITEM_BASE.
 ## Returns a dictionary describing where the faces landed, for decorations.
 func _draw_cube(img: Image, w: int, h: int, top: Color, left: Color, right: Color) -> Dictionary:
-	var ox := ITEM_BASE.x - w / 2
-	# Bottom face centre is ITEM_BASE; the top face is h px higher.
-	var top_oy := ITEM_BASE.y - w / 4 - h
+	return _draw_cube_at(img, ITEM_BASE, w, h, top, left, right)
+
+
+## Same as _draw_cube, but standing on any bottom-face centre `base`.
+func _draw_cube_at(img: Image, base: Vector2i, w: int, h: int, top: Color, left: Color, right: Color) -> Dictionary:
+	var ox := base.x - w / 2
+	# Bottom face centre is base; the top face is h px higher.
+	var top_oy := base.y - w / 4 - h
 	for x in range(ox, ox + w):
 		var ty := _diamond_bottom(w, ox, top_oy, x)
 		if ty < 0:
 			continue
-		var is_left := x < ITEM_BASE.x
+		var is_left := x < base.x
 		for d in range(1, h + 1):
 			img.set_pixel(x, ty + d, left if is_left else right)
 	_for_diamond(w, ox, top_oy, func(x: int, y: int, _r: int) -> void:
@@ -266,4 +274,143 @@ func _make_box_3() -> Image:
 	_put(img, ITEM_BASE.x - 4, cy - 3, Color("#FFF1B8"))
 	_put(img, ITEM_BASE.x + 3, cy - 3, Color("#FFF1B8"))
 	_outline(img, Color("#7A2443"))
+	return img
+
+
+# --- Juice Stand -------------------------------------------------------------------------------
+# Taller 32x52 canvas (room for the roof); the base centre sits at (16, 44), 8 px above the bottom
+# edge like the boxes, so MergeBoard anchors every item at (width / 2, height - 8).
+
+const JUICE_W := 32
+const JUICE_H := 52
+const JUICE_BASE := Vector2i(16, 44)
+
+const WOOD_TOP := Color("#E9B57C")
+const WOOD_L := Color("#C98E58")
+const WOOD_R := Color("#A66F40")
+const WOOD_LEG := Color("#B47A48")
+const ORANGE := Color("#FF9A2E")
+const ORANGE_LIGHT := Color("#FFC46B")
+const ORANGE_DARK := Color("#E07A1A")
+const LEAF := Color("#5CBF4A")
+const JUICE_OUTLINE := Color("#5A3420")
+
+
+func _juice_canvas() -> Image:
+	var img := Image.create(JUICE_W, JUICE_H, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	return img
+
+
+static func _rect(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			_put(img, x, y, c)
+
+
+## A little orange: 3x3 with a highlight and a leaf.
+static func _orange(img: Image, cx: int, cy: int) -> void:
+	for o in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1)]:
+		_put(img, cx + o.x, cy + o.y, ORANGE)
+	_put(img, cx + 1, cy + 1, ORANGE_DARK)
+	_put(img, cx - 1, cy - 1, ORANGE_LIGHT)
+	_put(img, cx, cy - 2, LEAF)
+
+
+## The juicer (white machine with an orange press dome), a glass of juice and an orange, placed
+## around `t`, the centre of the table's top face.
+func _juicer_set(img: Image, t: Vector2i) -> void:
+	var body := _draw_cube_at(img, t + Vector2i(-3, 0), 8, 5, Color("#F2F6F9"), Color("#D3DDE5"), Color("#AEBBC6"))
+	var top: int = body["top_cy"]
+	var cx := t.x - 3
+	# Press dome on top of the machine.
+	_rect(img, cx - 2, top - 2, cx + 1, top, ORANGE)
+	_rect(img, cx - 1, top - 4, cx, top - 3, ORANGE)
+	_put(img, cx - 1, top - 3, ORANGE_LIGHT)
+	_put(img, cx - 2, top - 2, ORANGE_LIGHT)
+	_rect(img, cx + 1, top - 1, cx + 1, top, ORANGE_DARK)
+	# Spout dripping into the front.
+	_put(img, cx + 3, top + 3, Color("#AEBBC6"))
+	# Glass of juice with a white rim and a straw.
+	_rect(img, t.x + 3, t.y - 3, t.x + 5, t.y, Color("#FFD84A"))
+	_put(img, t.x + 5, t.y, Color("#F0B92E"))
+	_rect(img, t.x + 3, t.y - 4, t.x + 5, t.y - 4, Color("#FFFFFF"))
+	_put(img, t.x + 5, t.y - 5, Color("#F2545B"))
+	_put(img, t.x + 6, t.y - 6, Color("#F2545B"))
+	# A spare orange at the front corner.
+	_orange(img, t.x + 1, t.y + 3)
+
+
+## Level 1: a simple wooden table with a juicer on top.
+func _make_juice_1() -> Image:
+	var img := _juice_canvas()
+	# Back legs (left and right corners), then the top, then the front leg.
+	_rect(img, 5, 33, 7, 44, WOOD_LEG)
+	_rect(img, 25, 33, 27, 44, WOOD_LEG)
+	var top := _draw_cube_at(img, Vector2i(16, 34), 24, 3, WOOD_TOP, WOOD_L, WOOD_R)
+	_ridge(img, top, Color("#F7D2A4"))
+	_rect(img, 15, 38, 17, 49, WOOD_L)
+	_juicer_set(img, Vector2i(16, 31))
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+## Cabinet cart on two wheels with an orange stripe, shared by levels 2 and 3.
+func _draw_cart(img: Image) -> void:
+	var cab := _draw_cube_at(img, Vector2i(16, 40), 24, 10, WOOD_TOP, WOOD_L, WOOD_R)
+	_ridge(img, cab, Color("#F7D2A4"))
+	var ox: int = cab["ox"]
+	var w: int = cab["w"]
+	var oy: int = cab["top_oy"]
+	for x in range(ox, ox + w):
+		var ty := _diamond_bottom(w, ox, oy, x)
+		for d in [4, 5]:
+			_put(img, x, ty + d, ORANGE if x < JUICE_BASE.x else ORANGE_DARK)
+	# Wheels on both sides.
+	for c in [Vector2i(8, 41), Vector2i(24, 41)]:
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var d2 := dx * dx + dy * dy
+				if d2 <= 10:
+					_put(img, c.x + dx, c.y + dy, Color("#3B3B4A") if d2 > 2 else Color("#9AA3B0"))
+		_put(img, c.x, c.y, Color("#D0D6DE"))
+	# Push handle on the right.
+	_rect(img, 28, 30, 29, 31, Color("#8A5A36"))
+	_rect(img, 29, 27, 30, 30, Color("#8A5A36"))
+
+
+## Level 2: the table becomes a cart on wheels.
+func _make_juice_2() -> Image:
+	var img := _juice_canvas()
+	_draw_cart(img)
+	_juicer_set(img, Vector2i(16, 30))
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+## Level 3: the cart gets two poles and a red-and-white striped roof with an orange on top.
+func _make_juice_3() -> Image:
+	var img := _juice_canvas()
+	_draw_cart(img)
+	_juicer_set(img, Vector2i(16, 30))
+	_rect(img, 4, 15, 6, 30, WOOD_L)
+	_rect(img, 26, 15, 28, 30, WOOD_R)
+	var red := Color("#F2545B")
+	var white := Color("#FFF4E8")
+	var roof := _draw_cube_at(img, Vector2i(16, 14), 30, 3, white, Color("#C83A44"), Color("#A72F38"))
+	var ox: int = roof["ox"]
+	var w: int = roof["w"]
+	var oy: int = roof["top_oy"]
+	# Stripes running down the slope of the top face.
+	_for_diamond(w, ox, oy, func(x: int, y: int, _r: int) -> void:
+		if posmod(floori(float(x - 16) * 0.5) + (y - 11), 6) < 3:
+			img.set_pixel(x, y, red)
+	)
+	# Scalloped trim hanging under the roof edge.
+	for x in range(ox, ox + w):
+		var ty := _diamond_bottom(w, ox, oy, x)
+		if ty >= 0 and posmod(x, 4) < 2:
+			_put(img, x, ty + 4, Color("#C83A44") if x < 16 else Color("#A72F38"))
+	_orange(img, 16, 6)
+	_outline(img, JUICE_OUTLINE)
 	return img

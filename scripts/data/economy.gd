@@ -12,6 +12,12 @@ const POINTS_PER_CASH := 5
 ## Store price of each Merge Mode box level (index = level). A bought level-2 box costs a bit
 ## more than two level-1 boxes, so merging stays the cheaper way up.
 const BOX_PRICES: Array[int] = [25, 60, 150]
+## Store price of the Juice Table (first Juice Stand tier, item id MergeBoard.JUICE_STAND).
+## Merge two into a cart, two carts into the full stand.
+const JUICE_TABLE_PRICE := 100
+
+## What the Store sells, top to bottom (Merge Mode item ids).
+const STORE_ITEMS: Array[int] = [0, 1, 2, 3]
 
 
 ## Price of the next 8x8 land plot: grows with every plot already owned.
@@ -28,6 +34,15 @@ static func cash_for_run(score: int) -> int:
 
 static func box_price(level: int) -> int:
 	return BOX_PRICES[clampi(level, 0, BOX_PRICES.size() - 1)]
+
+
+## Store price of any Merge Mode item id (boxes, or a Juice Stand tier).
+static func item_price(item_id: int) -> int:
+	if item_id < BOX_PRICES.size():
+		return box_price(item_id)
+	# Juice Stand line: each tier is worth a little more than two of the one below.
+	var tier := item_id % 3
+	return JUICE_TABLE_PRICE * int(pow(2.4, tier))
 
 
 ## Pays out a finished run and returns the amount, for the game-over card.
