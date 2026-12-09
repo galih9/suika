@@ -1272,9 +1272,15 @@ func _make_pine_tree() -> Image:
 
 
 # --- Cat customers -----------------------------------------------------------------------------
-# cats.png: same layout as customers.png (4 columns x 5 rows of 12x18 frames: stand, stand +
-# drink, sit, sit + drink; feet at frame pixel (6, 16)). Little upright cats with a collar.
+# cats.png: CAT_COLUMNS columns x 5 rows (one per cat) of 24x20 frames, feet at frame pixel
+# (12, 17). Columns: 0-3 walking towards the viewer (down-right), 4-7 walking away (up-right),
+# 8 standing, 9 standing with the head down to a cup, 10 sitting, 11 sitting and lapping from a
+# cup. Everything faces right; the game mirrors frames to go left. Four-legged iso cats, after
+# the reference walk cycles kiki shared, with a soft shadow under them.
 
+const CAT_W := 24
+const CAT_H := 20
+const CAT_COLUMNS := 12
 const CATS := [
 	{"fur": "#F2A24A", "mark": "#C8742A", "belly": "#FFE3C2", "collar": "#4FA6E2", "eyes": "#2B2B33", "style": "tabby"},
 	{"fur": "#4A4A5C", "mark": "#35353F", "belly": "#5C5C70", "collar": "#F2545B", "eyes": "#FFD84A", "style": "plain"},
@@ -1285,103 +1291,182 @@ const CATS := [
 
 
 func _make_cats() -> Image:
-	var sheet := Image.create(CUST_W * 4, CUST_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
 	sheet.fill(Color(0, 0, 0, 0))
 	for row in range(CATS.size()):
-		for col in range(4):
-			var f := _cat_frame(CATS[row], col >= 2, col % 2 == 1)
-			sheet.blit_rect(f, Rect2i(0, 0, CUST_W, CUST_H), Vector2i(col * CUST_W, row * CUST_H))
+		for col in range(CAT_COLUMNS):
+			var f := _cat_frame(CATS[row], col)
+			sheet.blit_rect(f, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
 	return sheet
 
 
-## One tiny upright cat. Sitting lowers it 3 px with the feet forward and the tail curled on the
-## ground; drinking raises a paw with a juice cup.
-func _cat_frame(c: Dictionary, sitting: bool, drinking: bool) -> Image:
-	var img := Image.create(CUST_W, 16, false, Image.FORMAT_RGBA8)
+## One frame of a cat (see the column list above).
+func _cat_frame(c: Dictionary, col: int) -> Image:
+	var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var fur := Color(c["fur"])
-	var mark := Color(c["mark"])
-	var belly := Color(c["belly"])
-	var pink := Color("#FF9DB5")
-	var dy := 3 if sitting else 0
-	# Tail first, so the body covers its root.
-	if sitting:
-		_rect(img, 9, 14, 10, 14, fur)
-		_put(img, 11, 13, fur)
-		_put(img, 11, 12, mark)
+	var pal := {
+		"fur": fur, "dark": fur.darkened(0.22), "mark": Color(c["mark"]), "belly": Color(c["belly"]),
+		"eyes": Color(c["eyes"]), "collar": Color(c["collar"]), "pink": Color("#FF9DB5"), "style": String(c["style"]),
+	}
+	if col < 8:
+		_cat_walk(img, pal, col % 4, col >= 4, 0)
+	elif col == 8 or col == 9:
+		_cat_walk(img, pal, -1, false, 3 if col == 9 else 0)
 	else:
-		_put(img, 9, 12, fur)
-		_put(img, 10, 11, fur)
-		_put(img, 10, 10, fur)
-		_put(img, 11, 9, fur)
-		_put(img, 11, 8, mark)
-	# Legs and feet.
-	if sitting:
-		_rect(img, 4, 12, 8, 13, fur)  # Haunches.
-		_rect(img, 3, 14, 4, 14, fur)  # Hind paws poking forward.
-		_rect(img, 7, 14, 8, 14, fur)
-		_put(img, 3, 15, belly)
-		_put(img, 8, 15, belly)
-	else:
-		_rect(img, 4, 12, 5, 15, fur)
-		_rect(img, 7, 12, 8, 15, fur)
-		_rect(img, 4, 15, 5, 15, belly)
-		_rect(img, 7, 15, 8, 15, belly)
-	# Body with a light belly.
-	var body_bottom := 11 + dy - (1 if sitting else 0)
-	_rect(img, 4, 7 + dy, 8, body_bottom, fur)
-	_rect(img, 5, 8 + dy, 7, body_bottom, belly)
-	# Arms: left down; right down, or up holding a cup.
-	_rect(img, 3, 8 + dy, 3, 10 + dy, fur)
-	_put(img, 3, 10 + dy, belly)
-	if drinking:
-		_put(img, 9, 8 + dy, fur)
-		_put(img, 9, 7 + dy, fur)
-	else:
-		_rect(img, 9, 8 + dy, 9, 10 + dy, fur)
-		_put(img, 9, 10 + dy, belly)
-	# Head: a wide rounded square with pointy ears.
-	_rect(img, 3, 2 + dy, 9, 6 + dy, fur)
-	_put(img, 3, 6 + dy, Color(0, 0, 0, 0))
-	_put(img, 9, 6 + dy, Color(0, 0, 0, 0))
-	_put(img, 3, 0 + dy, fur)
-	_rect(img, 3, 1 + dy, 4, 1 + dy, fur)
-	_put(img, 9, 0 + dy, fur)
-	_rect(img, 8, 1 + dy, 9, 1 + dy, fur)
-	_put(img, 3, 1 + dy, pink)
-	_put(img, 9, 1 + dy, pink)
-	# Markings.
-	match String(c["style"]):
-		"tabby":
-			_put(img, 5, 2 + dy, mark)
-			_put(img, 6, 2 + dy, mark)
-			_put(img, 7, 2 + dy, mark)
-			_put(img, 6, 3 + dy, mark)
-			_put(img, 4, 9 + dy, mark)
-			_put(img, 8, 9 + dy, mark)
-		"calico":
-			_rect(img, 3, 2 + dy, 5, 3 + dy, mark)
-			_put(img, 3, 0 + dy, mark)
-			_rect(img, 8, 2 + dy, 9, 2 + dy, Color("#3A3A48"))
-			_put(img, 9, 0 + dy, Color("#3A3A48"))
-			_put(img, 8, 9 + dy, mark)
-			_put(img, 4, 10 + dy - (1 if sitting else 0), Color("#3A3A48"))
-	# Face: eyes, pink nose, light muzzle.
-	_put(img, 5, 4 + dy, Color(c["eyes"]))
-	_put(img, 7, 4 + dy, Color(c["eyes"]))
-	_rect(img, 5, 5 + dy, 7, 5 + dy, belly)
-	_put(img, 6, 5 + dy, pink)
-	# Collar with a bell.
-	_rect(img, 4, 7 + dy, 8, 7 + dy, Color(c["collar"]))
-	_put(img, 6, 8 + dy, Color("#FFD84A"))
-	if drinking:
-		# Juice cup held up to the mouth, in front of the cheek.
-		_rect(img, 9, 4 + dy, 10, 6 + dy, Color("#FFD84A"))
-		_rect(img, 9, 4 + dy, 10, 4 + dy, Color("#FF9A2E"))
-		_put(img, 10, 3 + dy, Color("#F2545B"))
-		_put(img, 10, 2 + dy, Color("#F2545B"))
-	var out := Image.create(CUST_W, CUST_H, false, Image.FORMAT_RGBA8)
+		_cat_sit(img, pal, col == 11)
+	_outline_outside(img, Color("#2A1F1A"))
+	# Soft shadow on the ground, under everything.
+	var out := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
 	out.fill(Color(0, 0, 0, 0))
-	out.blit_rect(img, Rect2i(0, 0, CUST_W, 16), Vector2i(0, 1))
-	_outline_outside(out, Color("#2A1F1A"))
+	var sh := Color(0.16, 0.2, 0.3, 0.28)
+	for y in range(15, 20):
+		for x in range(3, 21):
+			if Vector2((float(x) + 0.5 - 12.0) / 8.5, (float(y) + 0.5 - 17.0) / 2.2).length() <= 1.0:
+				out.set_pixel(x, y, sh)
+	out.blend_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i.ZERO)
 	return out
+
+
+## A cat on all fours facing right. walk = 0..3 (step of the walk cycle) or -1 standing still;
+## away = seen from behind (walking up the screen); head_down lowers the head to drink.
+func _cat_walk(img: Image, p: Dictionary, walk: int, away: bool, head_down: int) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var belly: Color = p["belly"]
+	# Body slopes up a little towards the head when walking away.
+	var rise := 1 if away else 0
+	# Tail: rises from the rump and curls; it sways with the steps.
+	var sway: int = 0 if walk < 0 else [0, 1, 0, -1][walk]
+	for pt in [Vector2i(6, 11), Vector2i(5, 10), Vector2i(4, 9), Vector2i(4, 8), Vector2i(4 + sway, 7), Vector2i(5 + sway, 6)]:
+		_put(img, pt.x, pt.y, fur)
+	_put(img, 5 + sway, 6, p["mark"] if p["style"] != "plain" else fur)
+	# Legs: far ones darker. Diagonal pairs swing together: [x, phase, near].
+	var legs := [[8, 0, false], [15, 2, false], [9, 2, true], [16, 0, true]]
+	for leg in legs:
+		var x: int = leg[0]
+		var lift := 0
+		if walk >= 0:
+			var ph: int = (walk + int(leg[1])) % 4
+			x += int([1, 0, -1, 0][ph])
+			lift = 1 if ph == 1 else 0
+		var col := fur if leg[2] else dark
+		var top := 12 - (rise if x > 12 else 0)
+		_rect(img, x, top, x, 16 - lift, col)
+		_put(img, x, 16 - lift, belly if leg[2] else dark)
+	# Body: a long rounded blob.
+	for x in range(7, 17):
+		var y0 := 9 - (rise if x > 11 else 0)
+		var y1 := 13 - (rise if x > 12 else 0)
+		if x == 7 or x == 16:
+			y0 += 1
+			y1 -= 1
+		_rect(img, x, y0, x, y1, fur)
+		if not away:
+			_put(img, x, y1, belly)  # Light belly line.
+		else:
+			_put(img, x, y0, dark)  # Darker back seen from behind.
+	match String(p["style"]):
+		"tabby":
+			for x in [9, 11, 13]:
+				_rect(img, x, 9 - (rise if x > 11 else 0), x, 10 - (rise if x > 11 else 0), p["mark"])
+		"calico":
+			_rect(img, 8, 9, 10, 10, p["mark"])
+			_rect(img, 13, 10 - rise, 14, 11 - rise, Color("#3A3A48"))
+	# Head (the front of it towards the viewer, or the back of it when walking away).
+	var hx := 14
+	var hy := 3 - rise + head_down
+	_rect(img, hx, hy + 1, hx + 5, hy + 5, fur)
+	_rect(img, hx + 1, hy, hx + 4, hy + 6, fur)
+	# Ears.
+	_put(img, hx, hy - 1, fur)
+	_put(img, hx, hy, fur)
+	_put(img, hx + 5, hy - 1, fur)
+	_put(img, hx + 5, hy, fur)
+	if away:
+		_put(img, hx + 2, hy + 1, p["mark"] if p["style"] != "plain" else dark)
+		_put(img, hx + 3, hy + 1, p["mark"] if p["style"] != "plain" else dark)
+		_rect(img, hx + 1, hy + 5, hx + 4, hy + 5, p["collar"])
+	else:
+		_put(img, hx, hy, p["pink"])
+		_put(img, hx + 5, hy, p["pink"])
+		if p["style"] == "tabby":
+			_put(img, hx + 2, hy, p["mark"])
+			_put(img, hx + 3, hy, p["mark"])
+		elif p["style"] == "calico":
+			_rect(img, hx, hy + 1, hx + 1, hy + 2, p["mark"])
+			_put(img, hx + 5, hy + 1, Color("#3A3A48"))
+		_put(img, hx + 2, hy + 3, p["eyes"])
+		_put(img, hx + 4, hy + 3, p["eyes"])
+		_rect(img, hx + 2, hy + 4, hx + 4, hy + 5, belly)
+		_put(img, hx + 3, hy + 4, p["pink"])
+		# Collar with a bell.
+		if head_down == 0:
+			_rect(img, hx + 1, hy + 6, hx + 3, hy + 6, p["collar"])
+			_put(img, hx + 2, hy + 7, Color("#FFD84A"))
+	if head_down > 0:
+		_cup(img, 20, 13)
+
+
+## A cat sitting up on its haunches facing right, tail wrapped round its feet; lapping lowers the
+## head over a cup held in front.
+func _cat_sit(img: Image, p: Dictionary, lapping: bool) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var belly: Color = p["belly"]
+	# Tail round the front.
+	_rect(img, 7, 16, 14, 16, fur)
+	_put(img, 6, 15, fur)
+	# Haunch and back.
+	for y in range(9, 17):
+		var x0 := 8 if y > 11 else 10
+		_rect(img, x0, y, 14, y, fur)
+	_rect(img, 8, 15, 10, 15, dark)
+	# Chest and front legs.
+	_rect(img, 13, 8, 16, 15, fur)
+	_rect(img, 15, 10, 16, 15, belly)
+	_rect(img, 14, 13, 14, 16, dark)
+	_rect(img, 16, 12, 16, 16, fur)
+	_put(img, 16, 16, belly)
+	match String(p["style"]):
+		"tabby":
+			_put(img, 10, 11, p["mark"])
+			_put(img, 11, 10, p["mark"])
+			_put(img, 9, 13, p["mark"])
+		"calico":
+			_rect(img, 9, 12, 11, 13, p["mark"])
+			_put(img, 12, 10, Color("#3A3A48"))
+	var hx := 13
+	var hy := 2 + (3 if lapping else 0)
+	_rect(img, hx, hy + 1, hx + 5, hy + 5, fur)
+	_rect(img, hx + 1, hy, hx + 4, hy + 6, fur)
+	_put(img, hx, hy - 1, fur)
+	_put(img, hx, hy, p["pink"])
+	_put(img, hx + 5, hy - 1, fur)
+	_put(img, hx + 5, hy, p["pink"])
+	if p["style"] == "tabby":
+		_put(img, hx + 2, hy, p["mark"])
+		_put(img, hx + 3, hy, p["mark"])
+	elif p["style"] == "calico":
+		_rect(img, hx, hy + 1, hx + 1, hy + 2, p["mark"])
+	if lapping:
+		# Eyes closed, happy.
+		_put(img, hx + 2, hy + 3, Color("#2B2B33"))
+		_put(img, hx + 4, hy + 3, Color("#2B2B33"))
+	else:
+		_put(img, hx + 2, hy + 3, p["eyes"])
+		_put(img, hx + 4, hy + 3, p["eyes"])
+		_rect(img, hx + 1, hy + 6, hx + 3, hy + 6, p["collar"])
+		_put(img, hx + 2, hy + 7, Color("#FFD84A"))
+	_rect(img, hx + 2, hy + 4, hx + 4, hy + 5, belly)
+	_put(img, hx + 3, hy + 4, p["pink"])
+	if lapping:
+		_cup(img, 19, 10)
+
+
+## A small juice cup with a straw, top-left corner at (x, y).
+func _cup(img: Image, x: int, y: int) -> void:
+	_rect(img, x, y, x + 2, y + 3, Color("#FFD84A"))
+	_rect(img, x, y, x + 2, y, Color("#FF9A2E"))
+	_put(img, x + 2, y - 1, Color("#F2545B"))
+	_put(img, x + 3, y - 2, Color("#F2545B"))

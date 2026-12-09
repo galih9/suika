@@ -55,6 +55,7 @@ func _run_all() -> void:
 	await _test_daily_missions_and_random_challenges()
 	await _test_new_decorations_and_tester_tools()
 	await _test_stash_and_box_rewards()
+	_test_cat_walk_frames()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -2656,3 +2657,30 @@ func _test_stash_and_box_rewards() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
 	await get_tree().process_frame
+
+
+
+## Cats walk on four legs: the sheet has a walk cycle towards the viewer and one away, and a
+## walking cat steps through the right one, mirrored when heading left.
+func _test_cat_walk_frames() -> void:
+	var sheet: Texture2D = MergeCustomers.SHEET
+	_assert(sheet.get_width() == MergeCustomers.COLUMNS * 24 and sheet.get_height() == MergeCustomers.VARIANTS * 20, "cats.png must hold 12 frames of 24x20 for each of the 5 cats")
+	var mc := MergeCustomers.new()
+	var s := Sprite2D.new()
+	s.hframes = MergeCustomers.COLUMNS
+	s.vframes = MergeCustomers.VARIANTS
+	s.texture = sheet
+	s.frame = 2 * MergeCustomers.COLUMNS + MergeCustomers.STAND
+	mc._walk(s, Vector2(-40, -20), 0.05, 0.3)
+	var col := s.frame % MergeCustomers.COLUMNS
+	_assert(s.frame / MergeCustomers.COLUMNS == 2 and col >= MergeCustomers.WALK_BACK and col < MergeCustomers.WALK_BACK + 4 and s.flip_h, "Walking up-left must use the walk-away frames, mirrored")
+	mc._walk(s, s.position + Vector2(40, 20), 0.05, 0.3)
+	col = s.frame % MergeCustomers.COLUMNS
+	_assert(col >= MergeCustomers.WALK_FRONT and col < MergeCustomers.WALK_FRONT + 4 and not s.flip_h, "Walking down-right must use the walk-towards frames")
+	var frames := {}
+	for i in range(8):
+		mc._walk(s, s.position + Vector2(40, 20), 0.01, float(i) / MergeCustomers.WALK_FPS)
+		frames[s.frame] = true
+	_assert(frames.size() == 4, "The walk must cycle through 4 steps")
+	s.free()
+	mc.free()

@@ -4,22 +4,26 @@ extends Node
 ## Juice Stand customers for Merge Mode. Little cats jump out of Bush items (the bush rustles),
 ## walk to a free seat (or standing spot) at any Juice Stand, sit straight down, drink, pay cash,
 ## then walk back and jump into a bush.
-## Walking isn't animated (just a little bob); poses come from assets/merge/cats.png, which can
-## be edited by hand: 4 columns (stand, stand + drink, sit, sit + drink) x 5 cats. (The earlier
-## human customers are still in customers.png, same layout: point SHEET there to bring them back.)
+## Poses come from assets/merge/cats.png, which can be edited by hand: 12 columns x 5 cats of
+## 24x20 frames (see tools/generate_merge_assets.gd): a 4-step walk towards the viewer, a 4-step
+## walk away, stand, stand + drink, sit, sit + drink. Frames face right and are mirrored for left.
+## (The earlier human sheet, customers.png, has a different layout and isn't used any more.)
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
 signal paid(amount: int, local_pos: Vector2)
 
 const SHEET := preload("res://assets/merge/cats.png")
-const COLUMNS := 4
+const COLUMNS := 12
 const VARIANTS := 5
-const STAND := 0
-const STAND_DRINK := 1
-const SIT := 2
-const SIT_DRINK := 3
-const FRAME_ANCHOR := Vector2(6.0, 16.0)  # Feet (or seat) pixel of a frame.
+const WALK_FRONT := 0  # 4 frames, walking down the screen.
+const WALK_BACK := 4  # 4 frames, walking up the screen.
+const STAND := 8
+const STAND_DRINK := 9
+const SIT := 10
+const SIT_DRINK := 11
+const WALK_FPS := 8.0
+const FRAME_ANCHOR := Vector2(12.0, 17.0)  # Feet (or seat) pixel of a frame.
 
 const WALK_SPEED := 24.0  # Board pixels per second.
 const DRINK_TIME := 8.0
@@ -360,16 +364,20 @@ func _follow(c: Dictionary, s: Sprite2D, target: Vector2, delta: float) -> bool:
 	return false
 
 
-## Moves a walking customer towards target with a small hop. Returns true on arrival.
+## Moves a walking cat towards target, stepping through its walk cycle and facing the way it
+## goes (towards the viewer or away, mirrored for left). Returns true on arrival.
 func _walk(s: Sprite2D, target: Vector2, delta: float, t: float) -> bool:
 	var to := target - s.position
 	var step_len := WALK_SPEED * delta
-	s.offset = -FRAME_ANCHOR - Vector2(0.0, roundf(absf(sin(t * 10.0))))
+	s.offset = -FRAME_ANCHOR
 	if absf(to.x) > 0.5:
 		s.flip_h = to.x < 0.0
+	var row := s.frame / COLUMNS
+	var cycle := WALK_BACK if to.y < -0.3 else WALK_FRONT
+	s.frame = row * COLUMNS + cycle + int(t * WALK_FPS) % 4
 	if to.length() <= step_len:
 		s.position = target
-		s.offset = -FRAME_ANCHOR
+		s.frame = row * COLUMNS + STAND
 		return true
 	s.position += to.normalized() * step_len
 	return false
