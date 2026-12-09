@@ -302,6 +302,20 @@ const MAPS := {
 		"...XXXXXX...",
 		"............",
 	],
+	"box": [
+		"............",
+		".....XX.....",
+		"...XXXXXX...",
+		".XXXXXXXXXX.",
+		".X.XXXXXX.X.",
+		".XX..XX..XX.",
+		".XXXX..XXXX.",
+		".XXXXX.XXXX.",
+		".XXXXX.XXXX.",
+		"...XXX.XX...",
+		".....X......",
+		"............",
+	],
 }
 
 static var _cache: Dictionary = {}

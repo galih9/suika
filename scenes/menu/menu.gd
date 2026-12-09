@@ -21,6 +21,7 @@ const SLOT_SIZE := 88.0
 @onready var _frenzy_button: Button = %FrenzyButton
 @onready var _power_ups_button: Button = %PowerUpsButton
 @onready var _slash_button: Button = %SlashButton
+@onready var _merge_button: Button = %MergeButton
 @onready var _version_label: Label = %VersionLabel
 
 var _quit_button: Button
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_frenzy_button.pressed.connect(_on_frenzy_pressed)
 	_power_ups_button.pressed.connect(_on_power_ups_pressed)
 	_slash_button.pressed.connect(_on_slash_pressed)
+	_merge_button.pressed.connect(_on_merge_pressed)
 
 	_power_up_modal = PowerUpModal.new()
 	add_child(_power_up_modal)
@@ -185,6 +187,9 @@ func _style_static() -> void:
 
 	UITheme.style_orange_button(_slash_button, 30, 36)
 	UITheme.set_button_content(_slash_button, "sword", Loc.t("menu.slash"), 38, Color.WHITE, UITheme.ORANGE_SHADOW.darkened(0.2), 34.0)
+
+	UITheme.style_blue_button(_merge_button, 30, 36)
+	UITheme.set_button_content(_merge_button, "box", Loc.t("menu.merge"), 38, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 34.0)
 
 	_version_label.text = AppVersion.get_display_version()
 	UITheme.style_label(_version_label, 18, Color(UITheme.TEXT_MUTED, 0.78), false)
@@ -360,7 +365,7 @@ func _update_info_label() -> void:
 # --- Intro animation -------------------------------------------------------------------------
 
 func _play_intro() -> void:
-	var items: Array[Control] = [_hero, _best_row, _collection_card, _play_button, _frenzy_button.get_parent() as Control, _slash_button, _version_label]
+	var items: Array[Control] = [_hero, _best_row, _collection_card, _play_button, _frenzy_button.get_parent() as Control, _slash_button.get_parent() as Control, _version_label]
 	var delay := 0.0
 	for item in items:
 		item.modulate.a = 0.0
@@ -400,6 +405,12 @@ func _on_slash_pressed() -> void:
 	AudioManager.play_click()
 	SceneManager.selected_mode = GameMode.Mode.SLASH
 	SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
+
+
+func _on_merge_pressed() -> void:
+	AudioManager.play_click()
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.MERGE_SCENE, Loc.t("load.stacking"))
 
 
 func _on_power_ups_pressed() -> void:
@@ -450,6 +461,7 @@ func _on_language_changed(_code: String) -> void:
 	UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 38, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 34.0)
 	UITheme.set_button_content(_power_ups_button, "bolt", Loc.t("menu.powerups"), 26, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 	UITheme.set_button_content(_slash_button, "sword", Loc.t("menu.slash"), 38, Color.WHITE, UITheme.ORANGE_SHADOW.darkened(0.2), 34.0)
+	UITheme.set_button_content(_merge_button, "box", Loc.t("menu.merge"), 38, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 34.0)
 
 	_build_best_row()
 	_update_info_label()

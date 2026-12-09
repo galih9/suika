@@ -1847,7 +1847,8 @@ func _test_slash_mode() -> void:
 	await get_tree().process_frame
 	_assert(menu_scene._slash_button != null and menu_scene._slash_button.visible, "MenuScene must show _slash_button")
 	var frenzy_row_idx: int = menu_scene._frenzy_button.get_parent().get_index()
-	_assert(menu_scene._slash_button.get_index() == frenzy_row_idx + 1, "SlashButton must sit directly under FrenzyRow")
+	_assert(menu_scene._slash_button.get_parent().get_index() == frenzy_row_idx + 1, "SlashButton's row must sit directly under FrenzyRow")
+	_assert(menu_scene._merge_button != null and menu_scene._merge_button.get_parent() == menu_scene._slash_button.get_parent(), "MergeButton must share the Slash row")
 	var menu_top_pad: int = menu_scene._safe_margin.get_theme_constant("margin_top")
 	var menu_bot_pad: int = menu_scene._safe_margin.get_theme_constant("margin_bottom")
 	var menu_min_h: float = menu_scene._column.get_combined_minimum_size().y + float(menu_top_pad + menu_bot_pad)
