@@ -13,6 +13,10 @@ signal leaderboard_pressed
 signal power_ups_pressed
 signal reset_confirmed
 
+## Shows the tester button that adds TESTER_CASH. Set to false before a public release.
+const SHOW_TESTER_TOOLS := true
+const TESTER_CASH := 10000
+
 var _dim: ColorRect
 var _card: PanelContainer
 var _main_page: VBoxContainer
@@ -26,6 +30,7 @@ var _skins_button: Button
 var _leaderboard_button: Button
 var _power_ups_button: Button
 var _reset_button: Button
+var _tester_cash_button: Button
 var _quit_button: Button
 var _version_label: Label
 var _confirm_title: Label
@@ -127,6 +132,14 @@ func _build_main_page(parent: Control) -> void:
 	UITheme.style_secondary_button(_power_ups_button, 26, 24)
 	_power_ups_button.pressed.connect(func() -> void: power_ups_pressed.emit())
 	_main_page.add_child(_power_ups_button)
+
+	if SHOW_TESTER_TOOLS:
+		_tester_cash_button = Button.new()
+		_tester_cash_button.custom_minimum_size = Vector2(0, 72)
+		_tester_cash_button.focus_mode = Control.FOCUS_NONE
+		UITheme.style_chunky_button(_tester_cash_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 24, 26)
+		_tester_cash_button.pressed.connect(_on_tester_cash_pressed)
+		_main_page.add_child(_tester_cash_button)
 
 	_main_page.add_child(HSeparator.new())
 
@@ -241,6 +254,8 @@ func refresh_language() -> void:
 	UITheme.set_button_content(_leaderboard_button, "trophy", Loc.t("menu.leaderboard"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_power_ups_button, "bolt", Loc.t("menu.powerups"), 24, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 28.0)
 	UITheme.set_button_content(_reset_button, "trash", Loc.t("settings.reset"), 26, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
+	if _tester_cash_button != null:
+		UITheme.set_button_content(_tester_cash_button, "coin", Loc.t("settings.tester_cash", [UITheme.format_number(TESTER_CASH)]), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	if _quit_button != null:
 		UITheme.set_button_content(_quit_button, "close", Loc.t("menu.quit"), 24, UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 24.0)
 	_confirm_title.text = Loc.t("settings.reset_title")
@@ -307,6 +322,16 @@ func _on_sound_pressed() -> void:
 	_refresh_sound_button()
 	if next_state:
 		AudioManager.play_click()
+
+
+## Tester tool: a big pile of cash at once, to try the Store and expansions quickly.
+func _on_tester_cash_pressed() -> void:
+	SaveManager.add_cash(TESTER_CASH)
+	AudioManager.play_unlock()
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.position = _tester_cash_button.get_global_rect().get_center() - get_global_rect().position
+	add_child(burst)
 
 
 func _on_reset_pressed() -> void:

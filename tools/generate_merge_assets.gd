@@ -55,6 +55,11 @@ func _init() -> void:
 	_save(_make_autotile_sheet(_draw_hedge_piece), "hedge.png")
 	_save(_make_dojo(1), "dojo_1.png")
 	_save(_make_dojo(2), "dojo_2.png")
+	_save(_make_pond(), "pond.png")
+	_save(_make_vending(0), "vending_1.png")
+	_save(_make_vending(1), "vending_2.png")
+	_save(_make_vending(2), "vending_3.png")
+	_save(_make_pine_tree(), "pine.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	print("Merge assets written to ", OUT_DIR)
@@ -1092,4 +1097,172 @@ func _make_dojo(level: int) -> Image:
 		_face(img, false, 3.5, -1.0, 1.0, int(z + 2.0), int(z + 5.0), Color("#2A1C14"))
 		z = _dojo_roof(img, 5.5, z + 9.0, 7, 0.75)
 	_outline(img, Color("#1E2433"))
+	return img
+
+
+# --- Fishpond (3x3 decoration) -----------------------------------------------------------------
+# 96 px wide: one tile is 8 units, so the footprint spans -12..12 on both axes.
+
+const ROCK_LIGHT := Color("#D3D8DF")
+const ROCK_MID := Color("#A9B0BB")
+const ROCK_DARK := Color("#7D8594")
+const ROCK_EDGE := Color("#5A6270")
+const ROCK_WARM := Color("#BDB3A6")
+const WATER_SHALLOW := Color("#86D8EC")
+const WATER := Color("#55B8DE")
+const WATER_DEEP := Color("#3A95C8")
+const WATER_SHINE := Color("#D2F3FB")
+
+
+func _pond_canvas(h: int) -> Image:
+	var img := Image.create(96, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(48.0, float(h - 24))
+	return img
+
+
+## A rounded stone sitting on ground pixel (gx, gy): shaded from the top left, with a dark rim so
+## stones next to each other stay apart.
+func _rock(img: Image, gx: float, gy: float, rx: float, ry: float, mid := ROCK_MID) -> void:
+	var c := Vector2(gx, gy - ry + 1.0)
+	for y in range(floori(c.y - ry) - 1, floori(c.y + ry) + 2):
+		for x in range(floori(c.x - rx) - 1, floori(c.x + rx) + 2):
+			var d := Vector2((float(x) + 0.5 - c.x) / rx, (float(y) + 0.5 - c.y) / ry)
+			var r := d.length()
+			if r > 1.0:
+				continue
+			var shade := d.dot(Vector2(0.6, 0.8))
+			var col := mid
+			if r > 0.82 and shade > -0.2:
+				col = ROCK_EDGE
+			elif shade < -0.4:
+				col = ROCK_LIGHT
+			elif shade > 0.35:
+				col = ROCK_DARK
+			_put(img, x, y, col)
+
+
+## Fishpond: clear water bordered by a ring of stones, lily pads, a koi, and a big mossy boulder
+## on the right corner.
+func _make_pond() -> Image:
+	var img := _pond_canvas(64)
+	var water_half := 9.5
+	_box(img, 0.0, 0.0, 0.0, water_half * 2.0, water_half * 2.0, 0, WATER, WATER, WATER, func(u: float, v: float) -> Color:
+		var edge := water_half - maxf(absf(u), absf(v))
+		if edge < 1.2:
+			return WATER_SHALLOW
+		if posmod(floori(u * 1.3 - v * 0.9 + 0.5), 7) == 0 and posmod(floori(u + v), 3) == 0:
+			return WATER_SHINE
+		return WATER_DEEP if edge > 4.5 else WATER
+	)
+	# Lily pads with a pink flower, and a koi.
+	for pad in [Vector2(-4.0, 3.0), Vector2(2.5, 5.0), Vector2(-2.0, -4.5)]:
+		var g := _p(pad.x, pad.y, 0.0)
+		for y in range(-2, 3):
+			for x in range(-4, 5):
+				if Vector2(float(x) / 4.0, float(y) / 2.0).length() <= 1.0 and not (x > 0 and y == 0):
+					_put(img, floori(g.x) + x, floori(g.y) + y, Color("#4FA342") if y > 0 else Color("#6FD35A"))
+	var f := _p(-4.0, 3.0, 0.0)
+	_rect(img, floori(f.x) - 1, floori(f.y) - 2, floori(f.x), floori(f.y) - 1, Color("#FF8DB5"))
+	_put(img, floori(f.x), floori(f.y) - 2, Color("#FFD6E5"))
+	var k := _p(3.0, -2.0, 0.0)
+	_rect(img, floori(k.x) - 2, floori(k.y), floori(k.x) + 1, floori(k.y), Color("#FF8A2E"))
+	_put(img, floori(k.x) - 1, floori(k.y) - 1, Color("#FFFFFF"))
+	_put(img, floori(k.x) + 2, floori(k.y) - 1, Color("#FF8A2E"))
+	_put(img, floori(k.x) + 2, floori(k.y) + 1, Color("#FF8A2E"))
+	# The stone ring, plus the boulder, drawn back to front.
+	var stones: Array = []
+	var ring := 10.6
+	var i := 0
+	var t := -ring
+	while t < ring:
+		for pt in [Vector2(t, -ring), Vector2(ring, t), Vector2(-t, ring), Vector2(-ring, -t)]:
+			var jitter := float(posmod(i * 7 + 3, 5)) * 0.18
+			stones.append([pt.x, pt.y, 3.0 + jitter + float(posmod(i, 3)) * 0.4, 2.4 + float(posmod(i * 5, 3)) * 0.35, ROCK_WARM if posmod(i, 4) == 1 else ROCK_MID])
+			i += 1
+		t += 2.65
+	stones.append([8.6, -8.6, 9.5, 7.5, ROCK_MID, true])  # The boulder.
+	stones.sort_custom(func(a: Array, b: Array) -> bool: return a[0] + a[1] < b[0] + b[1])
+	for st in stones:
+		var g := _p(st[0], st[1], 0.0)
+		_rock(img, g.x, g.y, st[2], st[3], st[4])
+		if st.size() > 5:
+			# Moss on top of the boulder and a little crack.
+			var top := Vector2(g.x, g.y - st[3] * 2.0 + 1.0)
+			for y in range(0, 3):
+				for x in range(-5 + y, 4 - y):
+					_put(img, floori(top.x) + x - 1, floori(top.y) + y + 1, Color("#6FC255") if y == 0 else Color("#5AAE45"))
+			_put(img, floori(g.x) + 3, floori(g.y) - 6, ROCK_EDGE)
+			_put(img, floori(g.x) + 4, floori(g.y) - 5, ROCK_EDGE)
+	_outline(img, Color("#3E4656"))
+	return img
+
+
+# --- Vending machine (1x1 decoration, 3 colours) -----------------------------------------------
+
+const VENDING_COLORS := [
+	{"top": Color("#FF8A8F"), "left": Color("#F2545B"), "right": Color("#C83A44"), "line": Color("#7A1F28")},
+	{"top": Color("#8FD3FB"), "left": Color("#4FA6E2"), "right": Color("#3584C2"), "line": Color("#1F4E7A")},
+	{"top": Color("#FFE07A"), "left": Color("#FFC234"), "right": Color("#E09A1A"), "line": Color("#7A4A12")},
+]
+
+
+## A drinks vending machine: the front (left face) has a window full of cans, buttons, a coin
+## slot and the pickup tray at the bottom; a lit sign runs along the top.
+func _make_vending(variant: int) -> Image:
+	var img := _small_canvas()
+	var pal: Dictionary = VENDING_COLORS[variant]
+	var front := 1.9  # v of the front face
+	_box(img, 0.0, 0.0, 0.0, 5.6, 3.8, 22, pal["top"], pal["left"], pal["right"])
+	# Lit sign.
+	_face(img, true, front, -2.5, 2.5, 19, 20, Color("#FFFFFF"))
+	# Window with three shelves of cans.
+	_face(img, true, front, -2.25, 0.75, 8, 17, Color("#2E3A4A"))
+	_face(img, true, front, -2.0, 0.5, 9, 16, Color("#BEE9F7"))
+	var cans := [Color("#F2545B"), Color("#5CBF4A"), Color("#FF9A2E"), Color("#4FA6E2")]
+	for shelf in range(3):
+		var z := 10 + shelf * 2 + shelf
+		var a := -1.75
+		var n := 0
+		while a <= 0.25:
+			_face(img, true, front, a, a + 0.25, z, z + 1, cans[(n + shelf) % cans.size()])
+			a += 0.75
+			n += 1
+	# Buttons and coin slot to the right of the window.
+	for z in [15, 13, 11]:
+		_face(img, true, front, 1.5, 1.75, z, z, Color("#FFFFFF"))
+	_face(img, true, front, 1.25, 2.0, 8, 9, Color("#2E3A4A"))
+	# Pickup tray.
+	_face(img, true, front, -1.75, 0.5, 2, 4, Color("#1E2633"))
+	# A little side stripe.
+	_face(img, false, 2.8, -1.5, 1.5, 17, 18, pal["top"])
+	_outline(img, pal["line"])
+	return img
+
+
+# --- Pine tree (1x1 decoration) ----------------------------------------------------------------
+
+func _make_pine_tree() -> Image:
+	var img := Image.create(ITEM_W, 48, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(16.0, 40.0)
+	_post(img, 0.0, 0.0, 0.0, 5.0, TRUNK_L, TRUNK_R)
+	# Four overlapping tiers, widest at the bottom, lit from the left with a darker underside.
+	var base := _p(0.0, 0.0, 0.0)
+	var cx := floori(base.x)
+	for k in range(4):
+		var bottom := floori(base.y) - 4 - k * 7
+		var half := 12.0 - float(k) * 2.6
+		var height := 11
+		for r in range(height):
+			var w := int(round(half * float(r + 1) / float(height)))
+			var y := bottom - height + 1 + r
+			for x in range(cx - w, cx + w):
+				var col := PINE_L if x < cx else PINE_R
+				if r == height - 1:
+					col = Color("#2A6B2E")
+				elif x <= cx - w + 1 and r > 1:
+					col = PINE_LIGHT
+				_put(img, x, y, col)
+	_outline(img, Color("#1F4A24"))
 	return img

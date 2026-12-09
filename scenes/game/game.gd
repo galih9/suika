@@ -110,6 +110,9 @@ var _wave_timer_state: int = -1
 var _challenge := {}
 var _challenge_hit := false
 var _challenge_line := ""
+## End-of-run: hide the results card to look at the final jar, then bring it back.
+var _view_board_button: Button
+var _show_results_button: Button
 
 
 func _ready() -> void:
@@ -144,6 +147,7 @@ func _ready() -> void:
 	_play_again_button.pressed.connect(_on_restart_pressed)
 	_game_over_leaderboard_button.pressed.connect(_on_leaderboard_pressed)
 	_game_over_menu_button.pressed.connect(_on_menu_pressed)
+	_build_view_board_buttons()
 
 	# Juice splats on the screen edges for combo splashes: above the HUD, below the modals.
 	_edge_splatter = EdgeSplatter.new()
@@ -856,11 +860,81 @@ func _on_resume_pressed() -> void:
 	get_tree().paused = false
 
 
+# --- Peek at the final board ----------------------------------------------------------------
+
+func _build_view_board_buttons() -> void:
+	_view_board_button = Button.new()
+	_view_board_button.custom_minimum_size = Vector2(0, 64)
+	_view_board_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_secondary_button(_view_board_button, 22, 22)
+	_view_board_button.pressed.connect(hide_results)
+	var vbox := _game_over_menu_button.get_parent().get_parent()
+	vbox.add_child(_view_board_button)
+
+	# Floats over the board while the results are hidden; tapping it brings them back.
+	_show_results_button = Button.new()
+	_show_results_button.visible = false
+	_show_results_button.focus_mode = Control.FOCUS_NONE
+	_show_results_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	UITheme.style_primary_button(_show_results_button, 28, 32)
+	_show_results_button.pressed.connect(show_results)
+	add_child(_show_results_button)
+	move_child(_show_results_button, _game_over_overlay.get_index() + 1)
+	_refresh_view_board_text()
+
+
+func _refresh_view_board_text() -> void:
+	if _view_board_button == null:
+		return
+	UITheme.set_button_content(_view_board_button, "focus", Loc.t("game.view_board"), 22, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 24.0)
+	UITheme.set_button_content(_show_results_button, "trophy", Loc.t("game.show_results"), 28, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 30.0)
+
+
+## Hides the results card (and its dim) so the final jar can be seen.
+func hide_results() -> void:
+	if not _game_over_overlay.visible:
+		return
+	AudioManager.play_click()
+	var tw := _game_over_card.create_tween().set_parallel(true)
+	tw.tween_property(_game_over_dim, "modulate:a", 0.0, 0.18)
+	tw.tween_property(_game_over_card, "modulate:a", 0.0, 0.15)
+	tw.tween_property(_game_over_card, "scale", Vector2(0.9, 0.9), 0.15)
+	tw.chain().tween_callback(func() -> void:
+		_game_over_overlay.visible = false
+		# Sits where the fruit guide is (faded out meanwhile), so it never covers the jar.
+		var r := _fruit_guide.get_global_rect()
+		_show_results_button.position = r.position - get_global_rect().position
+		_show_results_button.size = r.size
+		_fruit_guide.modulate.a = 0.0
+		_show_results_button.visible = true
+		_show_results_button.pivot_offset = _show_results_button.size * 0.5
+		_show_results_button.scale = Vector2(0.7, 0.7)
+		_show_results_button.create_tween().tween_property(_show_results_button, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)
+
+
+## Brings the results card back.
+func show_results() -> void:
+	if _game_over_overlay.visible:
+		return
+	AudioManager.play_click()
+	_show_results_button.visible = false
+	_fruit_guide.modulate.a = 1.0
+	_game_over_overlay.visible = true
+	_game_over_card.pivot_offset = _game_over_card.size * 0.5
+	var tw := _game_over_card.create_tween().set_parallel(true)
+	tw.tween_property(_game_over_dim, "modulate:a", 1.0, 0.2)
+	tw.tween_property(_game_over_card, "modulate:a", 1.0, 0.15)
+	tw.tween_property(_game_over_card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _on_restart_pressed() -> void:
 	AudioManager.play_click()
 	get_tree().paused = false
 	_pause_overlay.visible = false
 	_game_over_overlay.visible = false
+	_show_results_button.visible = false
+	_fruit_guide.modulate.a = 1.0
 	_danger_banner.visible = false
 	_board.reset_game()
 	_reset_run_state()
@@ -932,6 +1006,7 @@ func _on_language_changed(_code: String) -> void:
 	UITheme.set_button_content(_play_again_button, "restart", Loc.t("game.play_again"), 36, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
 	UITheme.set_button_content(_game_over_leaderboard_button, "trophy", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_game_over_menu_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
+	_refresh_view_board_text()
 
 	var best_key := "game.frenzy_best" if _board.game_mode == GameMode.Mode.FRENZY else "game.best"
 	_best_value.text = Loc.t(best_key, [UITheme.format_number(_board.best_score)])

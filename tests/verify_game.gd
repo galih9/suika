@@ -53,6 +53,7 @@ func _run_all() -> void:
 	await _test_touch_scroll()
 	await _test_store_tabs_and_merge_tutorial()
 	await _test_daily_missions_and_random_challenges()
+	await _test_new_decorations_and_tester_tools()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -2108,7 +2109,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 18, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 decorations and 2 Dojo tiers")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 23, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 Dojo tiers and 7 decorations")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2534,3 +2535,47 @@ func _test_daily_missions_and_random_challenges() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
 	DailyMissions.take_completed()
+
+
+## Fishpond (3x3), three Vending Machines and a Pine Tree in the Decoration tab; the Settings
+## tester button adds cash; the end-of-run card can be hidden to see the jar and brought back.
+func _test_new_decorations_and_tester_tools() -> void:
+	var deco: Array = Economy.STORE_TABS[2]["items"]
+	for id in [MergeBoard.POND, MergeBoard.VENDING, MergeBoard.VENDING + 1, MergeBoard.VENDING + 2, MergeBoard.PINE]:
+		_assert(deco.has(id) and Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0, "Decoration %d must be sold in the Decoration tab" % id)
+		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Decoration %d must have a name" % id)
+		_assert(MergeBoard.is_max_tier(id), "Decoration %d must not merge" % id)
+	_assert(MergeBoard.item_size(MergeBoard.POND) == 3 and MergeBoard.footprint(Vector2i(2, 2), MergeBoard.POND).size() == 9, "The Fishpond must cover 3x3 tiles")
+	_assert(MergeBoard.item_size(MergeBoard.PINE) == 1 and MergeBoard.item_size(MergeBoard.VENDING) == 1, "Pine and Vending Machines must be 1x1")
+	var prev_items := SaveManager.get_merge_items()
+	SaveManager.set_merge_items({}, true)
+	_assert(MergeBoard.add_box_to_save(MergeBoard.POND), "A bought Fishpond must find a 3x3 spot")
+	var placed := SaveManager.get_merge_items()
+	var anchor: Vector2i = placed.keys()[0]
+	for c in MergeBoard.footprint(anchor, MergeBoard.POND):
+		_assert(MergeBoard.island_cells().has(c), "The Fishpond must sit fully on the island")
+	SaveManager.set_merge_items(prev_items, true)
+
+	var prev_cash := SaveManager.get_cash()
+	var settings := SettingsModal.new()
+	add_child(settings)
+	await get_tree().process_frame
+	_assert(settings._tester_cash_button != null, "Settings must have the tester cash button")
+	settings._tester_cash_button.pressed.emit()
+	_assert(SaveManager.get_cash() == prev_cash + SettingsModal.TESTER_CASH, "The tester button must add 10,000 cash")
+	settings.queue_free()
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+
+	SceneManager.selected_mode = GameMode.Mode.NORMAL
+	var game: Node = load("res://scenes/game/game.tscn").instantiate()
+	add_child(game)
+	await get_tree().process_frame
+	game._game_over_overlay.visible = true
+	game.hide_results()
+	await get_tree().create_timer(0.4).timeout
+	_assert(not game._game_over_overlay.visible and game._show_results_button.visible, "Hiding the results must show the board and a button to bring them back")
+	game.show_results()
+	_assert(game._game_over_overlay.visible and not game._show_results_button.visible, "The results must come back")
+	game.queue_free()
+	await get_tree().process_frame

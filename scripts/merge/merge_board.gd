@@ -47,6 +47,11 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/hedge.png"),
 	preload("res://assets/merge/dojo_1.png"),
 	preload("res://assets/merge/dojo_2.png"),
+	preload("res://assets/merge/pond.png"),
+	preload("res://assets/merge/vending_1.png"),
+	preload("res://assets/merge/vending_2.png"),
+	preload("res://assets/merge/vending_3.png"),
+	preload("res://assets/merge/pine.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -65,7 +70,7 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Lines 4-6: support items (Toilet, Cherry Blossom, Trash Can) that boost Juice Stands in range.
 ## Lines 7-8: decorations (Pathway, Hedge) that join up with their neighbours.
 ## Line 9: the Dojo (2x2, 2 tiers): tap it to play Slash; customers go inside to train.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15], [16, 17]]
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -77,6 +82,9 @@ const TRASH := 13
 const PATH := 14
 const HEDGE := 15
 const DOJO := 16
+const POND := 18  # 3x3 decoration
+const VENDING := 19  # 19, 20, 21: red, blue and yellow vending machines
+const PINE := 22
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
 const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE]
@@ -84,11 +92,11 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE]
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A")}
-const NAME_KEYS := {9: "merge.bush", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge"}
+const NAME_KEYS := {9: "merge.bush", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
