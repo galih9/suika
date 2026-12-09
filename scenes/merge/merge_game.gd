@@ -216,6 +216,13 @@ func _on_item_tapped(item_id: int, _screen_pos: Vector2, cell: Vector2i) -> void
 		_juice_modal.open(item_id)
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
+	elif MergeBoard.is_support(item_id):
+		# Show what it reaches, and how many stands it's helping.
+		_board.show_support_area(cell)
+		var n := _board.stands_reached(cell).size()
+		var sub := Loc.t("merge.boosting", [n]) if n > 0 else Loc.t("merge.boosting_none")
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id) + "
+" + sub, PixelIcons.get_icon("land"), UITheme.GREEN if n > 0 else UITheme.ORANGE, 2.2)
 
 
 # --- Forests -----------------------------------------------------------------------------------

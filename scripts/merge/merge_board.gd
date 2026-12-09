@@ -40,6 +40,11 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/juice_6.png"),
 	preload("res://assets/merge/bush.png"),
 	preload("res://assets/merge/forest.png"),
+	preload("res://assets/merge/toilet.png"),
+	preload("res://assets/merge/cherry.png"),
+	preload("res://assets/merge/trash.png"),
+	preload("res://assets/merge/path.png"),  # Autotile sheets: see item_texture().
+	preload("res://assets/merge/hedge.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -55,12 +60,27 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Tapping any Juice Stand tier offers the falling-fruit game.
 ## Line 2: the Bush (doesn't merge). Juice Stand customers walk out of bushes.
 ## Line 3: the Forest, a 2x2 obstacle that can't be moved, merged or bought. Tap it to clear it.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10]]
+## Lines 4-6: support items (Toilet, Cherry Blossom, Trash Can) that boost Juice Stands in range.
+## Lines 7-8: decorations (Pathway, Hedge) that join up with their neighbours.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
 const BUSH := 9
 const FOREST := 10
+const TOILET := 11
+const CHERRY := 12
+const TRASH := 13
+const PATH := 14
+const HEDGE := 15
+## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
+## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
+const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE]
+## Flat items drawn under everything else.
+const GROUND_ITEMS: Array[int] = [PATH]
+## Tint of each support item's influence area.
+const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A")}
+const NAME_KEYS := {9: "merge.bush", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for items bigger than one tile (id -> size).
@@ -94,6 +114,11 @@ var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragg
 var _drag_offset := Vector2.ZERO
 var _press_screen := Vector2.ZERO
 var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) pressed: tap, no drag.
+var _ground_layer: Node2D  # Flat items (paths), under everything on the items layer.
+var _tex_images := {}  # Texture -> Image, for pixel-exact picking.
+var _area_anchor := Vector2i(-1048576, -1048576)  # Support item whose area is shown after a tap.
+var _area_time := 0.0
+const AREA_SHOW_TIME := 2.5
 var _time := 0.0
 
 # View (zoom + pan), in viewport pixels.
@@ -118,8 +143,10 @@ var _island_rect := Rect2()
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for tex in ITEM_TEXTURES:
-		_item_images.append(tex.get_image())
+	for id in range(ITEM_TEXTURES.size()):
+		_item_images.append(item_texture(id).get_image())
+	_ground_layer = Node2D.new()
+	add_child(_ground_layer)
 	_items_layer = Node2D.new()
 	_items_layer.y_sort_enabled = true
 	add_child(_items_layer)
@@ -145,6 +172,9 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _area_time > 0.0:
+		_area_time -= delta
+		queue_redraw()
 	if _drag_item != null:
 		_update_match_glow()
 		queue_redraw()  # Pulse the tile highlights and light beams.
@@ -236,13 +266,93 @@ static func is_juice_stand(item_id: int) -> bool:
 
 
 static func item_name_key(item_id: int) -> String:
-	if item_id == BUSH:
-		return "merge.bush"
-	if item_id == FOREST:
-		return "merge.forest"
+	if NAME_KEYS.has(item_id):
+		return NAME_KEYS[item_id]
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
+
+
+static var _atlas_cache := {}
+
+
+## The image for an item. Decorations take the frame for their connections (see AUTOTILE_ITEMS);
+## mask 0 is the lone piece, used for icons.
+static func item_texture(item_id: int, mask: int = 0) -> Texture2D:
+	var sheet := ITEM_TEXTURES[clamp_item(item_id)]
+	if not AUTOTILE_ITEMS.has(item_id):
+		return sheet
+	var key := item_id * 16 + mask
+	if not _atlas_cache.has(key):
+		var at := AtlasTexture.new()
+		at.atlas = sheet
+		var fw := sheet.get_width() / 4
+		var fh := sheet.get_height() / 4
+		at.region = Rect2((mask % 4) * fw, (mask / 4) * fh, fw, fh)
+		_atlas_cache[key] = at
+	return _atlas_cache[key]
+
+
+static func is_support(item_id: int) -> bool:
+	return Economy.SUPPORT_RADIUS.has(item_id)
+
+
+## Whether a support item at `support` reaches the item anchored at `anchor`: any tile of that
+## item within the support's radius (counted in tiles, diagonals included).
+static func support_reaches(support: Vector2i, support_id: int, anchor: Vector2i, item_id: int) -> bool:
+	var r := int(Economy.SUPPORT_RADIUS.get(support_id, -1))
+	for c in footprint(anchor, item_id):
+		if maxi(absi(c.x - support.x), absi(c.y - support.y)) <= r:
+			return true
+	return false
+
+
+## Support items reaching the item at `anchor`: id -> how many.
+func supports_for(anchor: Vector2i) -> Dictionary:
+	var out := {}
+	if not _items.has(anchor):
+		return out
+	var id := int(_items[anchor].get_meta("level"))
+	for a in _items.keys():
+		var sid := int(_items[a].get_meta("level"))
+		if is_support(sid) and support_reaches(a, sid, anchor, id):
+			out[sid] = int(out.get(sid, 0)) + 1
+	return out
+
+
+## What one juice from the stand at `anchor` is worth, as a multiple of the base price.
+func juice_multiplier(anchor: Vector2i) -> float:
+	var s := supports_for(anchor)
+	return 1.0 + Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0))
+
+
+## How strongly the stand at `anchor` draws customers (1 = normal).
+func customer_weight(anchor: Vector2i) -> float:
+	return 1.0 + Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0))
+
+
+## Juice stands the support item at `anchor` reaches.
+func stands_reached(anchor: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not _items.has(anchor):
+		return out
+	var sid := int(_items[anchor].get_meta("level"))
+	for a in _items.keys():
+		var id := int(_items[a].get_meta("level"))
+		if is_juice_stand(id) and support_reaches(anchor, sid, a, id):
+			out.append(a)
+	return out
+
+
+func anchor_of(item: Sprite2D) -> Vector2i:
+	return _anchor_of(item)
+
+
+## Shows a support item's influence area for a moment (after a tap).
+func show_support_area(anchor: Vector2i) -> void:
+	_area_anchor = anchor
+	_area_time = AREA_SHOW_TIME
+	queue_redraw()
 
 
 ## Items that stay where they are (they can still be tapped).
@@ -479,6 +589,7 @@ func _sync_from_save(animate: bool) -> void:
 			item.scale = Vector2(0.2, 0.2)
 			var tw := item.create_tween()
 			tw.tween_property(item, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_refresh_autotiles()
 	queue_redraw()
 
 
@@ -492,6 +603,26 @@ func _save_board() -> void:
 	for cell in _items.keys():
 		out[cell] = int(_items[cell].get_meta("level"))
 	SaveManager.set_merge_items(out, false)
+	_refresh_autotiles()
+
+
+## Neighbour mask (see AUTOTILE_ITEMS) of a decoration at `cell`.
+func autotile_mask(cell: Vector2i, item_id: int) -> int:
+	var mask := 0
+	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	for i in range(4):
+		var n: Vector2i = cell + dirs[i]
+		if _items.has(n) and int(_items[n].get_meta("level")) == item_id:
+			mask |= 1 << i
+	return mask
+
+
+## Gives every decoration the frame that joins it to its matching neighbours.
+func _refresh_autotiles() -> void:
+	for cell in _items.keys():
+		var id := int(_items[cell].get_meta("level"))
+		if AUTOTILE_ITEMS.has(id):
+			(_items[cell] as Sprite2D).texture = item_texture(id, autotile_mask(cell, id))
 
 func cell_to_local(cell: Vector2i) -> Vector2:
 	return Vector2(float(cell.x - cell.y) * TILE_HALF.x, float(cell.x + cell.y) * TILE_HALF.y)
@@ -552,12 +683,12 @@ func footprint_center(anchor: Vector2i, item_id: int) -> Vector2:
 
 func _make_item(level: int, cell: Vector2i) -> Sprite2D:
 	var item := Sprite2D.new()
-	item.texture = ITEM_TEXTURES[level]
+	item.texture = item_texture(level)
 	item.centered = false
 	item.offset = -item_anchor(item.texture)
 	item.position = footprint_center(cell, level)
 	item.set_meta("level", level)
-	_items_layer.add_child(item)
+	(_ground_layer if GROUND_ITEMS.has(level) else _items_layer).add_child(item)
 	_items[cell] = item
 	for c in footprint(cell, level):
 		_occ[c] = cell
@@ -771,6 +902,14 @@ func _draw() -> void:
 		var tex := TILE_TEXTURES[posmod(c.x + c.y, 2)]
 		draw_texture(tex, cell_to_local(c) - TILE_ANCHOR)
 
+	# A support item's area: while it's dragged (where it would land), or for a moment after a tap.
+	if _drag_item != null and is_support(int(_drag_item.get_meta("level"))):
+		var sid := int(_drag_item.get_meta("level"))
+		var at := _hover_cell if _fits(_hover_cell, sid, [_drag_from]) else _drag_from
+		_draw_support_area(at, sid, 1.0, [_drag_from])
+	elif _area_time > 0.0 and _items.has(_area_anchor):
+		_draw_support_area(_area_anchor, int(_items[_area_anchor].get_meta("level")), clampf(_area_time / 0.5, 0.0, 1.0))
+
 	if _drag_item == null:
 		return
 	# Gold light on every tile holding a box the dragged one can merge with.
@@ -784,6 +923,24 @@ func _draw() -> void:
 	if (target == null or target == _drag_item) and _fits(_hover_cell, drag_id, [_drag_from]):
 		for c in footprint(_hover_cell, drag_id):
 			_draw_diamond(cell_to_local(c), Color(1.0, 1.0, 1.0, 0.3 + 0.15 * pulse))
+
+
+## Tints the tiles a support item at `at` reaches, and lights up the Juice Stands in range.
+func _draw_support_area(at: Vector2i, sid: int, alpha: float, ignore: Array = []) -> void:
+	var r := int(Economy.SUPPORT_RADIUS.get(sid, 0))
+	var col: Color = SUPPORT_COLORS.get(sid, Color.WHITE)
+	var pulse := 0.5 + 0.5 * sin(_time * 5.0)
+	for y in range(at.y - r, at.y + r + 1):
+		for x in range(at.x - r, at.x + r + 1):
+			var c := Vector2i(x, y)
+			if _cell_set.has(c):
+				_draw_diamond(cell_to_local(c), Color(col, (0.38 + 0.12 * pulse) * alpha), 0.92)
+	for a in _items.keys():
+		if ignore.has(a):
+			continue
+		var id := int(_items[a].get_meta("level"))
+		if is_juice_stand(id) and support_reaches(at, sid, a, id):
+			_draw_match_light(footprint_center(a, id), pulse, false, float(item_size(id)))
 
 
 ## A glowing tile plus a soft light beam rising behind the box, with a few drifting sparkles.
@@ -903,7 +1060,9 @@ func _pick_cell(p: Vector2) -> Vector2i:
 		var item: Sprite2D = _items[c]
 		var lp := p - item.position + item_anchor(item.texture)
 		if Rect2(Vector2.ZERO, item.texture.get_size()).has_point(lp):
-			var img := _item_images[int(item.get_meta("level"))]
+			if not _tex_images.has(item.texture):
+				_tex_images[item.texture] = item.texture.get_image()
+			var img: Image = _tex_images[item.texture]
 			if img == null or img.get_pixelv(Vector2i(lp)).a > 0.5:
 				return c
 	var under := local_to_cell(p)

@@ -2025,7 +2025,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 11, "Merge Mode must have 3 boxes, 6 Juice Stand tiers, a Bush and a Forest")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 16, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items and 2 decorations")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2131,6 +2131,40 @@ func _test_cash_store_and_merge_island() -> void:
 	MergeBoard.buy_plot(Vector2i(1, 0))
 	_assert(SaveManager.get_merge_items().values().count(forest) == 12 + 16 - MergeBoard.NEW_PLOT_CLEARINGS, "Bought land must come forested (with a couple of clearings)")
 	SaveManager.set_forests_cleared(prev_cleared)
+
+	# Support items boost Juice Stands in range; decorations join up with their neighbours.
+	for sid in [MergeBoard.TOILET, MergeBoard.CHERRY, MergeBoard.TRASH, MergeBoard.PATH, MergeBoard.HEDGE]:
+		_assert(Economy.STORE_ITEMS.has(sid) and Economy.item_price(sid) > 0, "Support items and decorations must be sold in the Store")
+	SaveManager.set_merge_items({
+		Vector2i(0, 0): js + 2, Vector2i(2, 0): MergeBoard.CHERRY, Vector2i(1, 1): MergeBoard.TRASH,
+		Vector2i(0, 2): MergeBoard.TOILET, Vector2i(7, 7): js,
+		Vector2i(4, 4): MergeBoard.PATH, Vector2i(5, 4): MergeBoard.PATH, Vector2i(4, 5): MergeBoard.PATH,
+		Vector2i(6, 0): MergeBoard.HEDGE,
+	}, true)
+	await get_tree().process_frame
+	_assert(is_equal_approx(board.juice_multiplier(Vector2i(0, 0)), 1.0 + Economy.CHERRY_JUICE_BONUS + Economy.TRASH_JUICE_BONUS), "A cherry tree and a trash can in range must both raise juice value")
+	_assert(is_equal_approx(board.juice_multiplier(Vector2i(7, 7)), 1.0), "Stands out of range must get no bonus")
+	_assert(board.customer_weight(Vector2i(0, 0)) > board.customer_weight(Vector2i(7, 7)), "A toilet in range must draw more customers")
+	_assert(board.stands_reached(Vector2i(2, 0)) == [Vector2i(0, 0)], "The cherry tree must reach only the nearby stand")
+	_assert(board.autotile_mask(Vector2i(4, 4), MergeBoard.PATH) == 2 | 4, "A path must connect east and south to its neighbours")
+	_assert(board.autotile_mask(Vector2i(6, 0), MergeBoard.HEDGE) == 0, "A lone hedge has no connections")
+	var path_sprite: Sprite2D = board._items[Vector2i(4, 4)]
+	_assert((path_sprite.texture as AtlasTexture).region.position == Vector2(64, 40), "A path must show the frame for its connections")
+	_assert(path_sprite.get_parent() != board.get_items_layer(), "Paths must sit on the ground layer, under everything else")
+	board._try_pick(board.footprint_center(Vector2i(5, 4), MergeBoard.PATH))
+	board._drop(board.footprint_center(Vector2i(5, 6), MergeBoard.PATH))
+	_assert(board.autotile_mask(Vector2i(4, 4), MergeBoard.PATH) == 4, "Moving a path away must update its old neighbour")
+	SaveManager.set_merge_items({Vector2i(0, 0): js + 2, Vector2i(2, 0): MergeBoard.CHERRY, Vector2i(1, 1): MergeBoard.TRASH, Vector2i(3, 3): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	crowd._carry = 0.0
+	var seated := 0
+	while crowd.try_spawn():
+		seated += 1
+	var paid_before := SaveManager.get_cash()
+	for i in range(200):
+		crowd.step(0.1)
+	var boosted := floori(float(seated * MergeCustomers.pay_for(js + 2)) * board.juice_multiplier(Vector2i(0, 0)))
+	_assert(seated > 0 and SaveManager.get_cash() >= paid_before + boosted, "Boosted stands must pay more per juice")
 	scene.queue_free()
 	await get_tree().process_frame
 

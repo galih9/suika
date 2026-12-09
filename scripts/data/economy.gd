@@ -16,8 +16,6 @@ const BOX_PRICES: Array[int] = [25, 60, 150]
 ## Merge two into a cart, two carts into the full stand.
 const JUICE_TABLE_PRICE := 100
 
-## Store price of a Bush, where Juice Stand customers come from.
-const BUSH_PRICE := 40
 ## Cash a customer pays after drinking at each Juice Stand tier (table ... store).
 const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
 
@@ -29,8 +27,17 @@ const FOREST_CHALLENGE_BASE := 150
 const FOREST_CHALLENGE_STEP := 50
 const FOREST_CHALLENGE_MAX := 800
 
+## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice
+## Stands in range. Several stack (bonuses add up).
+const SUPPORT_RADIUS := {11: 2, 12: 2, 13: 1}  # Toilet, Cherry Blossom, Trash Can
+const TOILET_CUSTOMER_BONUS := 0.5  # +50% chance a new customer picks that stand
+const CHERRY_JUICE_BONUS := 0.5  # +50% cash per juice
+const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
+## Flat Store prices of the items that don't merge.
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15}
+
 ## What the Store sells, top to bottom (Merge Mode item ids).
-const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 9]
+const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 9, 11, 12, 13, 14, 15]
 
 
 ## Price of the next 8x8 land plot: grows with every plot already owned.
@@ -51,8 +58,8 @@ static func box_price(level: int) -> int:
 
 ## Store price of any Merge Mode item id (boxes, or a Juice Stand tier).
 static func item_price(item_id: int) -> int:
-	if item_id == MergeBoard.BUSH:
-		return BUSH_PRICE
+	if ITEM_PRICES.has(item_id):
+		return ITEM_PRICES[item_id]
 	if item_id < BOX_PRICES.size():
 		return box_price(item_id)
 	# Juice Stand line: each tier is worth a little more than two of the one below.

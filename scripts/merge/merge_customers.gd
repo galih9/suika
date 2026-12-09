@@ -47,6 +47,7 @@ const DOOR := Vector2(0.75, 8.5)  # Juice Store door, for the terrace seats.
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
 var _spawn_timer := 2.0
+var _carry := 0.0  # Fractions of cash from juice bonuses, paid once they add up to 1.
 
 
 func setup(board: MergeBoard) -> void:
@@ -94,7 +95,7 @@ func step(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		var bushes: int = _bushes().size()
-		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / float(maxi(bushes, 1))) * randf_range(0.8, 1.2)
+		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / float(maxi(bushes, 1)) / _toilet_boost()) * randf_range(0.8, 1.2)
 		try_spawn()
 	for c in _customers.duplicate():
 		_update(c, delta)
@@ -115,7 +116,17 @@ func try_spawn() -> bool:
 				spots.append([item, i])
 	if spots.is_empty():
 		return false
-	var spot: Array = spots[randi() % spots.size()]
+	# Toilets in range make a stand more likely to be picked.
+	var total := 0.0
+	for s in spots:
+		total += _board.customer_weight(_board.anchor_of(s[0]))
+	var roll := randf() * total
+	var spot: Array = spots[spots.size() - 1]
+	for s in spots:
+		roll -= _board.customer_weight(_board.anchor_of(s[0]))
+		if roll <= 0.0:
+			spot = s
+			break
 	var item: Sprite2D = spot[0]
 	var bush := _nearest(bushes, item.position)
 	var sprite := Sprite2D.new()
@@ -139,6 +150,17 @@ func try_spawn() -> bool:
 	})
 	_rustle(bush)
 	return true
+
+
+## Customers come this much faster overall: the average toilet bonus over the Juice Stands.
+func _toilet_boost() -> float:
+	var sum := 0.0
+	var n := 0
+	for item in _board.get_item_sprites():
+		if MergeBoard.is_juice_stand(int(item.get_meta("level"))):
+			sum += _board.customer_weight(_board.anchor_of(item))
+			n += 1
+	return sum / float(n) if n > 0 else 1.0
 
 
 func _bushes() -> Array[Sprite2D]:
@@ -270,7 +292,11 @@ func _update(c: Dictionary, delta: float) -> void:
 			s.frame = int(c["variant"]) * COLUMNS + col
 			if t >= DRINK_TIME:
 				var item: Sprite2D = c["item"]
-				var amount := pay_for(int(item.get_meta("level")))
+				# Cherry trees and trash cans in range make each juice worth more; the fraction
+				# carries over so small bonuses still add up.
+				var worth := float(pay_for(int(item.get_meta("level")))) * _board.juice_multiplier(_board.anchor_of(item)) + _carry
+				var amount := floori(worth)
+				_carry = worth - float(amount)
 				var at := item.position + seat_offset(_seat(c))
 				SaveManager.add_cash(amount)
 				paid.emit(amount, at - Vector2(0.0, 18.0))

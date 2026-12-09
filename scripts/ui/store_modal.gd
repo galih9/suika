@@ -84,10 +84,19 @@ func _build() -> void:
 	_subtitle_label.custom_minimum_size = Vector2(560, 0)
 	col.add_child(_subtitle_label)
 
+	# The rows scroll: the Store has more items than fit on a phone screen.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0.0, 560.0)
+	col.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 10)
+	scroll.add_child(list)
 	_rows.clear()
 	for item_id in Economy.STORE_ITEMS:
 		var row := _make_row(item_id)
-		col.add_child(row["panel"])
+		list.add_child(row["panel"])
 		_rows.append(row)
 
 	_status_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED, true)
@@ -116,7 +125,7 @@ func _make_row(level: int) -> Dictionary:
 	panel.add_child(row)
 
 	var icon := TextureRect.new()
-	icon.texture = MergeBoard.ITEM_TEXTURES[level]
+	icon.texture = MergeBoard.item_texture(level)
 	icon.custom_minimum_size = Vector2(80.0, 100.0)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -131,7 +140,8 @@ func _make_row(level: int) -> Dictionary:
 	row.add_child(text_col)
 	var name_lbl := UITheme.make_label(Loc.t(MergeBoard.item_name_key(level)), 26, UITheme.TEXT_DARK, true)
 	text_col.add_child(name_lbl)
-	var level_lbl := UITheme.make_label(Loc.t("store.level", [MergeBoard.tier_of(level) + 1]), 18, UITheme.TEXT_MUTED)
+	var level_lbl := UITheme.make_label(_row_detail(level), 18, UITheme.TEXT_MUTED)
+	level_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_col.add_child(level_lbl)
 
 	var buy := Button.new()
@@ -155,9 +165,16 @@ func _refresh_rows() -> void:
 		UITheme.set_button_content(buy, "coin", UITheme.format_number(price), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 		buy.disabled = full or cash < price
 		(r["name"] as Label).text = Loc.t(MergeBoard.item_name_key(level))
-		(r["level"] as Label).text = Loc.t("store.level", [MergeBoard.tier_of(level) + 1])
+		(r["level"] as Label).text = _row_detail(level)
 	if full:
 		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
+
+
+## Second line of a row: what the item does, or its level for items that merge.
+static func _row_detail(level: int) -> String:
+	if Economy.ITEM_PRICES.has(level):
+		return Loc.t("store.desc_%d" % level)
+	return Loc.t("store.level", [MergeBoard.tier_of(level) + 1])
 
 
 func _on_wallet_changed(_cash: int) -> void:

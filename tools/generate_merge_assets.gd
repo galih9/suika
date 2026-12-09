@@ -48,6 +48,11 @@ func _init() -> void:
 	_save(_make_juice_6(), "juice_6.png")
 	_save(_make_bush(), "bush.png")
 	_save(_make_forest(), "forest.png")
+	_save(_make_toilet(), "toilet.png")
+	_save(_make_cherry(), "cherry.png")
+	_save(_make_trash(), "trash.png")
+	_save(_make_autotile_sheet(_draw_path_piece), "path.png")
+	_save(_make_autotile_sheet(_draw_hedge_piece), "hedge.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	print("Merge assets written to ", OUT_DIR)
@@ -877,3 +882,145 @@ func _make_forest() -> Image:
 	_rect(img, floori(m.x) - 1, floori(m.y) - 3, floori(m.x) + 1, floori(m.y) - 3, Color("#E8423F"))
 	_outline(img, Color("#1F4A24"))
 	return img
+
+
+# --- Support items (1x1) -----------------------------------------------------------------------
+# Same 32x40 canvas as the boxes, drawn with the iso helpers: one tile is 8 units across.
+
+func _small_canvas() -> Image:
+	var img := Image.create(ITEM_W, ITEM_H, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(16.0, 32.0)
+	return img
+
+
+## Small toilet booth: blue walls, white roof, a door with a little window on the front left.
+func _make_toilet() -> Image:
+	var img := _small_canvas()
+	_box(img, 0.0, 0.0, 0.0, 5.5, 5.5, 19, Color("#7CCBFA"), Color("#4FA6E2"), Color("#3584C2"))
+	_box(img, 0.0, 0.0, 19.0, 6.5, 6.5, 2, Color("#FFFFFF"), Color("#E6EEF4"), Color("#C9D6E0"))
+	# Door on the left face, with a heart-shaped vent and a handle.
+	_face(img, true, 2.75, -2.0, 1.5, 1, 15, Color("#3584C2"))
+	_face(img, true, 2.75, -1.5, 1.0, 2, 14, Color("#5DB5EE"))
+	_face(img, true, 2.75, -0.75, 0.25, 11, 12, Color("#F2545B"))
+	_face(img, true, 2.75, 0.5, 0.75, 7, 7, Color("#FFD04A"))
+	# A small sign on the right face.
+	_face(img, false, 2.75, -1.0, 1.0, 12, 15, Color("#FFFFFF"))
+	_face(img, false, 2.75, -0.5, 0.5, 13, 14, Color("#3584C2"))
+	_outline(img, Color("#1F4E7A"))
+	return img
+
+
+## Cherry blossom tree: a curved trunk under a big pink canopy, with petals on the grass.
+func _make_cherry() -> Image:
+	var img := _small_canvas()
+	for pt in [Vector2(-2.5, 1.5), Vector2(2.0, 2.5), Vector2(1.5, -2.5), Vector2(-1.5, -1.0)]:
+		var g := _p(pt.x, pt.y, 0.0)
+		_put(img, floori(g.x), floori(g.y), Color("#FFB7D0"))
+		_put(img, floori(g.x) + 1, floori(g.y), Color("#FF8DB5"))
+	_post(img, 0.0, 0.0, 0.0, 10.0, Color("#7A4A3A"), Color("#5A3428"))
+	var c := _p(0.0, 0.0, 19.0)
+	var r := 10.0
+	for y in range(floori(c.y - r) - 1, floori(c.y + r) + 2):
+		for x in range(floori(c.x - r) - 2, floori(c.x + r) + 3):
+			var d := Vector2(float(x) + 0.5, (float(y) + 0.5 - c.y) * 1.15 + c.y) - c
+			if d.length() <= r:
+				var shade := d.dot(Vector2(0.6, 0.8)) / r
+				_put(img, x, y, Color("#FFD6E5") if shade < -0.45 else (Color("#F07BA4") if shade > 0.35 else Color("#FFA6C7")))
+	for o in [Vector2i(-4, -2), Vector2i(2, -5), Vector2i(5, 1), Vector2i(-1, 3), Vector2i(-6, 2), Vector2i(3, 5)]:
+		_put(img, floori(c.x) + o.x, floori(c.y) + o.y, Color("#FFFFFF"))
+		_put(img, floori(c.x) + o.x + 1, floori(c.y) + o.y, Color("#F07BA4"))
+	_outline(img, Color("#8A3358"))
+	return img
+
+
+## Trash can: a green bin with a lid, a handle and a little recycling stripe.
+func _make_trash() -> Image:
+	var img := _small_canvas()
+	_box(img, 0.0, 0.0, 0.0, 4.5, 4.5, 10, Color("#5CBF4A"), Color("#4FA342"), Color("#3E8A36"))
+	_face(img, true, 2.25, -2.25, 2.25, 4, 5, Color("#FFFFFF"))
+	_face(img, false, 2.25, -2.25, 2.25, 4, 5, Color("#E0E0E0"))
+	_box(img, 0.0, 0.0, 10.0, 5.5, 5.5, 2, Color("#6FD35A"), Color("#4FA342"), Color("#3E8A36"))
+	_box(img, 0.0, 0.0, 12.0, 1.5, 1.5, 1, Color("#3E8A36"), Color("#3E8A36"), Color("#2E6E2A"))
+	_outline(img, Color("#245B2A"))
+	return img
+
+
+# --- Decorations: autotile sheets ---------------------------------------------------------------
+# 4x4 frames of 32x40; frame index = connection mask: 1 = north (cell y-1), 2 = east (x+1),
+# 4 = south (y+1), 8 = west (x-1). Each piece reaches the tile edge on its connected sides, so
+# neighbours join up. No outline on these, so joins stay seamless.
+
+const MASK_N := 1
+const MASK_E := 2
+const MASK_S := 4
+const MASK_W := 8
+
+
+func _make_autotile_sheet(piece: Callable) -> Image:
+	var sheet := Image.create(ITEM_W * 4, ITEM_H * 4, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for mask in range(16):
+		var img := _small_canvas()
+		piece.call(img, mask)
+		sheet.blit_rect(img, Rect2i(0, 0, ITEM_W, ITEM_H), Vector2i((mask % 4) * ITEM_W, (mask / 4) * ITEM_H))
+	return sheet
+
+
+## Strips of the piece: the centre plus an arm towards each connected side (back arms first).
+func _autotile_parts(mask: int, half: float) -> Array:
+	var parts: Array = []
+	if mask & MASK_N:
+		parts.append([0.0, -2.0 - half * 0.5, 2.0 * half, 4.0 - half + 0.01])
+	if mask & MASK_W:
+		parts.append([-2.0 - half * 0.5, 0.0, 4.0 - half + 0.01, 2.0 * half])
+	parts.append([0.0, 0.0, 2.0 * half, 2.0 * half])
+	if mask & MASK_E:
+		parts.append([2.0 + half * 0.5, 0.0, 4.0 - half + 0.01, 2.0 * half])
+	if mask & MASK_S:
+		parts.append([0.0, 2.0 + half * 0.5, 2.0 * half, 4.0 - half + 0.01])
+	return parts
+
+
+## Solid made of all the parts at once (so joins show no seams): top face where the footprint is
+## seen from above, left/right faces on its front edges. Parts are [u, v, ex, ey] boxes.
+func _prism(img: Image, parts: Array, h: int, top: Color, left: Color, right: Color, top_fn := Callable()) -> void:
+	var inside := func(u: float, v: float) -> bool:
+		for part in parts:
+			if absf(u - part[0]) <= part[2] * 0.5 and absf(v - part[1]) <= part[3] * 0.5:
+				return true
+		return false
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - _c
+			for z in range(h, -1, -1):
+				var uu := (q.x * 0.5 + q.y + float(z)) * 0.5
+				var vv := (q.y + float(z) - q.x * 0.5) * 0.5
+				if not inside.call(uu, vv):
+					continue
+				var col := top
+				if z == h:
+					if top_fn.is_valid():
+						col = top_fn.call(uu, vv)
+				elif not inside.call(uu, vv + 0.5):
+					col = left
+				else:
+					col = right
+				img.set_pixel(x, y, col)
+				break
+
+
+## Cobblestone path, 1 px thick, 3.5 units wide.
+func _draw_path_piece(img: Image, mask: int) -> void:
+	var stone := func(u: float, v: float) -> Color:
+		var gu := posmod(floori(u * 1.0 + 8.0), 2)
+		var gv := posmod(floori(v * 1.0 + 8.0), 2)
+		return Color("#E8DCC4") if (gu + gv) % 2 == 0 else Color("#D6C6A8")
+	_prism(img, _autotile_parts(mask, 1.75), 1, Color("#E8DCC4"), Color("#B8A584"), Color("#A08E70"), stone)
+
+
+## Trimmed box hedge, 10 px tall, 4.5 units wide.
+func _draw_hedge_piece(img: Image, mask: int) -> void:
+	var leaves := func(u: float, v: float) -> Color:
+		return Color("#6CC64F") if posmod(floori(u * 1.3) + floori(v * 1.7), 3) == 0 else Color("#5CBF4A")
+	_prism(img, _autotile_parts(mask, 2.25), 10, Color("#5CBF4A"), Color("#3E9A3A"), Color("#2E7A32"), leaves)
