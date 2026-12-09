@@ -138,6 +138,7 @@ const STRINGS := {
 	"merge.title": "Merge",
 	"merge.hint": "Drag a box onto a matching box to merge them!",
 	"merge.max_toast": "Gift box unlocked!",
+	"merge.recenter": "Reset view",
 	"store.title": "Store",
 	"store.subtitle": "Spend cash from your runs on boxes for the Merge island.",
 	"store.level": "Level %d",

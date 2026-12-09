@@ -138,6 +138,7 @@ const STRINGS := {
 	"merge.title": "マージ",
 	"merge.hint": "同じ箱の上にドラッグして合体させよう！",
 	"merge.max_toast": "プレゼント箱を解放！",
+	"merge.recenter": "表示をリセット",
 	"store.title": "ショップ",
 	"store.subtitle": "プレイで稼いだお金で、マージの島に置く箱を買おう。",
 	"store.level": "レベル %d",

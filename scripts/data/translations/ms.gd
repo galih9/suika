@@ -138,6 +138,7 @@ const STRINGS := {
 	"merge.title": "Gabung",
 	"merge.hint": "Seret kotak ke kotak yang sama untuk menggabungkannya!",
 	"merge.max_toast": "Kotak hadiah dibuka!",
+	"merge.recenter": "Set semula paparan",
 	"store.title": "Kedai",
 	"store.subtitle": "Belanjakan wang daripada permainan untuk kotak di pulau Gabung.",
 	"store.level": "Tahap %d",

@@ -5,6 +5,7 @@ extends Node2D
 ## Items sit on tiles; drag one onto an empty tile to move it, onto a matching item to merge
 ## both into the next level, or onto a different item to swap places.
 ## The island is saved in SaveManager; the Store adds bought boxes through add_box_to_save().
+## View: pinch or mouse wheel zooms, dragging empty space (or two fingers) pans around.
 
 signal merged(new_level: int, screen_pos: Vector2)
 
@@ -31,6 +32,11 @@ const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
 const GLOW_COLOR := Color(1.0, 0.86, 0.3)
 const BEAM_HEIGHT := 46.0
 
+## Zoom limits, relative to the fit-to-screen scale the scene sets with set_view_base().
+const MIN_ZOOM := 0.6
+const MAX_ZOOM := 2.5
+const WHEEL_STEP := 1.12
+
 var _item_images: Array[Image] = []
 var _cells: Array[Vector2i] = []
 var _cell_set := {}
@@ -42,6 +48,20 @@ var _drag_from := Vector2i(-1, -1)
 var _hover_cell := Vector2i(-1, -1)
 var _drag_offset := Vector2.ZERO
 var _time := 0.0
+
+# View (zoom + pan), in viewport pixels.
+var _view_center := Vector2.ZERO
+var _base_scale := 1.0
+var _zoom := 1.0
+var _pan := Vector2.ZERO
+var _panning := false
+var _pan_last := Vector2.ZERO
+# Touch tracking for pinch-zoom: finger index -> position.
+var _touches := {}
+var _pinching := false
+var _pinch_dist := 0.0
+var _pinch_mid := Vector2.ZERO
+var _reset_from: Array = [1.0, Vector2.ZERO]
 
 
 func _ready() -> void:
@@ -253,6 +273,126 @@ func _make_item(level: int, cell: Vector2i) -> Sprite2D:
 	return item
 
 
+# --- View: zoom and pan ------------------------------------------------------------------------
+
+## Called by the scene on layout: where the island's centre sits on screen and the scale that
+## fits it. Zoom and pan are applied on top of this.
+func set_view_base(center: Vector2, base_scale: float) -> void:
+	_view_center = center
+	_base_scale = base_scale
+	_apply_view()
+
+
+func get_zoom() -> float:
+	return _zoom
+
+
+func reset_view() -> void:
+	_zoom = 1.0
+	_pan = Vector2.ZERO
+	_apply_view()
+
+
+## Eases the view back to the default fit: call with t going 0 -> 1 (from a tween).
+func set_view_lerp(t: float) -> void:
+	if t <= 0.0:
+		_reset_from = [_zoom, _pan]
+	var from_zoom: float = _reset_from[0]
+	var from_pan: Vector2 = _reset_from[1]
+	_zoom = lerpf(from_zoom, 1.0, t)
+	_pan = from_pan.lerp(Vector2.ZERO, t)
+	_apply_view()
+
+
+## Zooms by actor, keeping the point under screen_pos (viewport pixels) still.
+func zoom_at(screen_pos: Vector2, factor: float) -> void:
+	var old_s := _base_scale * _zoom
+	var new_zoom := clampf(_zoom * factor, MIN_ZOOM, MAX_ZOOM)
+	if is_equal_approx(new_zoom, _zoom):
+		return
+	var local := (screen_pos - position) / old_s
+	_zoom = new_zoom
+	var new_s := _base_scale * _zoom
+	var new_pos := screen_pos - local * new_s
+	_pan = new_pos - (_view_center - get_island_center() * new_s)
+	_apply_view()
+
+
+func pan_by(delta: Vector2) -> void:
+	_pan += delta
+	_apply_view()
+
+
+func _apply_view() -> void:
+	var s := _base_scale * _zoom
+	# Keep at least part of the island on screen: the pan may move the centre by up to half the
+	# zoomed island size (plus a little slack).
+	var limit := get_island_size() * s * 0.5 + Vector2(40.0, 40.0)
+	_pan = _pan.clamp(-limit, limit)
+	scale = Vector2(s, s)
+	position = (_view_center + _pan - get_island_center() * s).round()
+	queue_redraw()
+
+
+func _handle_view_input(event: InputEvent) -> bool:
+	# Pinch with two fingers (zoom + pan). Touch events arrive alongside the emulated mouse ones;
+	# while two fingers are down the mouse events are ignored.
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touches[st.index] = st.position
+		else:
+			_touches.erase(st.index)
+		if _touches.size() >= 2 and not _pinching:
+			_pinching = true
+			_panning = false
+			_cancel_drag()
+			_start_pinch()
+		elif _touches.size() >= 2:
+			_start_pinch()
+		elif _touches.is_empty():
+			_pinching = false
+		return true
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _pinching and _touches.size() >= 2:
+			var pts := _touches.values()
+			var a: Vector2 = pts[0]
+			var b: Vector2 = pts[1]
+			var dist := maxf(a.distance_to(b), 1.0)
+			var mid := (a + b) * 0.5
+			zoom_at(mid, dist / maxf(_pinch_dist, 1.0))
+			pan_by(mid - _pinch_mid)
+			_pinch_dist = dist
+			_pinch_mid = mid
+		return _pinching
+	if event is InputEventMagnifyGesture:
+		var mg := event as InputEventMagnifyGesture
+		zoom_at(mg.position, mg.factor)
+		return true
+	if event is InputEventPanGesture:
+		pan_by(-(event as InputEventPanGesture).delta * 12.0)
+		return true
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_at(mb.position, WHEEL_STEP)
+			return true
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_at(mb.position, 1.0 / WHEEL_STEP)
+			return true
+	return false
+
+
+func _start_pinch() -> void:
+	var pts := _touches.values()
+	var a: Vector2 = pts[0]
+	var b: Vector2 = pts[1]
+	_pinch_dist = maxf(a.distance_to(b), 1.0)
+	_pinch_mid = (a + b) * 0.5
+
+
 # --- Drawing -----------------------------------------------------------------------------------
 
 func _draw() -> void:
@@ -319,12 +459,26 @@ func _draw_diamond(at: Vector2, col: Color, size: float = 1.0) -> void:
 # --- Input -------------------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _handle_view_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if _pinching:
+		# The first finger's emulated mouse events: ignore them while pinching.
+		if event is InputEventMouse:
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var p := (make_input_local(event) as InputEventMouse).position
 		if event.pressed:
 			_try_pick(p)
-		elif _drag_item != null:
-			_drop(p)
+			if _drag_item == null:
+				# Pressed on empty space: look around instead.
+				_panning = true
+				_pan_last = (event as InputEventMouse).position
+		else:
+			if _drag_item != null:
+				_drop(p)
+			_panning = false
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _drag_item != null:
 		var p := (make_input_local(event) as InputEventMouse).position
@@ -334,7 +488,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hover_cell = cell
 			queue_redraw()
 		get_viewport().set_input_as_handled()
-
+	elif event is InputEventMouseMotion and _panning:
+		var pos := (event as InputEventMouse).position
+		pan_by(pos - _pan_last)
+		_pan_last = pos
+		get_viewport().set_input_as_handled()
 
 func _try_pick(p: Vector2) -> void:
 	var cell := _pick_cell(p)

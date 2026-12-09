@@ -138,6 +138,7 @@ const STRINGS := {
 	"merge.title": "Spojování",
 	"merge.hint": "Přetáhni krabici na stejnou a spoj je!",
 	"merge.max_toast": "Dárková krabice odemčena!",
+	"merge.recenter": "Obnovit pohled",
 	"store.title": "Obchod",
 	"store.subtitle": "Utrácej peníze z her za krabice pro ostrov Spojování.",
 	"store.level": "Úroveň %d",

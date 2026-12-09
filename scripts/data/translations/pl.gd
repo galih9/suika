@@ -138,6 +138,7 @@ const STRINGS := {
 	"merge.title": "Łączenie",
 	"merge.hint": "Przeciągnij pudełko na takie samo, aby je połączyć!",
 	"merge.max_toast": "Pudełko z prezentem odblokowane!",
+	"merge.recenter": "Resetuj widok",
 	"store.title": "Sklep",
 	"store.subtitle": "Wydawaj pieniądze z rozgrywek na pudełka na wyspę Łączenia.",
 	"store.level": "Poziom %d",

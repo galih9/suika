@@ -1,7 +1,8 @@
 extends Control
 
 ## Merge Mode: a floating isometric grass island over the cloudy pixel sky. Drag boxes around
-## the grid; drop one onto a matching box to merge them into the next level. New boxes are bought
+## the grid; drop one onto a matching box to merge them into the next level. Pinch or scroll to
+## zoom, drag empty space to look around. New boxes are bought
 ## in the Store with cash earned from the other modes; the island is kept in the save data.
 
 @onready var _board: MergeBoard = %MergeBoard
@@ -14,6 +15,7 @@ var _home_button: Button
 var _title_label: Label
 var _hint_label: Label
 var _store_button: Button
+var _recenter_button: Button
 var _cash_chip: CashChip
 var _store_modal: StoreModal
 
@@ -85,12 +87,18 @@ func _build_hud() -> void:
 	_store_button.pressed.connect(_on_store_pressed)
 	bottom_row.add_child(_store_button)
 
+	# Zoom/pan reset, for when the player gets lost looking around.
+	_recenter_button = UITheme.make_icon_button("focus", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 92.0, 40.0)
+	_recenter_button.pressed.connect(_on_recenter_pressed)
+	bottom_row.add_child(_recenter_button)
+
 	_refresh_texts()
 
 
 func _refresh_texts() -> void:
 	_home_button.tooltip_text = Loc.t("game.home")
 	_cash_chip.tooltip_text = Loc.t("store.title")
+	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_title_label.text = Loc.t("merge.title")
 	_hint_label.text = Loc.t("merge.hint")
 	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
@@ -116,9 +124,9 @@ func _layout() -> void:
 	var avail := Vector2(vp_size.x - 40.0, vp_size.y - top_h - bottom_h - 40.0)
 	var s := floorf(minf(avail.x / island.x, avail.y / island.y))
 	s = clampf(s, 1.0, 6.0)
-	_board.scale = Vector2(s, s)
 	var center := Vector2(vp_size.x * 0.5, top_h + (vp_size.y - top_h - bottom_h) * 0.5)
-	_board.position = (center - _board.get_island_center() * s).round()
+	# The board adds the player's zoom and pan on top of this fit-to-screen view.
+	_board.set_view_base(center, s)
 
 
 # --- Board events ------------------------------------------------------------------------------
@@ -136,6 +144,12 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 
 
 # --- Buttons -----------------------------------------------------------------------------------
+
+func _on_recenter_pressed() -> void:
+	AudioManager.play_click()
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void: _board.set_view_lerp(t), 0.0, 1.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
 
 func _on_store_pressed() -> void:
 	_store_modal.open()
