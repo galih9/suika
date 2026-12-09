@@ -27,6 +27,10 @@ const GRID_SIZE := 8
 const MAX_LEVEL := 2  # Zero-based: levels 0..2 (three boxes).
 const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
 
+## Merge-target glow shown while dragging (gold light on every box the dragged one can merge with).
+const GLOW_COLOR := Color(1.0, 0.86, 0.3)
+const BEAM_HEIGHT := 46.0
+
 var _item_images: Array[Image] = []
 var _cells: Array[Vector2i] = []
 var _cell_set := {}
@@ -61,7 +65,45 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if _drag_item != null:
-		queue_redraw()  # Pulse the target-tile highlight.
+		_update_match_glow()
+		queue_redraw()  # Pulse the tile highlights and light beams.
+
+
+## Boxes the dragged box could merge with right now.
+func _matching_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if _drag_item == null:
+		return out
+	for cell in _items.keys():
+		var item: Sprite2D = _items[cell]
+		if item != _drag_item and _can_merge(_drag_item, item):
+			out.append(cell)
+	return out
+
+
+## Brightens matching boxes with a pulse (stronger and a little lifted under the pointer).
+func _update_match_glow() -> void:
+	var pulse := 0.5 + 0.5 * sin(_time * 8.0)
+	for cell in _items.keys():
+		var item: Sprite2D = _items[cell]
+		if item == _drag_item:
+			continue
+		if _can_merge(_drag_item, item):
+			var hovered: bool = cell == _hover_cell
+			var boost := (0.45 if hovered else 0.22) + 0.15 * pulse
+			item.modulate = Color(1.0 + boost, 1.0 + boost * 0.85, 1.0 + boost * 0.3)
+			var s: float = (1.08 + 0.03 * pulse) if hovered else 1.0
+			item.scale = Vector2(s, s)
+		else:
+			item.modulate = Color(0.82, 0.82, 0.86)  # Dim boxes that can't merge.
+
+
+func _clear_match_glow() -> void:
+	for item in _items.values():
+		var s := item as Sprite2D
+		s.modulate = Color.WHITE
+		if s != _drag_item:
+			s.scale = Vector2.ONE
 
 
 ## Island shape: an 8x8 diamond grid with its four tips trimmed so it reads as rounded,
@@ -224,20 +266,52 @@ func _draw() -> void:
 		var tex := TILE_TEXTURES[(c.x + c.y) % 2]
 		draw_texture(tex, cell_to_local(c) - TILE_ANCHOR)
 
-	if _drag_item != null and has_cell(_hover_cell):
+	if _drag_item == null:
+		return
+	# Gold light on every tile holding a box the dragged one can merge with.
+	var pulse := 0.5 + 0.5 * sin(_time * 8.0)
+	for cell in _matching_cells():
+		var hovered: bool = cell == _hover_cell
+		_draw_match_light(cell_to_local(cell), pulse, hovered)
+	if has_cell(_hover_cell):
 		var target: Sprite2D = _items.get(_hover_cell)
-		var col := Color(1.0, 1.0, 1.0, 0.35 + 0.15 * sin(_time * 10.0))
-		if target != null and target != _drag_item and _can_merge(_drag_item, target):
-			col = Color(1.0, 0.84, 0.25, 0.55 + 0.2 * sin(_time * 10.0))
-		_draw_diamond(cell_to_local(_hover_cell), col)
+		if target == null or target == _drag_item:
+			_draw_diamond(cell_to_local(_hover_cell), Color(1.0, 1.0, 1.0, 0.3 + 0.15 * pulse))
 
 
-func _draw_diamond(at: Vector2, col: Color) -> void:
+## A glowing tile plus a soft light beam rising behind the box, with a few drifting sparkles.
+func _draw_match_light(at: Vector2, pulse: float, hovered: bool) -> void:
+	var strength := (1.0 if hovered else 0.7) * (0.7 + 0.3 * pulse)
+	# Outer halo, then the bright tile.
+	_draw_diamond(at, Color(GLOW_COLOR, 0.3 * strength), 1.6)
+	_draw_diamond(at, Color(GLOW_COLOR, 0.35 * strength), 1.25)
+	_draw_diamond(at, Color(GLOW_COLOR, 0.65 * strength))
+	_draw_diamond(at, Color(1.0, 1.0, 0.85, 0.5 * strength), 0.55)
+	# Beam: fades out as it rises.
+	var h := BEAM_HEIGHT * (1.25 if hovered else 1.0)
+	var w := TILE_HALF.x * 0.8
+	var bottom := Color(1.0, 0.95, 0.6, 0.7 * strength)
+	var top := Color(GLOW_COLOR, 0.0)
+	draw_polygon(
+		PackedVector2Array([at + Vector2(-w, 0.0), at + Vector2(w, 0.0), at + Vector2(w * 0.7, -h), at + Vector2(-w * 0.7, -h)]),
+		PackedColorArray([bottom, bottom, top, top])
+	)
+	# Pixel sparkles drifting up the beam.
+	for i in range(3):
+		var phase := fposmod(_time * 0.9 + float(i) / 3.0 + at.x * 0.013, 1.0)
+		var sx := floorf(at.x + (float(i) - 1.0) * 6.0)
+		var sy := floorf(at.y - 4.0 - phase * h)
+		draw_rect(Rect2(sx, sy, 1.0, 1.0), Color(1.0, 1.0, 0.9, (1.0 - phase) * strength))
+
+
+func _draw_diamond(at: Vector2, col: Color, size: float = 1.0) -> void:
+	var hx := TILE_HALF.x * size
+	var hy := TILE_HALF.y * size
 	var pts := PackedVector2Array([
-		at + Vector2(0.0, -TILE_HALF.y),
-		at + Vector2(TILE_HALF.x, 0.0),
-		at + Vector2(0.0, TILE_HALF.y),
-		at + Vector2(-TILE_HALF.x, 0.0),
+		at + Vector2(0.0, -hy),
+		at + Vector2(hx, 0.0),
+		at + Vector2(0.0, hy),
+		at + Vector2(-hx, 0.0),
 	])
 	draw_colored_polygon(pts, col)
 
@@ -276,6 +350,7 @@ func _try_pick(p: Vector2) -> void:
 	var tw := _drag_item.create_tween()
 	tw.tween_property(_drag_item, "scale", Vector2(1.15, 1.15), 0.1)
 	AudioManager.play_pop(1.1)
+	_update_match_glow()
 	queue_redraw()
 
 
@@ -298,6 +373,7 @@ func _drop(p: Vector2) -> void:
 	var item := _drag_item
 	var from := _drag_from
 	var to := local_to_cell(p)
+	_clear_match_glow()
 	_drag_item = null
 	_hover_cell = Vector2i(-1, -1)
 	item.z_index = 0
@@ -353,6 +429,7 @@ func _settle(item: Sprite2D, cell: Vector2i) -> void:
 
 func _cancel_drag() -> void:
 	if _drag_item != null:
+		_clear_match_glow()
 		_drag_item.z_index = 0
 		_settle(_drag_item, _drag_from)
 	_drag_item = null
