@@ -1,17 +1,18 @@
 class_name MergeCustomers
 extends Node
 
-## Juice Stand customers for Merge Mode. Tiny people jump out of Bush items (the bush rustles),
+## Juice Stand customers for Merge Mode. Little cats jump out of Bush items (the bush rustles),
 ## walk to a free seat (or standing spot) at any Juice Stand, sit straight down, drink, pay cash,
 ## then walk back and jump into a bush.
-## Walking isn't animated (just a little bob); poses come from assets/merge/customers.png, which
-## can be edited by hand: 4 columns (stand, stand + drink, sit, sit + drink) x 5 customers.
+## Walking isn't animated (just a little bob); poses come from assets/merge/cats.png, which can
+## be edited by hand: 4 columns (stand, stand + drink, sit, sit + drink) x 5 cats. (The earlier
+## human customers are still in customers.png, same layout: point SHEET there to bring them back.)
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
 signal paid(amount: int, local_pos: Vector2)
 
-const SHEET := preload("res://assets/merge/customers.png")
+const SHEET := preload("res://assets/merge/cats.png")
 const COLUMNS := 4
 const VARIANTS := 5
 const STAND := 0

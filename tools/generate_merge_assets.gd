@@ -62,6 +62,9 @@ func _init() -> void:
 	_save(_make_pine_tree(), "pine.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
+	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
+	# touched up by hand, so it's only drawn when missing too.
+	_save_if_missing(_make_cats(), "cats.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -1266,3 +1269,119 @@ func _make_pine_tree() -> Image:
 				_put(img, x, y, col)
 	_outline(img, Color("#1F4A24"))
 	return img
+
+
+# --- Cat customers -----------------------------------------------------------------------------
+# cats.png: same layout as customers.png (4 columns x 5 rows of 12x18 frames: stand, stand +
+# drink, sit, sit + drink; feet at frame pixel (6, 16)). Little upright cats with a collar.
+
+const CATS := [
+	{"fur": "#F2A24A", "mark": "#C8742A", "belly": "#FFE3C2", "collar": "#4FA6E2", "eyes": "#2B2B33", "style": "tabby"},
+	{"fur": "#4A4A5C", "mark": "#35353F", "belly": "#5C5C70", "collar": "#F2545B", "eyes": "#FFD84A", "style": "plain"},
+	{"fur": "#F4F1EC", "mark": "#D9D2C8", "belly": "#FFFFFF", "collar": "#8CD14A", "eyes": "#3584C2", "style": "plain"},
+	{"fur": "#9AA3B0", "mark": "#6F7886", "belly": "#D9DEE5", "collar": "#B76CE0", "eyes": "#2B2B33", "style": "tabby"},
+	{"fur": "#F4F1EC", "mark": "#F2A24A", "belly": "#FFFFFF", "collar": "#FFD04A", "eyes": "#2B2B33", "style": "calico"},
+]
+
+
+func _make_cats() -> Image:
+	var sheet := Image.create(CUST_W * 4, CUST_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CATS.size()):
+		for col in range(4):
+			var f := _cat_frame(CATS[row], col >= 2, col % 2 == 1)
+			sheet.blit_rect(f, Rect2i(0, 0, CUST_W, CUST_H), Vector2i(col * CUST_W, row * CUST_H))
+	return sheet
+
+
+## One tiny upright cat. Sitting lowers it 3 px with the feet forward and the tail curled on the
+## ground; drinking raises a paw with a juice cup.
+func _cat_frame(c: Dictionary, sitting: bool, drinking: bool) -> Image:
+	var img := Image.create(CUST_W, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var fur := Color(c["fur"])
+	var mark := Color(c["mark"])
+	var belly := Color(c["belly"])
+	var pink := Color("#FF9DB5")
+	var dy := 3 if sitting else 0
+	# Tail first, so the body covers its root.
+	if sitting:
+		_rect(img, 9, 14, 10, 14, fur)
+		_put(img, 11, 13, fur)
+		_put(img, 11, 12, mark)
+	else:
+		_put(img, 9, 12, fur)
+		_put(img, 10, 11, fur)
+		_put(img, 10, 10, fur)
+		_put(img, 11, 9, fur)
+		_put(img, 11, 8, mark)
+	# Legs and feet.
+	if sitting:
+		_rect(img, 4, 12, 8, 13, fur)  # Haunches.
+		_rect(img, 3, 14, 4, 14, fur)  # Hind paws poking forward.
+		_rect(img, 7, 14, 8, 14, fur)
+		_put(img, 3, 15, belly)
+		_put(img, 8, 15, belly)
+	else:
+		_rect(img, 4, 12, 5, 15, fur)
+		_rect(img, 7, 12, 8, 15, fur)
+		_rect(img, 4, 15, 5, 15, belly)
+		_rect(img, 7, 15, 8, 15, belly)
+	# Body with a light belly.
+	var body_bottom := 11 + dy - (1 if sitting else 0)
+	_rect(img, 4, 7 + dy, 8, body_bottom, fur)
+	_rect(img, 5, 8 + dy, 7, body_bottom, belly)
+	# Arms: left down; right down, or up holding a cup.
+	_rect(img, 3, 8 + dy, 3, 10 + dy, fur)
+	_put(img, 3, 10 + dy, belly)
+	if drinking:
+		_put(img, 9, 8 + dy, fur)
+		_put(img, 9, 7 + dy, fur)
+	else:
+		_rect(img, 9, 8 + dy, 9, 10 + dy, fur)
+		_put(img, 9, 10 + dy, belly)
+	# Head: a wide rounded square with pointy ears.
+	_rect(img, 3, 2 + dy, 9, 6 + dy, fur)
+	_put(img, 3, 6 + dy, Color(0, 0, 0, 0))
+	_put(img, 9, 6 + dy, Color(0, 0, 0, 0))
+	_put(img, 3, 0 + dy, fur)
+	_rect(img, 3, 1 + dy, 4, 1 + dy, fur)
+	_put(img, 9, 0 + dy, fur)
+	_rect(img, 8, 1 + dy, 9, 1 + dy, fur)
+	_put(img, 3, 1 + dy, pink)
+	_put(img, 9, 1 + dy, pink)
+	# Markings.
+	match String(c["style"]):
+		"tabby":
+			_put(img, 5, 2 + dy, mark)
+			_put(img, 6, 2 + dy, mark)
+			_put(img, 7, 2 + dy, mark)
+			_put(img, 6, 3 + dy, mark)
+			_put(img, 4, 9 + dy, mark)
+			_put(img, 8, 9 + dy, mark)
+		"calico":
+			_rect(img, 3, 2 + dy, 5, 3 + dy, mark)
+			_put(img, 3, 0 + dy, mark)
+			_rect(img, 8, 2 + dy, 9, 2 + dy, Color("#3A3A48"))
+			_put(img, 9, 0 + dy, Color("#3A3A48"))
+			_put(img, 8, 9 + dy, mark)
+			_put(img, 4, 10 + dy - (1 if sitting else 0), Color("#3A3A48"))
+	# Face: eyes, pink nose, light muzzle.
+	_put(img, 5, 4 + dy, Color(c["eyes"]))
+	_put(img, 7, 4 + dy, Color(c["eyes"]))
+	_rect(img, 5, 5 + dy, 7, 5 + dy, belly)
+	_put(img, 6, 5 + dy, pink)
+	# Collar with a bell.
+	_rect(img, 4, 7 + dy, 8, 7 + dy, Color(c["collar"]))
+	_put(img, 6, 8 + dy, Color("#FFD84A"))
+	if drinking:
+		# Juice cup held up to the mouth, in front of the cheek.
+		_rect(img, 9, 4 + dy, 10, 6 + dy, Color("#FFD84A"))
+		_rect(img, 9, 4 + dy, 10, 4 + dy, Color("#FF9A2E"))
+		_put(img, 10, 3 + dy, Color("#F2545B"))
+		_put(img, 10, 2 + dy, Color("#F2545B"))
+	var out := Image.create(CUST_W, CUST_H, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0, 0, 0, 0))
+	out.blit_rect(img, Rect2i(0, 0, CUST_W, 16), Vector2i(0, 1))
+	_outline_outside(out, Color("#2A1F1A"))
+	return out
