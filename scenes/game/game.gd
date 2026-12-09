@@ -89,6 +89,7 @@ var _combo: int = 0
 var _last_merge_time: float = -10.0
 var _combo_toast_done: bool = false
 var _run_merges: int = 0
+var _run_cash: int = 0
 var _run_new_discoveries: Array[int] = []
 var _run_max_level: int = 0
 var _danger_peak: float = 0.0
@@ -384,6 +385,7 @@ func _reset_run_state() -> void:
 	_last_merge_time = -10.0
 	_combo_toast_done = false
 	_run_merges = 0
+	_run_cash = 0
 	_run_new_discoveries.clear()
 	_run_max_level = 0
 	_danger_peak = 0.0
@@ -644,6 +646,8 @@ func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_danger_banner.visible = false
 	_check_skin_unlocks(maxi(final_score, SaveManager.get_best_high_score()))
 	SaveManager.record_run(_run_merges)
+	# Every finished run pays cash for the Store (Google Play still gets the plain score).
+	_run_cash = Economy.award_run(final_score)
 	if final_score > 0:
 		var best_to_submit := maxi(final_score, SaveManager.get_high_score(_board.game_mode))
 		PlayGamesManager.submit_score(best_to_submit, _board.game_mode, false)
@@ -711,6 +715,8 @@ func _build_run_summary() -> void:
 	if _board.game_mode == GameMode.Mode.FRENZY:
 		lines.append(Loc.t("game.wave_reached", [_board.frenzy_wave]))
 	lines.append(Loc.t("game.merges", [_run_merges]))
+	if _run_cash > 0:
+		lines.append(Loc.t("game.cash_earned", [UITheme.format_number(_run_cash)]))
 	_run_info_label.text = "\n".join(PackedStringArray(lines))
 
 

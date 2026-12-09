@@ -46,6 +46,7 @@ func _run_all() -> void:
 	await _test_versioning()
 	await _test_play_games_leaderboards()
 	await _test_slash_mode()
+	await _test_cash_store_and_merge_island()
 
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1965,3 +1966,64 @@ func _test_slash_mode() -> void:
 	SaveManager._total_merges = prev_total_merges
 	SaveManager._games_played = prev_games
 	SaveManager._save()
+
+
+func _test_cash_store_and_merge_island() -> void:
+	# Keep the player's real wallet and island: restore them at the end.
+	var prev_cash := SaveManager.get_cash()
+	var prev_items := SaveManager.get_merge_items()
+	var prev_started := SaveManager.is_merge_started()
+
+	# Cash payout per run, and the wallet.
+	_assert(Economy.cash_for_run(0) == Economy.RUN_BASE_CASH, "A 0-point run must still pay the base cash")
+	_assert(Economy.cash_for_run(100) == Economy.RUN_BASE_CASH + 20, "100 points must pay base + 20 cash")
+	var before := SaveManager.get_cash()
+	var paid := Economy.award_run(250)
+	_assert(paid == Economy.cash_for_run(250) and SaveManager.get_cash() == before + paid, "award_run must add the run's cash to the save")
+	_assert(not SaveManager.spend_cash(SaveManager.get_cash() + 1), "Spending more than the wallet holds must fail")
+	_assert(SaveManager.get_cash() == before + paid, "A failed spend must not change the wallet")
+
+	# Saved island: round-trip and Store placement.
+	SaveManager.set_merge_items({Vector2i(1, 1): 0, Vector2i(2, 3): 2}, false)
+	var saved := SaveManager.get_merge_items()
+	_assert(saved.size() == 2 and int(saved[Vector2i(2, 3)]) == 2, "Merge island must round-trip through SaveManager")
+	_assert(MergeBoard.add_box_to_save(1), "Store must place a box on a free tile")
+	_assert(SaveManager.get_merge_items().size() == 3, "Bought box must be saved on the island")
+	var full := {}
+	for c in MergeBoard.island_cells():
+		full[c] = 0
+	SaveManager.set_merge_items(full, false)
+	_assert(not MergeBoard.add_box_to_save(0), "Store must refuse to add a box to a full island")
+
+	# Store modal buys with cash and refuses without it.
+	SaveManager.set_merge_items({}, false)
+	var store := StoreModal.new()
+	add_child(store)
+	await get_tree().process_frame
+	SaveManager.add_cash(Economy.box_price(0))
+	var cash_before_buy := SaveManager.get_cash()
+	store._on_buy_pressed(0)
+	_assert(SaveManager.get_cash() == cash_before_buy - Economy.box_price(0), "Buying a box must spend its price")
+	_assert(SaveManager.get_merge_items().size() == 1, "Buying a box must add it to the island")
+	SaveManager.spend_cash(SaveManager.get_cash())
+	store._on_buy_pressed(2)
+	_assert(SaveManager.get_merge_items().size() == 1, "Buying without enough cash must not add a box")
+	store.queue_free()
+
+	# Merge scene builds its island from the save.
+	SaveManager.set_merge_items({Vector2i(3, 3): 1}, false)
+	var scene := (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene.get_node("%MergeBoard")
+	_assert(board._items.size() == 1 and board._items.has(Vector2i(3, 3)), "Merge board must load boxes from the save")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	if prev_started:
+		SaveManager.set_merge_items(prev_items, false)
+	else:
+		SaveManager.clear_merge_island()
+		_assert(not SaveManager.is_merge_started(), "clear_merge_island must reset the starter flag")
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)

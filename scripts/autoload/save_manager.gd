@@ -1,10 +1,13 @@
 extends Node
 
 ## Persists high scores, audio preference, the fruit collection (fruits ever discovered),
-## seen power-up tips and a few lifetime stats in user://save_data.cfg.
+## seen power-up tips, a few lifetime stats, the cash wallet and the Merge Mode island in
+## user://save_data.cfg.
 
 signal fruit_discovered(level: int)
 signal skin_unlocked(skin_id: String)
+signal cash_changed(cash: int)
+signal merge_items_changed
 
 const SAVE_PATH := "user://save_data.cfg"
 ## The game used to be called "Fruity-zer" and before that "Buah Merge". On desktop Godot keeps
@@ -28,6 +31,12 @@ const SECTION_COLLECTION := "collection"
 const KEY_DISCOVERED := "discovered_mask"
 const KEY_SEEN_POWERUPS := "seen_powerups_mask"
 const KEY_UNLOCKED_SKINS := "unlocked_skins"
+const SECTION_WALLET := "wallet"
+const KEY_CASH := "cash"
+const SECTION_MERGE := "merge"
+## Flat [x, y, level, x, y, level, ...] list of the boxes on the Merge Mode island.
+const KEY_MERGE_ITEMS := "items"
+const KEY_MERGE_STARTED := "started"
 
 var _config := ConfigFile.new()
 var _high_score: int = 0
@@ -43,6 +52,9 @@ var _skin_id: String = SkinCatalog.DEFAULT_SKIN_ID
 var _unlocked_skins: Array[String] = [SkinCatalog.DEFAULT_SKIN_ID]
 var _hide_frenzy_intro: bool = false
 var _hide_slash_intro: bool = false
+var _cash: int = 0
+var _merge_items := {}  # Vector2i -> level
+var _merge_started: bool = false
 
 
 func _ready() -> void:
@@ -67,6 +79,9 @@ func _load() -> void:
 		_hide_frenzy_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, false))
 		_hide_slash_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, false))
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
+		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
+		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
+		_load_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
 	else:
 		_high_score = 0
 		_frenzy_high_score = 0
@@ -80,6 +95,9 @@ func _load() -> void:
 		_unlocked_skins = [SkinCatalog.DEFAULT_SKIN_ID]
 		_hide_frenzy_intro = false
 		_hide_slash_intro = false
+		_cash = 0
+		_merge_items = {}
+		_merge_started = false
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -107,6 +125,9 @@ func _save() -> void:
 	_config.set_value(SECTION_SETTINGS, KEY_SKIN, _skin_id)
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, _hide_frenzy_intro)
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, _hide_slash_intro)
+	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
 	_config.save(SAVE_PATH)
 
 
@@ -306,3 +327,75 @@ func record_run(merges: int) -> void:
 	_total_merges += maxi(merges, 0)
 	_games_played += 1
 	_save()
+
+
+# --- Cash wallet ----------------------------------------------------------------------------
+## Cash is earned at the end of every mini-game run and spent in the Store on Merge Mode boxes.
+
+func get_cash() -> int:
+	return _cash
+
+
+func add_cash(amount: int) -> void:
+	if amount <= 0:
+		return
+	_cash += amount
+	_save()
+	cash_changed.emit(_cash)
+
+
+## Takes mount from the wallet. Returns false (and changes nothing) if there isn't enough.
+func spend_cash(amount: int) -> bool:
+	if amount < 0 or amount > _cash:
+		return false
+	_cash -= amount
+	_save()
+	cash_changed.emit(_cash)
+	return true
+
+
+# --- Merge Mode island ----------------------------------------------------------------------
+
+## True once the island has been set up for the first time (so an empty island stays empty).
+func is_merge_started() -> bool:
+	return _merge_started
+
+
+## Copy of the island's boxes: Vector2i cell -> level.
+func get_merge_items() -> Dictionary:
+	return _merge_items.duplicate()
+
+
+func set_merge_items(items: Dictionary, notify: bool = true) -> void:
+	_merge_items = items.duplicate()
+	_merge_started = true
+	_save()
+	if notify:
+		merge_items_changed.emit()
+
+
+## Forgets the island entirely, so the next visit starts again with the free starter boxes.
+func clear_merge_island() -> void:
+	_merge_items = {}
+	_merge_started = false
+	_save()
+	merge_items_changed.emit()
+
+
+func _load_merge_items(raw_value: Variant) -> void:
+	_merge_items = {}
+	if not (raw_value is PackedInt32Array or raw_value is Array):
+		return
+	var flat: Array = Array(raw_value)
+	for i in range(0, flat.size() - 2, 3):
+		_merge_items[Vector2i(int(flat[i]), int(flat[i + 1]))] = int(flat[i + 2])
+
+
+static func _pack_merge_items(items: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for cell in items.keys():
+		var c: Vector2i = cell
+		out.append(c.x)
+		out.append(c.y)
+		out.append(int(items[cell]))
+	return out

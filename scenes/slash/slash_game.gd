@@ -332,6 +332,7 @@ func _on_arena_hearts_changed(hearts: int, _max_hearts: int, reason: String, _wo
 
 func _on_arena_game_over(final_score: int, is_new_best: bool, slashed_count: int, best_combo_val: int) -> void:
 	SaveManager.record_run(0)
+	var run_cash := Economy.award_run(final_score)
 	_add_shake(10.0)
 	_target_score = final_score
 	_new_best_badge.visible = is_new_best
@@ -340,9 +341,10 @@ func _on_arena_game_over(final_score: int, is_new_best: bool, slashed_count: int
 	_game_over_title.text = Loc.t("game.record") if is_new_best else Loc.t("slash.over")
 
 	_run_title.text = Loc.t("slash.summary_title")
-	_run_info_label.text = "%s\n%s" % [
+	_run_info_label.text = "%s\n%s\n%s" % [
 		Loc.t("slash.slashed_count", [slashed_count]),
 		Loc.t("slash.best_combo", [best_combo_val]),
+		Loc.t("game.cash_earned", [UITheme.format_number(run_cash)]),
 	]
 
 	await get_tree().create_timer(0.55).timeout

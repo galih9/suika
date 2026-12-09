@@ -1,7 +1,8 @@
 extends Control
 
 ## Merge Mode: a floating isometric grass island over the cloudy pixel sky. Drag boxes around
-## the grid; drop one onto a matching box to merge them into the next level.
+## the grid; drop one onto a matching box to merge them into the next level. New boxes are bought
+## in the Store with cash earned from the other modes; the island is kept in the save data.
 
 @onready var _board: MergeBoard = %MergeBoard
 @onready var _top_margin: MarginContainer = %TopMargin
@@ -12,16 +13,17 @@ extends Control
 var _home_button: Button
 var _title_label: Label
 var _hint_label: Label
-var _spawn_button: Button
-var _reset_button: Button
-var _last_full_toast_ms: int = -100000
+var _store_button: Button
+var _cash_chip: CashChip
+var _store_modal: StoreModal
 
 
 func _ready() -> void:
 	UITheme.apply_to(self)
 	_build_hud()
 	_board.merged.connect(_on_board_merged)
-	_board.board_full.connect(_on_board_full)
+	_store_modal = StoreModal.new()
+	add_child(_store_modal)
 	Loc.language_changed.connect(_on_language_changed)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
 	get_viewport().size_changed.connect(_layout)
@@ -46,6 +48,7 @@ func _build_hud() -> void:
 	_top_margin.add_child(top_row)
 
 	_home_button = UITheme.make_icon_button("home", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 84.0, 36.0)
+	_home_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_home_button.pressed.connect(_on_home_pressed)
 	top_row.add_child(_home_button)
 
@@ -64,42 +67,33 @@ func _build_hud() -> void:
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_col.add_child(_hint_label)
 
-	# Keeps the title centred against the home button.
-	var right_spacer := Control.new()
-	right_spacer.custom_minimum_size = Vector2(84.0, 0.0)
-	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_row.add_child(right_spacer)
+	_cash_chip = CashChip.new()
+	_cash_chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_cash_chip.pressed.connect(_on_store_pressed)
+	top_row.add_child(_cash_chip)
 
 	var bottom_row := HBoxContainer.new()
 	bottom_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_row.add_theme_constant_override("separation", 14)
 	_bottom_margin.add_child(bottom_row)
 
-	_spawn_button = Button.new()
-	_spawn_button.custom_minimum_size = Vector2(0.0, 92.0)
-	_spawn_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_spawn_button.focus_mode = Control.FOCUS_NONE
-	UITheme.style_primary_button(_spawn_button, 30, 36)
-	_spawn_button.pressed.connect(_on_spawn_pressed)
-	bottom_row.add_child(_spawn_button)
-
-	_reset_button = Button.new()
-	_reset_button.custom_minimum_size = Vector2(92.0, 92.0)
-	_reset_button.focus_mode = Control.FOCUS_NONE
-	UITheme.style_secondary_button(_reset_button, 30, 26)
-	UITheme.set_button_icon(_reset_button, "restart", 36.0, UITheme.TEXT_DARK)
-	_reset_button.pressed.connect(_on_reset_pressed)
-	bottom_row.add_child(_reset_button)
+	_store_button = Button.new()
+	_store_button.custom_minimum_size = Vector2(0.0, 92.0)
+	_store_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_store_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_primary_button(_store_button, 30, 36)
+	_store_button.pressed.connect(_on_store_pressed)
+	bottom_row.add_child(_store_button)
 
 	_refresh_texts()
 
 
 func _refresh_texts() -> void:
 	_home_button.tooltip_text = Loc.t("game.home")
-	_reset_button.tooltip_text = Loc.t("game.restart")
+	_cash_chip.tooltip_text = Loc.t("store.title")
 	_title_label.text = Loc.t("merge.title")
 	_hint_label.text = Loc.t("merge.hint")
-	UITheme.set_button_content(_spawn_button, "box", Loc.t("merge.spawn"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
+	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
 
 
 func _layout() -> void:
@@ -141,25 +135,10 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 		AudioManager.play_toast(true)
 
 
-func _on_board_full() -> void:
-	# Don't stack the same toast when the player keeps tapping Add Box.
-	if Time.get_ticks_msec() - _last_full_toast_ms < 2500:
-		return
-	_last_full_toast_ms = Time.get_ticks_msec()
-	_toasts.show_toast(Loc.t("merge.full"), "", PixelIcons.get_icon("box"), UITheme.ORANGE)
-	AudioManager.play_toast(false)
-
-
 # --- Buttons -----------------------------------------------------------------------------------
 
-func _on_spawn_pressed() -> void:
-	AudioManager.play_click()
-	_board.spawn_item(0)
-
-
-func _on_reset_pressed() -> void:
-	AudioManager.play_click()
-	_board.reset()
+func _on_store_pressed() -> void:
+	_store_modal.open()
 
 
 func _on_home_pressed() -> void:
@@ -173,4 +152,5 @@ func _on_banner_height_changed(_height_pixels: int) -> void:
 
 func _on_language_changed(_code: String) -> void:
 	_refresh_texts()
+	_store_modal.refresh_language()
 	_layout()

@@ -33,6 +33,8 @@ var _power_up_modal: PowerUpModal
 var _skin_modal: SkinModal
 var _leaderboard_modal: LeaderboardModal
 var _language_modal: LanguageModal
+var _store_modal: StoreModal
+var _store_button: CashChip
 var _trio_icons: Array[TextureRect] = []
 var _goal_slot: Control
 var _time: float = 0.0
@@ -55,6 +57,16 @@ func _ready() -> void:
 	_slash_button.pressed.connect(_on_slash_pressed)
 	_merge_button.pressed.connect(_on_merge_pressed)
 
+	# Store: cart + current cash, next to the Slash and Merge buttons.
+	_store_button = CashChip.new()
+	_store_button.icon_name = "cart"
+	_store_button.solid = true
+	_store_button.font_size = 32
+	_store_button.custom_minimum_size = Vector2(0.0, 82.0)
+	_store_button.tooltip_text = Loc.t("store.title")
+	_store_button.pressed.connect(_on_store_pressed)
+	_merge_button.get_parent().add_child(_store_button)
+
 	_power_up_modal = PowerUpModal.new()
 	add_child(_power_up_modal)
 
@@ -66,6 +78,9 @@ func _ready() -> void:
 
 	_language_modal = LanguageModal.new()
 	add_child(_language_modal)
+
+	_store_modal = StoreModal.new()
+	add_child(_store_modal)
 
 	FruitRegistry.skin_changed.connect(_on_skin_changed)
 	Loc.language_changed.connect(_on_language_changed)
@@ -413,6 +428,10 @@ func _on_merge_pressed() -> void:
 	SceneManager.goto_scene_with_loading(SceneManager.MERGE_SCENE, Loc.t("load.stacking"))
 
 
+func _on_store_pressed() -> void:
+	_store_modal.open()
+
+
 func _on_power_ups_pressed() -> void:
 	_power_up_modal.open()
 
@@ -469,6 +488,8 @@ func _on_language_changed(_code: String) -> void:
 	_skin_modal.refresh_language()
 	_leaderboard_modal.refresh_language()
 	_language_modal.refresh_language()
+	_store_modal.refresh_language()
+	_store_button.tooltip_text = Loc.t("store.title")
 
 
 func _on_quit_pressed() -> void:

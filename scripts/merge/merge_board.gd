@@ -4,9 +4,9 @@ extends Node2D
 ## Merge Mode board: a floating isometric grass island made of checkerboard tiles.
 ## Items sit on tiles; drag one onto an empty tile to move it, onto a matching item to merge
 ## both into the next level, or onto a different item to swap places.
+## The island is saved in SaveManager; the Store adds bought boxes through add_box_to_save().
 
 signal merged(new_level: int, screen_pos: Vector2)
-signal board_full
 
 const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/grass_a.png"),
@@ -48,7 +48,14 @@ func _ready() -> void:
 	_items_layer.y_sort_enabled = true
 	add_child(_items_layer)
 	_build_island()
-	reset()
+	ensure_island_started()
+	_sync_from_save(false)
+	SaveManager.merge_items_changed.connect(_on_save_changed)
+
+
+func _exit_tree() -> void:
+	if SaveManager.merge_items_changed.is_connected(_on_save_changed):
+		SaveManager.merge_items_changed.disconnect(_on_save_changed)
 
 
 func _process(delta: float) -> void:
@@ -57,26 +64,53 @@ func _process(delta: float) -> void:
 		queue_redraw()  # Pulse the target-tile highlight.
 
 
-## Island shape: an 8x8 diamond grid with its four tips trimmed so it reads as rounded.
-func _build_island() -> void:
-	_cells.clear()
-	_cell_set.clear()
+## Island shape: an 8x8 diamond grid with its four tips trimmed so it reads as rounded,
+## sorted back-to-front so each tile's dirt sides are hidden by the tiles in front of it,
+## leaving them visible only along the island's front edges.
+static func island_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
 	var last := GRID_SIZE - 1
 	var skip := [Vector2i(0, 0), Vector2i(last, last), Vector2i(last, 0), Vector2i(0, last)]
 	for y in range(GRID_SIZE):
 		for x in range(GRID_SIZE):
 			var c := Vector2i(x, y)
-			if c in skip:
-				continue
-			_cells.append(c)
-			_cell_set[c] = true
-	# Back-to-front so each tile's dirt sides are hidden by the tiles in front of it,
-	# leaving them visible only along the island's front edges.
-	_cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			if c not in skip:
+				cells.append(c)
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.x + a.y < b.x + b.y if a.x + a.y != b.x + b.y else a.x < b.x
 	)
-	queue_redraw()
+	return cells
 
+
+## Free tiles on the saved island.
+static func saved_empty_cells() -> Array[Vector2i]:
+	var items := SaveManager.get_merge_items()
+	var out: Array[Vector2i] = []
+	for c in island_cells():
+		if not items.has(c):
+			out.append(c)
+	return out
+
+
+## Puts a new box of level on a random free tile of the saved island (used by the Store, so
+## it works from the menu too). Returns false when the island is full.
+static func add_box_to_save(level: int) -> bool:
+	ensure_island_started()
+	var empty := saved_empty_cells()
+	if empty.is_empty():
+		return false
+	var items := SaveManager.get_merge_items()
+	items[empty[randi() % empty.size()]] = clampi(level, 0, MAX_LEVEL)
+	SaveManager.set_merge_items(items)
+	return true
+
+
+func _build_island() -> void:
+	_cells = island_cells()
+	_cell_set.clear()
+	for c in _cells:
+		_cell_set[c] = true
+	queue_redraw()
 
 ## Bounding box of the island (tile tops plus dirt sides) in board-local source pixels.
 func get_island_rect() -> Rect2:
@@ -99,15 +133,49 @@ func get_island_center() -> Vector2:
 	return get_island_rect().get_center()
 
 
-func reset() -> void:
+## First visit (or first Store purchase): a few free boxes so there's something to merge.
+static func ensure_island_started() -> void:
+	if SaveManager.is_merge_started():
+		return
+	var items := {}
+	var empty := island_cells()
+	empty.shuffle()
+	for i in range(mini(START_ITEMS.size(), empty.size())):
+		items[empty[i]] = int(START_ITEMS[i])
+	SaveManager.set_merge_items(items, false)
+
+
+## Makes the sprites match the saved island. With nimate, newly added boxes pop in.
+func _sync_from_save(animate: bool) -> void:
 	_cancel_drag()
-	for item in _items.values():
-		(item as Node).queue_free()
-	_items.clear()
-	for level in START_ITEMS:
-		spawn_item(int(level))
+	var saved := SaveManager.get_merge_items()
+	for cell in _items.keys():
+		var item: Sprite2D = _items[cell]
+		if not saved.has(cell) or int(saved[cell]) != int(item.get_meta("level")):
+			item.queue_free()
+			_items.erase(cell)
+	for cell in saved.keys():
+		var c: Vector2i = cell
+		if _items.has(c) or not has_cell(c):
+			continue
+		var item := _make_item(clampi(int(saved[cell]), 0, MAX_LEVEL), c)
+		if animate:
+			item.scale = Vector2(0.2, 0.2)
+			var tw := item.create_tween()
+			tw.tween_property(item, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	queue_redraw()
 
+
+func _on_save_changed() -> void:
+	_sync_from_save(true)
+
+
+## Writes the current island to the save without echoing back into _on_save_changed.
+func _save_board() -> void:
+	var out := {}
+	for cell in _items.keys():
+		out[cell] = int(_items[cell].get_meta("level"))
+	SaveManager.set_merge_items(out, false)
 
 func cell_to_local(cell: Vector2i) -> Vector2:
 	return Vector2(float(cell.x - cell.y) * TILE_HALF.x, float(cell.x + cell.y) * TILE_HALF.y)
@@ -129,20 +197,6 @@ func get_empty_cells() -> Array[Vector2i]:
 		if not _items.has(c):
 			out.append(c)
 	return out
-
-
-## Puts a new item of `level` on a random empty tile. Returns false when the island is full.
-func spawn_item(level: int = 0) -> bool:
-	var empty := get_empty_cells()
-	if empty.is_empty():
-		board_full.emit()
-		return false
-	var cell: Vector2i = empty[randi() % empty.size()]
-	var item := _make_item(level, cell)
-	item.scale = Vector2(0.2, 0.2)
-	var tw := item.create_tween()
-	tw.tween_property(item, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	return true
 
 
 func _make_item(level: int, cell: Vector2i) -> Sprite2D:
@@ -266,6 +320,7 @@ func _drop(p: Vector2) -> void:
 			_settle(item, to)
 			_settle(target, from)
 			AudioManager.play_drop()
+	_save_board()
 	queue_redraw()
 
 

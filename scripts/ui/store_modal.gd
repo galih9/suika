@@ -1,0 +1,243 @@
+class_name StoreModal
+extends Control
+
+## The Store: spend cash earned from mini-game runs on boxes for the Merge Mode island.
+## Bought boxes go straight onto a free tile of the saved island (see MergeBoard.add_box_to_save).
+
+signal closed
+signal purchased(level: int)
+
+var _dim: ColorRect
+var _card: PanelContainer
+var _title_label: Label
+var _subtitle_label: Label
+var _status_label: Label
+var _cash_chip: CashChip
+var _done_button: Button
+var _rows: Array[Dictionary] = []
+var _is_open: bool = false
+
+
+func _init() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	_build()
+	SaveManager.cash_changed.connect(_on_wallet_changed)
+	SaveManager.merge_items_changed.connect(_refresh_rows)
+
+
+func _exit_tree() -> void:
+	if SaveManager.cash_changed.is_connected(_on_wallet_changed):
+		SaveManager.cash_changed.disconnect(_on_wallet_changed)
+	if SaveManager.merge_items_changed.is_connected(_refresh_rows):
+		SaveManager.merge_items_changed.disconnect(_refresh_rows)
+
+
+func _build() -> void:
+	_dim = ColorRect.new()
+	_dim.color = Color(0.1, 0.16, 0.3, 0.6)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.gui_input.connect(_on_dim_input)
+	add_child(_dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_card = PanelContainer.new()
+	_card.custom_minimum_size = Vector2(620, 0)
+	_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, 26, 24, 9))
+	center.add_child(_card)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	_card.add_child(col)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	col.add_child(header)
+	var cart := PixelIcons.make_rect("cart", 40.0, UITheme.GREEN_SHADOW)
+	cart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(cart)
+	_title_label = UITheme.make_label(Loc.t("store.title"), 40, UITheme.TEXT_DARK, true)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title_label)
+	_cash_chip = CashChip.new()
+	_cash_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(_cash_chip)
+	var close_btn := UITheme.make_icon_button("close", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_MUTED, 60.0, 26.0)
+	close_btn.pressed.connect(close)
+	header.add_child(close_btn)
+
+	_subtitle_label = UITheme.make_label(Loc.t("store.subtitle"), 20, UITheme.TEXT_MUTED)
+	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_subtitle_label.custom_minimum_size = Vector2(560, 0)
+	col.add_child(_subtitle_label)
+
+	_rows.clear()
+	for level in range(Economy.BOX_PRICES.size()):
+		var row := _make_row(level)
+		col.add_child(row["panel"])
+		_rows.append(row)
+
+	_status_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED, true)
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.custom_minimum_size = Vector2(560, 0)
+	col.add_child(_status_label)
+
+	_done_button = Button.new()
+	_done_button.custom_minimum_size = Vector2(0, 80)
+	_done_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_primary_button(_done_button, 28, 32)
+	_done_button.text = Loc.t("skin.done")
+	_done_button.pressed.connect(close)
+	col.add_child(_done_button)
+
+	_refresh_rows()
+
+
+func _make_row(level: int) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(Color("#F4FAFD"), Color("#D3E6EE"), 24, false, 16, 10))
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	var icon := TextureRect.new()
+	icon.texture = MergeBoard.ITEM_TEXTURES[level]
+	icon.custom_minimum_size = Vector2(80.0, 100.0)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_col.add_theme_constant_override("separation", 0)
+	row.add_child(text_col)
+	var name_lbl := UITheme.make_label(Loc.t("merge.box_%d" % (level + 1)), 26, UITheme.TEXT_DARK, true)
+	text_col.add_child(name_lbl)
+	var level_lbl := UITheme.make_label(Loc.t("store.level", [level + 1]), 18, UITheme.TEXT_MUTED)
+	text_col.add_child(level_lbl)
+
+	var buy := Button.new()
+	buy.custom_minimum_size = Vector2(170.0, 72.0)
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	buy.focus_mode = Control.FOCUS_NONE
+	UITheme.style_chunky_button(buy, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 24)
+	buy.pressed.connect(_on_buy_pressed.bind(level))
+	row.add_child(buy)
+
+	return {"panel": panel, "name": name_lbl, "level": level_lbl, "buy": buy, "lvl": level}
+
+
+func _refresh_rows() -> void:
+	var cash := SaveManager.get_cash()
+	var full := MergeBoard.saved_empty_cells().is_empty()
+	for r in _rows:
+		var level: int = r["lvl"]
+		var price := Economy.box_price(level)
+		var buy: Button = r["buy"]
+		UITheme.set_button_content(buy, "coin", UITheme.format_number(price), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+		buy.disabled = full or cash < price
+		(r["name"] as Label).text = Loc.t("merge.box_%d" % (level + 1))
+		(r["level"] as Label).text = Loc.t("store.level", [level + 1])
+	if full:
+		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
+
+
+func _on_wallet_changed(_cash: int) -> void:
+	_refresh_rows()
+
+
+func _on_buy_pressed(level: int) -> void:
+	var price := Economy.box_price(level)
+	if MergeBoard.saved_empty_cells().is_empty():
+		_set_status(Loc.t("store.full"), UITheme.ORANGE_SHADOW)
+		AudioManager.play_pop(0.6)
+		return
+	if not SaveManager.spend_cash(price):
+		_set_status(Loc.t("store.not_enough"), UITheme.DANGER_SHADOW)
+		AudioManager.play_pop(0.6)
+		return
+	MergeBoard.add_box_to_save(level)
+	AudioManager.play_unlock()
+	_set_status(Loc.t("store.bought", [Loc.t("merge.box_%d" % (level + 1))]), UITheme.GREEN_SHADOW)
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.position = (_rows[level]["buy"] as Button).get_global_rect().get_center() - get_global_rect().position
+	add_child(burst)
+	purchased.emit(level)
+
+
+func _set_status(text: String, color: Color = UITheme.TEXT_MUTED) -> void:
+	_status_label.text = text
+	_status_label.add_theme_color_override("font_color", color)
+	_status_label.visible = not text.is_empty()
+
+
+func refresh_language() -> void:
+	_title_label.text = Loc.t("store.title")
+	_subtitle_label.text = Loc.t("store.subtitle")
+	_done_button.text = Loc.t("skin.done")
+	_refresh_rows()
+
+
+func open() -> void:
+	if _is_open:
+		return
+	_is_open = true
+	_set_status("")
+	refresh_language()
+	visible = true
+	AudioManager.play_click()
+	_dim.modulate.a = 0.0
+	_card.pivot_offset = _card.size * 0.5
+	_card.scale = Vector2(0.85, 0.85)
+	_card.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_dim, "modulate:a", 1.0, 0.18)
+	tw.tween_property(_card, "modulate:a", 1.0, 0.14)
+	tw.tween_property(_card, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await get_tree().process_frame
+	_card.pivot_offset = _card.size * 0.5
+
+
+func close() -> void:
+	if not _is_open:
+		return
+	_is_open = false
+	AudioManager.play_click()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_dim, "modulate:a", 0.0, 0.14)
+	tw.tween_property(_card, "modulate:a", 0.0, 0.12)
+	tw.tween_property(_card, "scale", Vector2(0.9, 0.9), 0.12)
+	tw.chain().tween_callback(func() -> void:
+		visible = false
+		closed.emit()
+	)
+
+
+func is_open() -> bool:
+	return _is_open
+
+
+func _on_dim_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			close()
