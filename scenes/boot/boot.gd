@@ -1,7 +1,7 @@
 extends Control
 
 ## Boot splash screen: shows the Galih9 title over a yellow-to-orange gradient with the Godot logo
-## at bottom middle, plays the intro audio, warms up fruit textures, and transitions to Loading.
+## at bottom middle, plays the intro audio, warms up fruit textures, and transitions to Loading, then straight into the Merge island (home).
 
 const SPLASH_DURATION := 3.0
 const INTRO_AUDIO_PATH := "res://assets/intro.mp3"
@@ -40,7 +40,8 @@ func _ready() -> void:
 	await get_tree().create_timer(SPLASH_DURATION).timeout
 	if not is_inside_tree():
 		return
-	SceneManager.goto_scene_with_loading(SceneManager.MENU_SCENE, Loc.t("load.opening"))
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.opening"))
 
 
 func _apply_styles() -> void:

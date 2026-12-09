@@ -37,7 +37,7 @@ func _ready() -> void:
 
 	_target_path = SceneManager.next_scene_path
 	if _target_path.is_empty():
-		_target_path = SceneManager.MENU_SCENE
+		_target_path = SceneManager.HOME_SCENE
 
 	_hint_label.text = SceneManager.loading_hint if not SceneManager.loading_hint.is_empty() else Loc.t("load.default")
 	_tip_label.text = Loc.random_tip()

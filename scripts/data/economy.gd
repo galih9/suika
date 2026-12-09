@@ -12,6 +12,9 @@ const POINTS_PER_CASH := 5
 ## Store price of each Merge Mode box level (index = level). A bought level-2 box costs a bit
 ## more than two level-1 boxes, so merging stays the cheaper way up.
 const BOX_PRICES: Array[int] = [25, 60, 150]
+## Cash earned when tapping (consuming) a Merge Mode box (index = level). Merging two boxes
+## pays more than consuming them separately, while staying below the Store buy cost.
+const BOX_TAP_PAY: Array[int] = [15, 35, 90]
 ## Store price of the Juice Table (first Juice Stand tier, item id MergeBoard.JUICE_STAND).
 ## Merge two into a cart, two carts into the full stand.
 const JUICE_TABLE_PRICE := 100
@@ -71,6 +74,10 @@ static func cash_for_run(score: int) -> int:
 
 static func box_price(level: int) -> int:
 	return BOX_PRICES[clampi(level, 0, BOX_PRICES.size() - 1)]
+
+
+static func box_tap_pay(level: int) -> int:
+	return BOX_TAP_PAY[clampi(level, 0, BOX_TAP_PAY.size() - 1)]
 
 
 ## Store price of any Merge Mode item id (boxes, or a Juice Stand tier).

@@ -4,16 +4,18 @@ extends Node
 
 const BOOT_SCENE := "res://scenes/boot/boot.tscn"
 const LOADING_SCENE := "res://scenes/loading/loading.tscn"
-const MENU_SCENE := "res://scenes/menu/menu.tscn"
 const GAME_SCENE := "res://scenes/game/game.tscn"
 const SLASH_SCENE := "res://scenes/slash/slash_game.tscn"
 const MERGE_SCENE := "res://scenes/merge/merge_game.tscn"
+## The game revolves around Merge Mode: the island is home, and the falling-fruit and Slash
+## games are mini-games opened from production items on it. "Home" always means the island.
+const HOME_SCENE := MERGE_SCENE
 
 const FADE_OUT_TIME := 0.16
 const FADE_IN_TIME := 0.24
 const FADE_COLOR := Color("#BFEFFF")
 
-var next_scene_path: String = MENU_SCENE
+var next_scene_path: String = HOME_SCENE
 var loading_hint: String = "Loading..."
 var selected_mode: GameMode.Mode = GameMode.Mode.NORMAL
 ## Set by Merge Mode before starting a forest challenge: {"cell": Vector2i, "target": int}.

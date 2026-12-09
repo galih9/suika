@@ -271,6 +271,10 @@ static func occupied_cells(items: Dictionary) -> Dictionary:
 	return out
 
 
+static func is_box(item_id: int) -> bool:
+	return line_of(item_id) == line_of(BOX)
+
+
 static func is_juice_stand(item_id: int) -> bool:
 	return line_of(item_id) == line_of(JUICE_STAND)
 
@@ -1130,6 +1134,22 @@ func _pick_cell(p: Vector2) -> Vector2i:
 				return c
 	var under := local_to_cell(p)
 	return _occ.get(under, under)
+
+
+## Consumes the item at `cell`: removes it from the board and save, and poofs its sprite away.
+func consume_item(cell: Vector2i) -> bool:
+	if not _items.has(cell):
+		return false
+	var spr: Sprite2D = _items[cell]
+	_items.erase(cell)
+	_rebuild_occ()
+	_save_board()
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "scale", Vector2(1.28, 1.28), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.16).set_delay(0.05)
+	tw.tween_property(spr, "scale", Vector2.ZERO, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(spr.queue_free)
+	return true
 
 
 ## Anchor an item of this id would take if dropped with the pointer at p (footprint centred on it).

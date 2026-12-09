@@ -1,10 +1,13 @@
 class_name JuiceStandModal
 extends Control
 
-## Opens when the player taps a Juice Stand in Merge Mode: asks whether to go play the
-## falling-fruit game (the main mode). Confirming emits play_confirmed; the scene starts the game.
+## Opens when the player taps a production item in Merge Mode and asks whether to go play its
+## mini-game: a Juice Stand offers the falling-fruit game (Play, or Frenzy with power-up fruits),
+## a Dojo offers Fruit Slash. Confirming emits play_confirmed / frenzy_confirmed; the scene
+## starts the game.
 
 signal play_confirmed
+signal frenzy_confirmed
 signal closed
 
 var _dim: ColorRect
@@ -14,6 +17,7 @@ var _title_label: Label
 var _body_label: Label
 var _play_button: Button
 var _cancel_button: Button
+var _frenzy_button: Button
 var _is_open: bool = false
 var _item_id: int = MergeBoard.JUICE_STAND
 
@@ -92,6 +96,14 @@ func _build() -> void:
 	_play_button.pressed.connect(_on_play_pressed)
 	buttons.add_child(_play_button)
 
+	# Juice Stands also offer Frenzy, the power-up flavour of the falling-fruit game.
+	_frenzy_button = Button.new()
+	_frenzy_button.custom_minimum_size = Vector2(0, 84)
+	_frenzy_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_accent_button(_frenzy_button, 26, 32)
+	_frenzy_button.pressed.connect(_on_frenzy_pressed)
+	col.add_child(_frenzy_button)
+
 	refresh_language()
 
 
@@ -101,6 +113,8 @@ func refresh_language() -> void:
 	_body_label.text = Loc.t("dojo.prompt" if MergeBoard.is_dojo(_item_id) else "juice.prompt")
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 32, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 32.0)
+	_frenzy_button.visible = not MergeBoard.is_dojo(_item_id)
 
 
 ## Shows the popup for the tapped Juice Stand tier (its art and name).
@@ -148,6 +162,13 @@ func _on_play_pressed() -> void:
 		return
 	_is_open = false
 	play_confirmed.emit()
+
+
+func _on_frenzy_pressed() -> void:
+	if not _is_open:
+		return
+	_is_open = false
+	frenzy_confirmed.emit()
 
 
 func _on_dim_input(event: InputEvent) -> void:

@@ -1,10 +1,14 @@
 extends Control
 
-## Merge Mode: a floating isometric grass island over the cloudy pixel sky. Drag boxes around
+## Merge Mode — the game's home screen (there is no separate Main Menu any more). The boot
+## splash goes straight here, and every mini-game returns here.
+## A floating isometric grass island over the cloudy pixel sky. Drag boxes around
 ## the grid; drop one onto a matching box to merge them into the next level. Pinch or scroll to
 ## zoom, drag empty space to look around. New boxes are bought in the Store with cash earned
-## from the other modes, and Expand buys more 8x8 land next to the island. Everything is saved.
-## Tapping a Juice Stand (any tier) asks whether to go play the falling-fruit game.
+## from the mini-games, and Expand buys more 8x8 land next to the island. Everything is saved.
+## Production items open the mini-games: a Juice Stand (any tier) plays the falling-fruit game
+## (normal or Frenzy) and a Dojo plays Fruit Slash. The gear button opens Settings (sound,
+## language, skins, leaderboards, power-ups, best scores and Reset progress).
 
 @onready var _board: MergeBoard = %MergeBoard
 @onready var _top_margin: MarginContainer = %TopMargin
@@ -12,9 +16,7 @@ extends Control
 @onready var _fx_layer: Control = %FxLayer
 @onready var _toasts: ToastStack = %Toasts
 
-var _home_button: Button
-var _title_label: Label
-var _hint_label: Label
+var _settings_button: Button
 var _store_button: Button
 var _recenter_button: Button
 var _expand_button: Button
@@ -23,6 +25,11 @@ var _cash_chip: CashChip
 var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
+var _settings_modal: SettingsModal
+var _language_modal: LanguageModal
+var _skin_modal: SkinModal
+var _leaderboard_modal: LeaderboardModal
+var _power_up_modal: PowerUpModal
 var _tutorial: MergeTutorial
 var _play_item := MergeBoard.JUICE_STAND  # What opened the play popup (Juice Stand or Dojo).
 
@@ -41,12 +48,15 @@ func _ready() -> void:
 	add_child(_store_modal)
 	_juice_modal = JuiceStandModal.new()
 	_juice_modal.play_confirmed.connect(_on_juice_play_confirmed)
+	_juice_modal.frenzy_confirmed.connect(_on_juice_frenzy_confirmed)
 	add_child(_juice_modal)
 	_forest_modal = ForestModal.new()
 	_forest_modal.pay_pressed.connect(_on_forest_pay)
 	_forest_modal.challenge_pressed.connect(_on_forest_challenge)
 	add_child(_forest_modal)
+	_build_settings()
 	SceneManager.forest_challenge = {}
+	SceneManager.selected_mode = GameMode.Mode.MERGE
 	_announce_forest_result.call_deferred()
 	Loc.language_changed.connect(_on_language_changed)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
@@ -73,6 +83,8 @@ func _exit_tree() -> void:
 		SaveManager.cash_changed.disconnect(_on_cash_changed)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):
+		FruitRegistry.skin_changed.disconnect(_on_skin_changed)
 	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
 		AdManager.banner_height_changed.disconnect(_on_banner_height_changed)
 	if is_inside_tree() and get_viewport().size_changed.is_connected(_layout):
@@ -85,25 +97,15 @@ func _build_hud() -> void:
 	top_row.add_theme_constant_override("separation", 12)
 	_top_margin.add_child(top_row)
 
-	_home_button = UITheme.make_icon_button("home", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 84.0, 36.0)
-	_home_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_home_button.pressed.connect(_on_home_pressed)
-	top_row.add_child(_home_button)
+	_settings_button = UITheme.make_icon_button("gear", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 84.0, 40.0)
+	_settings_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_settings_button.pressed.connect(_on_settings_pressed)
+	top_row.add_child(_settings_button)
 
-	var title_col := VBoxContainer.new()
-	title_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_col.add_theme_constant_override("separation", 2)
-	top_row.add_child(title_col)
-
-	_title_label = UITheme.make_label(Loc.t("merge.title"), 56, Color.WHITE, true, 16, UITheme.OUTLINE_DARK)
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_col.add_child(_title_label)
-
-	_hint_label = UITheme.make_label(Loc.t("merge.hint"), 22, UITheme.TEXT_DARK, true)
-	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title_col.add_child(_hint_label)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(spacer)
 
 	_cash_chip = CashChip.new()
 	_cash_chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -141,20 +143,17 @@ func _build_hud() -> void:
 
 
 func _refresh_texts() -> void:
-	_home_button.tooltip_text = Loc.t("game.home")
+	_settings_button.tooltip_text = Loc.t("settings.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
-	_title_label.text = Loc.t("merge.title")
 	_refresh_expand_texts()
 	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
 
 
 func _refresh_expand_texts() -> void:
 	if _board.is_expand_mode():
-		_hint_label.text = Loc.t("merge.expand_hint", [UITheme.format_number(MergeBoard.next_land_price())])
 		UITheme.set_button_content(_expand_button, "check", Loc.t("skin.done"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
 	else:
-		_hint_label.text = Loc.t("merge.hint")
 		UITheme.set_button_content(_expand_button, "land", Loc.t("merge.expand"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
 
 
@@ -208,6 +207,10 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 
 ## A customer finished their juice: a little "+cash" pops up over their seat.
 func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
+	_show_cash_pop(amount, screen_pos, 1.5)
+
+
+func _show_cash_pop(amount: int, screen_pos: Vector2, pop_pitch: float = 1.5) -> void:
 	var lbl := UITheme.make_label("+%d" % amount, 26, UITheme.GOLD, true, 8, UITheme.OUTLINE_DARK)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx_layer.add_child(lbl)
@@ -217,7 +220,7 @@ func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
 	tw.tween_property(lbl, "position:y", lbl.position.y - 46.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.35).set_delay(0.6)
 	tw.chain().tween_callback(lbl.queue_free)
-	AudioManager.play_pop(1.5)
+	AudioManager.play_pop(pop_pitch)
 
 
 ## Two items matched but the bigger result has no free 2x2 space around the target.
@@ -226,10 +229,22 @@ func _on_merge_blocked(_screen_pos: Vector2) -> void:
 	_toasts.show_toast(Loc.t("merge.need_space"), "", PixelIcons.get_icon("land"), UITheme.ORANGE)
 
 
-func _on_item_tapped(item_id: int, _screen_pos: Vector2, cell: Vector2i) -> void:
+func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 	if _board.is_expand_mode():
 		return
-	if MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id):
+	if MergeBoard.is_box(item_id):
+		if not _board.consume_item(cell):
+			return
+		var tier := MergeBoard.tier_of(item_id)
+		var amount := Economy.box_tap_pay(tier)
+		SaveManager.add_cash(amount)
+		var burst := PixelBurst.new()
+		burst.color = UITheme.GOLD
+		burst.count = 12 + tier * 5
+		burst.position = screen_pos
+		_fx_layer.add_child(burst)
+		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
+	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id)
 	elif item_id == MergeBoard.FOREST:
@@ -290,6 +305,13 @@ func _announce_forest_result() -> void:
 
 
 ## Confirmed in the Juice Stand popup: off to the falling-fruit game.
+## Frenzy button in the Juice Stand popup: the falling-fruit game with power-up fruits.
+func _on_juice_frenzy_confirmed() -> void:
+	AudioManager.play_click()
+	SceneManager.selected_mode = GameMode.Mode.FRENZY
+	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.charging"))
+
+
 func _on_juice_play_confirmed() -> void:
 	AudioManager.play_click()
 	if MergeBoard.is_dojo(_play_item):
@@ -395,9 +417,48 @@ func _on_store_pressed() -> void:
 	_store_modal.open()
 
 
-func _on_home_pressed() -> void:
+# --- Settings ----------------------------------------------------------------------------------
+
+## The Settings popup plus the popups it opens. Those are added after it so they draw on top.
+func _build_settings() -> void:
+	_settings_modal = SettingsModal.new()
+	add_child(_settings_modal)
+	_power_up_modal = PowerUpModal.new()
+	add_child(_power_up_modal)
+	_skin_modal = SkinModal.new()
+	add_child(_skin_modal)
+	_leaderboard_modal = LeaderboardModal.new()
+	add_child(_leaderboard_modal)
+	_language_modal = LanguageModal.new()
+	add_child(_language_modal)
+	_settings_modal.language_pressed.connect(_language_modal.open)
+	_settings_modal.skins_pressed.connect(_skin_modal.open)
+	_settings_modal.leaderboard_pressed.connect(func() -> void: _leaderboard_modal.open())
+	_settings_modal.power_ups_pressed.connect(_power_up_modal.open)
+	_settings_modal.reset_confirmed.connect(_on_reset_confirmed)
+	FruitRegistry.skin_changed.connect(_on_skin_changed)
+
+
+func _on_settings_pressed() -> void:
+	if _board.is_expand_mode():
+		_set_expand_mode(false)
+	_settings_modal.open()
+
+
+func _on_skin_changed(_skin_id: String) -> void:
+	_power_up_modal.refresh_skin()
+
+
+## Confirmed in Settings: wipe everything and start over on a fresh island (tutorial included).
+func _on_reset_confirmed() -> void:
 	AudioManager.play_click()
-	SceneManager.goto_scene_with_loading(SceneManager.MENU_SCENE, Loc.t("load.home"))
+	SaveManager.reset_progress()
+	FruitRegistry.set_skin(SkinCatalog.DEFAULT_SKIN_ID)
+	MergeTutorial.resume_step = -1
+	SceneManager.forest_challenge = {}
+	SceneManager.forest_result = {}
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.opening"))
 
 
 func _on_banner_height_changed(_height_pixels: int) -> void:
@@ -409,6 +470,11 @@ func _on_language_changed(_code: String) -> void:
 	_store_modal.refresh_language()
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
+	_settings_modal.refresh_language()
+	_power_up_modal.refresh_language()
+	_skin_modal.refresh_language()
+	_leaderboard_modal.refresh_language()
+	_language_modal.refresh_language()
 	if is_instance_valid(_tutorial):
 		_tutorial.refresh_language()
 	_rebuild_plot_buttons()

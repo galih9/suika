@@ -932,4 +932,5 @@ func _refresh_sound_button() -> void:
 
 func _on_menu_pressed() -> void:
 	AudioManager.play_click()
-	SceneManager.goto_scene_with_loading(SceneManager.MENU_SCENE, Loc.t("load.home"))
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.home"))

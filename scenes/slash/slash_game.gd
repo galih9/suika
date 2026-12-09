@@ -536,9 +536,7 @@ func _resolve_challenge(final_score: int) -> String:
 
 func _on_menu_pressed() -> void:
 	AudioManager.play_click()
-	if not _challenge.is_empty():
-		# Came from a forest in Merge Mode: go back there.
-		SceneManager.forest_challenge = {}
-		SceneManager.goto_scene_with_loading(SceneManager.MERGE_SCENE, Loc.t("load.stacking"))
-		return
-	SceneManager.goto_scene_with_loading(SceneManager.MENU_SCENE, Loc.t("load.home"))
+	# Always back to the Merge island (home), whether from a Dojo or a forest challenge.
+	SceneManager.forest_challenge = {}
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.home"))

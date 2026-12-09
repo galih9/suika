@@ -52,6 +52,7 @@ func _run_all() -> void:
 	await _test_cash_store_and_merge_island()
 	await _test_touch_scroll()
 	await _test_store_tabs_and_merge_tutorial()
+	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
 	await get_tree().process_frame
@@ -67,11 +68,67 @@ func _run_all() -> void:
 		get_tree().quit(1)
 
 
+## Settings > Reset progress wipes everything but language and sound. Runs on a backup of the
+## real save, which is put back afterwards.
+func _test_reset_progress() -> void:
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	var lang_before := SaveManager.get_language()
+	var sfx_before := SaveManager.is_sfx_enabled()
+	SaveManager.add_cash(500)
+	SaveManager.try_update_high_score(999999, GameMode.Mode.SLASH)
+	SaveManager.set_merge_items({Vector2i(2, 2): 3}, false)
+	SaveManager.add_merge_plot(Vector2i(1, 0))
+	SaveManager.discover(4)
+	SaveManager.set_merge_tutorial_done(true)
+	var resets := [0]
+	var on_reset := func() -> void: resets[0] += 1
+	SaveManager.progress_reset.connect(on_reset)
+	SaveManager.reset_progress()
+	SaveManager.progress_reset.disconnect(on_reset)
+	_assert(resets[0] == 1, "reset_progress must emit progress_reset")
+	_assert(SaveManager.get_cash() == 0, "Reset must empty the wallet")
+	_assert(SaveManager.get_high_score(GameMode.Mode.SLASH) == 0, "Reset must clear high scores")
+	_assert(SaveManager.get_merge_items().is_empty() and not SaveManager.is_merge_started(), "Reset must clear the island")
+	_assert(SaveManager.get_merge_plots() == [Vector2i.ZERO], "Reset must keep only the starting plot")
+	_assert(not SaveManager.is_discovered(4) and SaveManager.is_discovered(0), "Reset must clear the fruit collection")
+	_assert(not SaveManager.is_merge_tutorial_done(), "Reset must bring the tutorial back")
+	_assert(SaveManager.get_language() == lang_before and SaveManager.is_sfx_enabled() == sfx_before, "Reset must keep language and sound settings")
+	# The reset also hits the disk, not just memory.
+	SaveManager._load()
+	_assert(SaveManager.get_cash() == 0 and SaveManager.get_merge_items().is_empty(), "Reset must be saved to disk")
+
+	# The Settings popup asks for confirmation before resetting.
+	var settings := SettingsModal.new()
+	add_child(settings)
+	await get_tree().process_frame
+	var confirmed := [0]
+	settings.reset_confirmed.connect(func() -> void: confirmed[0] += 1)
+	settings.open()
+	settings._reset_button.pressed.emit()
+	_assert(settings.is_confirming_reset() and confirmed[0] == 0, "Reset progress must ask for confirmation first")
+	settings._confirm_cancel.pressed.emit()
+	_assert(not settings.is_confirming_reset() and confirmed[0] == 0, "Cancelling must go back without resetting")
+	settings._reset_button.pressed.emit()
+	settings._confirm_delete.pressed.emit()
+	_assert(confirmed[0] == 1, "Confirming must emit reset_confirmed")
+	settings.queue_free()
+
+	# Put the real save back.
+	if not backup.is_empty():
+		var f := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(backup)
+		f.close()
+		SaveManager._config = ConfigFile.new()
+		SaveManager._load()
+	SaveManager.set_merge_tutorial_done(true)
+	await get_tree().process_frame
+
+
 func _test_scenes_load_and_instantiate() -> void:
 	var paths := [
 		"res://scenes/boot/boot.tscn",
 		"res://scenes/loading/loading.tscn",
-		"res://scenes/menu/menu.tscn",
+		"res://scenes/merge/merge_game.tscn",
 		"res://scenes/game/game.tscn",
 		"res://scenes/slash/slash_game.tscn",
 	]
@@ -1407,14 +1464,14 @@ func _test_ad_manager_and_banner_layout() -> void:
 	_assert(req_cfg.max_ad_content_rating == RequestConfiguration.MAX_AD_CONTENT_RATING_G, "RequestConfiguration max_ad_content_rating must be G")
 
 	AdManager.set_simulated_banner_height_pixels(0)
-	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
+	var home_scene := (ResourceLoader.load(SceneManager.HOME_SCENE) as PackedScene).instantiate()
 	var game_scene := (ResourceLoader.load(SceneManager.GAME_SCENE) as PackedScene).instantiate()
-	add_child(menu_scene)
+	add_child(home_scene)
 	add_child(game_scene)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	var menu_top_0: int = menu_scene._safe_margin.get_theme_constant("margin_top")
+	var home_top_0: int = home_scene._top_margin.get_theme_constant("margin_top")
 	var game_top_0: int = game_scene._top_margin.get_theme_constant("margin_top")
 	var hud_bottom_0: float = game_scene._top_hud_bottom
 	var board_y_0: float = game_scene._board.position.y
@@ -1423,13 +1480,13 @@ func _test_ad_manager_and_banner_layout() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	_assert(menu_scene._safe_margin.get_theme_constant("margin_top") > menu_top_0, "Menu top margin must shift down when top banner is active")
+	_assert(home_scene._top_margin.get_theme_constant("margin_top") > home_top_0, "Merge (home) HUD top margin must shift down when top banner is active")
 	_assert(game_scene._top_margin.get_theme_constant("margin_top") > game_top_0, "Game HUD top margin must shift down when top banner is active")
 	_assert(game_scene._top_hud_bottom > hud_bottom_0, "Game HUD bottom bound must expand for top banner")
 	_assert(game_scene._board.position.y > board_y_0, "GameBoard Y must shift down when top banner is active")
 
 	AdManager.set_simulated_banner_height_pixels(-1)
-	menu_scene.queue_free()
+	home_scene.queue_free()
 	game_scene.queue_free()
 	await get_tree().process_frame
 
@@ -1532,15 +1589,16 @@ func _test_localization_and_language_modal() -> void:
 	_assert(not modal.is_open(), "LanguageModal must report is_open() == false after close()")
 	modal.queue_free()
 
-	# Live language switching on Menu scene
+	# Live language switching on the Merge (home) scene and its Settings popup
 	Loc.set_language("en")
-	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
-	add_child(menu_scene)
+	var home_scene := (ResourceLoader.load(SceneManager.HOME_SCENE) as PackedScene).instantiate()
+	add_child(home_scene)
 	await get_tree().process_frame
 	Loc.set_language("pl")
 	await get_tree().process_frame
-	_assert(menu_scene._collection_title.text == Loc.t("menu.collection"), "Menu collection title must live-update to Polish")
-	menu_scene.queue_free()
+	_assert(home_scene._settings_modal._title_label.text == Loc.t("settings.title"), "Settings title must live-update to Polish")
+	_assert(Loc.t("settings.title") != Loc.get_strings("en")["settings.title"], "Settings title must be translated to Polish")
+	home_scene.queue_free()
 
 	# Restore original language preference
 	Loc._apply(prev_lang)
@@ -1641,15 +1699,15 @@ func _test_versioning() -> void:
 	var preset_code: Variant = export_cfg.get_value("preset.0.options", "version/code", 0)
 	_assert(preset_code is int and int(preset_code) > 0, "export_presets.cfg preset.0.options version/code must be a positive int")
 
-	# 6. Main Menu VersionLabel rendering
-	var menu := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
-	add_child(menu)
+	# 6. Settings popup VersionLabel rendering
+	var settings := SettingsModal.new()
+	add_child(settings)
 	await get_tree().process_frame
-	_assert(menu._version_label != null, "Menu must have _version_label")
-	if menu._version_label != null:
-		_assert(menu._version_label.text == AppVersion.get_display_version(), "Menu version label must match AppVersion.get_display_version()")
-		_assert(menu._version_label.visible, "Menu version label must be visible")
-	menu.queue_free()
+	_assert(settings._version_label != null, "Settings must have _version_label")
+	if settings._version_label != null:
+		_assert(settings._version_label.text == AppVersion.get_display_version(), "Settings version label must match AppVersion.get_display_version()")
+		_assert(settings._version_label.visible, "Settings version label must be visible")
+	settings.queue_free()
 
 
 class _MockPlayGamesBackend extends RefCounted:
@@ -1780,13 +1838,16 @@ func _test_play_games_leaderboards() -> void:
 	_assert(not modal.is_open(), "LeaderboardModal must report is_open() == false after close()")
 	modal.queue_free()
 
-	# 7. Menu & Game scene wiring + auto-submit on game over
-	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
-	add_child(menu_scene)
+	# 7. Home (Merge) & Game scene wiring + auto-submit on game over
+	var home_scene := (ResourceLoader.load(SceneManager.HOME_SCENE) as PackedScene).instantiate()
+	add_child(home_scene)
 	await get_tree().process_frame
-	_assert(menu_scene._leaderboard_button != null, "Menu scene must create _leaderboard_button")
-	_assert(menu_scene._leaderboard_modal != null, "Menu scene must create _leaderboard_modal")
-	menu_scene.queue_free()
+	_assert(home_scene._settings_modal._leaderboard_button != null, "Settings must have a leaderboard button")
+	_assert(home_scene._leaderboard_modal != null, "Merge (home) scene must create _leaderboard_modal")
+	home_scene._settings_modal.leaderboard_pressed.emit()
+	_assert(home_scene._leaderboard_modal.is_open(), "Settings leaderboard button must open the leaderboard popup")
+	home_scene._leaderboard_modal.close()
+	home_scene.queue_free()
 
 	SceneManager.selected_mode = GameMode.Mode.FRENZY
 	var game_scene := (ResourceLoader.load(SceneManager.GAME_SCENE) as PackedScene).instantiate()
@@ -1846,24 +1907,25 @@ func _test_slash_mode() -> void:
 	var ruv := SlashArena.compute_region_uv(wm_tex)
 	_assert(ruv.z > 0.0 and ruv.z < 1.0 and ruv.w > 0.0 and ruv.w < 1.0, "AtlasTexture region_uv must map sub-region inside [0,1]")
 
-	# 3. Menu button placement directly below FrenzyRow & responsive fit with banner
+	# 3. No Main Menu any more: the game boots straight into Merge Mode, and Settings fits on screen
+	_assert(SceneManager.HOME_SCENE == SceneManager.MERGE_SCENE, "Home must be the Merge island")
+	_assert(not ResourceLoader.exists("res://scenes/menu/menu.tscn"), "The old Main Menu scene must be gone")
+	_assert("HOME_SCENE" in FileAccess.get_file_as_string("res://scenes/boot/boot.gd"), "Boot must go straight to the Merge island")
 	AdManager.set_simulated_banner_height_pixels(100)
-	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
-	add_child(menu_scene)
+	var home_scene := (ResourceLoader.load(SceneManager.HOME_SCENE) as PackedScene).instantiate()
+	add_child(home_scene)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_assert(menu_scene._slash_button != null and menu_scene._slash_button.visible, "MenuScene must show _slash_button")
-	var frenzy_row_idx: int = menu_scene._frenzy_button.get_parent().get_index()
-	_assert(menu_scene._slash_button.get_parent().get_index() == frenzy_row_idx + 1, "SlashButton's row must sit directly under FrenzyRow")
-	_assert(menu_scene._merge_button != null and menu_scene._merge_button.get_parent() == menu_scene._slash_button.get_parent(), "MergeButton must share the Slash row")
-	var menu_top_pad: int = menu_scene._safe_margin.get_theme_constant("margin_top")
-	var menu_bot_pad: int = menu_scene._safe_margin.get_theme_constant("margin_bottom")
-	var menu_min_h: float = menu_scene._column.get_combined_minimum_size().y + float(menu_top_pad + menu_bot_pad)
-	_assert(menu_min_h <= 1280.0, "MenuScene minimum height (%.1f) must fit within 1280px viewport with banner" % menu_min_h)
-	var best_row_w: float = menu_scene._best_row.get_combined_minimum_size().x
-	_assert(best_row_w <= 648.0, "MenuScene BestRow width (%.1f) must fit inside 720px viewport margins" % best_row_w)
+	_assert(home_scene._settings_button != null and home_scene._settings_button.visible, "Merge HUD must show the Settings button")
+	home_scene._on_settings_pressed()
+	_assert(home_scene._settings_modal.is_open(), "The Settings button must open the Settings popup")
+	var settings_h: float = home_scene._settings_modal._card.get_combined_minimum_size().y
+	_assert(settings_h <= 1180.0, "Settings popup height (%.1f) must fit within the 1280px viewport" % settings_h)
+	var settings_w: float = home_scene._settings_modal._card.get_combined_minimum_size().x
+	_assert(settings_w <= 700.0, "Settings popup width (%.1f) must fit inside the 720px viewport" % settings_w)
+	home_scene._settings_modal.close()
 	AdManager.set_simulated_banner_height_pixels(-1)
-	menu_scene.queue_free()
+	home_scene.queue_free()
 	await get_tree().process_frame
 
 	# 4. SlashGameScene intro popup, pause/unpause, opt-out persistence, and banner layout
@@ -2029,6 +2091,20 @@ func _test_cash_store_and_merge_island() -> void:
 	var board: MergeBoard = scene.get_node("%MergeBoard")
 	_assert(board._items.size() == 1 and board._items.has(Vector2i(3, 3)), "Merge board must load boxes from the save")
 
+	# Tapping a box consumes it (poof!) and earns cash, scaling up with box level.
+	_assert(Economy.box_tap_pay(0) > 0 and Economy.box_tap_pay(1) > Economy.box_tap_pay(0) and Economy.box_tap_pay(2) > Economy.box_tap_pay(1), "Higher-level boxes must pay more cash when consumed")
+	SaveManager.set_merge_items({Vector2i(1, 1): 0, Vector2i(2, 1): 1, Vector2i(3, 1): 2}, true)
+	await get_tree().process_frame
+	for lvl in range(3):
+		var cell := Vector2i(1 + lvl, 1)
+		var before_tap := SaveManager.get_cash()
+		var box_pos := board.cell_to_local(cell)
+		board._try_pick(box_pos)
+		board._drop(box_pos, true)
+		_assert(SaveManager.get_cash() == before_tap + Economy.box_tap_pay(lvl), "Consuming a level-%d box must add %d cash" % [lvl, Economy.box_tap_pay(lvl)])
+		_assert(not board._items.has(cell) and not SaveManager.get_merge_items().has(cell), "Consuming a level-%d box must remove it from the board and save" % lvl)
+	SaveManager.spend_cash(SaveManager.get_cash())
+
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
 	_assert(MergeBoard.ITEM_TEXTURES.size() == 18, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 decorations and 2 Dojo tiers")
@@ -2048,6 +2124,7 @@ func _test_cash_store_and_merge_island() -> void:
 	board._drop(stand_at, true)
 	_assert(tapped[0] == js + 2, "Tapping a Juice Stand must report the tap")
 	_assert(scene._juice_modal.is_open(), "Tapping a Juice Stand must open the play popup")
+	_assert(scene._juice_modal._frenzy_button.visible, "The Juice Stand popup must offer Frenzy")
 	_assert(SaveManager.get_merge_items().has(Vector2i(5, 5)), "A tapped Juice Stand must stay where it is")
 	scene._juice_modal.close()
 
@@ -2169,6 +2246,7 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 0)]), "Two Dojos must merge into a Grand Dojo")
 	scene._on_item_tapped(dojo, Vector2.ZERO, Vector2i(0, 0))
 	_assert(scene._juice_modal.is_open() and scene._play_item == dojo, "Tapping a Dojo must open the play popup for Slash")
+	_assert(not scene._juice_modal._frenzy_button.visible, "The Dojo popup must not offer Frenzy")
 	scene._juice_modal.close()
 	SaveManager.set_merge_items({Vector2i(0, 0): dojo, Vector2i(2, 6): MergeBoard.BUSH}, true)
 	await get_tree().process_frame

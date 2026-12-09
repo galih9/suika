@@ -9,6 +9,7 @@ signal skin_unlocked(skin_id: String)
 signal cash_changed(cash: int)
 signal merge_items_changed
 signal merge_land_changed
+signal progress_reset
 
 const SAVE_PATH := "user://save_data.cfg"
 ## The game used to be called "Fruity-zer" and before that "Buah Merge". On desktop Godot keeps
@@ -162,6 +163,41 @@ func _try_load_legacy_save() -> Error:
 			_config.save(SAVE_PATH)
 			return OK
 	return ERR_FILE_NOT_FOUND
+
+
+# --- Reset ----------------------------------------------------------------------------------
+
+## Wipes all progress (scores, stats, cash, the island, skins, collection, tutorial and intro
+## flags) and starts the game over. Only the language and sound preferences are kept.
+
+func reset_progress() -> void:
+	var keep_language := _language
+	var keep_sfx := _sfx_enabled
+	_config = ConfigFile.new()
+	_high_score = 0
+	_frenzy_high_score = 0
+	_slash_high_score = 0
+	_total_merges = 0
+	_games_played = 0
+	_discovered_mask = 1
+	_seen_powerups_mask = 0
+	_skin_id = SkinCatalog.DEFAULT_SKIN_ID
+	_unlocked_skins = [SkinCatalog.DEFAULT_SKIN_ID]
+	_hide_frenzy_intro = false
+	_hide_slash_intro = false
+	_cash = 0
+	_merge_items = {}
+	_merge_started = false
+	_merge_plots = [Vector2i.ZERO]
+	_forests_cleared = 0
+	_merge_tutorial_done = false
+	_language = keep_language
+	_sfx_enabled = keep_sfx
+	_save()
+	cash_changed.emit(_cash)
+	merge_land_changed.emit()
+	merge_items_changed.emit()
+	progress_reset.emit()
 
 
 # --- Settings -------------------------------------------------------------------------------
