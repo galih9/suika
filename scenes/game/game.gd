@@ -418,6 +418,28 @@ func _on_board_score_changed(new_score: int, new_best: int, delta_points: int) -
 			var m := int(SCORE_MILESTONES[_milestone_index])
 			_milestone_index += 1
 			_toasts.show_toast(Loc.t("toast.points", [UITheme.format_number(m)]), _milestone_cheer(m), PixelIcons.get_icon("star"), UITheme.ORANGE)
+		_check_skin_unlocks(new_score)
+
+
+func _check_skin_unlocks(score: int) -> void:
+	var unlocked_ids := FruitRegistry.check_score_unlocks(score)
+	for skin_id in unlocked_ids:
+		var skin := FruitRegistry.skins.get_skin(skin_id)
+		if skin == null:
+			continue
+		AudioManager.play_unlock()
+		var icon_lvl: int = int(skin.preview_levels[skin.preview_levels.size() - 1]) if not skin.preview_levels.is_empty() else 0
+		var icon := FruitRegistry.textures.get_skin_texture(skin, icon_lvl)
+		if icon == null:
+			icon = PixelIcons.get_icon("palette")
+		_toasts.show_toast(
+			Loc.t("skin.unlocked", [Loc.t(skin.name_key)]),
+			Loc.t("toast.skin_unlocked_sub"),
+			icon,
+			skin.accent_color,
+			ToastStack.HOLD_TIME,
+			true
+		)
 
 
 func _milestone_cheer(m: int) -> String:
@@ -620,6 +642,7 @@ func _on_board_danger_changed(is_triggered: bool, progress: float) -> void:
 
 func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_danger_banner.visible = false
+	_check_skin_unlocks(maxi(final_score, SaveManager.get_best_high_score()))
 	SaveManager.record_run(_run_merges)
 	if final_score > 0:
 		var best_to_submit := maxi(final_score, SaveManager.get_high_score(_board.game_mode))

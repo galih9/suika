@@ -180,6 +180,10 @@ func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
 	return _high_score
 
 
+func get_best_high_score() -> int:
+	return maxi(_high_score, _frenzy_high_score)
+
+
 func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMAL) -> bool:
 	if mode == GameMode.Mode.FRENZY:
 		if score > _frenzy_high_score:

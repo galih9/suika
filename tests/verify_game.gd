@@ -1243,9 +1243,13 @@ func _test_frenzy_shadow_property() -> void:
 func _test_skin_system() -> void:
 	var prev_skin := FruitRegistry.active_skin_id
 	var prev_unlocked := SaveManager.get_unlocked_skins()
+	var prev_normal := SaveManager._high_score
+	var prev_frenzy := SaveManager._frenzy_high_score
 	var catalog := FruitRegistry.catalog
 	var skins := FruitRegistry.skins
 
+	SaveManager._high_score = 0
+	SaveManager._frenzy_high_score = 0
 	SaveManager.set_unlocked_skins(PackedStringArray(["classic"]))
 	FruitRegistry.set_skin("classic", false)
 
@@ -1253,13 +1257,17 @@ func _test_skin_system() -> void:
 	for sid in ["classic", "rotten", "livestock"]:
 		_assert(skins.has_skin(sid), "Missing skin '%s' in SkinCatalog" % sid)
 
+	_assert(skins.get_skin("classic").unlock_score == 0, "Classic skin unlock_score must be 0")
+	_assert(skins.get_skin("rotten").unlock_score == 1000, "Rotten skin unlock_score must be 1000")
+	_assert(skins.get_skin("livestock").unlock_score == 2500, "Livestock skin unlock_score must be 2500")
+
 	_assert(FruitRegistry.is_skin_unlocked("classic"), "Classic skin must be unlocked by default")
 	_assert(not FruitRegistry.is_skin_unlocked("rotten"), "Rotten skin must start locked")
 	_assert(not FruitRegistry.is_skin_unlocked("livestock"), "Livestock skin must start locked")
 	_assert(not FruitRegistry.set_skin("rotten", true), "Equipping locked skin 'rotten' must fail")
 	_assert(FruitRegistry.active_skin_id == "classic", "Locked skin rejection must keep active_skin_id == 'classic'")
 
-	# SkinModal rewarded-ad unlock flow (skipped, failed, earned)
+	# SkinModal high-score unlock flow
 	var modal := SkinModal.new()
 	add_child(modal)
 	await get_tree().process_frame
@@ -1271,34 +1279,41 @@ func _test_skin_system() -> void:
 	var rotten_entry := modal._find_card_entry("rotten")
 	var rotten_btn: Button = rotten_entry["button"]
 	var rotten_badge_lbl: Label = rotten_entry["badge_label"]
-	_assert(rotten_badge_lbl.text == Loc.t("skin.watch_ad"), "Locked skin card must show 'Watch Ad' badge")
-
-	AdManager.set_test_rewarded_handler(func(ctx: String) -> void:
-		AdManager.rewarded_ad_closed.emit(ctx, false)
+	_assert(
+		rotten_badge_lbl.text == Loc.t("skin.score_req", [UITheme.format_number(1000)]),
+		"Locked skin card must show score requirement badge, got '%s'" % rotten_badge_lbl.text
 	)
+
 	rotten_btn.pressed.emit()
 	await get_tree().process_frame
-	_assert(not FruitRegistry.is_skin_unlocked("rotten"), "Skipped rewarded ad must keep 'rotten' locked")
-	_assert(modal._status_label.visible and modal._status_label.text == Loc.t("skin.ad_skipped"), "Skipped ad must show skip message")
-
-	AdManager.set_test_rewarded_handler(func(ctx: String) -> void:
-		AdManager.rewarded_ad_failed.emit(ctx, "no fill")
+	_assert(not FruitRegistry.is_skin_unlocked("rotten"), "Clicking locked skin must keep 'rotten' locked")
+	_assert(
+		modal._status_label.visible and modal._status_label.text == Loc.t("skin.locked_hint", [UITheme.format_number(1000), UITheme.format_number(0)]),
+		"Clicking locked skin must show score hint"
 	)
+
+	var below_unlocks := FruitRegistry.check_score_unlocks(999)
+	_assert(below_unlocks.is_empty(), "Score 999 must not unlock any skin")
+	_assert(not FruitRegistry.is_skin_unlocked("rotten"), "Score 999 must leave 'rotten' locked")
+
+	var first_unlocks := FruitRegistry.check_score_unlocks(1000)
+	_assert(first_unlocks == ["rotten"], "Score 1000 must unlock ['rotten'], got %s" % str(first_unlocks))
+	_assert(FruitRegistry.is_skin_unlocked("rotten") and SaveManager.is_skin_unlocked("rotten"), "Score 1000 must persist 'rotten' in SaveManager")
+	_assert(not FruitRegistry.is_skin_unlocked("livestock"), "Score 1000 must leave 'livestock' locked")
+
+	var repeat_unlocks := FruitRegistry.check_score_unlocks(1000)
+	_assert(repeat_unlocks.is_empty(), "Repeated check_score_unlocks(1000) must be idempotent")
+
+	modal._refresh_cards()
 	rotten_btn.pressed.emit()
 	await get_tree().process_frame
-	_assert(not FruitRegistry.is_skin_unlocked("rotten"), "Failed rewarded ad must keep 'rotten' locked")
-	_assert(modal._status_label.visible and modal._status_label.text == Loc.t("skin.ad_unavailable"), "Failed ad must show unavailable message")
-
-	AdManager.set_test_rewarded_handler(func(ctx: String) -> void:
-		AdManager.rewarded_ad_earned.emit(ctx)
-		AdManager.rewarded_ad_closed.emit(ctx, true)
-	)
-	rotten_btn.pressed.emit()
-	await get_tree().process_frame
-	_assert(FruitRegistry.is_skin_unlocked("rotten") and SaveManager.is_skin_unlocked("rotten"), "Completed rewarded ad must unlock 'rotten' in SaveManager")
-	_assert(FruitRegistry.active_skin_id == "rotten", "Unlocking via rewarded ad must equip 'rotten'")
+	_assert(FruitRegistry.active_skin_id == "rotten", "Clicking score-unlocked 'rotten' must equip it")
 	_assert(rotten_badge_lbl.text == Loc.t("skin.equipped"), "Unlocked & equipped card must show 'Equipped' badge")
-	AdManager.set_test_rewarded_handler(Callable())
+
+	SaveManager.try_update_high_score(2500, GameMode.Mode.FRENZY)
+	_assert(FruitRegistry.is_skin_unlocked("livestock"), "Frenzy high score 2500 must satisfy is_skin_unlocked('livestock')")
+	var sync_unlocks := FruitRegistry.sync_score_unlocks()
+	_assert(sync_unlocks == ["livestock"], "sync_score_unlocks must persist ['livestock'] from Frenzy best score")
 
 	modal.close()
 	_assert(not modal.is_open(), "SkinModal must report is_open() == false after close()")
@@ -1357,7 +1372,9 @@ func _test_skin_system() -> void:
 	_assert(dropper_tex != null and dropper_tex.atlas != null and dropper_tex.atlas.resource_path == "res://assets/skins/livestock/suika_livestock_spritesheet.png", "Dropper sprite must live-update to livestock spritesheet")
 	board.queue_free()
 
-	# Restore original unlocked skins and skin preference
+	# Restore original high scores, unlocked skins, and skin preference
+	SaveManager._high_score = prev_normal
+	SaveManager._frenzy_high_score = prev_frenzy
 	SaveManager.set_unlocked_skins(prev_unlocked)
 	if FruitRegistry.is_skin_unlocked(prev_skin):
 		FruitRegistry.set_skin(prev_skin, true)
@@ -1365,13 +1382,20 @@ func _test_skin_system() -> void:
 		FruitRegistry.set_skin(SkinCatalog.DEFAULT_SKIN_ID, true)
 	if SaveManager.get_skin_id() != prev_skin:
 		SaveManager.set_skin_id(prev_skin)
+	SaveManager._save()
 
 
 func _test_ad_manager_and_banner_layout() -> void:
 	_assert(AdManager != null, "AdManager autoload must exist")
 	_assert(AdManager.process_mode == Node.PROCESS_MODE_ALWAYS, "AdManager must stay active while paused")
 	_assert(not AdManager.get_banner_ad_unit_id().is_empty(), "Banner ad unit ID must not be empty")
-	_assert(not AdManager.get_rewarded_ad_unit_id().is_empty(), "Rewarded ad unit ID must not be empty")
+	_assert(not AdManager.has_method("show_rewarded_ad"), "Rewarded ads must be removed for Families compliance")
+	_assert(AdManager.TAG_CHILD_DIRECTED, "TAG_CHILD_DIRECTED must be enabled")
+	_assert(AdManager.MAX_AD_RATING == RequestConfiguration.MAX_AD_CONTENT_RATING_G, "MAX_AD_RATING must be G")
+	var req_cfg: RequestConfiguration = AdManager._build_request_configuration()
+	_assert(req_cfg.tag_for_child_directed_treatment == RequestConfiguration.TagForChildDirectedTreatment.TRUE, "Child-directed tag must be TRUE")
+	_assert(req_cfg.tag_for_under_age_of_consent == RequestConfiguration.TagForUnderAgeOfConsent.TRUE, "Under-age-of-consent tag must be TRUE")
+	_assert(req_cfg.max_ad_content_rating == RequestConfiguration.MAX_AD_CONTENT_RATING_G, "RequestConfiguration max_ad_content_rating must be G")
 
 	AdManager.set_simulated_banner_height_pixels(0)
 	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()

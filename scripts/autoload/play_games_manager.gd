@@ -183,12 +183,13 @@ func _on_plugin_sign_in_result(authenticated: bool, message: String) -> void:
 			else:
 				show_leaderboard(mode_to_open as GameMode.Mode)
 	else:
+		var fail_reason := message if not message.is_empty() else "sign_in_failed"
 		for mode_key in _pending_explicit_modes.keys():
-			score_submitted.emit(int(mode_key), int(_pending_scores.get(mode_key, 0)), false, "sign_in_failed")
+			score_submitted.emit(int(mode_key), int(_pending_scores.get(mode_key, 0)), false, fail_reason)
 		_pending_explicit_modes.clear()
 		if _pending_open_mode != -2:
 			_pending_open_mode = -2
-			leaderboard_failed.emit("sign_in_failed")
+			leaderboard_failed.emit(fail_reason)
 
 
 func _on_plugin_score_submitted(lb_id: String, score: int, success: bool, message: String) -> void:

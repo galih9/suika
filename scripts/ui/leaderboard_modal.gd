@@ -113,7 +113,7 @@ func _build() -> void:
 	_sign_in_button.pressed.connect(_on_sign_in_pressed)
 	account_row.add_child(_sign_in_button)
 
-	_status_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED, true)
+	_status_label = UITheme.make_label("", 16, UITheme.TEXT_MUTED, true)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size = Vector2(540, 0)
 	_status_label.visible = false
@@ -290,8 +290,10 @@ func _reason_to_text(reason: String, fallback_key: String) -> String:
 			return Loc.t("lb.no_score")
 		"sign_in_failed":
 			return Loc.t("lb.not_signed_in")
-		_:
+		"submit_failed", "open_failed", "":
 			return Loc.t(fallback_key)
+		_:
+			return "%s\n%s" % [Loc.t(fallback_key), reason]
 
 
 func _on_sign_in_pressed() -> void:

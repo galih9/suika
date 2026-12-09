@@ -14,6 +14,7 @@ func _ready() -> void:
 	catalog = FruitCatalog.new()
 	skins = SkinCatalog.new()
 	textures = FruitTextureCache.new()
+	sync_score_unlocks()
 	var saved_skin := skins.get_skin_or_default(SaveManager.get_skin_id())
 	if saved_skin != null and is_skin_unlocked(saved_skin.id):
 		active_skin_id = saved_skin.id
@@ -38,7 +39,28 @@ func is_skin_unlocked(skin_id: String) -> bool:
 	var skin := skins.get_skin(skin_id)
 	if skin == null:
 		return false
-	return skin.unlocked_by_default or SaveManager.is_skin_unlocked(skin_id)
+	if skin.unlocked_by_default or SaveManager.is_skin_unlocked(skin_id):
+		return true
+	return skin.unlock_score > 0 and SaveManager.get_best_high_score() >= skin.unlock_score
+
+
+## Unlocks and persists any skins whose high-score threshold has been reached.
+## Returns the skin IDs newly persisted by this call.
+func check_score_unlocks(score: int) -> Array[String]:
+	var newly_unlocked: Array[String] = []
+	if score <= 0:
+		return newly_unlocked
+	for skin in skins.get_skins():
+		if skin.unlocked_by_default or skin.unlock_score <= 0:
+			continue
+		if score >= skin.unlock_score and not SaveManager.is_skin_unlocked(skin.id):
+			if SaveManager.unlock_skin(skin.id):
+				newly_unlocked.append(skin.id)
+	return newly_unlocked
+
+
+func sync_score_unlocks() -> Array[String]:
+	return check_score_unlocks(SaveManager.get_best_high_score())
 
 
 func unlock_skin(skin_id: String) -> bool:

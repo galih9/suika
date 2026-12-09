@@ -26,7 +26,7 @@ func _register_defaults() -> void:
 	classic.accent_shadow = UITheme.GREEN_SHADOW
 	classic.preview_levels = [0, 3, 6, 11, 14]
 	classic.unlocked_by_default = true
-	classic.ads_required = 0
+	classic.unlock_score = 0
 	register_skin(classic)
 
 	var rotten := SkinDefinition.new()
@@ -38,7 +38,7 @@ func _register_defaults() -> void:
 	rotten.accent_shadow = Color("#5D7430")
 	rotten.preview_levels = [0, 3, 6, 11, 14]
 	rotten.unlocked_by_default = false
-	rotten.ads_required = 1
+	rotten.unlock_score = 1000
 	register_skin(rotten)
 
 	var livestock := SkinDefinition.new()
@@ -50,7 +50,7 @@ func _register_defaults() -> void:
 	livestock.accent_shadow = UITheme.ORANGE_SHADOW
 	livestock.preview_levels = [0, 3, 6, 11, 14]
 	livestock.unlocked_by_default = false
-	livestock.ads_required = 1
+	livestock.unlock_score = 2500
 	register_skin(livestock)
 
 

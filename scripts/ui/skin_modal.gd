@@ -1,7 +1,7 @@
 class_name SkinModal
 extends Control
 
-## Pop-up card letting the player choose, preview, and unlock fruit skins via rewarded ads.
+## Pop-up card letting the player choose, preview, and equip fruit skins unlocked via high scores.
 
 signal closed
 signal skin_selected(skin_id: String)
@@ -17,7 +17,6 @@ var _done_button: Button
 var _cards_box: VBoxContainer
 var _card_entries: Array[Dictionary] = []
 var _is_open: bool = false
-var _pending_unlock_skin_id: String = ""
 
 
 func _init() -> void:
@@ -34,19 +33,6 @@ func _ready() -> void:
 	offset_bottom = 0.0
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_build()
-
-	AdManager.rewarded_ad_earned.connect(_on_rewarded_ad_earned)
-	AdManager.rewarded_ad_closed.connect(_on_rewarded_ad_closed)
-	AdManager.rewarded_ad_failed.connect(_on_rewarded_ad_failed)
-
-
-func _exit_tree() -> void:
-	if AdManager.rewarded_ad_earned.is_connected(_on_rewarded_ad_earned):
-		AdManager.rewarded_ad_earned.disconnect(_on_rewarded_ad_earned)
-	if AdManager.rewarded_ad_closed.is_connected(_on_rewarded_ad_closed):
-		AdManager.rewarded_ad_closed.disconnect(_on_rewarded_ad_closed)
-	if AdManager.rewarded_ad_failed.is_connected(_on_rewarded_ad_failed):
-		AdManager.rewarded_ad_failed.disconnect(_on_rewarded_ad_failed)
 
 
 func _build() -> void:
@@ -221,7 +207,6 @@ func _make_skin_card(skin: SkinDefinition) -> Dictionary:
 
 func _refresh_cards() -> void:
 	var active_id := FruitRegistry.active_skin_id
-	var ad_busy := not _pending_unlock_skin_id.is_empty()
 	for entry in _card_entries:
 		var skin: SkinDefinition = entry["skin"]
 		var btn: Button = entry["button"]
@@ -232,9 +217,8 @@ func _refresh_cards() -> void:
 
 		var unlocked := FruitRegistry.is_skin_unlocked(skin.id)
 		var selected := unlocked and (skin.id == active_id)
-		var is_loading := (_pending_unlock_skin_id == skin.id)
 
-		btn.disabled = ad_busy
+		btn.disabled = false
 
 		if selected:
 			badge.visible = true
@@ -270,7 +254,7 @@ func _refresh_cards() -> void:
 				UITheme.make_panel_style(UITheme.ORANGE, UITheme.ORANGE_SHADOW, 14, 0, 12, 4)
 			)
 			badge_icon.texture = PixelIcons.get_icon("lock")
-			badge_lbl.text = Loc.t("skin.loading_ad") if is_loading else Loc.t("skin.watch_ad")
+			badge_lbl.text = Loc.t("skin.score_req", [UITheme.format_number(skin.unlock_score)])
 			preview_row.modulate = Color(0.82, 0.86, 0.90, 0.72)
 
 			var face := Color("#EDF2F6")
@@ -319,9 +303,6 @@ func _bounce_button(btn: Button) -> void:
 
 
 func _on_card_pressed(skin_id: String, btn: Button) -> void:
-	if not _pending_unlock_skin_id.is_empty():
-		return
-
 	if FruitRegistry.is_skin_unlocked(skin_id):
 		_set_status("")
 		var changed := FruitRegistry.set_skin(skin_id)
@@ -335,45 +316,14 @@ func _on_card_pressed(skin_id: String, btn: Button) -> void:
 		return
 
 	AudioManager.play_click()
-	_pending_unlock_skin_id = skin_id
-	_set_status(Loc.t("skin.loading_ad"), UITheme.TEXT_MUTED)
-	_refresh_cards()
-	AdManager.show_rewarded_ad(skin_id)
-
-
-func _on_rewarded_ad_earned(context_id: String) -> void:
-	if context_id.is_empty() or context_id != _pending_unlock_skin_id:
-		return
-	FruitRegistry.unlock_skin(context_id)
-	FruitRegistry.set_skin(context_id, true)
-	AudioManager.play_unlock()
-
-	var skin := FruitRegistry.skins.get_skin(context_id)
-	var skin_name := Loc.t(skin.name_key) if skin != null else context_id
-	_set_status(Loc.t("skin.unlocked", [skin_name]), UITheme.GREEN_SHADOW)
-	_refresh_cards()
-
-	var entry := _find_card_entry(context_id)
-	if not entry.is_empty():
-		_bounce_button(entry["button"] as Button)
-	skin_selected.emit(context_id)
-
-
-func _on_rewarded_ad_closed(context_id: String, earned: bool) -> void:
-	if context_id != _pending_unlock_skin_id:
-		return
-	_pending_unlock_skin_id = ""
-	if not earned:
-		_set_status(Loc.t("skin.ad_skipped"), UITheme.ORANGE_SHADOW)
-	_refresh_cards()
-
-
-func _on_rewarded_ad_failed(context_id: String, _reason: String) -> void:
-	if context_id != _pending_unlock_skin_id:
-		return
-	_pending_unlock_skin_id = ""
-	_set_status(Loc.t("skin.ad_unavailable"), UITheme.DANGER_RED)
-	_refresh_cards()
+	var skin := FruitRegistry.skins.get_skin(skin_id)
+	var req := skin.unlock_score if skin != null else 0
+	var best := SaveManager.get_best_high_score()
+	_set_status(
+		Loc.t("skin.locked_hint", [UITheme.format_number(req), UITheme.format_number(best)]),
+		UITheme.ORANGE_SHADOW
+	)
+	_bounce_button(btn)
 
 
 func refresh_language() -> void:
@@ -400,8 +350,8 @@ func open() -> void:
 	if _is_open:
 		return
 	_is_open = true
-	_pending_unlock_skin_id = ""
 	_set_status("")
+	FruitRegistry.sync_score_unlocks()
 	refresh_language()
 	visible = true
 	AudioManager.play_click()
@@ -421,9 +371,6 @@ func close() -> void:
 	if not _is_open:
 		return
 	_is_open = false
-	if not _pending_unlock_skin_id.is_empty():
-		AdManager.cancel_pending_rewarded_ad()
-		_pending_unlock_skin_id = ""
 	AudioManager.play_click()
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(_dim, "modulate:a", 0.0, 0.14)
