@@ -39,8 +39,13 @@ func _init() -> void:
 	_save(_make_box_2(), "box_2.png")
 	_save(_make_box_3(), "box_3.png")
 	_save(_make_juice_1(), "juice_1.png")
-	_save(_make_juice_2(), "juice_2.png")
-	_save(_make_juice_3(), "juice_3.png")
+	# juice_2 and juice_3 were touched up by hand (iso wheel, front roof post, straw): only draw them
+	# if they're missing, so re-running this never wipes those fixes.
+	_save_if_missing(_make_juice_2(), "juice_2.png")
+	_save_if_missing(_make_juice_3(), "juice_3.png")
+	_save(_make_juice_4(), "juice_4.png")
+	_save(_make_juice_5(), "juice_5.png")
+	_save(_make_juice_6(), "juice_6.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -49,6 +54,11 @@ func _save(img: Image, file_name: String) -> void:
 	var err := img.save_png(ProjectSettings.globalize_path(OUT_DIR + file_name))
 	if err != OK:
 		push_error("Could not save %s (%d)" % [file_name, err])
+
+
+func _save_if_missing(img: Image, file_name: String) -> void:
+	if not FileAccess.file_exists(OUT_DIR + file_name):
+		_save(img, file_name)
 
 
 # --- Diamond helpers ---------------------------------------------------------------------------
@@ -412,5 +422,246 @@ func _make_juice_3() -> Image:
 		if ty >= 0 and posmod(x, 4) < 2:
 			_put(img, x, ty + 4, Color("#C83A44") if x < 16 else Color("#A72F38"))
 	_orange(img, 16, 6)
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+# --- Big Juice Stand tiers (2x2 tiles) ---------------------------------------------------------
+# 64 px wide canvases. The footprint centre sits at (32, height - 16), so the front corner of the
+# 2x2 diamond touches the bottom edge. Positions are given in iso units: one tile is 8 units
+# along u (towards the right / +x cell) and v (towards the left / +y cell); z is height in px.
+# Lessons from the hand fixes: posts at every visible corner, two-tone so they read as 3D;
+# nothing round drawn face-on; small details as clean solid shapes, not stray pixels.
+
+const BIG_W := 64
+const DECK_TOP := Color("#D9A066")
+const DECK_L := Color("#B7814E")
+const DECK_R := Color("#956238")
+const SEAT := Color("#F2545B")
+const SEAT_L := Color("#C83A44")
+const SEAT_R := Color("#A72F38")
+const CLOTH := Color("#FFF4E8")
+const CLOTH_L := Color("#E6D9C6")
+const CLOTH_R := Color("#CBBBA5")
+const STRIPE_RED := Color("#F2545B")
+const WALL_L := Color("#FFE2B8")
+const WALL_R := Color("#E9BE88")
+const GLASS := Color("#9FDDF5")
+const GLASS_DARK := Color("#6FB6D8")
+
+var _c := Vector2.ZERO  # Footprint centre of the canvas being drawn.
+
+
+func _big_canvas(h: int) -> Image:
+	var img := Image.create(BIG_W, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(32.0, float(h - 16))
+	return img
+
+
+## Screen position of iso point (u, v) at height z.
+func _p(u: float, v: float, z: float = 0.0) -> Vector2:
+	return _c + Vector2(2.0 * u - 2.0 * v, u + v - z)
+
+
+## A box standing on ground point (u, v) at height z, ex by ey units across, h px tall.
+## top_fn(u, v) may recolour the top face (stripes, planks).
+func _box(img: Image, u: float, v: float, z: float, ex: float, ey: float, h: int, top: Color, left: Color, right: Color, top_fn := Callable()) -> void:
+	var c := _p(u, v, z)
+	for x in range(img.get_width()):
+		var ymin := 1 << 20
+		var ymax := -(1 << 20)
+		for y in range(-8, img.get_height() + h + 8):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			var uu := (q.x * 0.5 + q.y) * 0.5
+			var vv := (q.y - q.x * 0.5) * 0.5
+			if absf(uu) <= ex * 0.5 and absf(vv) <= ey * 0.5:
+				ymin = mini(ymin, y)
+				ymax = maxi(ymax, y)
+		if ymax < ymin:
+			continue
+		var qb := Vector2(float(x) + 0.5, float(ymax) + 0.5) - c
+		var ub := (qb.x * 0.5 + qb.y) * 0.5
+		var vb := (qb.y - qb.x * 0.5) * 0.5
+		var side := right if ex * 0.5 - ub < ey * 0.5 - vb else left
+		for y in range(ymax - h + 1, ymax + 1):
+			_put(img, x, y, side)
+		for y in range(ymin, ymax + 1):
+			var col := top
+			if top_fn.is_valid():
+				var q := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+				col = top_fn.call((q.x * 0.5 + q.y) * 0.5 + u, (q.y - q.x * 0.5) * 0.5 + v)
+			_put(img, x, y - h, col)
+
+
+## Paints a patch on a box's left face (v = const) or right face (u = const).
+func _face(img: Image, on_left: bool, fixed: float, a0: float, a1: float, z0: int, z1: int, col: Color) -> void:
+	var a := a0
+	while a <= a1:
+		for z in range(z0, z1 + 1):
+			var pt := _p(a, fixed, float(z)) if on_left else _p(fixed, a, float(z))
+			_put(img, floori(pt.x), floori(pt.y), col)
+		a += 0.25
+
+
+## A square post (two-tone, so it reads as 3D) from z0 up to z1.
+func _post(img: Image, u: float, v: float, z0: float, z1: float, left := WOOD_L, right := WOOD_R) -> void:
+	_box(img, u, v, z0, 1.6, 1.6, int(z1 - z0), left, left, right)
+
+
+func _wood_deck(img: Image) -> void:
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 2, DECK_TOP, DECK_L, DECK_R, func(_u: float, v: float) -> Color:
+		return DECK_L.lerp(DECK_TOP, 0.55) if posmod(floori(v), 4) == 0 else DECK_TOP
+	)
+
+
+## Stool: one leg and a red seat.
+func _stool(img: Image, u: float, v: float, z: float = 2.0) -> void:
+	_post(img, u, v, z, z + 5.0, Color("#8A5A36"), Color("#6E4428"))
+	_box(img, u, v, z + 5.0, 3.5, 3.5, 2, SEAT, SEAT_L, SEAT_R)
+
+
+## Small round-ish café table with a glass of juice on it.
+func _cafe_table(img: Image, u: float, v: float, z: float = 2.0) -> void:
+	_post(img, u, v, z, z + 7.0, Color("#8A5A36"), Color("#6E4428"))
+	_box(img, u, v, z, 3.0, 3.0, 1, Color("#8A5A36"), Color("#8A5A36"), Color("#6E4428"))
+	_box(img, u, v, z + 7.0, 6.0, 6.0, 2, CLOTH, CLOTH_L, CLOTH_R)
+	var g := _p(u, v, z + 9.0)
+	_rect(img, floori(g.x) - 1, floori(g.y) - 3, floori(g.x), floori(g.y), Color("#FFD84A"))
+	_put(img, floori(g.x), floori(g.y), Color("#F0B92E"))
+	_rect(img, floori(g.x) - 1, floori(g.y) - 4, floori(g.x), floori(g.y) - 4, Color.WHITE)
+
+
+## A wooden bucket heaped with oranges, apples and limes.
+func _fruit_bucket(img: Image, u: float, v: float, z: float) -> void:
+	_box(img, u, v, z, 5.0, 5.0, 5, Color("#7A4A2A"), Color("#B47A48"), Color("#8A5A36"))
+	_face(img, true, v + 2.5, u - 2.5, u + 2.5, int(z) + 1, int(z) + 1, Color("#8B98A6"))
+	_face(img, false, u + 2.5, v - 2.5, v + 2.5, int(z) + 1, int(z) + 1, Color("#6E7A88"))
+	var top := _p(u, v, z + 5.0)
+	var fruit := [
+		[Vector2i(-3, 0), ORANGE], [Vector2i(0, 1), Color("#E8423F")], [Vector2i(3, 0), Color("#8CD14A")],
+		[Vector2i(-1, -2), ORANGE], [Vector2i(2, -2), ORANGE], [Vector2i(0, -4), Color("#E8423F")],
+	]
+	for f in fruit:
+		var o: Vector2i = f[0]
+		var col: Color = f[1]
+		var cx := floori(top.x) + o.x
+		var cy := floori(top.y) + o.y
+		_rect(img, cx - 1, cy - 1, cx + 1, cy, col)
+		_put(img, cx, cy - 2, col)
+		_put(img, cx - 1, cy - 1, col.lightened(0.35))
+	_put(img, floori(top.x), floori(top.y) - 6, LEAF)
+
+
+## Level 4: the striped juice stand in the back corner of a wooden deck, with a café table and
+## two stools on the other three tiles.
+func _make_juice_4() -> Image:
+	var img := _big_canvas(76)
+	_wood_deck(img)
+	var stand := Image.load_from_file(ProjectSettings.globalize_path(OUT_DIR + "juice_3.png"))
+	var at := _p(-4.0, -4.0, 2.0)
+	img.blend_rect(stand, Rect2i(Vector2i.ZERO, stand.get_size()), Vector2i(floori(at.x) - JUICE_BASE.x, floori(at.y) - JUICE_BASE.y))
+	_stool(img, 4.5, -3.0)
+	_stool(img, -3.0, 4.5)
+	_cafe_table(img, 3.5, 3.5)
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+## Level 5: a juice bar counter along the back two tiles, under a striped awning on four posts,
+## with a juicer and a heaped fruit bucket on the counter; a café table and stool in front.
+func _make_juice_5() -> Image:
+	var img := _big_canvas(100)
+	_wood_deck(img)
+	# Back posts first (they sit behind the counter).
+	_post(img, -7.2, -7.2, 2.0, 40.0)
+	_post(img, 7.2, -7.2, 2.0, 40.0)
+	# Bottle shelf on a back wall.
+	_box(img, 0.0, -6.8, 2.0, 13.0, 1.5, 24, WALL_L, WALL_L, WALL_R)
+	_face(img, true, -6.05, -6.5, 6.5, 15, 15, WOOD_R)
+	for i in range(5):
+		var b := _p(-5.0 + float(i) * 2.5, -6.0, 20.0)
+		var col: Color = [ORANGE, Color("#8CD14A"), Color("#E8423F"), Color("#FFD84A"), Color("#B76CE0")][i]
+		_rect(img, floori(b.x) - 1, floori(b.y) - 4, floori(b.x), floori(b.y), col)
+		_put(img, floori(b.x) - 1, floori(b.y) - 4, col.lightened(0.4))
+		_rect(img, floori(b.x) - 1, floori(b.y) - 6, floori(b.x) - 1, floori(b.y) - 5, Color("#EDEDED"))
+	# Counter with an orange stripe on both visible faces.
+	_box(img, 0.0, -2.0, 2.0, 15.0, 5.0, 11, WOOD_TOP, WOOD_L, WOOD_R)
+	_face(img, true, 0.5, -7.5, 7.5, 7, 8, ORANGE)
+	_face(img, false, 7.5, -4.5, 0.5, 7, 8, ORANGE_DARK)
+	# Juicer and the fruit bucket on the counter top.
+	var j := _p(-3.5, -2.0, 13.0)
+	_box(img, -3.5, -2.0, 13.0, 3.5, 3.5, 5, Color("#F2F6F9"), Color("#D3DDE5"), Color("#AEBBC6"))
+	_rect(img, floori(j.x) - 2, floori(j.y) - 8, floori(j.x) + 1, floori(j.y) - 6, ORANGE)
+	_rect(img, floori(j.x) - 1, floori(j.y) - 9, floori(j.x), floori(j.y) - 9, ORANGE_LIGHT)
+	_fruit_bucket(img, 3.0, -2.0, 13.0)
+	# Front posts (left and front-right corners) and the awning, high enough to show the counter.
+	_post(img, -7.2, 0.2, 2.0, 40.0)
+	_post(img, 7.2, 0.2, 2.0, 40.0)
+	_box(img, 0.0, -3.5, 40.0, 16.5, 9.0, 3, CLOTH, SEAT_L, SEAT_R, func(u: float, _v: float) -> Color:
+		return STRIPE_RED if posmod(floori(u + 8.0), 4) < 2 else CLOTH
+	)
+	# Seating on the two front tiles.
+	_stool(img, -4.5, 4.0)
+	_cafe_table(img, 3.0, 4.5)
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+## Level 6: a two-floor juice store. Ground floor: shop with a door, windows and striped awnings.
+## Upstairs: an open terrace with railings, two café tables with stools and a parasol.
+func _make_juice_6() -> Image:
+	var img := _big_canvas(108)
+	# Ground floor.
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 22, WALL_L, WALL_L, WALL_R)
+	# Left face: door and a window.
+	_face(img, true, 7.5, -1.0, 2.5, 0, 12, Color("#8A5A36"))
+	_face(img, true, 7.5, -0.5, 2.0, 1, 11, Color("#A66F40"))
+	_face(img, true, 7.5, 1.5, 1.75, 5, 6, Color("#FFD04A"))
+	_face(img, true, 7.5, -6.0, -2.5, 5, 12, GLASS_DARK)
+	_face(img, true, 7.5, -5.5, -3.0, 6, 11, GLASS)
+	# Right face: a big shop window with oranges on display.
+	_face(img, false, 7.5, -5.5, 5.0, 4, 13, GLASS_DARK)
+	_face(img, false, 7.5, -5.0, 4.5, 5, 12, GLASS)
+	for k in range(4):
+		var o := _p(7.5, -3.5 + float(k) * 2.5, 6.0)
+		_orange(img, floori(o.x), floori(o.y))
+	# Striped awnings over both shop fronts.
+	_box(img, 0.0, 8.6, 14.0, 15.0, 2.2, 2, CLOTH, SEAT_L, SEAT_R, func(u: float, _v: float) -> Color:
+		return STRIPE_RED if posmod(floori(u + 8.0), 4) < 2 else CLOTH
+	)
+	_box(img, 8.6, 0.0, 14.0, 2.2, 15.0, 2, CLOTH, SEAT_L, SEAT_R, func(_u: float, v: float) -> Color:
+		return STRIPE_RED if posmod(floori(v + 8.0), 4) < 2 else CLOTH
+	)
+	# Upstairs floor.
+	_box(img, 0.0, 0.0, 22.0, 16.0, 16.0, 2, DECK_TOP, DECK_L, DECK_R, func(_u: float, v: float) -> Color:
+		return DECK_L.lerp(DECK_TOP, 0.55) if posmod(floori(v), 4) == 0 else DECK_TOP
+	)
+	var fz := 24.0
+	# Back railings.
+	for t in [-7.4, -2.5, 2.5]:
+		_post(img, t, -7.4, fz, fz + 6.0)
+		_post(img, -7.4, t, fz, fz + 6.0)
+	_box(img, 0.0, -7.4, fz + 5.0, 15.0, 1.0, 1, WOOD_TOP, WOOD_L, WOOD_R)
+	_box(img, -7.4, 0.0, fz + 5.0, 1.0, 15.0, 1, WOOD_TOP, WOOD_L, WOOD_R)
+	# Back table under a small parasol, then the front table.
+	_stool(img, -0.5, -4.5, fz)
+	_stool(img, -4.5, -0.5, fz)
+	_cafe_table(img, -4.0, -4.0, fz)
+	_post(img, -4.0, -4.0, fz + 9.0, fz + 20.0, Color("#EDEDED"), Color("#C9C9C9"))
+	_box(img, -4.0, -4.0, fz + 20.0, 7.0, 7.0, 1, CLOTH, SEAT_L, SEAT_R, func(u: float, v: float) -> Color:
+		return STRIPE_RED if posmod(floori(u - v + 16.0), 4) < 2 else CLOTH
+	)
+	_stool(img, 1.0, 4.5, fz)
+	_stool(img, 4.5, 1.0, fz)
+	_cafe_table(img, 3.5, 3.5, fz)
+	# Front railings, with a post on every corner including the front one.
+	for t in [-2.5, 2.5, 7.4]:
+		_post(img, t, 7.4, fz, fz + 6.0)
+		_post(img, 7.4, t, fz, fz + 6.0)
+	_post(img, -7.4, 7.4, fz, fz + 6.0)
+	_post(img, 7.4, -7.4, fz, fz + 6.0)
+	_box(img, 0.0, 7.4, fz + 5.0, 15.6, 1.0, 1, WOOD_TOP, WOOD_L, WOOD_R)
+	_box(img, 7.4, 0.0, fz + 5.0, 1.0, 15.6, 1, WOOD_TOP, WOOD_L, WOOD_R)
 	_outline(img, JUICE_OUTLINE)
 	return img

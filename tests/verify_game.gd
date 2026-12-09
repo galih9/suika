@@ -2025,14 +2025,13 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 6, "Merge Mode must have 3 boxes and 3 Juice Stand tiers")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 9, "Merge Mode must have 3 boxes and 6 Juice Stand tiers")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
 	await get_tree().process_frame
 	_assert(board._can_merge(board._items[Vector2i(1, 1)], board._items[Vector2i(2, 1)]), "Two Juice Tables must merge")
 	_assert(not board._can_merge(board._items[Vector2i(1, 1)], board._items[Vector2i(3, 1)]), "A Juice Table must not merge with a box")
-	_assert(not board._can_merge(board._items[Vector2i(5, 5)], board._items[Vector2i(6, 5)]), "Full Juice Stands must not merge further")
 	board._merge(board._items[Vector2i(1, 1)], Vector2i(1, 1), board._items[Vector2i(2, 1)], Vector2i(2, 1))
 	board._save_board()
 	_assert(int(SaveManager.get_merge_items().get(Vector2i(2, 1), -1)) == js + 1, "Two Juice Tables must merge into a Juice Cart")
@@ -2045,6 +2044,35 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(scene._juice_modal.is_open(), "Tapping a Juice Stand must open the play popup")
 	_assert(SaveManager.get_merge_items().has(Vector2i(5, 5)), "A tapped Juice Stand must stay where it is")
 	scene._juice_modal.close()
+
+	# Big tiers: two full stands grow into a 2x2 Juice Corner that covers the target's tile.
+	_assert(MergeBoard.item_size(js + 3) == 2 and MergeBoard.item_size(js + 2) == 1, "Juice Stand tiers 4-6 must cover 2x2 tiles")
+	_assert(board._can_merge(board._items[Vector2i(5, 5)], board._items[Vector2i(6, 5)]), "Two Juice Stands with room around them must merge")
+	board._merge(board._items[Vector2i(5, 5)], Vector2i(5, 5), board._items[Vector2i(6, 5)], Vector2i(6, 5))
+	board._save_board()
+	var corner_at := Vector2i(-99, -99)
+	for a in board._items.keys():
+		if int(board._items[a].get_meta("level")) == js + 3:
+			corner_at = a
+	_assert(MergeBoard.footprint(corner_at, js + 3).has(Vector2i(6, 5)), "The Juice Corner must cover the tile it was merged on")
+	for c in MergeBoard.footprint(corner_at, js + 3):
+		_assert(board._occ.get(c, Vector2i(-99, -99)) == corner_at, "Every tile under a 2x2 item must be marked as taken")
+	_assert(not MergeBoard.saved_empty_cells().has(corner_at + Vector2i(1, 1)), "A 2x2 item's tiles must not count as free in the save")
+	# Moving a 2x2 item: allowed onto free land, refused off the island or onto other items.
+	_assert(board._fits(Vector2i(0, 6), js + 3, []), "A 2x2 item must fit on free tiles")
+	_assert(not board._fits(Vector2i(7, 7), js + 3, []), "A 2x2 item must not hang off the island")
+	_assert(not board._fits(Vector2i(2, 0), js + 3, []), "A 2x2 item must not overlap other items")
+	# A merge that needs room is refused when the target is boxed in.
+	var boxed := {Vector2i(0, 0): js + 2, Vector2i(7, 7): js + 2}
+	for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(6, 7), Vector2i(7, 6), Vector2i(6, 6)]:
+		boxed[c] = 0
+	SaveManager.set_merge_items(boxed, true)
+	await get_tree().process_frame
+	_assert(not board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(7, 7)]), "A Juice Stand merge must be refused without a free 2x2 space")
+	SaveManager.set_merge_items({Vector2i(0, 0): js + 5, Vector2i(4, 4): js + 5}, true)
+	await get_tree().process_frame
+	_assert(not board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 4)]), "The Juice Store is the last tier and must not merge")
+	_assert(MergeBoard.saved_empty_cells().size() == MergeBoard.island_cells().size() - 8, "Two 2x2 items must take 8 tiles")
 	scene.queue_free()
 	await get_tree().process_frame
 

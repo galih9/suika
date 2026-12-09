@@ -41,7 +41,7 @@ static func item_price(item_id: int) -> int:
 	if item_id < BOX_PRICES.size():
 		return box_price(item_id)
 	# Juice Stand line: each tier is worth a little more than two of the one below.
-	var tier := item_id % 3
+	var tier := MergeBoard.tier_of(item_id)
 	return JUICE_TABLE_PRICE * int(pow(2.4, tier))
 
 

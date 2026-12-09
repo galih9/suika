@@ -4,6 +4,8 @@ extends Node2D
 ## Merge Mode board: a floating isometric grass island made of checkerboard tiles.
 ## Items sit on tiles; drag one onto an empty tile to move it, onto a matching item to merge
 ## both into the next level, or onto a different item to swap places.
+## Most items fill one tile; the big Juice Stand tiers fill 2x2 tiles (see ITEM_SIZES). An item is
+## saved at its anchor cell, the footprint's back corner (smallest x and y).
 ## The island is saved in SaveManager; the Store adds bought boxes through add_box_to_save().
 ## View: pinch or mouse wheel zooms, dragging empty space (or two fingers) pans around.
 ## Land: the island is made of 8x8 plots. Plot (0, 0) is free; more are bought in expand mode,
@@ -11,6 +13,8 @@ extends Node2D
 
 ## new_level is the merged item's id (see ITEM_TEXTURES); tier_of() gives its level in its line.
 signal merged(new_level: int, screen_pos: Vector2)
+## A merge was refused because the bigger result has no free space around the target.
+signal merge_blocked(screen_pos: Vector2)
 ## The player tapped (pressed and released without dragging) an item.
 signal item_tapped(item_id: int, screen_pos: Vector2)
 ## The board moved or zoomed (screen positions of plots changed).
@@ -29,6 +33,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/juice_1.png"),
 	preload("res://assets/merge/juice_2.png"),
 	preload("res://assets/merge/juice_3.png"),
+	preload("res://assets/merge/juice_4.png"),
+	preload("res://assets/merge/juice_5.png"),
+	preload("res://assets/merge/juice_6.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -38,13 +45,17 @@ const ITEM_ANCHOR := Vector2(16.0, 32.0)  # Box image pixel that sits on the cel
 const GRID_SIZE := 8  # Tiles per side of one land plot.
 const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0)]
 
-## Item ids are saved as ints: each line of ITEMS_PER_LINE ids merges up to its last tier.
-## Line 0 (ids 0..2): cardboard box, blue crate, gift box.
-## Line 1 (ids 3..5): juice table, juice cart, juice stand. Tapping one offers a fruit game.
-const ITEMS_PER_LINE := 3
-const MAX_LEVEL := ITEMS_PER_LINE - 1  # Last tier of a line (zero-based).
+## Item ids are saved as ints. Each line merges tier by tier up to its last id.
+## Line 0: cardboard box, blue crate, gift box.
+## Line 1: juice table, cart, stand (1x1), then juice corner, bar and store (2x2).
+## Tapping any Juice Stand tier offers the falling-fruit game.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8]]
+const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
+## Tiles per side for items bigger than one tile (id -> size).
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2}
+const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
 const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
@@ -61,12 +72,14 @@ const WHEEL_STEP := 1.12
 var _item_images: Array[Image] = []
 var _cells: Array[Vector2i] = []
 var _cell_set := {}
-var _items := {}  # Vector2i -> Sprite2D
+var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
+var _occ := {}  # Every covered cell -> its item's anchor cell
 var _items_layer: Node2D
 
 var _drag_item: Sprite2D
 var _drag_from := Vector2i(-1, -1)
-var _hover_cell := Vector2i(-1, -1)
+var _hover_cell := Vector2i(-1, -1)  # Where the dragged item would land (its anchor).
+var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragging.
 var _drag_offset := Vector2.ZERO
 var _press_screen := Vector2.ZERO
 var _time := 0.0
@@ -121,7 +134,7 @@ func _process(delta: float) -> void:
 		queue_redraw()  # Pulse the plots for sale.
 
 
-## Boxes the dragged box could merge with right now.
+## Anchors of the items the dragged one could merge with right now.
 func _matching_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if _drag_item == null:
@@ -133,7 +146,7 @@ func _matching_cells() -> Array[Vector2i]:
 	return out
 
 
-## Brightens matching boxes with a pulse (stronger and a little lifted under the pointer).
+## Brightens matching items with a pulse (stronger and a little lifted under the pointer).
 func _update_match_glow() -> void:
 	var pulse := 0.5 + 0.5 * sin(_time * 8.0)
 	for cell in _items.keys():
@@ -141,7 +154,7 @@ func _update_match_glow() -> void:
 		if item == _drag_item:
 			continue
 		if _can_merge(_drag_item, item):
-			var hovered: bool = cell == _hover_cell
+			var hovered: bool = cell == _hover_target
 			var boost := (0.45 if hovered else 0.22) + 0.15 * pulse
 			item.modulate = Color(1.0 + boost, 1.0 + boost * 0.85, 1.0 + boost * 0.3)
 			var s: float = (1.08 + 0.03 * pulse) if hovered else 1.0
@@ -158,13 +171,46 @@ func _clear_match_glow() -> void:
 			s.scale = Vector2.ONE
 
 
-## Level (0..MAX_LEVEL) of an item within its line.
+## Level (0-based) of an item within its line.
 static func tier_of(item_id: int) -> int:
-	return item_id % ITEMS_PER_LINE
+	return (LINES[line_of(item_id)] as Array).find(item_id)
 
 
 static func line_of(item_id: int) -> int:
-	return item_id / ITEMS_PER_LINE
+	for i in range(LINES.size()):
+		if (LINES[i] as Array).has(item_id):
+			return i
+	return 0
+
+
+## True for the last tier of a line (it can't merge any further).
+static func is_max_tier(item_id: int) -> bool:
+	var line: Array = LINES[line_of(item_id)]
+	return line.find(item_id) >= line.size() - 1
+
+
+## Tiles per side the item covers.
+static func item_size(item_id: int) -> int:
+	return int(ITEM_SIZES.get(item_id, 1))
+
+
+## Cells covered by an item anchored at `anchor`.
+static func footprint(anchor: Vector2i, item_id: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var n := item_size(item_id)
+	for dy in range(n):
+		for dx in range(n):
+			out.append(anchor + Vector2i(dx, dy))
+	return out
+
+
+## Every covered cell of a saved island (anchor -> id) mapped to its anchor.
+static func occupied_cells(items: Dictionary) -> Dictionary:
+	var out := {}
+	for a in items.keys():
+		for c in footprint(a, int(items[a])):
+			out[c] = a
+	return out
 
 
 static func is_juice_stand(item_id: int) -> bool:
@@ -181,9 +227,10 @@ static func clamp_item(item_id: int) -> int:
 	return clampi(item_id, 0, ITEM_TEXTURES.size() - 1)
 
 
-## Image pixel that sits on the cell centre: the middle of the base, 8 px above the bottom edge.
+## Image pixel that sits on the footprint centre: the middle of the base, a quarter of the width
+## above the bottom edge (8 px for one-tile items, 16 px for 2x2 ones).
 static func item_anchor(tex: Texture2D) -> Vector2:
-	return Vector2(floorf(tex.get_width() * 0.5), float(tex.get_height()) - 8.0)
+	return Vector2(floorf(tex.get_width() * 0.5), float(tex.get_height()) - floorf(tex.get_width() * 0.25))
 
 
 ## All tiles of the land the player owns, sorted back-to-front so each tile's dirt sides are
@@ -234,24 +281,33 @@ static func buy_plot(plot: Vector2i) -> bool:
 
 ## Free tiles on the saved island.
 static func saved_empty_cells() -> Array[Vector2i]:
-	var items := SaveManager.get_merge_items()
+	var occ := occupied_cells(SaveManager.get_merge_items())
 	var out: Array[Vector2i] = []
 	for c in island_cells():
-		if not items.has(c):
+		if not occ.has(c):
 			out.append(c)
 	return out
 
 
-## Puts a new item (an id, see ITEM_TEXTURES) on a random free tile of the saved island (used by the Store, so
-## it works from the menu too). Returns false when the island is full.
+## Puts a new item (an id, see ITEM_TEXTURES) on a random free spot of the saved island (used by
+## the Store, so it works from the menu too). Returns false when there is no room for it.
 static func add_box_to_save(level: int) -> bool:
 	ensure_island_started()
 	var empty := saved_empty_cells()
 	if empty.is_empty():
 		return false
 	var items := SaveManager.get_merge_items()
-	items[empty[randi() % empty.size()]] = clamp_item(level)
-	SaveManager.set_merge_items(items)
+	var id := clamp_item(level)
+	empty.shuffle()
+	var free := {}
+	for c in empty:
+		free[c] = true
+	for c in empty:
+		if footprint(c, id).all(func(f: Vector2i) -> bool: return free.has(f)):
+			items[c] = id
+			SaveManager.set_merge_items(items)
+			return true
+	return false
 	return true
 
 
@@ -315,11 +371,13 @@ func _sync_from_save(animate: bool) -> void:
 		if not saved.has(cell) or int(saved[cell]) != int(item.get_meta("level")):
 			item.queue_free()
 			_items.erase(cell)
+	_rebuild_occ()
 	for cell in saved.keys():
 		var c: Vector2i = cell
-		if _items.has(c) or not has_cell(c):
+		var id := clamp_item(int(saved[cell]))
+		if _items.has(c) or not _fits(c, id, []):
 			continue
-		var item := _make_item(clamp_item(int(saved[cell])), c)
+		var item := _make_item(id, c)
 		if animate:
 			item.scale = Vector2(0.2, 0.2)
 			var tw := item.create_tween()
@@ -355,9 +413,31 @@ func has_cell(cell: Vector2i) -> bool:
 func get_empty_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for c in _cells:
-		if not _items.has(c):
+		if not _occ.has(c):
 			out.append(c)
 	return out
+
+
+func _rebuild_occ() -> void:
+	_occ.clear()
+	for a in _items.keys():
+		for c in footprint(a, int(_items[a].get_meta("level"))):
+			_occ[c] = a
+
+
+## True if an item fits at `anchor`: every cell on the island and free (or held by `ignore`).
+func _fits(anchor: Vector2i, item_id: int, ignore: Array) -> bool:
+	for c in footprint(anchor, item_id):
+		if not has_cell(c):
+			return false
+		if _occ.has(c) and not ignore.has(_occ[c]):
+			return false
+	return true
+
+
+## Board-local centre of an item's footprint.
+func footprint_center(anchor: Vector2i, item_id: int) -> Vector2:
+	return cell_to_local(anchor) + Vector2(0.0, TILE_HALF.y * float(item_size(item_id) - 1))
 
 
 func _make_item(level: int, cell: Vector2i) -> Sprite2D:
@@ -365,10 +445,12 @@ func _make_item(level: int, cell: Vector2i) -> Sprite2D:
 	item.texture = ITEM_TEXTURES[level]
 	item.centered = false
 	item.offset = -item_anchor(item.texture)
-	item.position = cell_to_local(cell)
+	item.position = footprint_center(cell, level)
 	item.set_meta("level", level)
 	_items_layer.add_child(item)
 	_items[cell] = item
+	for c in footprint(cell, level):
+		_occ[c] = cell
 	return item
 
 
@@ -584,25 +666,27 @@ func _draw() -> void:
 	# Gold light on every tile holding a box the dragged one can merge with.
 	var pulse := 0.5 + 0.5 * sin(_time * 8.0)
 	for cell in _matching_cells():
-		var hovered: bool = cell == _hover_cell
-		_draw_match_light(cell_to_local(cell), pulse, hovered)
-	if has_cell(_hover_cell):
-		var target: Sprite2D = _items.get(_hover_cell)
-		if target == null or target == _drag_item:
-			_draw_diamond(cell_to_local(_hover_cell), Color(1.0, 1.0, 1.0, 0.3 + 0.15 * pulse))
+		var hovered: bool = cell == _hover_target
+		var n := item_size(int(_items[cell].get_meta("level")))
+		_draw_match_light(footprint_center(cell, int(_items[cell].get_meta("level"))), pulse, hovered, float(n))
+	var drag_id := int(_drag_item.get_meta("level"))
+	var target: Sprite2D = _items.get(_hover_target)
+	if (target == null or target == _drag_item) and _fits(_hover_cell, drag_id, [_drag_from]):
+		for c in footprint(_hover_cell, drag_id):
+			_draw_diamond(cell_to_local(c), Color(1.0, 1.0, 1.0, 0.3 + 0.15 * pulse))
 
 
 ## A glowing tile plus a soft light beam rising behind the box, with a few drifting sparkles.
-func _draw_match_light(at: Vector2, pulse: float, hovered: bool) -> void:
+func _draw_match_light(at: Vector2, pulse: float, hovered: bool, n: float = 1.0) -> void:
 	var strength := (1.0 if hovered else 0.7) * (0.7 + 0.3 * pulse)
-	# Outer halo, then the bright tile.
-	_draw_diamond(at, Color(GLOW_COLOR, 0.3 * strength), 1.6)
-	_draw_diamond(at, Color(GLOW_COLOR, 0.35 * strength), 1.25)
-	_draw_diamond(at, Color(GLOW_COLOR, 0.65 * strength))
-	_draw_diamond(at, Color(1.0, 1.0, 0.85, 0.5 * strength), 0.55)
+	# Outer halo, then the bright tile(s).
+	_draw_diamond(at, Color(GLOW_COLOR, 0.3 * strength), 1.6 * n)
+	_draw_diamond(at, Color(GLOW_COLOR, 0.35 * strength), 1.25 * n)
+	_draw_diamond(at, Color(GLOW_COLOR, 0.65 * strength), n)
+	_draw_diamond(at, Color(1.0, 1.0, 0.85, 0.5 * strength), 0.55 * n)
 	# Beam: fades out as it rises.
-	var h := BEAM_HEIGHT * (1.25 if hovered else 1.0)
-	var w := TILE_HALF.x * 0.8
+	var h := BEAM_HEIGHT * (1.25 if hovered else 1.0) * (1.0 + 0.5 * (n - 1.0))
+	var w := TILE_HALF.x * 0.8 * n
 	var bottom := Color(1.0, 0.95, 0.6, 0.7 * strength)
 	var top := Color(GLOW_COLOR, 0.0)
 	draw_polygon(
@@ -658,9 +742,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _drag_item != null:
 		var p := (make_input_local(event) as InputEventMouse).position
 		_drag_item.position = p + _drag_offset
-		var cell := local_to_cell(p)
-		if cell != _hover_cell:
+		var cell := _drop_anchor(p, int(_drag_item.get_meta("level")))
+		var target: Vector2i = _occ.get(local_to_cell(p), NO_CELL)
+		if cell != _hover_cell or target != _hover_target:
 			_hover_cell = cell
+			_hover_target = target
 			queue_redraw()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _panning:
@@ -676,6 +762,7 @@ func _try_pick(p: Vector2) -> void:
 	_drag_item = _items[cell]
 	_drag_from = cell
 	_hover_cell = cell
+	_hover_target = cell
 	# Keep the box's base under the finger, lifted a little so it isn't hidden by it.
 	_drag_offset = Vector2(0.0, 4.0)
 	_drag_item.z_index = 10
@@ -687,11 +774,12 @@ func _try_pick(p: Vector2) -> void:
 	queue_redraw()
 
 
-## Picks the item under the pointer: an item's body extends up from its tile, so test items
-## front-to-back against their sprite rect before falling back to the tile under the pointer.
+## Picks the item under the pointer (its anchor): an item's body extends up from its tiles, so
+## test items front-to-back against their sprite before falling back to the tile under the pointer.
 func _pick_cell(p: Vector2) -> Vector2i:
 	var cells := _items.keys()
-	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x + a.y > b.x + b.y)
+	var depth := func(a: Vector2i) -> int: return a.x + a.y + 2 * (item_size(int(_items[a].get_meta("level"))) - 1)
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return depth.call(a) > depth.call(b))
 	for c in cells:
 		var item: Sprite2D = _items[c]
 		var lp := p - item.position + item_anchor(item.texture)
@@ -699,68 +787,115 @@ func _pick_cell(p: Vector2) -> Vector2i:
 			var img := _item_images[int(item.get_meta("level"))]
 			if img == null or img.get_pixelv(Vector2i(lp)).a > 0.5:
 				return c
-	return local_to_cell(p)
+	var under := local_to_cell(p)
+	return _occ.get(under, under)
+
+
+## Anchor an item of this id would take if dropped with the pointer at p (footprint centred on it).
+func _drop_anchor(p: Vector2, item_id: int) -> Vector2i:
+	return local_to_cell(p - Vector2(0.0, TILE_HALF.y * float(item_size(item_id) - 1)))
 
 
 func _drop(p: Vector2, is_tap: bool = false) -> void:
 	var item := _drag_item
 	var from := _drag_from
-	var to := local_to_cell(p)
+	var id := int(item.get_meta("level"))
+	var to := _drop_anchor(p, id)
+	var target_at: Vector2i = _occ.get(local_to_cell(p), NO_CELL)
 	if is_tap:
 		to = from
+		target_at = from
 	_clear_match_glow()
 	_drag_item = null
 	_hover_cell = Vector2i(-1, -1)
+	_hover_target = NO_CELL
 	item.z_index = 0
 
-	if not has_cell(to) or to == from:
+	if is_tap:
 		_settle(item, from)
-		if is_tap:
-			item_tapped.emit(int(item.get_meta("level")), get_global_transform_with_canvas() * (cell_to_local(from) - Vector2(0.0, 16.0)))
-	elif not _items.has(to):
+		item_tapped.emit(id, get_global_transform_with_canvas() * (footprint_center(from, id) - Vector2(0.0, 16.0)))
+	elif target_at != NO_CELL and target_at != from:
+		var target: Sprite2D = _items[target_at]
+		if _can_merge(item, target):
+			_merge(item, from, target, target_at)
+		elif item_size(id) == 1 and item_size(int(target.get_meta("level"))) == 1:
+			# Different one-tile items: swap places.
+			_items[from] = target
+			_items[target_at] = item
+			_rebuild_occ()
+			_settle(item, target_at)
+			_settle(target, from)
+			AudioManager.play_drop()
+		else:
+			_settle(item, from)
+			if int(target.get_meta("level")) == id and not is_max_tier(id):
+				merge_blocked.emit(get_global_transform_with_canvas() * footprint_center(target_at, id))
+	elif to != from and _fits(to, id, [from]):
 		_items.erase(from)
 		_items[to] = item
+		_rebuild_occ()
 		_settle(item, to)
 		AudioManager.play_drop()
 	else:
-		var target: Sprite2D = _items[to]
-		if _can_merge(item, target):
-			_merge(item, from, target, to)
-		else:
-			# Different items: swap places.
-			_items[from] = target
-			_items[to] = item
-			_settle(item, to)
-			_settle(target, from)
-			AudioManager.play_drop()
+		_settle(item, from)
 	_save_board()
 	queue_redraw()
 
 
 func _can_merge(a: Sprite2D, b: Sprite2D) -> bool:
 	var la := int(a.get_meta("level"))
-	return la == int(b.get_meta("level")) and tier_of(la) < MAX_LEVEL
+	if la != int(b.get_meta("level")) or is_max_tier(la):
+		return false
+	# A merge that grows the item needs free space around the target.
+	return _merge_anchor(_anchor_of(a), _anchor_of(b), la + 1) != NO_CELL
+
+
+func _anchor_of(item: Sprite2D) -> Vector2i:
+	for a in _items.keys():
+		if _items[a] == item:
+			return a
+	return NO_CELL
+
+
+## Where the merged item goes: the target's anchor if it's the same size, otherwise the first
+## placement that covers the target's tile and fits (the two merging items' tiles count as free).
+func _merge_anchor(from: Vector2i, to: Vector2i, new_id: int) -> Vector2i:
+	var old_n := item_size(int(_items[to].get_meta("level"))) if _items.has(to) else 1
+	var n := item_size(new_id)
+	if n == old_n:
+		return to
+	for dy in range(n):
+		for dx in range(n):
+			var a := to - Vector2i(dx, dy)
+			if _fits(a, new_id, [from, to]):
+				return a
+	return NO_CELL
 
 
 func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> void:
 	var new_level := int(item.get_meta("level")) + 1
+	var at := _merge_anchor(from, to, new_level)
+	if at == NO_CELL:
+		at = to
 	_items.erase(from)
 	_items.erase(to)
 	item.queue_free()
 	target.queue_free()
-	var merged_item := _make_item(new_level, to)
+	_rebuild_occ()
+	var merged_item := _make_item(new_level, at)
 	merged_item.scale = Vector2(1.4, 0.7)
 	var tw := merged_item.create_tween()
 	tw.tween_property(merged_item, "scale", Vector2(0.85, 1.2), 0.08)
 	tw.tween_property(merged_item, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	AudioManager.play_merge(tier_of(new_level))
-	merged.emit(new_level, get_global_transform_with_canvas() * (cell_to_local(to) - Vector2(0.0, 12.0)))
+	var lift := 12.0 * float(item_size(new_level))
+	merged.emit(new_level, get_global_transform_with_canvas() * (footprint_center(at, new_level) - Vector2(0.0, lift)))
 
 
 func _settle(item: Sprite2D, cell: Vector2i) -> void:
 	var tw := item.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(item, "position", cell_to_local(cell), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(item, "position", footprint_center(cell, int(item.get_meta("level"))), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(item, "scale", Vector2.ONE, 0.12)
 
 
@@ -771,3 +906,4 @@ func _cancel_drag() -> void:
 		_settle(_drag_item, _drag_from)
 	_drag_item = null
 	_hover_cell = Vector2i(-1, -1)
+	_hover_target = NO_CELL

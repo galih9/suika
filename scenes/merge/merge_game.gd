@@ -31,6 +31,7 @@ func _ready() -> void:
 	_board.view_changed.connect(_position_plot_buttons)
 	_board.land_changed.connect(_on_land_changed)
 	_board.item_tapped.connect(_on_item_tapped)
+	_board.merge_blocked.connect(_on_merge_blocked)
 	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
@@ -165,15 +166,25 @@ func _layout() -> void:
 func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	var tier := MergeBoard.tier_of(new_level)
 	var juice := MergeBoard.is_juice_stand(new_level)
-	var colors := [UITheme.GOLD, UITheme.ORANGE, UITheme.PINK] if juice else [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
+	var colors := [UITheme.GOLD, UITheme.ORANGE, UITheme.PINK, UITheme.GREEN, UITheme.BLUE, UITheme.GOLD] if juice else [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
 	var burst := PixelBurst.new()
 	burst.color = colors[clampi(tier, 0, colors.size() - 1)]
 	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if tier >= MergeBoard.MAX_LEVEL:
-		_toasts.show_toast(Loc.t("merge.juice_max_toast" if juice else "merge.max_toast"), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
+	if juice and tier >= 2:
+		# Every Juice Stand tier from the full stand up gets announced by name.
+		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
+	elif not juice and MergeBoard.is_max_tier(new_level):
+		_toasts.show_toast(Loc.t("merge.max_toast"), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
+		AudioManager.play_toast(true)
+
+
+## Two items matched but the bigger result has no free 2x2 space around the target.
+func _on_merge_blocked(_screen_pos: Vector2) -> void:
+	AudioManager.play_pop(0.6)
+	_toasts.show_toast(Loc.t("merge.need_space"), "", PixelIcons.get_icon("land"), UITheme.ORANGE)
 
 
 func _on_item_tapped(item_id: int, _screen_pos: Vector2) -> void:
