@@ -30,8 +30,8 @@ const GOALS := {
 ## Score goals per mini-game (GameMode.Mode), on each game's own scale.
 const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450]}
 const REWARDS := {
-	PLAY_ANY: 40, PLAY_MODE: 40, SCORE_MODE: 60, FRUIT_MERGES: 40,
-	MERGE_ITEMS: 40, CLEAR_FOREST: 50, CUSTOMER_CASH: 50,
+	PLAY_ANY: 60, PLAY_MODE: 60, SCORE_MODE: 90, FRUIT_MERGES: 60,
+	MERGE_ITEMS: 60, CLEAR_FOREST: 75, CUSTOMER_CASH: 75,
 }
 const MINIGAMES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
 

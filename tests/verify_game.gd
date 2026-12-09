@@ -2128,6 +2128,32 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(scene._juice_modal._frenzy_button.visible, "The Juice Stand popup must offer Frenzy")
 	_assert(SaveManager.get_merge_items().has(Vector2i(5, 5)), "A tapped Juice Stand must stay where it is")
 	scene._juice_modal.close()
+	await get_tree().create_timer(0.3).timeout
+	# A real tap (press + release on the spot) must not lift the stand; moving the finger does.
+	tapped[0] = -1
+	var stand_sprite: Sprite2D = board._items[Vector2i(5, 5)]
+	var at_screen := board.get_global_transform_with_canvas() * (board.footprint_center(Vector2i(5, 5), js + 2) - Vector2(0, 8))
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = at_screen
+	board._unhandled_input(down)
+	_assert(board._drag_item == null and stand_sprite.z_index == 0, "Pressing a stand must not lift it before the finger moves")
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = at_screen + Vector2(3, 2)
+	board._unhandled_input(up)
+	_assert(tapped[0] == js + 2 and board._drag_item == null, "A tap must open the stand without dragging it")
+	scene._juice_modal.close()
+	await get_tree().create_timer(0.3).timeout
+	board._unhandled_input(down)
+	var move := InputEventMouseMotion.new()
+	move.position = at_screen + Vector2(40, 0)
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	board._unhandled_input(move)
+	_assert(board._drag_item == stand_sprite, "Moving the finger past the slop must pick the stand up")
+	board._cancel_drag()
 
 	# Big tiers: two full stands grow into a 2x2 Juice Corner that covers the target's tile.
 	_assert(MergeBoard.item_size(js + 3) == 2 and MergeBoard.item_size(js + 2) == 1, "Juice Stand tiers 4-6 must cover 2x2 tiles")

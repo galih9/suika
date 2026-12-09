@@ -118,6 +118,10 @@ var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragg
 var _drag_offset := Vector2.ZERO
 var _press_screen := Vector2.ZERO
 var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) pressed: tap, no drag.
+## A movable item pressed but not moved yet: it's only picked up once the finger travels past
+## TAP_SLOP, so a plain tap (say, to play at a Juice Stand) doesn't lift it at all.
+var _press_cell := Vector2i(-1048576, -1048576)
+var _press_local := Vector2.ZERO
 var _ground_layer: Node2D  # Flat items (paths), under everything on the items layer.
 var _tex_images := {}  # Texture -> Image, for pixel-exact picking.
 var _area_anchor := Vector2i(-1048576, -1048576)  # Support item whose area is shown after a tap.
@@ -1077,21 +1081,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press_screen = (event as InputEventMouse).position
 			_press_fixed = NO_CELL
+			_press_cell = NO_CELL
 			if not _expand_mode:
-				_try_pick(p)
-			if _drag_item == null:
-				# Pressed on empty space: look around instead.
+				var cell := _pick_cell(p)
+				if _items.has(cell):
+					if is_fixed(int(_items[cell].get_meta("level"))):
+						_press_fixed = cell
+					else:
+						_press_cell = cell
+						_press_local = p
+			if _press_cell == NO_CELL:
+				# Pressed on empty space (or on something that can't move): look around instead.
 				_panning = true
 				_pan_last = (event as InputEventMouse).position
 		else:
 			var is_tap := (event as InputEventMouse).position.distance_to(_press_screen) <= TAP_SLOP
 			if _drag_item != null:
 				_drop(p, is_tap)
+			elif is_tap and _items.has(_press_cell):
+				_tap_item(_press_cell)
 			elif is_tap and _items.has(_press_fixed):
-				var fixed_id := int(_items[_press_fixed].get_meta("level"))
-				item_tapped.emit(fixed_id, get_global_transform_with_canvas() * (footprint_center(_press_fixed, fixed_id) - Vector2(0.0, 16.0)), _press_fixed)
+				_tap_item(_press_fixed)
 			_press_fixed = NO_CELL
+			_press_cell = NO_CELL
 			_panning = false
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _drag_item == null and _items.has(_press_cell):
+		# Only now, once the finger has really moved, does the item lift and follow it.
+		if (event as InputEventMouse).position.distance_to(_press_screen) > TAP_SLOP:
+			_try_pick(_press_local)
+			_press_cell = NO_CELL
+			if _drag_item != null:
+				_unhandled_input(event)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _drag_item != null:
 		var p := (make_input_local(event) as InputEventMouse).position
@@ -1108,6 +1129,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		pan_by(pos - _pan_last)
 		_pan_last = pos
 		get_viewport().set_input_as_handled()
+
+## A tap on an item (pressed and let go without moving): a little squash, then the scene decides
+## what it does (play popup, forest popup, cash for a box...). The item stays put.
+func _tap_item(cell: Vector2i) -> void:
+	var item: Sprite2D = _items[cell]
+	var id := int(item.get_meta("level"))
+	item.scale = Vector2(1.08, 0.92)
+	item.create_tween().tween_property(item, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	item_tapped.emit(id, get_global_transform_with_canvas() * (footprint_center(cell, id) - Vector2(0.0, 16.0)), cell)
+
 
 func _try_pick(p: Vector2) -> void:
 	var cell := _pick_cell(p)
