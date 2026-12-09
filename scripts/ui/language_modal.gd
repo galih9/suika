@@ -79,7 +79,7 @@ func _build() -> void:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	if Loc.LANGUAGES.size() > 8:
-		var scroll := ScrollContainer.new()
+		var scroll := TouchScroll.new()
 		scroll.custom_minimum_size = Vector2(0, 440)
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		col.add_child(scroll)

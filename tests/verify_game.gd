@@ -47,6 +47,7 @@ func _run_all() -> void:
 	await _test_play_games_leaderboards()
 	await _test_slash_mode()
 	await _test_cash_store_and_merge_island()
+	await _test_touch_scroll()
 
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -2154,6 +2155,22 @@ func _test_cash_store_and_merge_island() -> void:
 	board._try_pick(board.footprint_center(Vector2i(5, 4), MergeBoard.PATH))
 	board._drop(board.footprint_center(Vector2i(5, 6), MergeBoard.PATH))
 	_assert(board.autotile_mask(Vector2i(4, 4), MergeBoard.PATH) == 4, "Moving a path away must update its old neighbour")
+	# Customers prefer pathways: with a path along the island's edge, the route follows it.
+	var route_items := {}
+	for i in range(8):
+		route_items[Vector2i(i, 0)] = MergeBoard.PATH
+		route_items[Vector2i(7, i)] = MergeBoard.PATH
+	SaveManager.set_merge_items(route_items, true)
+	await get_tree().process_frame
+	var route := board.walk_route(board.cell_to_local(Vector2i(0, 0)), board.cell_to_local(Vector2i(7, 7)))
+	var on_path := 0
+	for pt in route:
+		if route_items.has(board.local_to_cell(pt)):
+			on_path += 1
+	_assert(route.size() >= 13 and on_path == route.size(), "Customers must walk along the pathway when there is one (%d of %d steps on it)" % [on_path, route.size()])
+	SaveManager.set_merge_items({}, true)
+	await get_tree().process_frame
+	_assert(board.walk_route(board.cell_to_local(Vector2i(0, 0)), board.cell_to_local(Vector2i(7, 7))).size() < 10, "Without paths customers take the short way")
 	SaveManager.set_merge_items({Vector2i(0, 0): js + 2, Vector2i(2, 0): MergeBoard.CHERRY, Vector2i(1, 1): MergeBoard.TRASH, Vector2i(3, 3): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
 	crowd._carry = 0.0
@@ -2190,3 +2207,52 @@ func _test_cash_store_and_merge_island() -> void:
 		_assert(not SaveManager.is_merge_started(), "clear_merge_island must reset the starter flag")
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
+
+## Lists in popups scroll by dragging on their rows, even when the drag starts on a button, and a
+## scroll doesn't click the button the finger started on.
+func _test_touch_scroll() -> void:
+	var store := StoreModal.new()
+	add_child(store)
+	store.size = Vector2(720, 1280)
+	store.open()
+	await get_tree().create_timer(0.5).timeout
+	var scroll := _find_touch_scroll(store)
+	_assert(scroll != null, "The Store list must use touch scrolling")
+	if scroll == null:
+		store.queue_free()
+		return
+	var btn: Button = store._rows[2]["buy"]
+	var clicked := [false]
+	btn.pressed.connect(func() -> void: clicked[0] = true)
+	var start := btn.get_global_rect().get_center()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = start
+	scroll._input(press)
+	var before := scroll.scroll_vertical
+	for i in range(1, 9):
+		var mm := InputEventMouseMotion.new()
+		mm.position = start - Vector2(0, 20 * i)
+		mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+		scroll._input(mm)
+	_assert(scroll.is_dragging() and scroll.scroll_vertical > before, "Dragging up on a row must scroll the list")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = start - Vector2(0, 160)
+	scroll._input(release)
+	_assert(not scroll.is_dragging() and not clicked[0], "A scroll must not click the button it started on")
+	for path in ["res://scripts/ui/language_modal.gd", "res://scripts/ui/power_up_modal.gd", "res://scripts/ui/skin_modal.gd"]:
+		_assert((load(path) as GDScript).source_code.contains("TouchScroll.new()"), "%s must use touch scrolling" % path)
+	store.queue_free()
+
+
+func _find_touch_scroll(n: Node) -> TouchScroll:
+	if n is TouchScroll:
+		return n
+	for c in n.get_children():
+		var r := _find_touch_scroll(c)
+		if r != null:
+			return r
+	return null

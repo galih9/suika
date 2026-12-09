@@ -119,6 +119,12 @@ var _tex_images := {}  # Texture -> Image, for pixel-exact picking.
 var _area_anchor := Vector2i(-1048576, -1048576)  # Support item whose area is shown after a tap.
 var _area_time := 0.0
 const AREA_SHOW_TIME := 2.5
+## Walking cost of a tile for customers: pathways are cheapest, so they follow them when there
+## are any; other items cost the most, so they walk around them when they can.
+const WALK_COST_PATH := 1.0
+const WALK_COST_GRASS := 3.0
+const WALK_COST_ITEM := 8.0
+var _walk_grid: AStarGrid2D
 var _time := 0.0
 
 # View (zoom + pan), in viewport pixels.
@@ -344,6 +350,46 @@ func stands_reached(anchor: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## Points (board-local) a customer walks through from `from` to `to`, ending at `to`: the
+## cheapest way over the island, preferring pathways. Straight there if either end is off it.
+func walk_route(from: Vector2, to: Vector2) -> Array[Vector2]:
+	var route: Array[Vector2] = []
+	var a := local_to_cell(from)
+	var b := local_to_cell(to)
+	var grid := _get_walk_grid()
+	if a != b and grid.is_in_boundsv(a) and grid.is_in_boundsv(b) and _cell_set.has(a) and _cell_set.has(b):
+		var cells := grid.get_id_path(a, b)
+		for i in range(1, cells.size() - 1):
+			route.append(cell_to_local(cells[i]))
+	route.append(to)
+	return route
+
+
+func _get_walk_grid() -> AStarGrid2D:
+	if _walk_grid != null:
+		return _walk_grid
+	var lo := Vector2i(1 << 20, 1 << 20)
+	var hi := -lo
+	for c in _cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	_walk_grid = AStarGrid2D.new()
+	_walk_grid.region = Rect2i(lo, hi - lo + Vector2i.ONE) if not _cells.is_empty() else Rect2i(0, 0, 1, 1)
+	_walk_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_walk_grid.update()
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			var c := Vector2i(x, y)
+			if not _cell_set.has(c):
+				_walk_grid.set_point_solid(c, true)
+			elif _occ.has(c):
+				var id := int(_items[_occ[c]].get_meta("level"))
+				_walk_grid.set_point_weight_scale(c, WALK_COST_PATH if id == PATH else WALK_COST_ITEM)
+			else:
+				_walk_grid.set_point_weight_scale(c, WALK_COST_GRASS)
+	return _walk_grid
+
+
 func anchor_of(item: Sprite2D) -> Vector2i:
 	return _anchor_of(item)
 
@@ -521,6 +567,7 @@ func _build_island() -> void:
 	for c in _cells:
 		_cell_set[c] = true
 	_island_rect = _compute_island_rect()
+	_walk_grid = null
 	queue_redraw()
 
 ## Bounding box of the island (tile tops plus dirt sides) in board-local source pixels.
@@ -619,6 +666,7 @@ func autotile_mask(cell: Vector2i, item_id: int) -> int:
 
 ## Gives every decoration the frame that joins it to its matching neighbours.
 func _refresh_autotiles() -> void:
+	_walk_grid = null  # Items moved: customers' walking costs change.
 	for cell in _items.keys():
 		var id := int(_items[cell].get_meta("level"))
 		if AUTOTILE_ITEMS.has(id):

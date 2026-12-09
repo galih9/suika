@@ -88,7 +88,7 @@ func _build() -> void:
 
 	var all_skins := FruitRegistry.skins.get_skins()
 	if all_skins.size() > 4:
-		var scroll := ScrollContainer.new()
+		var scroll := TouchScroll.new()
 		scroll.custom_minimum_size = Vector2(0, 620)
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		col.add_child(scroll)

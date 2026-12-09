@@ -279,7 +279,7 @@ func _update(c: Dictionary, delta: float) -> void:
 				return
 			var item: Sprite2D = c["item"]
 			var target := item.position + seat_ground(_seat(c))
-			if _walk(s, target, delta, float(c["t"])):
+			if _follow(c, s, target, delta):
 				_sit_down(c, s)
 		"drink":
 			if not _item_ok(c):
@@ -306,13 +306,28 @@ func _update(c: Dictionary, delta: float) -> void:
 			var bushes := _bushes()
 			var bush: Sprite2D = _nearest(bushes, s.position) if not bushes.is_empty() else null
 			var home: Vector2 = bush.position if bush != null else c["home"]
-			if _walk(s, home + Vector2(0.0, HOP_LAND), delta, float(c["t"])):
+			if _follow(c, s, home + Vector2(0.0, HOP_LAND), delta):
 				c["state"] = "hop_in"
 				c["t"] = 0.0
 				c["from"] = s.position
 				c["to"] = home - Vector2(0.0, 1.0)
 				c["bush"] = bush
 				s.flip_h = false
+
+
+## Walks along the board's route to target (pathways first, see MergeBoard.walk_route), working it
+## out again whenever the target changes. Returns true on arrival.
+func _follow(c: Dictionary, s: Sprite2D, target: Vector2, delta: float) -> bool:
+	if not c.has("route") or not (c["route_to"] as Vector2).is_equal_approx(target):
+		c["route"] = _board.walk_route(s.position, target)
+		c["route_to"] = target
+	var route: Array = c["route"]
+	if route.is_empty():
+		return true
+	if _walk(s, route[0], delta, float(c["t"])):
+		route.pop_front()
+		return route.is_empty()
+	return false
 
 
 ## Moves a walking customer towards target with a small hop. Returns true on arrival.

@@ -85,7 +85,7 @@ func _build() -> void:
 	col.add_child(_subtitle_label)
 
 	# The rows scroll: the Store has more items than fit on a phone screen.
-	var scroll := ScrollContainer.new()
+	var scroll := TouchScroll.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(0.0, 560.0)
 	col.add_child(scroll)
