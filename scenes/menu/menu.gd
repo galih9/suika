@@ -3,7 +3,7 @@ extends Control
 ## Main Menu: minimal casual layout — title, best scores, the fruit tier list (as a collection
 ## you complete by discovering fruits), Play / Frenzy, and a Power-ups info modal.
 
-const SLOT_SIZE := 100.0
+const SLOT_SIZE := 88.0
 
 @onready var _safe_margin: MarginContainer = %SafeMargin
 @onready var _column: VBoxContainer = %Column
@@ -20,6 +20,7 @@ const SLOT_SIZE := 100.0
 @onready var _play_button: Button = %PlayButton
 @onready var _frenzy_button: Button = %FrenzyButton
 @onready var _power_ups_button: Button = %PowerUpsButton
+@onready var _slash_button: Button = %SlashButton
 @onready var _version_label: Label = %VersionLabel
 
 var _quit_button: Button
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_play_button.pressed.connect(_on_play_pressed)
 	_frenzy_button.pressed.connect(_on_frenzy_pressed)
 	_power_ups_button.pressed.connect(_on_power_ups_pressed)
+	_slash_button.pressed.connect(_on_slash_pressed)
 
 	_power_up_modal = PowerUpModal.new()
 	add_child(_power_up_modal)
@@ -92,7 +94,7 @@ func _update_safe_margins(_banner_px: int = 0) -> void:
 	var safe_bottom := UITheme.get_safe_bottom(vp)
 	var banner_top := AdManager.get_banner_height_in_viewport(vp)
 	var top_pad := 14.0 if banner_top > 0.0 else 28.0
-	var bottom_pad := 20.0 if banner_top > 0.0 else 36.0
+	var bottom_pad := 14.0 if banner_top > 0.0 else 36.0
 	_safe_margin.add_theme_constant_override("margin_top", int(roundf(safe_top + banner_top + top_pad)))
 	_safe_margin.add_theme_constant_override("margin_bottom", int(roundf(safe_bottom + bottom_pad)))
 	_column.add_theme_constant_override("separation", 12 if banner_top > 0.0 else 16)
@@ -181,6 +183,9 @@ func _style_static() -> void:
 	UITheme.style_secondary_button(_power_ups_button, 30, 26)
 	UITheme.set_button_content(_power_ups_button, "bolt", Loc.t("menu.powerups"), 26, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 
+	UITheme.style_orange_button(_slash_button, 30, 36)
+	UITheme.set_button_content(_slash_button, "sword", Loc.t("menu.slash"), 38, Color.WHITE, UITheme.ORANGE_SHADOW.darkened(0.2), 34.0)
+
 	_version_label.text = AppVersion.get_display_version()
 	UITheme.style_label(_version_label, 18, Color(UITheme.TEXT_MUTED, 0.78), false)
 
@@ -223,20 +228,21 @@ func _build_best_row() -> void:
 		child.queue_free()
 	_best_row.add_child(_make_chip("crown", UITheme.GOLD, Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.NORMAL))])))
 	_best_row.add_child(_make_chip("fire", UITheme.PINK, Loc.t("menu.frenzy_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.FRENZY))])))
+	_best_row.add_child(_make_chip("sword", UITheme.ORANGE, Loc.t("menu.slash_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.SLASH))])))
 
 
 func _make_chip(icon_name: String, icon_color: Color, text: String) -> PanelContainer:
 	var chip := PanelContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 26, 18, 8, 5))
+	chip.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 22, 12, 7, 5))
 	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_child(box)
-	var icon := PixelIcons.make_rect(icon_name, 28.0, icon_color)
+	var icon := PixelIcons.make_rect(icon_name, 24.0, icon_color)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(icon)
-	box.add_child(UITheme.make_label(text, 24, UITheme.TEXT_DARK, true))
+	box.add_child(UITheme.make_label(text, 20, UITheme.TEXT_DARK, true))
 	return chip
 
 
@@ -354,7 +360,7 @@ func _update_info_label() -> void:
 # --- Intro animation -------------------------------------------------------------------------
 
 func _play_intro() -> void:
-	var items: Array[Control] = [_hero, _best_row, _collection_card, _play_button, _frenzy_button.get_parent() as Control, _version_label]
+	var items: Array[Control] = [_hero, _best_row, _collection_card, _play_button, _frenzy_button.get_parent() as Control, _slash_button, _version_label]
 	var delay := 0.0
 	for item in items:
 		item.modulate.a = 0.0
@@ -388,6 +394,12 @@ func _on_frenzy_pressed() -> void:
 	AudioManager.play_click()
 	SceneManager.selected_mode = GameMode.Mode.FRENZY
 	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.charging"))
+
+
+func _on_slash_pressed() -> void:
+	AudioManager.play_click()
+	SceneManager.selected_mode = GameMode.Mode.SLASH
+	SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
 
 
 func _on_power_ups_pressed() -> void:
@@ -437,6 +449,7 @@ func _on_language_changed(_code: String) -> void:
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 48, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 40.0)
 	UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 38, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 34.0)
 	UITheme.set_button_content(_power_ups_button, "bolt", Loc.t("menu.powerups"), 26, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
+	UITheme.set_button_content(_slash_button, "sword", Loc.t("menu.slash"), 38, Color.WHITE, UITheme.ORANGE_SHADOW.darkened(0.2), 34.0)
 
 	_build_best_row()
 	_update_info_label()

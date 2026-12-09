@@ -6,6 +6,7 @@ const BOOT_SCENE := "res://scenes/boot/boot.tscn"
 const LOADING_SCENE := "res://scenes/loading/loading.tscn"
 const MENU_SCENE := "res://scenes/menu/menu.tscn"
 const GAME_SCENE := "res://scenes/game/game.tscn"
+const SLASH_SCENE := "res://scenes/slash/slash_game.tscn"
 
 const FADE_OUT_TIME := 0.16
 const FADE_IN_TIME := 0.24

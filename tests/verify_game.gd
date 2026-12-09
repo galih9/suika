@@ -45,6 +45,7 @@ func _run_all() -> void:
 	_test_splash_and_loading_config()
 	await _test_versioning()
 	await _test_play_games_leaderboards()
+	await _test_slash_mode()
 
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -65,6 +66,7 @@ func _test_scenes_load_and_instantiate() -> void:
 		"res://scenes/loading/loading.tscn",
 		"res://scenes/menu/menu.tscn",
 		"res://scenes/game/game.tscn",
+		"res://scenes/slash/slash_game.tscn",
 	]
 	for path in paths:
 		var packed := ResourceLoader.load(path) as PackedScene
@@ -1802,5 +1804,163 @@ func _test_play_games_leaderboards() -> void:
 	SaveManager._high_score = prev_normal
 	SaveManager._frenzy_high_score = prev_frenzy
 	SaveManager._total_merges = prev_merges
+	SaveManager._games_played = prev_games
+	SaveManager._save()
+
+
+func _test_slash_mode() -> void:
+	var prev_normal := SaveManager._high_score
+	var prev_frenzy := SaveManager._frenzy_high_score
+	var prev_slash := SaveManager._slash_high_score
+	var prev_intro_hidden := SaveManager.is_slash_intro_hidden()
+	var prev_selected := SceneManager.selected_mode
+	var prev_total_merges := SaveManager._total_merges
+	var prev_games := SaveManager._games_played
+
+	# 1. Mode enum, PixelIcons, SaveManager high score & intro preference
+	_assert(GameMode.get_badge_text(GameMode.Mode.SLASH) == "SLASH", "GameMode.Mode.SLASH badge must be SLASH")
+	_assert(GameMode.get_display_name(GameMode.Mode.SLASH) == Loc.t("mode.slash"), "GameMode.Mode.SLASH display name must match Loc")
+	for icon_name in ["sword", "heart", "bomb"]:
+		_assert(PixelIcons.has_icon(icon_name), "PixelIcons must define '%s'" % icon_name)
+		_assert(PixelIcons.get_icon(icon_name) != null, "PixelIcons.get_icon('%s') must not be null" % icon_name)
+
+	SaveManager._slash_high_score = 0
+	SaveManager._save()
+	_assert(SaveManager.try_update_high_score(320, GameMode.Mode.SLASH), "Slash high score must update from 0 to 320")
+	_assert(SaveManager.get_high_score(GameMode.Mode.SLASH) == 320, "Slash high score must return 320")
+	_assert(SaveManager.get_high_score(GameMode.Mode.NORMAL) == prev_normal, "Updating Slash high score must not overwrite Normal")
+	_assert(SaveManager.get_high_score(GameMode.Mode.FRENZY) == prev_frenzy, "Updating Slash high score must not overwrite Frenzy")
+
+	# 2. Shader & AtlasTexture UV computation
+	var slice_shader := ResourceLoader.load(SlashArena.SLICE_SHADER_PATH) as Shader
+	_assert(slice_shader != null, "fruit_slice.gdshader must load cleanly")
+	var wm_tex := FruitRegistry.textures.get_texture(14)
+	_assert(wm_tex is AtlasTexture, "Watermelon texture must be an AtlasTexture")
+	var ruv := SlashArena.compute_region_uv(wm_tex)
+	_assert(ruv.z > 0.0 and ruv.z < 1.0 and ruv.w > 0.0 and ruv.w < 1.0, "AtlasTexture region_uv must map sub-region inside [0,1]")
+
+	# 3. Menu button placement directly below FrenzyRow & responsive fit with banner
+	AdManager.set_simulated_banner_height_pixels(100)
+	var menu_scene := (ResourceLoader.load(SceneManager.MENU_SCENE) as PackedScene).instantiate()
+	add_child(menu_scene)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(menu_scene._slash_button != null and menu_scene._slash_button.visible, "MenuScene must show _slash_button")
+	var frenzy_row_idx: int = menu_scene._frenzy_button.get_parent().get_index()
+	_assert(menu_scene._slash_button.get_index() == frenzy_row_idx + 1, "SlashButton must sit directly under FrenzyRow")
+	var menu_top_pad: int = menu_scene._safe_margin.get_theme_constant("margin_top")
+	var menu_bot_pad: int = menu_scene._safe_margin.get_theme_constant("margin_bottom")
+	var menu_min_h: float = menu_scene._column.get_combined_minimum_size().y + float(menu_top_pad + menu_bot_pad)
+	_assert(menu_min_h <= 1280.0, "MenuScene minimum height (%.1f) must fit within 1280px viewport with banner" % menu_min_h)
+	var best_row_w: float = menu_scene._best_row.get_combined_minimum_size().x
+	_assert(best_row_w <= 648.0, "MenuScene BestRow width (%.1f) must fit inside 720px viewport margins" % best_row_w)
+	AdManager.set_simulated_banner_height_pixels(-1)
+	menu_scene.queue_free()
+	await get_tree().process_frame
+
+	# 4. SlashGameScene intro popup, pause/unpause, opt-out persistence, and banner layout
+	SaveManager.set_slash_intro_hidden(false)
+	AdManager.set_simulated_banner_height_pixels(0)
+	var slash_scene := (ResourceLoader.load(SceneManager.SLASH_SCENE) as PackedScene).instantiate()
+	add_child(slash_scene)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var intro: SlashIntroModal = slash_scene._slash_intro_modal
+	_assert(intro != null and intro.is_open() and intro.visible, "SlashIntroModal must open on entering SlashGameScene")
+	_assert(get_tree().paused, "Game tree must pause while SlashIntroModal is open")
+	_assert(not intro.is_dont_show_checked(), "SlashIntroModal checkbox must start unchecked")
+
+	var top_margin_0: int = slash_scene._top_margin.get_theme_constant("margin_top")
+	AdManager.set_simulated_banner_height_pixels(100)
+	await get_tree().process_frame
+	_assert(slash_scene._top_margin.get_theme_constant("margin_top") > top_margin_0, "SlashGameScene top margin must shift down with AdMob banner")
+	AdManager.set_simulated_banner_height_pixels(-1)
+
+	intro.set_dont_show_checked(true)
+	intro._start_button.pressed.emit()
+	await intro.closed
+	_assert(not intro.is_open() and not get_tree().paused, "SlashGameScene must unpause after SlashIntroModal closes")
+	_assert(SaveManager.is_slash_intro_hidden(), "Checking SlashIntroModal opt-out must persist")
+
+	slash_scene._on_restart_pressed()
+	await get_tree().process_frame
+	_assert(not intro.is_open() and not get_tree().paused, "Restarting SlashGameScene when opted out must stay unpaused")
+	slash_scene.queue_free()
+	await get_tree().process_frame
+
+	# 5. Arena slicing, shader halves, splatter, combos, bombs, misses, and 3-heart game over
+	var arena := SlashArena.new()
+	add_child(arena)
+	await get_tree().process_frame
+	arena.set_play_area(Vector2(720.0, 1280.0), 160.0)
+	arena.reset_game()
+
+	var combo_events: Array[Dictionary] = []
+	arena.combo_achieved.connect(func(cnt: int, bonus: int, _p: Vector2, _pal: PackedColorArray) -> void:
+		combo_events.append({"count": cnt, "bonus": bonus})
+	)
+	var game_over_events: Array[Dictionary] = []
+	arena.game_over.connect(func(final_s: int, is_nb: bool, slashed_n: int, best_c: int) -> void:
+		game_over_events.append({"score": final_s, "new_best": is_nb, "slashed": slashed_n, "best_combo": best_c})
+	)
+
+	var big_info := arena.spawn_thrown_fruit(14, Vector2(360.0, 520.0), Vector2.ZERO)
+	_assert(SlashArena.BIG_FRUIT_LEVELS.has(int(big_info["level"])), "Spawned fruit level must be in BIG_FRUIT_LEVELS")
+	var slice_res := arena.apply_slash_segment(Vector2(180.0, 520.0), Vector2(540.0, 520.0))
+	_assert(int(slice_res["fruits_hit"]) == 1 and arena.score > 0, "Slicing a fruit must hit 1 fruit and award points")
+	_assert(arena.get_active_half_count() == 2, "Slicing 1 fruit must produce 2 shader-sliced halves")
+	_assert(arena.get_splatter_count() >= 1, "Slicing 1 fruit must spawn a sky splatter")
+
+	var sides: Array[float] = []
+	for h in arena._halves:
+		sides.append(float(h.mat.get_shader_parameter("half_side")))
+	_assert(sides.has(1.0) and sides.has(-1.0), "Sliced halves must configure opposite shader half_side (+1 and -1)")
+
+	# 3-fruit quick swipe combo
+	arena.spawn_thrown_fruit(10, Vector2(200.0, 620.0), Vector2.ZERO)
+	arena.spawn_thrown_fruit(12, Vector2(360.0, 620.0), Vector2.ZERO)
+	arena.spawn_thrown_fruit(13, Vector2(520.0, 620.0), Vector2.ZERO)
+	var combo_res := arena.apply_slash_segment(Vector2(100.0, 620.0), Vector2(620.0, 620.0))
+	_assert(int(combo_res["fruits_hit"]) == 3, "Horizontal slash across 3 fruits must hit all 3")
+	arena._combo_timer = 0.001
+	arena._physics_process(0.02)
+	_assert(combo_events.size() == 1 and int(combo_events[0]["count"]) == 4, "Quick 4-fruit streak must emit combo_achieved")
+
+	# Heart 1 lost: bomb slashed
+	arena.spawn_thrown_bomb(Vector2(360.0, 540.0), Vector2.ZERO)
+	var bomb_res := arena.apply_slash_segment(Vector2(260.0, 540.0), Vector2(460.0, 540.0))
+	_assert(int(bomb_res["bombs_hit"]) == 1, "Slashing a bomb must register bomb hit")
+	_assert(arena.hearts == 2, "Slashing a bomb must reduce hearts 3 -> 2")
+
+	# Falling bomb off-screen must NOT lose a heart
+	arena.spawn_thrown_bomb(Vector2(360.0, 1100.0), Vector2(0.0, 600.0))
+	for _i in range(25):
+		arena._physics_process(0.05)
+	_assert(arena.hearts == 2, "Missed bomb falling off-screen must not reduce hearts")
+
+	# Heart 2 lost: missed fruit falling off-screen
+	arena.spawn_thrown_fruit(11, Vector2(360.0, 1150.0), Vector2(0.0, 550.0))
+	for _i in range(25):
+		arena._physics_process(0.05)
+	_assert(arena.hearts == 1, "Missed fruit falling off-screen must reduce hearts 2 -> 1")
+
+	# Heart 3 lost: second bomb -> Game Over & high score saved
+	arena.spawn_thrown_bomb(Vector2(360.0, 540.0), Vector2.ZERO)
+	arena.apply_slash_segment(Vector2(260.0, 540.0), Vector2(460.0, 540.0))
+	_assert(arena.hearts == 0 and arena.is_game_over, "Losing 3rd heart must trigger game over")
+	_assert(game_over_events.size() == 1, "game_over signal must emit once when 3rd heart is lost")
+	_assert(SaveManager.get_high_score(GameMode.Mode.SLASH) == arena.score or arena.score <= 320, "Slash high score must persist on game over")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+	# Restore original state
+	SceneManager.selected_mode = prev_selected
+	SaveManager._high_score = prev_normal
+	SaveManager._frenzy_high_score = prev_frenzy
+	SaveManager._slash_high_score = prev_slash
+	SaveManager._hide_slash_intro = prev_intro_hidden
+	SaveManager._total_merges = prev_total_merges
 	SaveManager._games_played = prev_games
 	SaveManager._save()

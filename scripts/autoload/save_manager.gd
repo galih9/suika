@@ -14,6 +14,7 @@ const LEGACY_APP_DIR_NAMES: Array[String] = ["Fruity-zer", "Buah Merge"]
 const SECTION_STATS := "stats"
 const KEY_HIGH_SCORE := "high_score"
 const KEY_FRENZY_HIGH_SCORE := "frenzy_high_score"
+const KEY_SLASH_HIGH_SCORE := "slash_high_score"
 const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
@@ -22,6 +23,7 @@ const SECTION_SETTINGS := "settings"
 const KEY_LANGUAGE := "language"
 const KEY_SKIN := "skin"
 const KEY_HIDE_FRENZY_INTRO := "hide_frenzy_intro"
+const KEY_HIDE_SLASH_INTRO := "hide_slash_intro"
 const SECTION_COLLECTION := "collection"
 const KEY_DISCOVERED := "discovered_mask"
 const KEY_SEEN_POWERUPS := "seen_powerups_mask"
@@ -30,6 +32,7 @@ const KEY_UNLOCKED_SKINS := "unlocked_skins"
 var _config := ConfigFile.new()
 var _high_score: int = 0
 var _frenzy_high_score: int = 0
+var _slash_high_score: int = 0
 var _sfx_enabled: bool = true
 var _discovered_mask: int = 1
 var _seen_powerups_mask: int = 0
@@ -39,6 +42,7 @@ var _language: String = ""
 var _skin_id: String = SkinCatalog.DEFAULT_SKIN_ID
 var _unlocked_skins: Array[String] = [SkinCatalog.DEFAULT_SKIN_ID]
 var _hide_frenzy_intro: bool = false
+var _hide_slash_intro: bool = false
 
 
 func _ready() -> void:
@@ -52,6 +56,7 @@ func _load() -> void:
 	if err == OK:
 		_high_score = int(_config.get_value(SECTION_STATS, KEY_HIGH_SCORE, 0))
 		_frenzy_high_score = int(_config.get_value(SECTION_STATS, KEY_FRENZY_HIGH_SCORE, 0))
+		_slash_high_score = int(_config.get_value(SECTION_STATS, KEY_SLASH_HIGH_SCORE, 0))
 		_total_merges = int(_config.get_value(SECTION_STATS, KEY_TOTAL_MERGES, 0))
 		_games_played = int(_config.get_value(SECTION_STATS, KEY_GAMES_PLAYED, 0))
 		_sfx_enabled = bool(_config.get_value(SECTION_AUDIO, KEY_SFX_ENABLED, true))
@@ -60,10 +65,12 @@ func _load() -> void:
 		_language = String(_config.get_value(SECTION_SETTINGS, KEY_LANGUAGE, ""))
 		_skin_id = String(_config.get_value(SECTION_SETTINGS, KEY_SKIN, SkinCatalog.DEFAULT_SKIN_ID))
 		_hide_frenzy_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, false))
+		_hide_slash_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, false))
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
 	else:
 		_high_score = 0
 		_frenzy_high_score = 0
+		_slash_high_score = 0
 		_total_merges = 0
 		_games_played = 0
 		_sfx_enabled = true
@@ -72,6 +79,7 @@ func _load() -> void:
 		_skin_id = SkinCatalog.DEFAULT_SKIN_ID
 		_unlocked_skins = [SkinCatalog.DEFAULT_SKIN_ID]
 		_hide_frenzy_intro = false
+		_hide_slash_intro = false
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -88,6 +96,7 @@ func _load_unlocked_skins(raw_value: Variant) -> void:
 func _save() -> void:
 	_config.set_value(SECTION_STATS, KEY_HIGH_SCORE, _high_score)
 	_config.set_value(SECTION_STATS, KEY_FRENZY_HIGH_SCORE, _frenzy_high_score)
+	_config.set_value(SECTION_STATS, KEY_SLASH_HIGH_SCORE, _slash_high_score)
 	_config.set_value(SECTION_STATS, KEY_TOTAL_MERGES, _total_merges)
 	_config.set_value(SECTION_STATS, KEY_GAMES_PLAYED, _games_played)
 	_config.set_value(SECTION_AUDIO, KEY_SFX_ENABLED, _sfx_enabled)
@@ -97,6 +106,7 @@ func _save() -> void:
 	_config.set_value(SECTION_SETTINGS, KEY_LANGUAGE, _language)
 	_config.set_value(SECTION_SETTINGS, KEY_SKIN, _skin_id)
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, _hide_frenzy_intro)
+	_config.set_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, _hide_slash_intro)
 	_config.save(SAVE_PATH)
 
 
@@ -150,6 +160,17 @@ func set_frenzy_intro_hidden(hidden: bool) -> void:
 	_save()
 
 
+func is_slash_intro_hidden() -> bool:
+	return _hide_slash_intro
+
+
+func set_slash_intro_hidden(hidden: bool) -> void:
+	if _hide_slash_intro == hidden:
+		return
+	_hide_slash_intro = hidden
+	_save()
+
+
 func is_skin_unlocked(skin_id: String) -> bool:
 	return _unlocked_skins.has(skin_id)
 
@@ -175,9 +196,13 @@ func set_unlocked_skins(skin_ids: PackedStringArray) -> void:
 # --- High scores ----------------------------------------------------------------------------
 
 func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
-	if mode == GameMode.Mode.FRENZY:
-		return _frenzy_high_score
-	return _high_score
+	match mode:
+		GameMode.Mode.FRENZY:
+			return _frenzy_high_score
+		GameMode.Mode.SLASH:
+			return _slash_high_score
+		_:
+			return _high_score
 
 
 func get_best_high_score() -> int:
@@ -185,17 +210,25 @@ func get_best_high_score() -> int:
 
 
 func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMAL) -> bool:
-	if mode == GameMode.Mode.FRENZY:
-		if score > _frenzy_high_score:
-			_frenzy_high_score = score
-			_save()
-			return true
-		return false
-	if score > _high_score:
-		_high_score = score
-		_save()
-		return true
-	return false
+	match mode:
+		GameMode.Mode.FRENZY:
+			if score > _frenzy_high_score:
+				_frenzy_high_score = score
+				_save()
+				return true
+			return false
+		GameMode.Mode.SLASH:
+			if score > _slash_high_score:
+				_slash_high_score = score
+				_save()
+				return true
+			return false
+		_:
+			if score > _high_score:
+				_high_score = score
+				_save()
+				return true
+			return false
 
 
 # --- Audio ----------------------------------------------------------------------------------

@@ -1,0 +1,347 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/slash/slash_game.gd" id="1_slash_game"]
+[ext_resource type="Script" path="res://scripts/slash/slash_arena.gd" id="2_arena"]
+[ext_resource type="Script" path="res://scripts/ui/casual_background.gd" id="3_bg"]
+[ext_resource type="Script" path="res://scripts/ui/toast_stack.gd" id="4_toast"]
+
+[node name="SlashGameScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_slash_game")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_bg")
+cloud_count = 4
+sparkle_count = 10
+
+[node name="ArenaLayer" type="Node2D" parent="."]
+texture_filter = 1
+
+[node name="SlashArena" type="Node2D" parent="ArenaLayer"]
+unique_name_in_owner = true
+script = ExtResource("2_arena")
+
+[node name="FxLayer" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BombFlash" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 0.35, 0.2, 0)
+
+[node name="HUD" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopMargin" type="MarginContainer" parent="HUD"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 156.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 6
+
+[node name="TopRow" type="HBoxContainer" parent="HUD/TopMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="LeftCol" type="VBoxContainer" parent="HUD/TopMargin/TopRow"]
+custom_minimum_size = Vector2(148, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PauseButton" type="Button" parent="HUD/TopMargin/TopRow/LeftCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 84)
+layout_mode = 2
+size_flags_horizontal = 0
+focus_mode = 0
+
+[node name="ScoreCol" type="VBoxContainer" parent="HUD/TopMargin/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="ScoreValue" type="Label" parent="HUD/TopMargin/TopRow/ScoreCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0"
+horizontal_alignment = 1
+
+[node name="BestWrap" type="CenterContainer" parent="HUD/TopMargin/TopRow/ScoreCol"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BestChip" type="PanelContainer" parent="HUD/TopMargin/TopRow/ScoreCol/BestWrap"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BestRow" type="HBoxContainer" parent="HUD/TopMargin/TopRow/ScoreCol/BestWrap/BestChip"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="BestValue" type="Label" parent="HUD/TopMargin/TopRow/ScoreCol/BestWrap/BestChip/BestRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Slash best 0"
+
+[node name="RightCol" type="VBoxContainer" parent="HUD/TopMargin/TopRow"]
+custom_minimum_size = Vector2(148, 0)
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="HeartsPill" type="PanelContainer" parent="HUD/TopMargin/TopRow/RightCol"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+mouse_filter = 2
+
+[node name="HeartsRow" type="HBoxContainer" parent="HUD/TopMargin/TopRow/RightCol/HeartsPill"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="PauseOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+process_mode = 2
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PauseDim" type="ColorRect" parent="PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.16, 0.3, 0.6)
+
+[node name="PauseCenter" type="CenterContainer" parent="PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PauseCard" type="PanelContainer" parent="PauseOverlay/PauseCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 2
+
+[node name="PauseVBox" type="VBoxContainer" parent="PauseOverlay/PauseCenter/PauseCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PauseTitle" type="Label" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Paused"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 92)
+layout_mode = 2
+focus_mode = 0
+
+[node name="PauseRestartButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+focus_mode = 0
+
+[node name="PauseSoundButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+focus_mode = 0
+
+[node name="PauseCustomRow" type="HBoxContainer" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PauseSkinsButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox/PauseCustomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="PauseLanguageButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox/PauseCustomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="PauseMenuButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+focus_mode = 0
+
+[node name="GameOverOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="GameOverDim" type="ColorRect" parent="GameOverOverlay"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.16, 0.3, 0.62)
+
+[node name="GameOverCenter" type="CenterContainer" parent="GameOverOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GameOverCard" type="PanelContainer" parent="GameOverOverlay/GameOverCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+
+[node name="GameOverVBox" type="VBoxContainer" parent="GameOverOverlay/GameOverCenter/GameOverCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GameOverTitle" type="Label" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Out of Hearts!"
+horizontal_alignment = 1
+
+[node name="NewBestWrap" type="CenterContainer" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+layout_mode = 2
+
+[node name="NewBestBadge" type="PanelContainer" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/NewBestWrap"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="NewBestLabel" type="Label" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/NewBestWrap/NewBestBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "NEW BEST!"
+horizontal_alignment = 1
+
+[node name="FinalScoreLabel" type="Label" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0"
+horizontal_alignment = 1
+
+[node name="FinalBestLabel" type="Label" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Best 0"
+horizontal_alignment = 1
+
+[node name="RunCard" type="PanelContainer" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RunVBox" type="VBoxContainer" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/RunCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RunTitle" type="Label" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/RunCard/RunVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Run Summary"
+horizontal_alignment = 1
+
+[node name="RunInfoLabel" type="Label" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox/RunCard/RunVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = ""
+horizontal_alignment = 1
+
+[node name="PlayAgainButton" type="Button" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+focus_mode = 0
+
+[node name="GameOverMenuButton" type="Button" parent="GameOverOverlay/GameOverCenter/GameOverCard/GameOverVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+focus_mode = 0
+
+[node name="Toasts" type="Control" parent="."]
+unique_name_in_owner = true
+process_mode = 3
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_toast")
