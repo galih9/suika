@@ -23,6 +23,7 @@ var _cash_chip: CashChip
 var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
+var _tutorial: MergeTutorial
 
 
 func _ready() -> void:
@@ -52,6 +53,18 @@ func _ready() -> void:
 	AdManager.show_banner()
 	await get_tree().process_frame
 	_layout()
+	if MergeTutorial.should_run():
+		start_tutorial()
+
+
+## The first-visit walkthrough (see MergeTutorial). Drawn over everything, modals included.
+func start_tutorial() -> void:
+	if is_instance_valid(_tutorial):
+		return
+	_tutorial = MergeTutorial.new()
+	_tutorial.setup(self, _board)
+	add_child(_tutorial)
+	_tutorial.start()
 
 
 func _exit_tree() -> void:
@@ -385,5 +398,7 @@ func _on_language_changed(_code: String) -> void:
 	_store_modal.refresh_language()
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
+	if is_instance_valid(_tutorial):
+		_tutorial.refresh_language()
 	_rebuild_plot_buttons()
 	_layout()

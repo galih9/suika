@@ -15,6 +15,10 @@ var _status_label: Label
 var _cash_chip: CashChip
 var _done_button: Button
 var _rows: Array[Dictionary] = []
+var _row_of := {}  # Item id -> its row
+var _tab_buttons: Array[Button] = []
+var _tab := 0
+var _scroll: TouchScroll
 var _is_open: bool = false
 
 
@@ -84,20 +88,39 @@ func _build() -> void:
 	_subtitle_label.custom_minimum_size = Vector2(560, 0)
 	col.add_child(_subtitle_label)
 
-	# The rows scroll: the Store has more items than fit on a phone screen.
-	var scroll := TouchScroll.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0.0, 560.0)
-	col.add_child(scroll)
+	# Tabs (see Economy.STORE_TABS), then the selected tab's rows, which scroll.
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	col.add_child(tabs)
+	_tab_buttons.clear()
+	for i in range(Economy.STORE_TABS.size()):
+		var tb := Button.new()
+		tb.custom_minimum_size = Vector2(0.0, 60.0)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.clip_text = true
+		tb.pressed.connect(func() -> void:
+			AudioManager.play_click()
+			select_tab(i)
+		)
+		tabs.add_child(tb)
+		_tab_buttons.append(tb)
+	_scroll = TouchScroll.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(0.0, 520.0)
+	col.add_child(_scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
-	scroll.add_child(list)
+	_scroll.add_child(list)
 	_rows.clear()
+	_row_of.clear()
 	for item_id in Economy.STORE_ITEMS:
 		var row := _make_row(item_id)
 		list.add_child(row["panel"])
 		_rows.append(row)
+		_row_of[item_id] = row
+	select_tab(0)
 
 	_status_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED, true)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -196,9 +219,52 @@ func _on_buy_pressed(level: int) -> void:
 	_set_status(Loc.t("store.bought", [Loc.t(MergeBoard.item_name_key(level))]), UITheme.GREEN_SHADOW)
 	var burst := PixelBurst.new()
 	burst.color = UITheme.GOLD
-	burst.position = (_rows[Economy.STORE_ITEMS.find(level)]["buy"] as Button).get_global_rect().get_center() - get_global_rect().position
+	burst.position = get_buy_button(level).get_global_rect().get_center() - get_global_rect().position
 	add_child(burst)
 	purchased.emit(level)
+
+
+## Shows one tab's items (see Economy.STORE_TABS).
+func select_tab(index: int) -> void:
+	_tab = clampi(index, 0, Economy.STORE_TABS.size() - 1)
+	var shown: Array = Economy.STORE_TABS[_tab]["items"]
+	for item_id in _row_of.keys():
+		(_row_of[item_id]["panel"] as Control).visible = shown.has(item_id)
+	for i in range(_tab_buttons.size()):
+		var tb := _tab_buttons[i]
+		if i == _tab:
+			UITheme.style_blue_button(tb, 22, 22)
+		else:
+			UITheme.style_secondary_button(tb, 22, 22)
+		tb.text = Loc.t(Economy.STORE_TABS[i]["key"])
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
+
+
+func get_tab() -> int:
+	return _tab
+
+
+## Switches to the item's tab and scrolls its row into view.
+func focus_item(item_id: int) -> void:
+	if not _row_of.has(item_id):
+		return
+	var tab := Economy.store_tab_of(item_id)
+	if tab != _tab:
+		select_tab(tab)
+	await get_tree().process_frame
+	if is_instance_valid(_scroll):
+		_scroll.ensure_control_visible(_row_of[item_id]["panel"])
+
+
+## The Done button (the tutorial points at it to close the Store).
+func get_done_button() -> Button:
+	return _done_button
+
+
+## The Buy button of an item's row (the tutorial points at it).
+func get_buy_button(item_id: int) -> Button:
+	return _row_of[item_id]["buy"] if _row_of.has(item_id) else null
 
 
 func _set_status(text: String, color: Color = UITheme.TEXT_MUTED) -> void:
@@ -211,6 +277,7 @@ func refresh_language() -> void:
 	_title_label.text = Loc.t("store.title")
 	_subtitle_label.text = Loc.t("store.subtitle")
 	_done_button.text = Loc.t("skin.done")
+	select_tab(_tab)
 	_refresh_rows()
 
 

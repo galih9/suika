@@ -15,6 +15,9 @@ func _assert(cond: bool, msg: String) -> void:
 
 func _run_all() -> void:
 	await get_tree().process_frame
+	# The Merge Mode tutorial tops up cash when it starts: keep it out of the other tests.
+	var tutorial_was_done := SaveManager.is_merge_tutorial_done()
+	SaveManager.set_merge_tutorial_done(true)
 
 	_test_scenes_load_and_instantiate()
 	_test_fruit_catalog_and_extension()
@@ -48,6 +51,8 @@ func _run_all() -> void:
 	await _test_slash_mode()
 	await _test_cash_store_and_merge_island()
 	await _test_touch_scroll()
+	await _test_store_tabs_and_merge_tutorial()
+	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -2256,3 +2261,76 @@ func _find_touch_scroll(n: Node) -> TouchScroll:
 		if r != null:
 			return r
 	return null
+
+
+## The Store is split into tabs that cover every item, and a first visit to Merge Mode walks the
+## player through clearing, merging, buying a stand and a bush, earning and expanding.
+func _test_store_tabs_and_merge_tutorial() -> void:
+	var all: Array = []
+	for tab in Economy.STORE_TABS:
+		all.append_array(tab["items"])
+	_assert(all == Array(Economy.STORE_ITEMS), "Store tabs must list every Store item once, in order")
+	_assert(Economy.store_tab_of(MergeBoard.CHERRY) == 1 and Economy.store_tab_of(MergeBoard.PATH) == 2, "Support and decoration items must have their own tabs")
+	var store := StoreModal.new()
+	add_child(store)
+	store.select_tab(1)
+	_assert((store._row_of[MergeBoard.TOILET]["panel"] as Control).visible and not (store._row_of[MergeBoard.BOX]["panel"] as Control).visible, "A tab must show only its own items")
+	store.queue_free()
+
+	var prev_items := SaveManager.get_merge_items()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_cash := SaveManager.get_cash()
+	var prev_cleared := SaveManager.get_forests_cleared()
+	SaveManager.set_merge_plots([Vector2i.ZERO])
+	SaveManager.clear_merge_island()
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.set_merge_tutorial_done(false)
+	MergeTutorial.resume_step = -1
+	var scene := (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.3).timeout
+	var tut: MergeTutorial = scene._tutorial
+	_assert(tut != null and tut.get_step() == MergeTutorial.Step.WELCOME, "A first visit to Merge Mode must start the tutorial")
+	_assert(SaveManager.get_cash() == MergeTutorial.STARTER_CASH, "The tutorial must give enough cash for its steps")
+	tut._advance()
+	_assert(tut.get_step() == MergeTutorial.Step.CLEAR, "The tutorial must ask to clear a forest first")
+	var forest_at := tut._nearest_forest()
+	_assert(MergeBoard.pay_to_clear_forest(forest_at), "The tutorial's cash must cover clearing a forest")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.MERGE, "Clearing a forest must move on to merging")
+	var pair := tut._merge_pair()
+	_assert(pair.size() == 2 and tut._targets().size() == 2, "The merge step must point from one box to its match")
+	var board: MergeBoard = scene._board
+	board._try_pick(board.footprint_center(pair[0], int(board._items[pair[0]].get_meta("level"))) - Vector2(0, 10))
+	_assert(board._drag_item != null and board._drag_from == pair[0], "The box the tutorial points at must be pickable")
+	if board._drag_item != null:
+		board._drop(board.footprint_center(pair[1], int(board._items[pair[1]].get_meta("level"))))
+	_assert(tut.get_step() == MergeTutorial.Step.STAND, "Merging must move on to buying a Juice Table")
+	scene._on_store_pressed()
+	await get_tree().create_timer(0.2).timeout
+	scene._store_modal._on_buy_pressed(MergeBoard.JUICE_STAND)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.BUSH, "Buying a Juice Table must move on to buying a Bush")
+	scene._store_modal._on_buy_pressed(MergeBoard.BUSH)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.EARN, "Buying a Bush must move on to earning from customers")
+	tut._on_paid(1, Vector2.ZERO)
+	_assert(tut.get_step() == MergeTutorial.Step.EXPAND, "A customer paying must move on to expanding")
+	scene._store_modal.close()
+	scene._set_expand_mode(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.DONE, "Opening Expand must finish the steps")
+	tut._advance()
+	_assert(SaveManager.is_merge_tutorial_done(), "Finishing the tutorial must be saved so it doesn't come back")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, false)
+	SaveManager.set_forests_cleared(prev_cleared)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)

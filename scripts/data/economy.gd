@@ -36,8 +36,23 @@ const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
 ## Flat Store prices of the items that don't merge.
 const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15}
 
-## What the Store sells, top to bottom (Merge Mode item ids).
+## The Store's tabs, left to right: a name (translation key) and the item ids it sells, top to
+## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
+const STORE_TABS: Array[Dictionary] = [
+	{"key": "store.tab_production", "items": [0, 1, 2, 3, 9]},  # Boxes, Juice Table, Bush
+	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
+	{"key": "store.tab_decoration", "items": [14, 15]},  # Pathway, Hedge
+]
+## Everything the Store sells, in tab order.
 const STORE_ITEMS: Array[int] = [0, 1, 2, 3, 9, 11, 12, 13, 14, 15]
+
+
+## Index of the Store tab selling this item (-1 if none).
+static func store_tab_of(item_id: int) -> int:
+	for i in range(STORE_TABS.size()):
+		if (STORE_TABS[i]["items"] as Array).has(item_id):
+			return i
+	return -1
 
 
 ## Price of the next 8x8 land plot: grows with every plot already owned.
