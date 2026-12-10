@@ -192,6 +192,7 @@ const STRINGS := {
 	"skewer.broccoli": "Cucuk Brokoli",
 	"skewer.pepper": "Cucuk Lada Benggala Hijau",
 	"skewer.cucumber": "Cucuk Hirisan Timun",
+	"skewer.squid": "Cucuk Sotong",
 	"dojo.prompt": "Asah kemahiran menetak anda! Main satu pusingan Slash?",
 	"store.tab_production": "Pengeluaran",
 	"store.tab_support": "Sokongan",

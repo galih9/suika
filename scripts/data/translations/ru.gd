@@ -192,6 +192,7 @@ const STRINGS := {
 	"skewer.broccoli": "Шашлычок из брокколи",
 	"skewer.pepper": "Шашлычок из зелёного перца",
 	"skewer.cucumber": "Шашлычок из огурца",
+	"skewer.squid": "Шашлычок из кальмара",
 	"dojo.prompt": "Отточи навыки нарезки! Сыграть раунд Slash?",
 	"store.tab_production": "Производство",
 	"store.tab_support": "Поддержка",

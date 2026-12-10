@@ -2,9 +2,10 @@ extends SceneTree
 
 ## Generates the skewer mini-game pixel art into res://assets/skewer/. The game is seen from
 ## above: skewers stand up the screen (tip at the top, handle at the bottom) and lie on grill pots.
-##   food.png      7 food pieces, 16x16 each, left to right in FOODS order
+##   food.png      8 food icons, 16x16 each, left to right in FOODS order
 ##   stick.png     a bare wooden skewer, 16x56, the stick running down columns 7-8
-##   skewers.png   7 full skewers (stick + 3 pieces), 16x56 each, left to right in FOODS order
+##   skewers.png   8 full skewers, 16x56 each, left to right in FOODS order: 3 pieces on a stick,
+##                 or one big piece for the foods in WHOLE_FOODS
 ##   grill_pot.png a charcoal grill pot, 72x62, with room for 3 skewers side by side (POT_SLOTS)
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_skewer_assets.gd
@@ -17,7 +18,10 @@ const STICK_H := 56
 ## Where the 3 pieces sit on a full skewer (top edge y of each 16 px piece).
 const PIECE_YS := [3, 16, 29]
 ## Order of the foods in every sheet (same order as the food ids in the game).
-const FOODS := ["shrimp", "lobster", "fish", "sausage", "broccoli", "pepper", "cucumber"]
+const FOODS := ["shrimp", "lobster", "fish", "sausage", "broccoli", "pepper", "cucumber", "squid"]
+## Foods served whole: one big piece fills the skewer (16 x WHOLE_H, from PIECE_YS[0] down).
+const WHOLE_FOODS := ["lobster", "squid"]
+const WHOLE_H := 42
 
 const STICK_LIGHT := Color("#EED3A0")
 const STICK_DARK := Color("#C49A62")
@@ -58,7 +62,12 @@ func _init() -> void:
 	_save(stick, "stick.png")
 	var sheet := _blank(PIECE * FOODS.size(), STICK_H)
 	for i in range(pieces.size()):
-		sheet.blend_rect(_skewer(stick, pieces[i]), Rect2i(0, 0, PIECE, STICK_H), Vector2i(i * PIECE, 0))
+		var sk := _skewer(stick, pieces[i])
+		if WHOLE_FOODS.has(FOODS[i]):
+			sk = stick.duplicate() as Image
+			var big := _whole(FOODS[i], WHOLE_H)
+			sk.blend_rect(big, Rect2i(0, 0, PIECE, WHOLE_H), Vector2i(0, PIECE_YS[0]))
+		sheet.blend_rect(sk, Rect2i(0, 0, PIECE, STICK_H), Vector2i(i * PIECE, 0))
 	_save(sheet, "skewers.png")
 	_save(_grill_pot(), "grill_pot.png")
 	print("Skewer assets written to ", OUT_DIR)
@@ -173,6 +182,8 @@ func _piece(food: String) -> Image:
 			_draw_pepper(img)
 		"cucumber":
 			_draw_cucumber(img)
+		"squid":
+			return _whole("squid", PIECE)
 	_cel(img)
 	_ink(img)
 	_shine(img, food)
@@ -338,6 +349,92 @@ func _draw_cucumber(img: Image) -> void:
 			img.set_pixel(x, y, col)
 	# Seeds: three pale dots around the middle.
 	_dots(img, [Vector2i(7, 4), Vector2i(10, 9), Vector2i(4, 9)], Color("#9CCB64"))
+
+
+## One big food filling a whole skewer, 16 x h (h = PIECE gives the small icon).
+func _whole(food: String, h: int) -> Image:
+	var img := _blank(PIECE, h)
+	var eyes: Array = []
+	match food:
+		"lobster":
+			eyes = _draw_big_lobster(img, float(h) / float(WHOLE_H))
+		"squid":
+			eyes = _draw_squid(img, float(h) / float(WHOLE_H))
+	_cel(img)
+	_ink(img)
+	for e in eyes:
+		_dots(img, [e], INK)
+		_dots(img, [e + Vector2i(0, -1)], SHINE)
+	return img
+
+
+## Whole lobster, head up: two big claws with a pincer notch, a round head, a segmented tail and a
+## fanned tail end. k scales it vertically. Returns its eye pixels.
+func _draw_big_lobster(img: Image, k: float) -> Array:
+	var shell := Color("#E8423F")
+	var seam := Color("#A82828")
+	for y in range(img.get_height()):
+		for x in range(PIECE):
+			var fx := float(x) + 0.5
+			var fy := (float(y) + 0.5) / k
+			var col := Color(0, 0, 0, 0)
+			for side in [-1.0, 1.0]:
+				var cx: float = 7.5 + side * 4.1
+				if _in_ellipse(fx, fy, cx, 6.0, 3.3, 5.2):
+					var tip: float = cx - side * 0.5
+					if not (fy < 4.5 and absf(fx - tip) < (4.5 - fy) * 0.55 + 0.3):
+						col = shell
+				# Arms down to the head.
+				var ax: float = cx - side * (fy - 10.0) * 0.6
+				if fy > 10.0 and fy < 15.0 and absf(fx - ax) < 1.0:
+					col = shell
+			if _in_ellipse(fx, fy, 7.5, 18.5, 5.4, 5.8):
+				col = shell
+			for s in range(4):
+				var sy := 25.0 + float(s) * 3.0
+				if _in_ellipse(fx, fy, 7.5, sy, 4.6 - float(s) * 0.45, 2.0):
+					col = seam if absf(fy - (sy - 1.6)) < 0.5 / k and s > 0 else shell
+			if fy > 35.0 and fy < 41.0 and absf(fx - 7.5) < (fy - 35.0) * 0.9 + 0.8:
+				col = shell
+			if col.a > 0.0:
+				img.set_pixel(x, y, col)
+	return [Vector2i(6, int(16.0 * k)), Vector2i(9, int(16.0 * k))]
+
+
+## Whole squid, mantle up: a pointed mantle with fins, a few spots, a head with big eyes and
+## wavy tentacles hanging down. k scales it vertically. Returns its eye pixels.
+func _draw_squid(img: Image, k: float) -> Array:
+	var skin := Color("#EE7FB6")
+	var spot := Color("#C24E8A")
+	for y in range(img.get_height()):
+		for x in range(PIECE):
+			var fx := float(x) + 0.5
+			var fy := (float(y) + 0.5) / k
+			var col := Color(0, 0, 0, 0)
+			# Fins: a wide arrowhead at the top, sticking out past the mantle.
+			if fy > 1.0 and fy < 10.0 and absf(fx - 7.5) < (fy - 1.0) * 1.1 + 0.5 and absf(fx - 7.5) < 7.0 - maxf(fy - 6.0, 0.0) * 1.6:
+				col = skin
+			# Mantle: a long body narrower than the fins.
+			if fy > 3.0 and fy < 23.0 and absf(fx - 7.5) < 3.8:
+				col = skin
+			# Head with the eyes.
+			if _in_ellipse(fx, fy, 7.5, 24.5, 5.2, 3.0):
+				col = skin
+			# Tentacles: three thick wavy strands, the middle one longest.
+			for i in range(3):
+				var tx := 4.0 + float(i) * 3.5 + sin(fy * 0.5 + float(i) * 1.7) * 0.7
+				var end := 41.0 if i == 1 else 37.0
+				if fy > 26.0 and fy < end and absf(fx - tx) < 1.1:
+					col = skin
+			if col.a > 0.0:
+				img.set_pixel(x, y, col)
+	# Spots on the mantle.
+	for p in [Vector2(6.0, 11.0), Vector2(9.0, 14.0), Vector2(6.0, 18.0), Vector2(9.0, 8.0)]:
+		var y := int(p.y * k)
+		for d in [Vector2i(0, 0), Vector2i(1, 0)]:
+			if y < img.get_height() and img.get_pixel(int(p.x) + d.x, y).a > 0.5:
+				img.set_pixel(int(p.x) + d.x, y, spot)
+	return [Vector2i(5, int(25.0 * k)), Vector2i(10, int(25.0 * k))]
 
 
 ## Bare wooden skewer, standing up: a two-tone stick (columns 7-8) with a dark edge either side,

@@ -192,6 +192,7 @@ const STRINGS := {
 	"skewer.broccoli": "Szaszłyk z brokułów",
 	"skewer.pepper": "Szaszłyk z zielonej papryki",
 	"skewer.cucumber": "Szaszłyk z plastrów ogórka",
+	"skewer.squid": "Szaszłyk z kałamarnicy",
 	"dojo.prompt": "Szlifuj umiejętność cięcia! Zagrać rundę Slash?",
 	"store.tab_production": "Produkcja",
 	"store.tab_support": "Wsparcie",

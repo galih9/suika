@@ -192,6 +192,7 @@ const STRINGS := {
 	"skewer.broccoli": "Broccoli Skewer",
 	"skewer.pepper": "Green Pepper Skewer",
 	"skewer.cucumber": "Cucumber Slice Skewer",
+	"skewer.squid": "Squid Skewer",
 	"dojo.prompt": "Train your slicing skills! Play a round of Slash?",
 	"store.tab_production": "Production",
 	"store.tab_support": "Support",

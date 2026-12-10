@@ -192,6 +192,7 @@ const STRINGS := {
 	"skewer.broccoli": "ブロッコリー串",
 	"skewer.pepper": "ピーマン串",
 	"skewer.cucumber": "きゅうり串",
+	"skewer.squid": "イカ串",
 	"dojo.prompt": "切る技をみがこう！スラッシュを1回プレイする？",
 	"store.tab_production": "生産",
 	"store.tab_support": "サポート",

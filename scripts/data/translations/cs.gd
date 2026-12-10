@@ -192,6 +192,7 @@ const STRINGS := {
 	"skewer.broccoli": "Brokolicový špíz",
 	"skewer.pepper": "Špíz se zelenou paprikou",
 	"skewer.cucumber": "Okurkový špíz",
+	"skewer.squid": "Špíz s olihní",
 	"dojo.prompt": "Vypiluj své sekání! Zahrát si kolo Slash?",
 	"store.tab_production": "Výroba",
 	"store.tab_support": "Podpora",
