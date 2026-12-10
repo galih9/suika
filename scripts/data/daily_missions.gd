@@ -30,7 +30,7 @@ const GOALS := {
 	CUSTOMER_CASH: [30, 45, 60],
 }
 ## Score goals per mini-game (GameMode.Mode), on each game's own scale.
-const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450], 4: [300, 500, 800]}
+const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450], 4: [300, 500, 800], 5: [300, 500, 800]}
 ## Box tier each kind also gives: the harder ones give a bigger box.
 const BOX_REWARDS := {SCORE_MODE: 1, CLEAR_FOREST: 1, CUSTOMER_CASH: 1}
 const REWARDS := {
@@ -40,6 +40,8 @@ const REWARDS := {
 const MINIGAMES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
 ## Skewer Sizzle joins the mini-game missions once the island has a Grill Stall to play it at.
 const GRILL_MINIGAME := 4
+## Juice Jumble joins them once the island has a Fruit Shop (any tier).
+const FRUIT_MINIGAME := 5
 
 ## Missions completed since a scene last announced them (descriptions), whatever completed them.
 ## Run summaries and Merge Mode's toasts take them with take_completed().
@@ -98,6 +100,10 @@ static func generate(day: String) -> Array:
 			var games: Array[int] = MINIGAMES.duplicate()
 			if items.has(MergeBoard.GRILL):
 				games.append(GRILL_MINIGAME)
+			for id in items:
+				if MergeBoard.is_fruit_shop(int(id)):
+					games.append(FRUIT_MINIGAME)
+					break
 			m["mode"] = games[rng.randi_range(0, games.size() - 1)]
 		if kind == SCORE_MODE:
 			var goals: Array = SCORE_GOALS[m["mode"]]

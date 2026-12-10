@@ -3,7 +3,7 @@ extends Control
 
 ## Opens when the player taps a production item in Merge Mode and asks whether to go play its
 ## mini-game: a Juice Stand offers the falling-fruit game (Play, or Frenzy with power-up fruits),
-## a Dojo offers Fruit Slash, a Grill Stall offers Skewer Sizzle. Confirming emits play_confirmed / frenzy_confirmed; the scene
+## a Dojo offers Fruit Slash, a Grill Stall offers Skewer Sizzle, a Fruit Shop offers Juice Jumble. Confirming emits play_confirmed / frenzy_confirmed; the scene
 ## starts the game.
 
 signal play_confirmed
@@ -118,7 +118,14 @@ func _build() -> void:
 func refresh_language() -> void:
 	_icon.texture = MergeBoard.ITEM_TEXTURES[MergeBoard.clamp_item(_item_id)]
 	_title_label.text = Loc.t(MergeBoard.item_name_key(_item_id))
-	_body_label.text = Loc.t("dojo.prompt" if MergeBoard.is_dojo(_item_id) else ("grill.prompt" if MergeBoard.is_grill(_item_id) else "juice.prompt"))
+	var prompt := "juice.prompt"
+	if MergeBoard.is_dojo(_item_id):
+		prompt = "dojo.prompt"
+	elif MergeBoard.is_grill(_item_id):
+		prompt = "grill.prompt"
+	elif MergeBoard.is_fruit_shop(_item_id):
+		prompt = "fruit.prompt"
+	_body_label.text = Loc.t(prompt)
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
 	UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 32, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 32.0)

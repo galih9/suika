@@ -282,10 +282,25 @@ func _test_juice_jumble() -> void:
 	_assert(jb.tick(1.0) and jb.time_left == 0.0, "The timer must run out")
 
 	# The scene: drawing, a swap with its splash, and paying out at the end.
+	var tut_was_seen := SaveManager.is_jumble_tutorial_seen()
+	SaveManager.set_jumble_tutorial_seen(false)
 	var scene: Control = (load("res://scenes/jumble/jumble_game.tscn") as PackedScene).instantiate()
 	scene.set_meta("instant", true)
 	get_tree().root.add_child(scene)
 	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "The how-to card must open the first time Juice Jumble is played")
+	var t_before: float = scene.puzzle.time_left
+	scene._process(1.0)
+	_assert(scene.puzzle.time_left == t_before, "The timer must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(not scene.is_tutorial_open() and SaveManager.is_jumble_tutorial_seen(), "Closing the how-to card must remember it was seen")
+	scene.start_run(99)
+	await get_tree().process_frame
+	_assert(not scene.is_tutorial_open(), "The how-to card must not open by itself once seen")
+	scene._on_help_pressed()
+	_assert(scene.is_tutorial_open(), "The help button must open the how-to card again")
+	scene.close_tutorial()
+	SaveManager.set_jumble_tutorial_seen(tut_was_seen)
 	_assert(scene._tiles.size() == JumbleBoard.COLS * JumbleBoard.ROWS, "The scene must draw a tile on every cell")
 	_jumble_base(scene.puzzle)
 	scene.puzzle.blenders[Vector2i(3, 4)] = true
@@ -311,6 +326,48 @@ func _test_juice_jumble() -> void:
 	_assert(SaveManager.get_high_score(GameMode.Mode.JUMBLE) >= score, "The run must count for the Juice Jumble best")
 	scene.queue_free()
 	await get_tree().process_frame
+
+	# A forest challenge played as Juice Jumble: the target shows, and beating it clears the forest.
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(GameMode.Mode.JUMBLE) and MergeBoard.challenge_scene(GameMode.Mode.JUMBLE) == SceneManager.JUMBLE_SCENE, "Forests must sometimes ask for Juice Jumble")
+	_assert(GameMode.get_minigame_name(GameMode.Mode.JUMBLE) == Loc.t("minigame.5"), "Juice Jumble needs its mini-game name")
+	var island := SaveManager.get_merge_items()
+	var forest_cell := Vector2i(40, 40)
+	var with_forest := island.duplicate()
+	with_forest[forest_cell] = MergeBoard.FOREST
+	SaveManager.set_merge_items(with_forest)
+	SceneManager.forest_challenge = {"cell": forest_cell, "target": 50, "mode": GameMode.Mode.JUMBLE}
+	var ch: Control = (load("res://scenes/jumble/jumble_game.tscn") as PackedScene).instantiate()
+	ch.set_meta("instant", true)
+	get_tree().root.add_child(ch)
+	await get_tree().process_frame
+	_assert(ch._challenge_label.visible, "A forest challenge must show its target")
+	if ch.is_tutorial_open():
+		ch._tutorial_layer.visible = false
+	ch.puzzle.score = 60
+	ch.puzzle.time_left = 0.01
+	ch._process(0.1)
+	_assert(not SaveManager.get_merge_items().has(forest_cell) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Beating the target in Juice Jumble must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items(island)
+
+	# Juice Jumble missions only show up once there's a Fruit Shop to play at.
+	var saw := false
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.FRUIT_SHOP + 1, Vector2i(3, 3): MergeBoard.BUSH})
+	for d in range(60):
+		for m in DailyMissions.generate("2027-02-%02d" % (d % 28 + 1) + str(d)):
+			if int(m["mode"]) == GameMode.Mode.JUMBLE:
+				saw = true
+	_assert(saw, "With a Fruit Shop, daily missions must sometimes ask for Juice Jumble")
+	SaveManager.set_merge_items({Vector2i(3, 3): MergeBoard.BUSH})
+	saw = false
+	for d in range(60):
+		for m in DailyMissions.generate("2027-02-%02d" % (d % 28 + 1) + str(d)):
+			if int(m["mode"]) == GameMode.Mode.JUMBLE:
+				saw = true
+	_assert(not saw, "Without a Fruit Shop, no mission may ask for Juice Jumble")
+	SaveManager.set_merge_items(island)
 
 
 func _test_reset_progress() -> void:
@@ -2586,6 +2643,10 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(MergeBoard.footprint_offset(fs + 1) == Vector2(8.0, 4.0), "The Fruit Counter's centre must sit between its two tiles")
 	SaveManager.set_merge_items({Vector2i(2, 2): fs, Vector2i(5, 5): fs, Vector2i(2, 6): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
+	scene._on_item_tapped(fs, Vector2.ZERO, Vector2i(2, 2))
+	_assert(scene._juice_modal.is_open() and scene._play_item == fs, "Tapping a Fruit Shop must open the play popup for Juice Jumble")
+	_assert(not scene._juice_modal._frenzy_button.visible and scene._juice_modal._body_label.text == Loc.t("fruit.prompt"), "The Fruit Shop popup must offer Juice Jumble only")
+	scene._juice_modal.close()
 	_assert(board._can_merge(board._items[Vector2i(2, 2)], board._items[Vector2i(5, 5)]), "Two Fruit Crates must merge")
 	board._merge(board._items[Vector2i(2, 2)], Vector2i(2, 2), board._items[Vector2i(5, 5)], Vector2i(5, 5))
 	board._save_board()

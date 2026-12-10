@@ -563,6 +563,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.SLASH_SCENE
 		GameMode.Mode.SKEWER:
 			return SceneManager.SKEWER_SCENE
+		GameMode.Mode.JUMBLE:
+			return SceneManager.JUMBLE_SCENE
 	return SceneManager.GAME_SCENE
 
 

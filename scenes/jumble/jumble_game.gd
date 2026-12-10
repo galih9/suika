@@ -5,6 +5,10 @@ extends Control
 ## or more alike. Most squeezes splash juice in from the screen edges (EdgeSplatter, like the
 ## other mini-games), bigger on cascades and Blender blasts. Each level asks for a number of squeezed fruits before the timer runs out;
 ## the run ends when time is up and pays cash like the other mini-games.
+## The first time it's played a short how-to card opens (timer paused); the "?" button opens it
+## again any time.
+## A forest challenge from Merge Mode (SceneManager.forest_challenge with mode JUMBLE) shows its
+## target under the goal bar and settles at the end of the run, like the other mini-games.
 ## Everything is built in code; the .tscn is only the root node.
 
 const TILES := preload("res://assets/match3/fruits.png")
@@ -68,6 +72,14 @@ var _again_button: Button
 var _over_home_button: Button
 var _best_badge: Label
 
+var _help_button: Button
+var _challenge_label: Label
+## Forest challenge ({"cell", "target", "mode"}), empty for a normal run.
+var _challenge := {}
+var _challenge_hit := false
+var _tutorial_layer: Control
+var _tutorial_card: PanelContainer
+
 
 func _ready() -> void:
 	UITheme.apply_to(self)
@@ -77,6 +89,8 @@ func _ready() -> void:
 		at.atlas = TILES
 		at.region = Rect2(float(k) * TILE, 0.0, TILE, TILE)
 		_tile_tex.append(at)
+	if int(SceneManager.forest_challenge.get("mode", -1)) == GameMode.Mode.JUMBLE:
+		_challenge = SceneManager.forest_challenge.duplicate()
 	_build_ui()
 	get_viewport().size_changed.connect(_layout)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
@@ -103,9 +117,16 @@ func start_run(seed_value: int = 0) -> void:
 	_over_layer.visible = false
 	_displayed_score = 0.0
 	_splatter.clear()
+	_challenge_hit = false
+	_challenge_label.visible = not _challenge.is_empty()
+	if not _challenge.is_empty():
+		_challenge_label.text = Loc.t("forest.goal", [UITheme.format_number(int(_challenge["target"]))])
+		_challenge_label.add_theme_color_override("font_color", UITheme.TEXT_DARK)
 	_start_level(1, seed_value)
 	_hint.visible = true
 	_hint.modulate.a = 1.0
+	if not SaveManager.is_jumble_tutorial_seen():
+		open_tutorial()
 
 
 func _start_level(lvl: int, seed_value: int = 0) -> void:
@@ -120,7 +141,7 @@ func _start_level(lvl: int, seed_value: int = 0) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	if _playing and not _over and not _busy:
+	if _playing and not _over and not _busy and not is_tutorial_open():
 		if puzzle.tick(delta):
 			_end_run()
 		_idle += delta
@@ -134,6 +155,11 @@ func _process(delta: float) -> void:
 	else:
 		_displayed_score = float(puzzle.score)
 	_score_label.text = UITheme.format_number(roundi(_displayed_score))
+	if not _challenge.is_empty() and not _challenge_hit and puzzle.score >= int(_challenge["target"]):
+		_challenge_hit = true
+		_challenge_label.text = Loc.t("forest.goal_reached")
+		_challenge_label.add_theme_color_override("font_color", UITheme.GREEN_SHADOW)
+		_punch(_challenge_label)
 	# Blenders glow softly.
 	var glow := 1.0 + 0.25 * (0.5 + 0.5 * sin(_time * 6.0))
 	for c in puzzle.blenders.keys():
@@ -182,6 +208,9 @@ func _build_ui() -> void:
 	_home_button = UITheme.make_icon_button("home")
 	_home_button.pressed.connect(_on_home_pressed)
 	add_child(_home_button)
+	_help_button = UITheme.make_icon_button("question")
+	_help_button.pressed.connect(_on_help_pressed)
+	add_child(_help_button)
 	_level_label = UITheme.make_label("", 30, UITheme.TEXT_DARK, true)
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_level_label)
@@ -201,6 +230,11 @@ func _build_ui() -> void:
 	_goal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_goal_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_goal_back.add_child(_goal_label)
+	_challenge_label = UITheme.make_label("", 26, UITheme.TEXT_DARK, true)
+	_challenge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_challenge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_challenge_label.visible = false
+	add_child(_challenge_label)
 
 	_hint = UITheme.make_label(Loc.t("jumble.hint"), 26, UITheme.TEXT_DARK, true)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -209,6 +243,126 @@ func _build_ui() -> void:
 	add_child(_hint)
 
 	_build_over_card()
+	_build_tutorial()
+
+
+## The how-to card: three steps, each with a little picture made from the game's own tiles.
+func _build_tutorial() -> void:
+	_tutorial_layer = Control.new()
+	_tutorial_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_tutorial_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.06, 0.04, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_layer.add_child(center)
+	_tutorial_card = PanelContainer.new()
+	_tutorial_card.custom_minimum_size = Vector2(620.0, 0.0)
+	_tutorial_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, 28, 24, 9))
+	center.add_child(_tutorial_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 18)
+	_tutorial_card.add_child(col)
+	var title := UITheme.make_label(Loc.t("jumble.tut_title"), 44, Color.WHITE, true, 14, UITheme.ORANGE_SHADOW)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	var pic := Vector2(56.0, 56.0)
+	# 1. Swap: two fruits with arrows both ways.
+	var swap_pic := HBoxContainer.new()
+	swap_pic.add_theme_constant_override("separation", 0)
+	swap_pic.add_child(_pic(_tile_tex[6], pic))
+	swap_pic.add_child(_arrow(PI))
+	swap_pic.add_child(_arrow(0.0))
+	swap_pic.add_child(_pic(_tile_tex[2], pic))
+	col.add_child(_tutorial_row(swap_pic, Loc.t("jumble.tut_1")))
+	# 2. Squeeze: three alike in a row.
+	var line_pic := HBoxContainer.new()
+	line_pic.add_theme_constant_override("separation", 0)
+	for i in range(3):
+		line_pic.add_child(_pic(_tile_tex[8], pic))
+	col.add_child(_tutorial_row(line_pic, Loc.t("jumble.tut_2")))
+	# 3. Blender: a starred tile.
+	var blender_pic := _pic(_tile_tex[14], Vector2(72.0, 72.0))
+	var star := PixelIcons.make_rect("star", 27.0, Color.WHITE)
+	star.size = Vector2(27.0, 27.0)
+	star.position = Vector2(42.0, 42.0)
+	blender_pic.add_child(star)
+	col.add_child(_tutorial_row(blender_pic, Loc.t("jumble.tut_3")))
+
+	var ok := Button.new()
+	ok.custom_minimum_size = Vector2(0.0, 90.0)
+	UITheme.style_primary_button(ok)
+	UITheme.set_button_content(ok, "play", Loc.t("jumble.tut_ok"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	ok.pressed.connect(close_tutorial)
+	col.add_child(ok)
+	_tutorial_layer.visible = false
+
+
+func _tutorial_row(picture: Control, text: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	var holder := CenterContainer.new()
+	holder.custom_minimum_size = Vector2(200.0, 0.0)
+	holder.add_child(picture)
+	row.add_child(holder)
+	var lbl := UITheme.make_label(text, 26, UITheme.TEXT_DARK, true)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(lbl)
+	return row
+
+
+func _pic(tex: Texture2D, px_size: Vector2) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = px_size
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return t
+
+
+## A small orange arrow (the play triangle), turned by angle, in a plain holder because
+## containers reset their children's rotation.
+func _arrow(angle: float) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(24.0, 24.0)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var r := PixelIcons.make_rect("play", 24.0, UITheme.ORANGE)
+	r.size = Vector2(24.0, 24.0)
+	r.pivot_offset = Vector2(12.0, 12.0)
+	r.rotation = angle
+	holder.add_child(r)
+	return holder
+
+
+func open_tutorial() -> void:
+	_select(Vector2i(-1, -1))
+	_tutorial_layer.visible = true
+	_tutorial_card.pivot_offset = _tutorial_card.size * 0.5
+	_tutorial_card.scale = Vector2(0.8, 0.8)
+	_tutorial_card.create_tween().tween_property(_tutorial_card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func close_tutorial() -> void:
+	AudioManager.play_click()
+	_tutorial_layer.visible = false
+	SaveManager.set_jumble_tutorial_seen(true)
+
+
+func is_tutorial_open() -> bool:
+	return _tutorial_layer != null and _tutorial_layer.visible
+
+
+func _on_help_pressed() -> void:
+	AudioManager.play_click()
+	if not _over:
+		open_tutorial()
 
 
 func _bar_back() -> Panel:
@@ -274,6 +428,7 @@ func _layout() -> void:
 	var top := UITheme.get_safe_top(vp) + AdManager.get_banner_height_in_viewport(vp) + 20.0
 	var bottom := UITheme.get_safe_bottom(vp) + 20.0
 	_home_button.position = Vector2(24.0, top)
+	_help_button.position = Vector2(116.0, top)
 	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
 	_level_label.size = Vector2(200.0, 40.0)
 	_score_label.position = Vector2(size_vp.x * 0.5 - 160.0, top - 6.0)
@@ -284,7 +439,9 @@ func _layout() -> void:
 	_goal_back.size = Vector2(size_vp.x - 80.0, 40.0)
 	_goal_label.position = Vector2.ZERO
 	_goal_label.size = _goal_back.size
-	_hud_bottom = top + 200.0
+	_challenge_label.position = Vector2(40.0, top + 186.0)
+	_challenge_label.size = Vector2(size_vp.x - 80.0, 36.0)
+	_hud_bottom = top + (236.0 if _challenge_label.visible else 200.0)
 	_hint.position = Vector2(40.0, size_vp.y - bottom - 90.0)
 	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
 
@@ -410,7 +567,7 @@ func cell_at(point: Vector2) -> Vector2i:
 
 
 func _on_board_input(event: InputEvent) -> void:
-	if not _playing or _over or _busy:
+	if not _playing or _over or _busy or is_tutorial_open():
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var e := event as InputEventMouseButton
@@ -684,6 +841,12 @@ func _end_run() -> void:
 		Loc.t("jumble.reached", [puzzle.level]),
 		Loc.t("game.cash_earned", [UITheme.format_number(cash)]),
 	]
+	var challenge_line := _resolve_challenge(score)
+	if not challenge_line.is_empty():
+		lines.append(challenge_line)
+	DailyMissions.record_run(GameMode.Mode.JUMBLE, score)
+	for text in DailyMissions.take_completed():
+		lines.append(Loc.t("missions.done_line", [text]))
 	_best_badge.visible = best
 	_over_score.text = UITheme.format_number(score)
 	_over_info.text = "\n".join(lines) + "\n" + Loc.t("game.final_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.JUMBLE))])
@@ -691,6 +854,22 @@ func _end_run() -> void:
 	_over_card.pivot_offset = _over_card.size * 0.5
 	_over_card.scale = Vector2(0.7, 0.7)
 	_over_card.create_tween().tween_property(_over_card, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Settles a forest challenge at the end of the run: a win clears the forest and pays the bonus.
+## Returns the summary line ("" for a normal run).
+func _resolve_challenge(final_score: int) -> String:
+	if _challenge.is_empty():
+		return ""
+	var target := int(_challenge["target"])
+	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
+	var won := final_score >= target
+	SceneManager.forest_challenge = {}
+	SceneManager.forest_result = {"won": won, "bonus": bonus}
+	_challenge = {}
+	if won:
+		return Loc.t("forest.result_won", [UITheme.format_number(bonus)])
+	return Loc.t("forest.result_lost", [UITheme.format_number(target)])
 
 
 func is_over() -> bool:

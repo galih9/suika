@@ -30,10 +30,10 @@ static func get_display_name(mode: Mode) -> String:
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
-## "Skewer Sizzle").
+## "Skewer Sizzle", "Juice Jumble").
 static func get_minigame_name(mode: int) -> String:
-	if mode == Mode.SKEWER:
-		return Loc.t("minigame.4")
+	if mode == Mode.SKEWER or mode == Mode.JUMBLE:
+		return Loc.t("minigame.%d" % mode)
 	return Loc.t("minigame.%d" % clampi(mode, 0, 2))
 
 
