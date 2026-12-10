@@ -88,7 +88,7 @@ static func _blank(w: int, h: int) -> Image:
 
 
 ## Outlines every opaque pixel that touches a transparent one in a darker shade of its own
-## colour (a soft, coloured outline instead of black).
+## colour (used for the grill pot).
 static func _outline(img: Image, amount := 0.55) -> void:
 	var src := img.duplicate() as Image
 	for y in range(img.get_height()):
@@ -104,15 +104,49 @@ static func _outline(img: Image, amount := 0.55) -> void:
 					break
 
 
-## Light from the top left: returns light, mid or dark by where (dx, dy) sits from a shape's
-## centre, relative to its size r.
-static func _shade(dx: float, dy: float, r: float, light: Color, mid: Color, dark: Color) -> Color:
-	var s := (dx + dy) / maxf(r, 0.001)
-	if s < -0.75:
-		return light
-	if s > 0.7:
-		return dark
-	return mid
+# --- Food pieces ---------------------------------------------------------------------------------
+# Cartoon style: chunky flat shapes that fill the piece, a light rim on the top-left edges and a
+# shadow rim on the bottom-right (see _cel), one bold dark outline around everything (see _ink),
+# and a white shine. Shapes stay inside pixels 1..14 so the outline fits.
+
+const INK := Color("#3A1E16")
+const SHINE := Color("#FFFFFF")
+
+
+static func _transparent(src: Image, x: int, y: int) -> bool:
+	return x < 0 or y < 0 or x >= src.get_width() or y >= src.get_height() or src.get_pixel(x, y).a < 0.5
+
+
+## Cel shading: lightens pixels on the shape's top-left edges and darkens its bottom-right ones.
+static func _cel(img: Image) -> void:
+	var src := img.duplicate() as Image
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var c := src.get_pixel(x, y)
+			if c.a < 0.5:
+				continue
+			if _transparent(src, x + 1, y + 1) or _transparent(src, x, y + 2) or _transparent(src, x + 2, y):
+				img.set_pixel(x, y, c.darkened(0.22))
+			elif _transparent(src, x - 1, y - 1) or _transparent(src, x, y - 1):
+				img.set_pixel(x, y, c.lightened(0.22))
+
+
+## A bold dark outline drawn just outside the shape.
+static func _ink(img: Image) -> void:
+	var src := img.duplicate() as Image
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			if not _transparent(src, x, y):
+				continue
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if not _transparent(src, x + o.x, y + o.y):
+					img.set_pixel(x, y, INK)
+					break
+
+
+static func _dots(img: Image, pts: Array, c: Color) -> void:
+	for p in pts:
+		img.set_pixel(p.x, p.y, c)
 
 
 static func _in_ellipse(x: float, y: float, cx: float, cy: float, rx: float, ry: float) -> bool:
@@ -128,6 +162,7 @@ func _piece(food: String) -> Image:
 			_draw_shrimp(img)
 		"lobster":
 			_draw_lobster(img)
+			return img  # Drawn pixel by pixel, outline included.
 		"fish":
 			_draw_fish(img)
 		"sausage":
@@ -138,66 +173,71 @@ func _piece(food: String) -> Image:
 			_draw_pepper(img)
 		"cucumber":
 			_draw_cucumber(img)
+	_cel(img)
+	_ink(img)
+	_shine(img, food)
 	return img
 
 
-## Curled shrimp: a thick C of pink-orange segments with pale stripes, open to the right, and
-## a fanned tail at the bottom end.
+## White shine marks, added last so they stay bright.
+static func _shine(img: Image, food: String) -> void:
+	match food:
+		"shrimp":
+			_dots(img, [Vector2i(3, 5), Vector2i(3, 6), Vector2i(4, 4)], SHINE)
+		"fish":
+			_dots(img, [Vector2i(5, 4), Vector2i(6, 4), Vector2i(7, 4)], SHINE)
+		"sausage":
+			_dots(img, [Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5)], SHINE)
+		"broccoli":
+			_dots(img, [Vector2i(6, 2), Vector2i(7, 2)], SHINE)
+		"pepper":
+			_dots(img, [Vector2i(3, 6), Vector2i(3, 7), Vector2i(4, 5)], SHINE)
+		"cucumber":
+			_dots(img, [Vector2i(4, 4), Vector2i(5, 3), Vector2i(3, 5)], SHINE)
+
+
+## Curled shrimp: a fat C of pink-orange shell with pale bands, open to the right, a fanned
+## tail at its lower end and a little eye at the top end.
 func _draw_shrimp(img: Image) -> void:
-	var light := Color("#FFB59A")
-	var mid := Color("#FF8A65")
-	var dark := Color("#E0603F")
-	var stripe := Color("#FFE0D2")
-	var c := Vector2(8.0, 7.5)
+	var shell := Color("#FF8A65")
+	var band := Color("#FFD3C0")
+	var c := Vector2(7.5, 7.0)
 	for y in range(PIECE):
 		for x in range(PIECE):
 			var d := Vector2(float(x) + 0.5, float(y) + 0.5) - c
 			var r := d.length()
 			var ang := rad_to_deg(atan2(d.y, d.x))  # 0 = right, 90 = down
-			if r < 2.2 or r > 6.6:
+			if r < 2.0 or r > 6.3 or (ang > -30.0 and ang < 45.0):
 				continue
-			if ang > -40.0 and ang < 55.0:
-				continue
-			# Thinner towards the tail (bottom end of the C).
-			if ang > 55.0 and ang < 110.0 and r < 3.4:
-				continue
-			var col := _shade(d.x, d.y, 6.0, light, mid, dark)
-			if r > 3.2 and posmod(int(floor((ang + 180.0) / 38.0)), 2) == 0 and r < 5.8:
-				col = stripe if col != dark else mid
-			img.set_pixel(x, y, col)
-	# Tail fan, hanging off the lower end.
-	var tail := [Vector2i(11, 11), Vector2i(12, 11), Vector2i(13, 10), Vector2i(12, 12), Vector2i(13, 12), Vector2i(14, 12), Vector2i(13, 13), Vector2i(14, 11), Vector2i(11, 12)]
-	for p in tail:
-		img.set_pixel(p.x, p.y, Color("#E8503A"))
-	img.set_pixel(13, 11, Color("#FF7A55"))
-	# Head end: a dark eye dot.
-	img.set_pixel(12, 3, Color("#3A1A14"))
-	_outline(img)
+			img.set_pixel(x, y, band if posmod(int(floor((ang + 200.0) / 45.0)), 2) == 0 else shell)
+	# Tail fan off the lower end.
+	for p in [Vector2i(11, 11), Vector2i(12, 11), Vector2i(12, 10), Vector2i(13, 10), Vector2i(11, 12), Vector2i(12, 12), Vector2i(13, 12), Vector2i(13, 11), Vector2i(12, 13), Vector2i(13, 13)]:
+		img.set_pixel(p.x, p.y, Color("#F0603F"))
 
 
 ## Small red lobster, drawn pixel by pixel: two open claws held up, eyes, a segmented tail.
 const LOBSTER_MAP := [
 	".oo.oo....oo.oo.",
-	"oLMoLMo..oLMoMDo",
-	"oLMMMMo..oMMMMDo",
+	"oLwoLMo..oLwoMDo",
+	"oLMMMMo..oLMMMDo",
 	"oMMMMDo..oMMMMDo",
 	".oMMDo....oMMDo.",
-	"..oDDo....oDDo..",
-	"...oDDooooDDo...",
-	"....oMLMMMMo....",
-	"....oLEMMEMo....",
-	"....oLMMMMDo....",
-	".....oDDDDo.....",
-	".....oMMMDo.....",
-	".....oDDDDo.....",
-	".....oMMMDo.....",
-	"....oMDDDDMo....",
-	"....oooooooo....",
+	"..oDDoooooooDDo.",
+	"...ooLLMMMMMoo..",
+	"...oLwLMMMMMDo..",
+	"...oLMEMMMEMDo..",
+	"...oLMMMMMMMDo..",
+	"....oDDDDDDDo...",
+	"....oLMMMMMDo...",
+	"....oDDDDDDDo...",
+	".....oLMMMDo....",
+	"....oMMDoDMMo...",
+	"....ooooooooo...",
 ]
 
 
 func _draw_lobster(img: Image) -> void:
-	var pal := {"o": Color("#6A1414"), "L": Color("#FF7A6E"), "M": Color("#E8423F"), "D": Color("#B02A2A"), "E": Color("#1E1210")}
+	var pal := {"o": INK, "L": Color("#FF7A6E"), "M": Color("#E8423F"), "D": Color("#B02A2A"), "E": INK, "w": SHINE}
 	for y in range(LOBSTER_MAP.size()):
 		var row: String = LOBSTER_MAP[y]
 		for x in range(row.length()):
@@ -205,149 +245,99 @@ func _draw_lobster(img: Image) -> void:
 				img.set_pixel(x, y, pal[row[x]])
 
 
-## Big red fish: a plump body with a pale belly, a forked tail, a fin, an eye and grill marks.
+## Big red fish: a plump body with a pale belly, a forked tail, a big cartoon eye and one bold
+## grill mark.
 func _draw_fish(img: Image) -> void:
-	var light := Color("#FF6F5E")
-	var mid := Color("#E23B36")
-	var dark := Color("#A82828")
+	var body := Color("#E8423F")
 	var belly := Color("#FFC2B0")
 	for y in range(PIECE):
 		for x in range(PIECE):
 			var fx := float(x) + 0.5
 			var fy := float(y) + 0.5
 			var col := Color(0, 0, 0, 0)
-			if _in_ellipse(fx, fy, 6.5, 8.0, 5.8, 4.4):
-				col = _shade(fx - 6.5, fy - 8.0, 4.5, light, mid, dark)
-				if fy > 9.6 and fx < 10.0:
-					col = belly
-				# Two grill marks across the side.
-				var g := fx + fy * 0.6
-				if (absf(g - 12.6) < 0.6 or absf(g - 16.4) < 0.6) and fy < 10.5:
-					col = Color("#6A2418")
-			# Forked tail on the right.
-			var tx := fx - 11.5
-			if tx > 0.0 and tx < 4.2 and absf(fy - 8.0) < 0.6 + tx * 0.9 and not (tx > 2.6 and absf(fy - 8.0) < 1.2):
-				col = mid if absf(fy - 8.0) < 1.8 else dark
-			# Top fin.
-			if fy > 2.5 and fy < 4.5 and fx > 5.0 and fx < 9.0 - (4.5 - fy):
-				col = dark
+			if _in_ellipse(fx, fy, 6.5, 7.5, 5.6, 4.6):
+				col = belly if fy > 9.4 and fx < 10.0 else body
+				if absf(fx + fy * 0.7 - 15.0) < 0.6 and fy < 9.5 and fy > 4.0:
+					col = Color("#8E2A20")
+			var tx := fx - 11.0
+			if tx > 0.0 and tx < 3.8 and absf(fy - 7.5) < 0.5 + tx * 1.0:
+				col = body
 			if col.a > 0.0:
 				img.set_pixel(x, y, col)
-	img.set_pixel(3, 7, Color.WHITE)
-	img.set_pixel(3, 6, Color.WHITE)
-	img.set_pixel(4, 7, Color("#1E1210"))
-	_outline(img)
+	_cel(img)
+	# Big eye: white with a dark pupil (after shading so it stays clean).
+	_dots(img, [Vector2i(3, 6), Vector2i(4, 6), Vector2i(3, 7)], SHINE)
+	_dots(img, [Vector2i(4, 7)], INK)
 
 
-## Sausage chunk: a rounded log with a shine along the top and dark grill marks.
+## Sausage: a fat rounded log with two bold grill marks.
 func _draw_sausage(img: Image) -> void:
-	var light := Color("#E89070")
-	var mid := Color("#C0603E")
-	var dark := Color("#8E3E26")
+	var skin := Color("#D0663E")
+	var mark := Color("#7A3018")
 	for y in range(PIECE):
 		for x in range(PIECE):
 			var fx := float(x) + 0.5
 			var fy := float(y) + 0.5
-			# Capsule: a box with round ends.
-			var px := clampf(fx, 4.5, 11.5)
-			if Vector2(fx - px, fy - 8.0).length() > 4.2:
+			var px := clampf(fx, 4.6, 10.4)
+			if Vector2(fx - px, fy - 7.5).length() > 3.7:
 				continue
-			var col := mid
-			if fy < 6.2:
-				col = light
-			elif fy > 10.2:
-				col = dark
-			var g := fx - fy * 0.5
-			if absf(g - 2.6) < 0.55 or absf(g - 6.6) < 0.55 or absf(g - 10.6) < 0.55:
-				if fy > 5.0 and fy < 11.0:
-					col = Color("#5A2414")
+			var col := skin
+			var g := fx - fy * 0.6
+			if (absf(g - 1.0) < 0.6 or absf(g - 4.6) < 0.6 or absf(g - 8.2) < 0.6) and fy > 5.0 and fy < 10.5:
+				col = mark
 			img.set_pixel(x, y, col)
-	img.set_pixel(5, 5, Color("#FFC8B0"))
-	img.set_pixel(6, 5, Color("#FFC8B0"))
-	_outline(img)
 
 
-## Broccoli: a bumpy floret of three clumps on a pale stalk.
+## Broccoli: a big puffy floret of three clumps on a thick pale stalk.
 func _draw_broccoli(img: Image) -> void:
-	var light := Color("#7ED35E")
-	var mid := Color("#4CAF3A")
-	var dark := Color("#2E7A32")
-	var stem := Color("#C8E68E")
-	var stem_dark := Color("#9CC46A")
+	var head := Color("#4CAF3A")
+	var stem := Color("#BFE08A")
 	for y in range(PIECE):
 		for x in range(PIECE):
 			var fx := float(x) + 0.5
 			var fy := float(y) + 0.5
 			var col := Color(0, 0, 0, 0)
-			if fy > 8.5 and fy < 15.0 and absf(fx - 8.0) < 1.8 + (fy - 8.5) * 0.05:
-				col = stem if fx < 8.5 else stem_dark
-			for blob in [Vector3(4.6, 7.0, 3.4), Vector3(11.4, 7.0, 3.4), Vector3(8.0, 4.8, 4.2)]:
+			if fy > 8.0 and fy < 14.5 and absf(fx - 7.5) < 2.0:
+				col = stem
+			for blob in [Vector3(4.3, 6.5, 3.2), Vector3(10.7, 6.5, 3.2), Vector3(7.5, 4.6, 3.6)]:
 				if Vector2(fx - blob.x, fy - blob.y).length() <= blob.z:
-					col = _shade(fx - blob.x, fy - blob.y, blob.z, light, mid, dark)
+					col = head
 			if col.a > 0.0:
 				img.set_pixel(x, y, col)
-	# Little bud dots.
-	for p in [Vector2i(6, 3), Vector2i(9, 2), Vector2i(3, 6), Vector2i(12, 5), Vector2i(8, 6), Vector2i(5, 8), Vector2i(11, 8)]:
-		img.set_pixel(p.x, p.y, Color("#A8E67C") if (p.x + p.y) % 2 == 0 else dark)
-	_outline(img)
 
 
-## Green pepper: a small glossy bell pepper with three lobes at the bottom and a stalk on top.
+## Green pepper: a chunky glossy bell pepper with three lobes and a short stalk.
 func _draw_pepper(img: Image) -> void:
-	var light := Color("#6CCB4A")
-	var mid := Color("#3E9A3A")
-	var dark := Color("#2A6E2A")
+	var skin := Color("#43A83A")
 	for y in range(PIECE):
 		for x in range(PIECE):
 			var fx := float(x) + 0.5
 			var fy := float(y) + 0.5
-			var col := Color(0, 0, 0, 0)
-			for lobe in [Vector2(4.8, 9.0), Vector2(11.2, 9.0), Vector2(8.0, 9.6)]:
-				if fy > 3.4 and _in_ellipse(fx, fy, lobe.x, lobe.y, 3.1, 5.4):
-					col = _shade(fx - lobe.x, fy - lobe.y, 3.6, light, mid, dark)
-			# Creases between the lobes.
-			if col.a > 0.0 and fy > 9.0 and (absf(fx - 6.4) < 0.5 or absf(fx - 9.6) < 0.5):
-				col = dark
-			if col.a > 0.0:
-				img.set_pixel(x, y, col)
-	# Stalk: a little cap and a bent stem.
-	for p in [Vector2i(6, 3), Vector2i(7, 3), Vector2i(8, 3), Vector2i(9, 3), Vector2i(7, 2), Vector2i(8, 2), Vector2i(8, 1), Vector2i(9, 0)]:
-		img.set_pixel(p.x, p.y, Color("#7A9A3A") if p.y < 3 else Color("#2E5A24"))
-	# Shine on the left lobe.
-	for p in [Vector2i(3, 6), Vector2i(3, 7), Vector2i(3, 8), Vector2i(4, 5)]:
-		img.set_pixel(p.x, p.y, Color("#E8FFD8"))
-	_outline(img)
+			var inside := false
+			for lobe in [Vector2(4.6, 8.6), Vector2(10.4, 8.6), Vector2(7.5, 9.0)]:
+				if fy > 3.5 and _in_ellipse(fx, fy, lobe.x, lobe.y, 3.4, 5.2):
+					inside = true
+			if inside:
+				img.set_pixel(x, y, skin)
+	# Stalk.
+	_dots(img, [Vector2i(7, 3), Vector2i(8, 3), Vector2i(7, 2), Vector2i(8, 2), Vector2i(8, 1)], Color("#6E8E2E"))
 
 
-## Cucumber slice, seen face on: a dark green rind, pale flesh and a ring of seeds.
+## Cucumber slice, face on: a thick dark green rind, pale flesh and a lighter middle.
 func _draw_cucumber(img: Image) -> void:
-	var rind := Color("#2E7A32")
-	var flesh := Color("#C8EC8E")
-	var flesh_edge := Color("#9ED46A")
-	var core := Color("#9ACB66")
-	var seed := Color("#F4F8D8")
 	for y in range(PIECE):
 		for x in range(PIECE):
-			var d := Vector2(float(x) + 0.5 - 8.0, float(y) + 0.5 - 8.0)
-			var r := d.length()
-			if r > 6.8:
+			var r := Vector2(float(x) + 0.5 - 7.5, float(y) + 0.5 - 7.5).length()
+			if r > 6.5:
 				continue
-			var col := flesh
-			if r > 5.6:
-				col = rind
-			elif r > 4.6:
-				col = flesh_edge
-			elif r < 4.3 and r > 2.4:
-				col = core
+			var col := Color("#C8EC8E")
+			if r > 5.0:
+				col = Color("#3E9A3A")
+			elif r < 2.2:
+				col = Color("#E6F8C0")
 			img.set_pixel(x, y, col)
-	for k in range(6):
-		var a := TAU * float(k) / 6.0 + 0.3
-		var p := Vector2(8.0, 8.0) + Vector2(cos(a), sin(a)) * 3.4
-		img.set_pixel(floori(p.x), floori(p.y), seed)
-		img.set_pixel(floori(p.x), floori(p.y) + 1, seed.darkened(0.2))
-	img.set_pixel(5, 4, Color("#F2FFE0"))
-	img.set_pixel(4, 5, Color("#F2FFE0"))
-	_outline(img, 0.35)
+	# Seeds: three pale dots around the middle.
+	_dots(img, [Vector2i(7, 4), Vector2i(10, 9), Vector2i(4, 9)], Color("#9CCB64"))
 
 
 ## Bare wooden skewer, standing up: a two-tone stick (columns 7-8) with a dark edge either side,
