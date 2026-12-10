@@ -75,6 +75,9 @@ func _init() -> void:
 	_save(_make_lantern(), "lantern.png")
 	_save(_make_bamboo(), "bamboo.png")
 	_save(_make_grill(), "grill.png")
+	_save(_make_fruit_1(), "fruit_1.png")
+	_save(_make_fruit_2(), "fruit_2.png")
+	_save(_make_fruit_3(), "fruit_3.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
@@ -1847,4 +1850,180 @@ func _make_grill() -> Image:
 			if roofs.any(func(c: Color) -> bool: return under.is_equal_approx(c)):
 				continue
 			img.set_pixel(x, y, under.lerp(Color.WHITE, 0.5) if under.a > 0.5 else Color(1, 1, 1, 0.5))
+	return img
+
+
+# --- Fruit Shop (production line: 1x1 crate, 2x1 counter, 2x2 stall) ----------------------------
+# Customers stand in front of each tier (MergeCustomers.FRUIT_SPOTS). Fruit is drawn as chunky
+# 3x3 rounds with a light top-left pixel, heaped back to front so the pile reads as a mound.
+
+const FRUIT_MIX: Array[Color] = [Color("#E8423F"), Color("#FF9A2E"), Color("#FFD84A"), Color("#8CD14A"), Color("#B76CE0"), Color("#FF8DB5")]
+const CRATE_TOP := Color("#7A4A2A")
+const CRATE_SLAT := Color("#8A5A36")
+const AWNING_GREEN := Color("#5CBF4A")
+const AWNING_GREEN_D := Color("#3E9A3A")
+
+
+## Canvas for an item covering tw x th tiles: 16 px wide per tile of tw + th, the footprint centre
+## a quarter of the width above the bottom edge (matches MergeBoard.item_anchor()).
+func _footprint_canvas(tw: int, th: int, h: int) -> Image:
+	var w := 16 * (tw + th)
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(float(w) * 0.5, float(h) - float(w) * 0.25)
+	return img
+
+
+## One round fruit centred at screen point pt.
+func _fruit_dot(img: Image, pt: Vector2, col: Color) -> void:
+	var x := floori(pt.x)
+	var y := floori(pt.y)
+	_rect(img, x - 1, y - 2, x + 1, y, col)
+	_put(img, x - 2, y - 1, col)
+	_put(img, x + 2, y - 1, col.darkened(0.2))
+	_put(img, x + 1, y, col.darkened(0.2))
+	_put(img, x - 1, y - 2, col.lightened(0.45))
+
+
+## A heap of mixed fruit on a rectangle centred on (u, v) at height z, ex by ey units: fruit every
+## `step` units, drawn back to front, piled higher towards the middle.
+func _fruit_heap(img: Image, u: float, v: float, z: float, ex: float, ey: float, step := 2.0, seed := 0) -> void:
+	var pts: Array = []
+	var a := -ex * 0.5 + step * 0.5
+	while a <= ex * 0.5 - step * 0.4:
+		var b := -ey * 0.5 + step * 0.5
+		while b <= ey * 0.5 - step * 0.4:
+			pts.append(Vector2(a, b))
+			b += step
+		a += step
+	pts.sort_custom(func(p: Vector2, q: Vector2) -> bool: return p.x + p.y < q.x + q.y)
+	var i := seed
+	for p in pts:
+		var mid := 1.0 - maxf(absf(p.x) / maxf(ex * 0.5, 0.1), absf(p.y) / maxf(ey * 0.5, 0.1))
+		_fruit_dot(img, _p(u + p.x, v + p.y, z + 1.0 + 3.0 * mid), FRUIT_MIX[(i * 7 + 3) % FRUIT_MIX.size()])
+		i += 1
+
+
+## A wooden crate with slats on both visible faces, heaped with fruit.
+func _fruit_crate(img: Image, u: float, v: float, z: float, ex: float, ey: float, h: int, seed := 0, step := 2.0) -> void:
+	_box(img, u, v, z, ex, ey, h, CRATE_TOP, WOOD_L, WOOD_R)
+	for k in range(1, 3):
+		var zz := int(z) + k * h / 3
+		_face(img, true, v + ey * 0.5, u - ex * 0.5, u + ex * 0.5, zz, zz, CRATE_SLAT)
+		_face(img, false, u + ex * 0.5, v - ey * 0.5, v + ey * 0.5, zz, zz, Color("#7A4A2A"))
+	_fruit_heap(img, u, v, z + float(h) - 2.0, ex - 0.5, ey - 0.5, step, seed)
+
+
+## A little price card on a stick, standing at (u, v) from height z.
+func _price_card(img: Image, u: float, v: float, z: float) -> void:
+	var p := _p(u, v, z)
+	var x := floori(p.x)
+	var y := floori(p.y)
+	_rect(img, x, y - 4, x, y, Color("#8A5A36"))
+	_rect(img, x - 2, y - 9, x + 2, y - 5, Color("#FFF4E8"))
+	_rect(img, x - 1, y - 7, x + 1, y - 7, Color("#E8423F"))
+
+
+## Level 1: a table-sized wooden crate heaped with fruit, with a price card in it.
+func _make_fruit_1() -> Image:
+	var img := _footprint_canvas(1, 1, 46)
+	_fruit_crate(img, 0.0, 0.0, 0.0, 12.0, 12.0, 11)
+	_price_card(img, 3.5, -3.5, 13.0)
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+## Level 2: a long table (2 tiles along u) with a glass display case of fruit on it.
+func _make_fruit_2() -> Image:
+	var img := _footprint_canvas(2, 1, 54)
+	# Back legs, the table top with a green trim, then the front legs.
+	_post(img, -7.0, -2.8, 0.0, 10.0)
+	_post(img, 7.0, -2.8, 0.0, 10.0)
+	_post(img, -7.0, 2.8, 0.0, 10.0)
+	_box(img, 0.0, 0.0, 10.0, 15.5, 7.0, 3, WOOD_TOP, WOOD_L, WOOD_R)
+	_face(img, true, 3.5, -7.75, 7.75, 11, 11, AWNING_GREEN)
+	_face(img, false, 7.75, -3.5, 3.5, 11, 11, AWNING_GREEN_D)
+	_post(img, 7.0, 2.8, 0.0, 10.0)
+	# Glass case: pale glass with rows of fruit showing through its long front face.
+	_box(img, 0.0, -0.3, 13.0, 13.0, 5.0, 9, Color("#D8F1FB"), GLASS, GLASS_DARK)
+	for row in range(2):
+		var zz := 15.0 + float(row) * 4.0
+		var k := 0
+		var a := -5.5 + float(row) * 1.0
+		while a <= 5.5:
+			var col: Color = FRUIT_MIX[(k + row * 3) % FRUIT_MIX.size()]
+			_fruit_dot(img, _p(a, 2.2, zz), col.lerp(GLASS, 0.1))
+			a += 2.0
+			k += 1
+	# Shelf line, a white rim along the top and bottom edges, and two glints on the glass.
+	_face(img, true, 2.2, -6.5, 6.5, 17, 17, GLASS_DARK)
+	_face(img, true, 2.2, -6.5, 6.5, 13, 13, Color.WHITE)
+	_face(img, true, 2.2, -6.5, 6.5, 21, 21, Color.WHITE)
+	_face(img, false, 6.5, -2.8, 2.2, 21, 21, Color("#E6EEF2"))
+	for g in [-4.0, 2.5]:
+		for t in range(3):
+			var q := _p(g + float(t) * 0.5, 2.2, 19.0 - float(t))
+			_put(img, floori(q.x), floori(q.y), Color.WHITE)
+	# A few loose fruits on top of the case.
+	_fruit_dot(img, _p(-3.0, -0.3, 23.0), FRUIT_MIX[0])
+	_fruit_dot(img, _p(-1.0, 0.5, 23.0), FRUIT_MIX[2])
+	_price_card(img, 4.5, -0.5, 22.0)
+	_outline(img, JUICE_OUTLINE)
+	return img
+
+
+## Level 3: a fruit stall. A counter along the back holds three crates of fruit, under a green
+## and white striped awning on four posts with a scalloped front edge and a fruit sign on top.
+## Customers stand on the open front half (MergeCustomers.FRUIT_SPOTS).
+func _make_fruit_3() -> Image:
+	var img := _footprint_canvas(2, 2, 98)
+	# A flat stone floor.
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 1, Color("#D9CBB2"), Color("#BFAF94"), Color("#A3937A"), func(u: float, v: float) -> Color:
+		return Color("#C9BA9F") if posmod(floori(u + 0.5), 5) == 0 or posmod(floori(v + 0.5), 5) == 0 else Color("#D9CBB2")
+	)
+	# Back posts, the counter (green band on both faces), then the fruit crates on it.
+	_post(img, -7.2, -6.6, 1.0, 40.0)
+	_post(img, 7.2, -6.6, 1.0, 40.0)
+	_box(img, 0.0, -3.0, 1.0, 15.0, 6.5, 10, WOOD_TOP, WOOD_L, WOOD_R)
+	_face(img, true, 0.25, -7.5, 7.5, 7, 8, AWNING_GREEN)
+	_face(img, false, 7.5, -6.25, 0.25, 7, 8, AWNING_GREEN_D)
+	# A wooden riser at the back of the counter with three crates on it, a low tray in front.
+	_box(img, 0.0, -5.0, 11.0, 15.0, 2.5, 5, WOOD_TOP, WOOD_L, WOOD_R)
+	_fruit_crate(img, -5.0, -5.0, 16.0, 4.5, 3.0, 3, 0, 1.5)
+	_fruit_crate(img, 0.0, -5.0, 16.0, 4.5, 3.0, 3, 2, 1.5)
+	_fruit_crate(img, 5.0, -5.0, 16.0, 4.5, 3.0, 3, 4, 1.5)
+	_fruit_crate(img, -3.75, -1.75, 11.0, 7.0, 3.5, 2, 1, 1.5)
+	_fruit_crate(img, 3.75, -1.75, 11.0, 7.0, 3.5, 2, 5, 1.5)
+	# Front posts, the striped awning, its scalloped edge and a hanging banana bunch.
+	_post(img, -7.2, 0.4, 1.0, 40.0)
+	_post(img, 7.2, 0.4, 1.0, 40.0)
+	_box(img, 0.0, -3.1, 40.0, 17.0, 10.0, 3, CLOTH, CLOTH_L, CLOTH_R, func(u: float, _v: float) -> Color:
+		return AWNING_GREEN if posmod(floori(u + 8.5), 4) < 2 else CLOTH
+	)
+	var a := -8.5
+	while a < 8.5:
+		var stripe := posmod(floori(a + 8.5), 4) < 2
+		_face(img, true, 1.9, a, a + 0.75, 37, 39, AWNING_GREEN if stripe else CLOTH_L)
+		_face(img, true, 1.9, a + 1.0, a + 1.5, 38, 39, AWNING_GREEN if stripe else CLOTH_L)
+		a += 2.0
+	var hook := _p(3.5, 1.9, 37.0)
+	var hx := floori(hook.x)
+	var hy := floori(hook.y)
+	_rect(img, hx, hy, hx, hy + 2, Color("#5A3420"))
+	for k in range(4):
+		_rect(img, hx - 2 + k, hy + 3, hx - 2 + k, hy + 7 - absi(k - 1), Color("#FFD84A"))
+	_put(img, hx - 2, hy + 7, Color("#E0B020"))
+	_put(img, hx + 1, hy + 5, Color("#E0B020"))
+	# Sign on top of the awning: a wooden board with a cream panel and a big red apple.
+	_box(img, 0.0, -4.0, 43.0, 10.0, 1.5, 10, WOOD_TOP, WOOD_L, WOOD_R)
+	_face(img, true, -3.25, -4.0, 4.0, 45, 51, Color("#F6EEDF"))
+	var s := _p(0.0, -3.25, 48.0)
+	var sx := floori(s.x)
+	var sy := floori(s.y)
+	_rect(img, sx - 2, sy - 2, sx + 2, sy + 2, Color("#E8423F"))
+	_rect(img, sx - 3, sy - 1, sx + 3, sy + 1, Color("#E8423F"))
+	_put(img, sx - 1, sy - 1, Color("#FF8A80"))
+	_rect(img, sx, sy - 4, sx, sy - 3, Color("#5A3420"))
+	_put(img, sx + 1, sy - 4, LEAF)
+	_outline(img, JUICE_OUTLINE)
 	return img

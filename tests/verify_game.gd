@@ -2267,7 +2267,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 30, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 Dojo tiers, 13 decorations and a Grill Stall")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 33, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall and 3 Fruit Shop tiers")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2478,6 +2478,55 @@ func _test_cash_store_and_merge_island() -> void:
 	for i in range(200):
 		crowd.step(0.1)
 	_assert(SaveManager.get_cash() >= grill_cash + 2 * MergeCustomers.pay_for(grill), "Grill Stall customers must pay for their skewers")
+	# Fruit Shop: crate (1x1) -> counter (2x1) -> stall (2x2), serving 1, 2 and 3 customers.
+	var fs := MergeBoard.FRUIT_SHOP
+	_assert(MergeBoard.is_fruit_shop(fs) and MergeBoard.is_fruit_shop(fs + 2) and not MergeBoard.is_fruit_shop(grill), "Fruit Shop tiers must be told apart")
+	_assert(MergeBoard.item_dims(fs) == Vector2i(1, 1) and MergeBoard.item_dims(fs + 1) == Vector2i(2, 1) and MergeBoard.item_dims(fs + 2) == Vector2i(2, 2), "Fruit Shop tiers must cover 1x1, 2x1 and 2x2 tiles")
+	_assert(MergeBoard.footprint(Vector2i(3, 3), fs + 1) == [Vector2i(3, 3), Vector2i(4, 3)], "The Fruit Counter must cover two tiles along x")
+	_assert(Economy.store_tab_of(fs) == 0 and Economy.item_price(fs) > 0 and not Economy.STORE_ITEMS.has(fs + 1), "The Store must sell the Fruit Crate (only) in the Production tab")
+	for t in range(3):
+		_assert(MergeCustomers.seats_for(fs + t).size() == t + 1, "Fruit Shop tier %d must serve %d customers" % [t + 1, t + 1])
+		var tex := MergeBoard.item_texture(fs + t)
+		var d := MergeBoard.item_dims(fs + t)
+		_assert(tex.get_width() == 16 * (d.x + d.y), "Fruit Shop tier %d art must be 16 px wide per tile of its footprint" % (t + 1))
+		_assert(Loc.t(MergeBoard.item_name_key(fs + t)) != MergeBoard.item_name_key(fs + t), "Fruit Shop tier %d needs a name" % (t + 1))
+	_assert(MergeBoard.footprint_offset(fs + 1) == Vector2(8.0, 4.0), "The Fruit Counter's centre must sit between its two tiles")
+	SaveManager.set_merge_items({Vector2i(2, 2): fs, Vector2i(5, 5): fs, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	_assert(board._can_merge(board._items[Vector2i(2, 2)], board._items[Vector2i(5, 5)]), "Two Fruit Crates must merge")
+	board._merge(board._items[Vector2i(2, 2)], Vector2i(2, 2), board._items[Vector2i(5, 5)], Vector2i(5, 5))
+	board._save_board()
+	var counter_at := MergeBoard.NO_CELL
+	for a in board._items.keys():
+		if int(board._items[a].get_meta("level")) == fs + 1:
+			counter_at = a
+	_assert(counter_at != MergeBoard.NO_CELL and MergeBoard.footprint(counter_at, fs + 1).has(Vector2i(5, 5)), "Two crates must make a Fruit Counter on the target's tile")
+	var counter_cells := MergeBoard.footprint(counter_at, fs + 1)
+	_assert(board._occ.get(counter_cells[0]) == counter_at and board._occ.get(counter_cells[1]) == counter_at, "Both of the Fruit Counter's tiles must be taken")
+	SaveManager.set_merge_items({Vector2i(1, 1): fs + 1, Vector2i(4, 4): fs + 1, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	board._merge(board._items[Vector2i(1, 1)], Vector2i(1, 1), board._items[Vector2i(4, 4)], Vector2i(4, 4))
+	var stall_at := MergeBoard.NO_CELL
+	for a in board._items.keys():
+		if int(board._items[a].get_meta("level")) == fs + 2:
+			stall_at = a
+	_assert(stall_at != MergeBoard.NO_CELL and MergeBoard.footprint(stall_at, fs + 2).has(Vector2i(4, 4)), "Two counters must make a 2x2 Fruit Stall")
+	_assert(MergeBoard.is_max_tier(fs + 2), "The Fruit Stall must be the last tier")
+	board._save_board()
+	SaveManager.set_merge_items({Vector2i(0, 0): fs + 2, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	for c in crowd._customers.duplicate():
+		if is_instance_valid(c["sprite"]):
+			(c["sprite"] as Node).queue_free()
+	crowd._customers.clear()
+	var fruit_guests := 0
+	while crowd.try_spawn():
+		fruit_guests += 1
+	_assert(fruit_guests == 3, "A Fruit Stall must take 3 customers at a time (got %d)" % fruit_guests)
+	var fruit_cash := SaveManager.get_cash()
+	for i in range(200):
+		crowd.step(0.1)
+	_assert(SaveManager.get_cash() >= fruit_cash + 3 * MergeCustomers.pay_for(fs + 2), "Fruit Shop customers must pay for their fruit")
 
 	# Customers prefer pathways: with a path along the island's edge, the route follows it.
 	var route_items := {}

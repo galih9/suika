@@ -67,6 +67,13 @@ const DOJO_DOOR := Vector2(0.0, 6.0)  # Where they step in (on the wall, behind 
 const TRAIN_TIME := 10.0
 ## Grill Stall: its two stools in front of the grill counter (see _make_grill in the generator).
 const GRILL_SEATS := [[-4.0, 4.5, 9.0], [4.0, 4.5, 9.0]]
+## Fruit Shop: customers stand at the front to pick fruit. One at the crate, two along the glass
+## counter (2x1, so u reaches -8..8), three in front of the stall's display (see _make_fruit_*).
+const FRUIT_SPOTS := [
+	[[-0.5, 5.5, 0.0]],
+	[[-4.0, 6.0, 0.0], [4.0, 6.0, 0.0]],
+	[[-5.0, 5.0, 0.0], [0.5, 5.5, 0.0], [5.5, 5.0, 0.0]],
+]
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -82,6 +89,8 @@ func setup(board: MergeBoard) -> void:
 static func pay_for(item_id: int) -> int:
 	if MergeBoard.is_grill(item_id):
 		return Economy.GRILL_PAY
+	if MergeBoard.is_fruit_shop(item_id):
+		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
 		return Economy.DOJO_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.DOJO_PAY.size() - 1)]
 	return Economy.customer_pay(MergeBoard.tier_of(item_id))
@@ -92,6 +101,8 @@ static func seats_for(item_id: int) -> Array:
 		return DOJO_SPOTS
 	if MergeBoard.is_grill(item_id):
 		return GRILL_SEATS
+	if MergeBoard.is_fruit_shop(item_id):
+		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
 	if not MergeBoard.is_juice_stand(item_id):
 		return []
 	return SEATS[clampi(MergeBoard.tier_of(item_id), 0, SEATS.size() - 1)]

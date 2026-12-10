@@ -59,6 +59,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/lantern.png"),
 	preload("res://assets/merge/bamboo.png"),
 	preload("res://assets/merge/grill.png"),
+	preload("res://assets/merge/fruit_1.png"),
+	preload("res://assets/merge/fruit_2.png"),
+	preload("res://assets/merge/fruit_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -77,8 +80,10 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Lines 4-6: support items (Toilet, Cherry Blossom, Trash Can) that boost Juice Stands in range.
 ## Lines 7-8: decorations (Pathway, Hedge) that join up with their neighbours.
 ## Line 9: the Dojo (2x2, 2 tiers): tap it to play Slash; customers go inside to train.
-## Last line: the Grill Stall (2x2, 1 tier): two customers at a time sit on its stools for skewers.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29]]
+## Then the Grill Stall (2x2, 1 tier): two customers at a time sit on its stools for skewers.
+## Last line: the Fruit Shop: a fruit crate (1x1), a glass fruit counter (2x1) and a fruit stall
+## (2x2), serving 1, 2 and 3 customers at a time.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -100,6 +105,7 @@ const FOUNTAIN := 26  # 2x2
 const LANTERN := 27
 const BAMBOO := 28
 const GRILL := 29  # 2x2 production item, one tier
+const FRUIT_SHOP := 30  # 30, 31, 32: Fruit Crate (1x1), Fruit Counter (2x1), Fruit Stall (2x2)
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
 const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE]
@@ -110,8 +116,10 @@ const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("
 const NAME_KEYS := {9: "merge.bush", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
-## Tiles per side for items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2}
+## Tiles per side for square items bigger than one tile (id -> size).
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2}
+## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
+const ITEM_DIMS := {31: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
@@ -277,17 +285,26 @@ static func is_max_tier(item_id: int) -> bool:
 	return line.find(item_id) >= line.size() - 1
 
 
-## Tiles per side the item covers.
+## Tiles per side the item covers (its longer side, for items that aren't square).
 static func item_size(item_id: int) -> int:
-	return int(ITEM_SIZES.get(item_id, 1))
+	var d := item_dims(item_id)
+	return maxi(d.x, d.y)
+
+
+## Tiles the item covers along x and y.
+static func item_dims(item_id: int) -> Vector2i:
+	if ITEM_DIMS.has(item_id):
+		return ITEM_DIMS[item_id]
+	var n := int(ITEM_SIZES.get(item_id, 1))
+	return Vector2i(n, n)
 
 
 ## Cells covered by an item anchored at `anchor`.
 static func footprint(anchor: Vector2i, item_id: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var n := item_size(item_id)
-	for dy in range(n):
-		for dx in range(n):
+	var d := item_dims(item_id)
+	for dy in range(d.y):
+		for dx in range(d.x):
 			out.append(anchor + Vector2i(dx, dy))
 	return out
 
@@ -314,6 +331,8 @@ static func item_name_key(item_id: int) -> String:
 		return NAME_KEYS[item_id]
 	if is_dojo(item_id):
 		return "merge.dojo_%d" % (tier_of(item_id) + 1)
+	if is_fruit_shop(item_id):
+		return "merge.fruit_%d" % (tier_of(item_id) + 1)
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
@@ -345,6 +364,10 @@ static func is_dojo(item_id: int) -> bool:
 
 static func is_grill(item_id: int) -> bool:
 	return item_id == GRILL
+
+
+static func is_fruit_shop(item_id: int) -> bool:
+	return line_of(item_id) == line_of(FRUIT_SHOP)
 
 
 static func is_support(item_id: int) -> bool:
@@ -581,7 +604,8 @@ static func clamp_item(item_id: int) -> int:
 
 
 ## Image pixel that sits on the footprint centre: the middle of the base, a quarter of the width
-## above the bottom edge (8 px for one-tile items, 16 px for 2x2 ones).
+## above the bottom edge (8 px for one-tile items, 12 px for 2x1 ones, 16 px for 2x2 ones). An
+## item's image is 32 px wide per tile of (x + y) / 2, so this holds for every footprint.
 static func item_anchor(tex: Texture2D) -> Vector2:
 	return Vector2(floorf(tex.get_width() * 0.5), float(tex.get_height()) - floorf(tex.get_width() * 0.25))
 
@@ -850,7 +874,13 @@ func _fits(anchor: Vector2i, item_id: int, ignore: Array) -> bool:
 
 ## Board-local centre of an item's footprint.
 func footprint_center(anchor: Vector2i, item_id: int) -> Vector2:
-	return cell_to_local(anchor) + Vector2(0.0, TILE_HALF.y * float(item_size(item_id) - 1))
+	return cell_to_local(anchor) + footprint_offset(item_id)
+
+
+## From the anchor cell's centre to the footprint centre, in board pixels.
+static func footprint_offset(item_id: int) -> Vector2:
+	var d := item_dims(item_id) - Vector2i.ONE
+	return Vector2(float(d.x - d.y) * TILE_HALF.x * 0.5, float(d.x + d.y) * TILE_HALF.y * 0.5)
 
 
 func _make_item(level: int, cell: Vector2i) -> Sprite2D:
@@ -1262,7 +1292,9 @@ func _try_pick(p: Vector2) -> void:
 ## test items front-to-back against their sprite before falling back to the tile under the pointer.
 func _pick_cell(p: Vector2) -> Vector2i:
 	var cells := _items.keys()
-	var depth := func(a: Vector2i) -> int: return a.x + a.y + 2 * (item_size(int(_items[a].get_meta("level"))) - 1)
+	var depth := func(a: Vector2i) -> int:
+		var d := item_dims(int(_items[a].get_meta("level")))
+		return a.x + a.y + d.x + d.y - 2
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return depth.call(a) > depth.call(b))
 	for c in cells:
 		var item: Sprite2D = _items[c]
@@ -1295,7 +1327,7 @@ func consume_item(cell: Vector2i) -> bool:
 
 ## Anchor an item of this id would take if dropped with the pointer at p (footprint centred on it).
 func _drop_anchor(p: Vector2, item_id: int) -> Vector2i:
-	return local_to_cell(p - Vector2(0.0, TILE_HALF.y * float(item_size(item_id) - 1)))
+	return local_to_cell(p - footprint_offset(item_id))
 
 
 func _drop(p: Vector2, is_tap: bool = false) -> void:
@@ -1362,12 +1394,12 @@ func _anchor_of(item: Sprite2D) -> Vector2i:
 ## Where the merged item goes: the target's anchor if it's the same size, otherwise the first
 ## placement that covers the target's tile and fits (the two merging items' tiles count as free).
 func _merge_anchor(from: Vector2i, to: Vector2i, new_id: int) -> Vector2i:
-	var old_n := item_size(int(_items[to].get_meta("level"))) if _items.has(to) else 1
-	var n := item_size(new_id)
-	if n == old_n:
+	var old_d := item_dims(int(_items[to].get_meta("level"))) if _items.has(to) else Vector2i.ONE
+	var d := item_dims(new_id)
+	if d == old_d:
 		return to
-	for dy in range(n):
-		for dx in range(n):
+	for dy in range(d.y):
+		for dx in range(d.x):
 			var a := to - Vector2i(dx, dy)
 			if _fits(a, new_id, [from, to]):
 				return a

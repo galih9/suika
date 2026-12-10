@@ -59,16 +59,18 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[int] = [3, 5]
 ## Cash a customer pays for a skewer at the Grill Stall.
 const GRILL_PAY := 2
+## Cash a customer pays for fruit at each Fruit Shop tier (crate, counter, stall).
+const FRUIT_PAY: Array[int] = [2, 2, 3]
 
 ## The Store's tabs, left to right: a name (translation key) and the item ids it sells, top to
 ## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [3, 16, 29, 9]},  # Juice Table, Dojo, Grill Stall, Bush (boxes are rewards only)
+	{"key": "store.tab_production", "items": [3, 16, 29, 30, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
 	# Decorations come in groups, chosen with a second row of chips under the tabs.
 	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18], "groups": [
@@ -79,7 +81,7 @@ const STORE_TABS: Array[Dictionary] = [
 	]},
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 9, 11, 12, 13, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 9, 11, 12, 13, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18]
 
 
 ## Index of the Store tab selling this item (-1 if none).
