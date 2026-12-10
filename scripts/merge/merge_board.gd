@@ -535,7 +535,12 @@ static func forest_challenge_mode(cell: Vector2i) -> int:
 
 ## The scene that plays a challenge mode.
 static func challenge_scene(mode: int) -> String:
-	return SceneManager.SLASH_SCENE if mode == GameMode.Mode.SLASH else SceneManager.GAME_SCENE
+	match mode:
+		GameMode.Mode.SLASH:
+			return SceneManager.SLASH_SCENE
+		GameMode.Mode.SKEWER:
+			return SceneManager.SKEWER_SCENE
+	return SceneManager.GAME_SCENE
 
 
 ## Removes the forest anchored at `cell` from the saved island and counts it. False if none.

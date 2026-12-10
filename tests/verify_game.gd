@@ -181,6 +181,42 @@ func _test_skewer_sizzle() -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
+	# A forest challenge played as Skewer Sizzle: the target shows, and beating it clears the forest.
+	var island := SaveManager.get_merge_items()
+	var forest_cell := Vector2i(40, 40)
+	var with_forest := island.duplicate()
+	with_forest[forest_cell] = MergeBoard.FOREST
+	SaveManager.set_merge_items(with_forest)
+	SceneManager.forest_challenge = {"cell": forest_cell, "target": 50, "mode": GameMode.Mode.SKEWER}
+	var ch: Control = (load("res://scenes/skewer/skewer_game.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(ch)
+	await get_tree().process_frame
+	_assert(ch._goal_label.visible, "A forest challenge must show its target")
+	if ch.is_tutorial_open():
+		ch._tutorial_layer.visible = false
+	ch.puzzle.score = 60
+	ch.puzzle.time_left = 0.01
+	ch._process(0.1)
+	_assert(not SaveManager.get_merge_items().has(forest_cell) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Beating the target in Skewer Sizzle must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items(island)
+
+	# Skewer missions only show up once there's a Grill Stall to play at.
+	var saw_skewer := false
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.GRILL, Vector2i(3, 3): MergeBoard.BUSH})
+	for d in range(60):
+		for m in DailyMissions.generate("2027-01-%02d" % (d % 28 + 1) + str(d)):
+			if int(m["mode"]) == GameMode.Mode.SKEWER:
+				saw_skewer = true
+	_assert(saw_skewer, "With a Grill Stall, daily missions must sometimes ask for Skewer Sizzle")
+	SaveManager.set_merge_items({Vector2i(3, 3): MergeBoard.BUSH})
+	for d in range(60):
+		for m in DailyMissions.generate("2027-02-%02d" % (d % 28 + 1) + str(d)):
+			_assert(int(m["mode"]) != GameMode.Mode.SKEWER, "Without a Grill Stall, no mission may ask for Skewer Sizzle")
+	SaveManager.set_merge_items(island)
+
 
 ## Settings > Reset progress wipes everything but language and sound. Runs on a backup of the
 ## real save, which is put back afterwards.
@@ -2424,6 +2460,10 @@ func _test_cash_store_and_merge_island() -> void:
 	SaveManager.set_merge_items({Vector2i(0, 0): grill, Vector2i(4, 0): grill, Vector2i(2, 6): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
 	_assert(not board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 0)]), "Grill Stalls must not merge (one tier)")
+	scene._on_item_tapped(grill, Vector2.ZERO, Vector2i(0, 0))
+	_assert(scene._juice_modal.is_open() and scene._play_item == grill, "Tapping a Grill Stall must open the play popup for Skewer Sizzle")
+	_assert(not scene._juice_modal._frenzy_button.visible and scene._juice_modal._body_label.text == Loc.t("grill.prompt"), "The Grill Stall popup must offer Skewer Sizzle only")
+	scene._juice_modal.close()
 	SaveManager.set_merge_items({Vector2i(0, 0): grill, Vector2i(2, 6): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
 	for c in crowd._customers.duplicate():
@@ -2681,10 +2721,12 @@ func _test_daily_missions_and_random_challenges() -> void:
 	for x in range(0, 16, 2):
 		for y in range(0, 16, 2):
 			seen[MergeBoard.forest_challenge_mode(Vector2i(x, y))] = true
-	_assert(seen.size() == 3, "Forest challenges must use all three mini-games")
+	_assert(seen.size() == Economy.FOREST_CHALLENGE_MODES.size(), "Forest challenges must use every mini-game (got %d)" % seen.size())
+	_assert(seen.has(GameMode.Mode.SKEWER), "Skewer Sizzle must be one of the forest challenges")
 	_assert(MergeBoard.forest_challenge_mode(Vector2i(2, 4)) == MergeBoard.forest_challenge_mode(Vector2i(2, 4)), "A forest's challenge must not reroll")
 	_assert(MergeBoard.forest_challenge_target(GameMode.Mode.NORMAL) > MergeBoard.forest_challenge_target(GameMode.Mode.SLASH), "Each mini-game must have a target on its own scale")
-	_assert(MergeBoard.challenge_scene(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE and MergeBoard.challenge_scene(GameMode.Mode.SLASH) == SceneManager.SLASH_SCENE, "Challenges must open the right game")
+	_assert(MergeBoard.challenge_scene(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE and MergeBoard.challenge_scene(GameMode.Mode.SLASH) == SceneManager.SLASH_SCENE and MergeBoard.challenge_scene(GameMode.Mode.SKEWER) == SceneManager.SKEWER_SCENE, "Challenges must open the right game")
+	_assert(GameMode.get_minigame_name(GameMode.Mode.SKEWER) == Loc.t("minigame.4"), "Skewer Sizzle must have its own name in missions and challenges")
 
 	for id in SaveManager.get_stash():
 		SaveManager.take_from_stash(id)

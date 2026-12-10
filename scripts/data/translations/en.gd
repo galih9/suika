@@ -210,6 +210,8 @@ const STRINGS := {
 	"skewer.tut_2": "Three of the same on one grill get served. Serve fast for a combo!",
 	"skewer.tut_3": "An empty grill takes the next round from its tray. Clear every grill before time runs out!",
 	"skewer.tut_ok": "Got it!",
+	"minigame.4": "Skewer Sizzle",
+	"grill.prompt": "The grill is hot! Play a round of Skewer Sizzle and earn cash for your island.",
 	"dojo.prompt": "Train your slicing skills! Play a round of Slash?",
 	"store.tab_production": "Production",
 	"store.tab_support": "Support",

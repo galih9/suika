@@ -210,6 +210,8 @@ const STRINGS := {
 	"skewer.tut_2": "Trzy takie same na jednym grillu zostają podane. Podawaj szybko, by zdobyć kombo!",
 	"skewer.tut_3": "Pusty grill bierze kolejną turę ze swojej tacy. Opróżnij wszystkie grille, zanim skończy się czas!",
 	"skewer.tut_ok": "Jasne!",
+	"minigame.4": "Skwierczące szaszłyki",
+	"grill.prompt": "Grill jest gorący! Zagraj rundę Skwierczących szaszłyków i zarób pieniądze na wyspę.",
 	"dojo.prompt": "Szlifuj umiejętność cięcia! Zagrać rundę Slash?",
 	"store.tab_production": "Produkcja",
 	"store.tab_support": "Wsparcie",

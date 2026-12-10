@@ -210,6 +210,8 @@ const STRINGS := {
 	"skewer.tut_2": "Tiga cucuk yang sama di satu pemanggang terus dihidang. Hidang cepat untuk kombo!",
 	"skewer.tut_3": "Pemanggang kosong mengambil pusingan seterusnya dari dulangnya. Kosongkan semua pemanggang sebelum masa tamat!",
 	"skewer.tut_ok": "Faham!",
+	"minigame.4": "Cucuk Berdesis",
+	"grill.prompt": "Pemanggang sudah panas! Main satu pusingan Cucuk Berdesis dan dapatkan wang untuk pulaumu.",
 	"dojo.prompt": "Asah kemahiran menetak anda! Main satu pusingan Slash?",
 	"store.tab_production": "Pengeluaran",
 	"store.tab_support": "Sokongan",

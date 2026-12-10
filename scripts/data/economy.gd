@@ -28,11 +28,12 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
 	2: [150, 50, 800],  # Slash
+	4: [400, 120, 2000],  # Skewer Sizzle (clearing level 1 alone is worth about 500)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice

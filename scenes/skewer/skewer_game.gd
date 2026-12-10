@@ -8,6 +8,8 @@ extends Control
 ## pays cash like the other mini-games.
 ## The first time it's played a short how-to card opens (timer paused); the "?" button opens it
 ## again any time.
+## A forest challenge from Merge Mode (SceneManager.forest_challenge with mode SKEWER) shows its
+## target under the timer and settles at the end of the run, like the other mini-games.
 ## Everything is built in code; the .tscn is only the root node.
 
 const SKEWERS := preload("res://assets/skewer/skewers.png")
@@ -62,6 +64,10 @@ var _over_home_button: Button
 var _best_badge: Label
 
 var _help_button: Button
+var _goal_label: Label
+## Forest challenge ({"cell", "target", "mode"}), empty for a normal run.
+var _challenge := {}
+var _challenge_hit := false
 var _tutorial_layer: Control
 var _tutorial_card: PanelContainer
 
@@ -69,6 +75,8 @@ var _tutorial_card: PanelContainer
 func _ready() -> void:
 	UITheme.apply_to(self)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if int(SceneManager.forest_challenge.get("mode", -1)) == GameMode.Mode.SKEWER:
+		_challenge = SceneManager.forest_challenge.duplicate()
 	_build_ui()
 	get_viewport().size_changed.connect(_layout)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
@@ -93,6 +101,11 @@ func start_run(seed_value: int = 0) -> void:
 	_over = false
 	_over_layer.visible = false
 	_displayed_score = 0.0
+	_challenge_hit = false
+	_goal_label.visible = not _challenge.is_empty()
+	if not _challenge.is_empty():
+		_goal_label.text = Loc.t("forest.goal", [UITheme.format_number(int(_challenge["target"]))])
+		_goal_label.add_theme_color_override("font_color", UITheme.TEXT_DARK)
 	_start_level(1, seed_value)
 	_hint.visible = true
 	_hint.modulate.a = 1.0
@@ -130,6 +143,11 @@ func _process(delta: float) -> void:
 	else:
 		_displayed_score = float(puzzle.score)
 	_score_label.text = UITheme.format_number(roundi(_displayed_score))
+	if not _challenge.is_empty() and not _challenge_hit and puzzle.score >= int(_challenge["target"]):
+		_challenge_hit = true
+		_goal_label.text = Loc.t("forest.goal_reached")
+		_goal_label.add_theme_color_override("font_color", UITheme.GREEN_SHADOW)
+		_punch(_goal_label)
 
 
 # --- Building the screen -----------------------------------------------------------------------
@@ -179,6 +197,12 @@ func _build_ui() -> void:
 	_timer_fill = Panel.new()
 	_timer_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_timer_back.add_child(_timer_fill)
+
+	_goal_label = UITheme.make_label("", 26, UITheme.TEXT_DARK, true)
+	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_goal_label.visible = false
+	add_child(_goal_label)
 
 	_hint = UITheme.make_label(Loc.t("skewer.hint"), 26, UITheme.TEXT_DARK, true)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -388,7 +412,9 @@ func _layout() -> void:
 	_score_label.size = Vector2(320.0, 80.0)
 	_timer_back.position = Vector2(40.0, top + 100.0)
 	_timer_back.size = Vector2(size_vp.x - 80.0, 28.0)
-	_hud_bottom = top + 146.0
+	_goal_label.position = Vector2(40.0, top + 136.0)
+	_goal_label.size = Vector2(size_vp.x - 80.0, 36.0)
+	_hud_bottom = top + (186.0 if _goal_label.visible else 146.0)
 	_hint.position = Vector2(40.0, size_vp.y - bottom - 90.0)
 	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
 
@@ -743,6 +769,9 @@ func _end_run(title_key: String) -> void:
 		Loc.t("skewer.reached", [puzzle.level]),
 		Loc.t("game.cash_earned", [UITheme.format_number(cash)]),
 	]
+	var challenge_line := _resolve_challenge(score)
+	if not challenge_line.is_empty():
+		lines.append(challenge_line)
 	DailyMissions.record_run(GameMode.Mode.SKEWER, score)
 	for text in DailyMissions.take_completed():
 		lines.append(Loc.t("missions.done_line", [text]))
@@ -755,6 +784,22 @@ func _end_run(title_key: String) -> void:
 	_over_card.pivot_offset = _over_card.size * 0.5
 	_over_card.scale = Vector2(0.7, 0.7)
 	_over_card.create_tween().tween_property(_over_card, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Settles a forest challenge at the end of the run: a win clears the forest and pays the bonus.
+## Returns the summary line ("" for a normal run).
+func _resolve_challenge(final_score: int) -> String:
+	if _challenge.is_empty():
+		return ""
+	var target := int(_challenge["target"])
+	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
+	var won := final_score >= target
+	SceneManager.forest_challenge = {}
+	SceneManager.forest_result = {"won": won, "bonus": bonus}
+	_challenge = {}
+	if won:
+		return Loc.t("forest.result_won", [UITheme.format_number(bonus)])
+	return Loc.t("forest.result_lost", [UITheme.format_number(target)])
 
 
 func is_over() -> bool:
@@ -802,5 +847,6 @@ func _on_again_pressed() -> void:
 
 func _on_home_pressed() -> void:
 	AudioManager.play_click()
+	SceneManager.forest_challenge = {}
 	SceneManager.selected_mode = GameMode.Mode.MERGE
 	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.home"))

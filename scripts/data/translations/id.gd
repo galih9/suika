@@ -210,6 +210,8 @@ const STRINGS := {
 	"skewer.tut_2": "Tiga sate yang sama di satu panggangan langsung disajikan. Sajikan cepat untuk kombo!",
 	"skewer.tut_3": "Panggangan kosong mengambil ronde berikutnya dari nampannya. Kosongkan semua panggangan sebelum waktu habis!",
 	"skewer.tut_ok": "Mengerti!",
+	"minigame.4": "Sate Mendesis",
+	"grill.prompt": "Panggangan sudah panas! Main satu ronde Sate Mendesis dan dapatkan uang untuk pulaumu.",
 	"dojo.prompt": "Asah kemampuan menebasmu! Main satu ronde Slash?",
 	"store.tab_production": "Produksi",
 	"store.tab_support": "Pendukung",

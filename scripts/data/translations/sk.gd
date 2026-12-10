@@ -210,6 +210,8 @@ const STRINGS := {
 	"skewer.tut_2": "Tri rovnaké na jednom grile sa podajú. Podávaj rýchlo pre kombo!",
 	"skewer.tut_3": "Prázdny gril si vezme ďalšie kolo zo svojho podnosu. Vyprázdni všetky grily, kým nevyprší čas!",
 	"skewer.tut_ok": "Rozumiem!",
+	"minigame.4": "Syčiace špízy",
+	"grill.prompt": "Gril je rozpálený! Zahraj si kolo Syčiacich špízov a zarob peniaze pre svoj ostrov.",
 	"dojo.prompt": "Vypiluj svoje sekanie! Zahrať si kolo Slash?",
 	"store.tab_production": "Výroba",
 	"store.tab_support": "Podpora",

@@ -460,15 +460,9 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		burst.position = screen_pos
 		_fx_layer.add_child(burst)
 		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
-	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id):
+	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))
-	elif MergeBoard.is_grill(item_id):
-		# The Grill Stall plays Skewer Sizzle.
-		AudioManager.play_click()
-		SceneManager.forest_challenge = {}
-		SceneManager.selected_mode = GameMode.Mode.SKEWER
-		SceneManager.goto_scene_with_loading(SceneManager.SKEWER_SCENE, Loc.t("load.grill"))
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
 	elif MergeBoard.is_support(item_id):
@@ -510,13 +504,13 @@ func _forest_cleared_fx(at: Vector2) -> void:
 	_toasts.show_toast(Loc.t("forest.cleared"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.6, true)
 
 
-## Off to Fruit Slash: beating the target there clears this forest (see slash_game.gd).
+## Off to the forest's mini-game: beating the target there clears this forest.
 func _on_forest_challenge(cell: Vector2i) -> void:
 	AudioManager.play_click()
 	var mode := MergeBoard.forest_challenge_mode(cell)
 	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
 	SceneManager.selected_mode = mode as GameMode.Mode
-	var hint := "load.sharpening" if mode == GameMode.Mode.SLASH else ("load.charging" if mode == GameMode.Mode.FRENZY else "load.filling")
+	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill"}.get(mode, "load.filling") as String
 	SceneManager.goto_scene_with_loading(MergeBoard.challenge_scene(mode), Loc.t(hint))
 
 
@@ -551,6 +545,12 @@ func _on_juice_play_confirmed() -> void:
 		SceneManager.forest_challenge = {}
 		SceneManager.selected_mode = GameMode.Mode.SLASH
 		SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
+		return
+	if MergeBoard.is_grill(_play_item):
+		# The Grill Stall plays Skewer Sizzle (a normal run, not a forest challenge).
+		SceneManager.forest_challenge = {}
+		SceneManager.selected_mode = GameMode.Mode.SKEWER
+		SceneManager.goto_scene_with_loading(SceneManager.SKEWER_SCENE, Loc.t("load.grill"))
 		return
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.filling"))
