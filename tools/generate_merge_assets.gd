@@ -1909,8 +1909,8 @@ func _fruit_crate(img: Image, u: float, v: float, z: float, ex: float, ey: float
 	_box(img, u, v, z, ex, ey, h, CRATE_TOP, WOOD_L, WOOD_R)
 	for k in range(1, 3):
 		var zz := int(z) + k * h / 3
-		_face(img, true, v + ey * 0.5, u - ex * 0.5, u + ex * 0.5, zz, zz, CRATE_SLAT)
-		_face(img, false, u + ex * 0.5, v - ey * 0.5, v + ey * 0.5, zz, zz, Color("#7A4A2A"))
+		_face(img, true, v + ey * 0.5, u - ex * 0.5 + 0.75, u + ex * 0.5 - 0.75, zz, zz, CRATE_SLAT)
+		_face(img, false, u + ex * 0.5, v - ey * 0.5 + 0.75, v + ey * 0.5 - 0.75, zz, zz, Color("#7A4A2A"))
 	_fruit_heap(img, u, v, z + float(h) - 2.0, ex - 0.5, ey - 0.5, step, seed)
 
 
@@ -1927,8 +1927,9 @@ func _price_card(img: Image, u: float, v: float, z: float) -> void:
 ## Level 1: a table-sized wooden crate heaped with fruit, with a price card in it.
 func _make_fruit_1() -> Image:
 	var img := _footprint_canvas(1, 1, 46)
-	_fruit_crate(img, 0.0, 0.0, 0.0, 12.0, 12.0, 11)
-	_price_card(img, 3.5, -3.5, 13.0)
+	# One tile is 8 units: the crate fills most of it, standing table-high.
+	_fruit_crate(img, 0.0, 0.0, 0.0, 7.0, 7.0, 10, 0, 1.4)
+	_price_card(img, 2.0, -2.0, 11.0)
 	_outline(img, JUICE_OUTLINE)
 	return img
 
