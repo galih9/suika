@@ -1,0 +1,678 @@
+extends Control
+
+## Skewer Sizzle: the Grill Stall's mini-game (rules in SkewerPuzzle).
+## Grill pots stand in a grid of three columns, each with its serving tray underneath showing the
+## next round of skewers. Drag a skewer onto another pot (or tap it, then tap a pot) to move it.
+## Three alike in one pot sizzle and get served. Clearing every pot and tray moves on to the next,
+## bigger level with a fresh timer; the run ends when time runs out or the grill jams. The run
+## pays cash like the other mini-games.
+## Everything is built in code; the .tscn is only the root node.
+
+const SKEWERS := preload("res://assets/skewer/skewers.png")
+const POT := preload("res://assets/skewer/grill_pot.png")
+const PLATE := preload("res://assets/skewer/plate.png")
+
+const COLUMNS := 3
+const POT_SIZE := Vector2(72.0, 62.0)  # Source pixels.
+const PLATE_SIZE := Vector2(72.0, 22.0)
+const SKEWER_SIZE := Vector2(16.0, 56.0)
+const POT_SLOTS: Array[Vector2] = [Vector2(10, 4), Vector2(28, 4), Vector2(46, 4)]
+const PLATE_GAP := 6.0  # Source px between a pot and its tray.
+const CELL_GAP := Vector2(6.0, 8.0)  # Source px between cells.
+const PLATE_SKEWER_SCALE := 0.4  # Skewers waiting on a tray, relative to the ones on the grill.
+const DRAG_SLOP := 14.0
+const BG := Color("#F3E2C6")
+const BG_TILE := Color("#EAD5B2")
+
+var puzzle := SkewerPuzzle.new()
+var _playing := false
+var _over := false
+
+var _px := 3.0  # Screen pixels per source pixel.
+var _cell_origin: Array[Vector2] = []  # Top-left of each pot, in board coordinates.
+var _board: Control
+var _fx: Control
+var _pot_nodes: Array[TextureRect] = []
+var _skewer_nodes := {}  # Vector2i(pot, slot) -> TextureRect
+var _plate_nodes: Array[Control] = []
+
+## The skewer being dragged or picked with a tap: {"pot", "slot", "node", "start", "grab"}.
+var _held := {}
+var _press_pos := Vector2.ZERO
+var _dragging := false
+
+var _score_label: Label
+var _level_label: Label
+var _timer_back: Panel
+var _timer_fill: Panel
+var _home_button: Button
+var _hint: Label
+var _displayed_score := 0.0
+var _hud_bottom := 170.0
+
+var _over_layer: Control
+var _over_card: PanelContainer
+var _over_title: Label
+var _over_score: Label
+var _over_info: Label
+var _again_button: Button
+var _over_home_button: Button
+var _best_badge: Label
+
+
+func _ready() -> void:
+	UITheme.apply_to(self)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_build_ui()
+	get_viewport().size_changed.connect(_layout)
+	AdManager.banner_height_changed.connect(_on_banner_height_changed)
+	AdManager.show_banner()
+	start_run()
+
+
+func _exit_tree() -> void:
+	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
+		AdManager.banner_height_changed.disconnect(_on_banner_height_changed)
+	if is_inside_tree() and get_viewport().size_changed.is_connected(_layout):
+		get_viewport().size_changed.disconnect(_layout)
+
+
+func _on_banner_height_changed(_h: int) -> void:
+	_layout()
+
+
+## A fresh run from level 1 (also Play Again).
+func start_run(seed_value: int = 0) -> void:
+	puzzle = SkewerPuzzle.new()
+	_over = false
+	_over_layer.visible = false
+	_displayed_score = 0.0
+	_start_level(1, seed_value)
+	_hint.visible = true
+	_hint.modulate.a = 1.0
+
+
+func _start_level(lvl: int, seed_value: int = 0) -> void:
+	var keep_score := puzzle.score
+	var keep_served := puzzle.served
+	puzzle.start_level(lvl, seed_value)
+	puzzle.score = keep_score
+	puzzle.served = keep_served
+	_held = {}
+	_playing = true
+	_level_label.text = Loc.t("skewer.level", [lvl])
+	_build_pots()
+	_layout()
+	# Pots drop in one after another.
+	for i in range(_pot_nodes.size()):
+		var pot := _pot_nodes[i]
+		pot.modulate.a = 0.0
+		var tw := pot.create_tween()
+		tw.tween_interval(0.04 * float(i))
+		tw.tween_property(pot, "modulate:a", 1.0, 0.18)
+
+
+func _process(delta: float) -> void:
+	if _playing and not _over:
+		if puzzle.tick(delta):
+			_end_run("skewer.time_up")
+	_refresh_timer()
+	if absf(_displayed_score - float(puzzle.score)) > 0.5:
+		_displayed_score = lerpf(_displayed_score, float(puzzle.score), minf(delta * 10.0, 1.0))
+	else:
+		_displayed_score = float(puzzle.score)
+	_score_label.text = UITheme.format_number(roundi(_displayed_score))
+
+
+# --- Building the screen -----------------------------------------------------------------------
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	# A few soft stripes like a wooden table top.
+	for i in range(12):
+		var stripe := ColorRect.new()
+		stripe.color = BG_TILE
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stripe.anchor_right = 1.0
+		stripe.offset_top = 40.0 + float(i) * 120.0
+		stripe.offset_bottom = stripe.offset_top + 6.0
+		add_child(stripe)
+
+	_board = Control.new()
+	_board.mouse_filter = Control.MOUSE_FILTER_STOP
+	_board.gui_input.connect(_on_board_input)
+	add_child(_board)
+	_fx = Control.new()
+	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_fx)
+
+	# HUD: home button, level, score, and the timer bar.
+	_home_button = UITheme.make_icon_button("home")
+	_home_button.pressed.connect(_on_home_pressed)
+	add_child(_home_button)
+	_level_label = UITheme.make_label("", 30, UITheme.TEXT_DARK, true)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_level_label)
+	_score_label = UITheme.make_label("0", 64, Color.WHITE, true, 16, UITheme.OUTLINE_DARK)
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_score_label)
+	_timer_back = Panel.new()
+	_timer_back.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color("#5A3420"), Color("#3A2216"), 14, 0, 0, 0))
+	_timer_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_timer_back)
+	_timer_fill = Panel.new()
+	_timer_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_back.add_child(_timer_fill)
+
+	_hint = UITheme.make_label(Loc.t("skewer.hint"), 26, UITheme.TEXT_DARK, true)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint)
+
+	_build_over_card()
+
+
+func _build_over_card() -> void:
+	_over_layer = Control.new()
+	_over_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_over_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.06, 0.04, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over_layer.add_child(center)
+	_over_card = PanelContainer.new()
+	_over_card.custom_minimum_size = Vector2(560.0, 0.0)
+	_over_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 36, 30, 26, 9))
+	center.add_child(_over_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	_over_card.add_child(col)
+	_over_title = UITheme.make_label("", 48, Color.WHITE, true, 16, UITheme.ORANGE_SHADOW)
+	_over_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_over_title)
+	_best_badge = UITheme.make_label(Loc.t("game.record"), 26, UITheme.GOLD_SHADOW, true)
+	_best_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_best_badge)
+	_over_score = UITheme.make_label("0", 72, UITheme.TEXT_DARK, true)
+	_over_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_over_score)
+	_over_info = UITheme.make_label("", 26, UITheme.TEXT_MUTED, true)
+	_over_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_over_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_over_info)
+	_again_button = Button.new()
+	_again_button.custom_minimum_size = Vector2(0.0, 92.0)
+	UITheme.style_primary_button(_again_button)
+	UITheme.set_button_content(_again_button, "restart", Loc.t("game.restart"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	_again_button.pressed.connect(_on_again_pressed)
+	col.add_child(_again_button)
+	_over_home_button = Button.new()
+	_over_home_button.custom_minimum_size = Vector2(0.0, 80.0)
+	UITheme.style_secondary_button(_over_home_button)
+	UITheme.set_button_content(_over_home_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
+	_over_home_button.pressed.connect(_on_home_pressed)
+	col.add_child(_over_home_button)
+	_over_layer.visible = false
+
+
+## (Re)creates the pot and tray nodes for the current level, then draws the skewers.
+func _build_pots() -> void:
+	for c in _board.get_children():
+		c.queue_free()
+	_pot_nodes.clear()
+	_plate_nodes.clear()
+	_skewer_nodes.clear()
+	for p in range(puzzle.pots.size()):
+		var plate := Control.new()
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_board.add_child(plate)
+		_plate_nodes.append(plate)
+		var pot := TextureRect.new()
+		pot.texture = POT
+		pot.stretch_mode = TextureRect.STRETCH_SCALE
+		pot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_board.add_child(pot)
+		_pot_nodes.append(pot)
+
+
+func _layout() -> void:
+	if not is_inside_tree() or _board == null:
+		return
+	var vp := get_viewport()
+	var size_vp := get_viewport_rect().size
+	var top := UITheme.get_safe_top(vp) + AdManager.get_banner_height_in_viewport(vp) + 20.0
+	var bottom := UITheme.get_safe_bottom(vp) + 20.0
+	_home_button.position = Vector2(24.0, top)
+	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
+	_level_label.size = Vector2(200.0, 40.0)
+	_score_label.position = Vector2(size_vp.x * 0.5 - 160.0, top - 6.0)
+	_score_label.size = Vector2(320.0, 80.0)
+	_timer_back.position = Vector2(40.0, top + 100.0)
+	_timer_back.size = Vector2(size_vp.x - 80.0, 28.0)
+	_hud_bottom = top + 146.0
+	_hint.position = Vector2(40.0, size_vp.y - bottom - 90.0)
+	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
+
+	# Fit the grid: COLUMNS pots across, as many rows as needed, at a whole-pixel scale when it fits.
+	var count := puzzle.pots.size()
+	var rows := int(ceil(float(count) / float(COLUMNS)))
+	var cell := Vector2(POT_SIZE.x, POT_SIZE.y + PLATE_GAP + PLATE_SIZE.y)
+	var grid := Vector2(cell.x * COLUMNS + CELL_GAP.x * (COLUMNS - 1), cell.y * rows + CELL_GAP.y * maxi(rows - 1, 0))
+	var avail := Vector2(size_vp.x - 32.0, size_vp.y - _hud_bottom - bottom - 100.0)
+	_px = minf(avail.x / grid.x, avail.y / grid.y)
+	if _px >= 2.0:
+		_px = floorf(_px)
+	_board.size = grid * _px
+	_board.position = Vector2((size_vp.x - _board.size.x) * 0.5, _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
+	_cell_origin.clear()
+	for p in range(count):
+		var r := p / COLUMNS
+		var c := p % COLUMNS
+		# The last row is centred when it isn't full.
+		var in_row := mini(COLUMNS, count - r * COLUMNS)
+		var row_shift := float(COLUMNS - in_row) * (cell.x + CELL_GAP.x) * 0.5
+		_cell_origin.append(Vector2(row_shift + float(c) * (cell.x + CELL_GAP.x), float(r) * (cell.y + CELL_GAP.y)) * _px)
+	for p in range(_pot_nodes.size()):
+		_pot_nodes[p].position = _cell_origin[p]
+		_pot_nodes[p].size = POT_SIZE * _px
+	_refresh_skewers()
+
+
+func _skewer_texture(food: int) -> AtlasTexture:
+	var at := AtlasTexture.new()
+	at.atlas = SKEWERS
+	at.region = Rect2(float(food) * SKEWER_SIZE.x, 0.0, SKEWER_SIZE.x, SKEWER_SIZE.y)
+	return at
+
+
+func _make_skewer(food: int, scale_px: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = _skewer_texture(food)
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.size = SKEWER_SIZE * scale_px
+	t.pivot_offset = t.size * 0.5
+	return t
+
+
+func slot_position(pot: int, slot: int) -> Vector2:
+	return _cell_origin[pot] + POT_SLOTS[slot] * _px
+
+
+## Redraws every skewer on the grill and the trays from the puzzle state.
+func _refresh_skewers() -> void:
+	# A lifted skewer's node is about to go: put it down first.
+	_held = {}
+	_dragging = false
+	for n in _skewer_nodes.values():
+		(n as Node).queue_free()
+	_skewer_nodes.clear()
+	for p in range(puzzle.pots.size()):
+		for s in range(SkewerPuzzle.POT_SLOTS):
+			var food := puzzle.food_at(p, s)
+			if food == SkewerPuzzle.EMPTY:
+				continue
+			var node := _make_skewer(food, _px)
+			node.position = slot_position(p, s)
+			_board.add_child(node)
+			_skewer_nodes[Vector2i(p, s)] = node
+		_refresh_plate(p)
+
+
+## A tray: the plate art, the next round of skewers standing small on it, and how many more
+## rounds wait under that one.
+func _refresh_plate(p: int) -> void:
+	var holder := _plate_nodes[p]
+	for c in holder.get_children():
+		c.queue_free()
+	holder.position = _cell_origin[p] + Vector2(0.0, (POT_SIZE.y + PLATE_GAP) * _px)
+	holder.size = PLATE_SIZE * _px
+	var plate := TextureRect.new()
+	plate.texture = PLATE
+	plate.stretch_mode = TextureRect.STRETCH_SCALE
+	plate.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.size = PLATE_SIZE * _px
+	holder.add_child(plate)
+	var rounds: Array = puzzle.plates[p]
+	if rounds.is_empty():
+		return
+	var next: Array = rounds[0]
+	var small := _px * PLATE_SKEWER_SCALE
+	for i in range(next.size()):
+		var food := int(next[i])
+		if food == SkewerPuzzle.EMPTY:
+			continue
+		var node := _make_skewer(food, small)
+		var cx := (POT_SLOTS[i].x + SKEWER_SIZE.x * 0.5) * _px
+		node.position = Vector2(cx - node.size.x * 0.5, PLATE_SIZE.y * _px - 5.0 * _px - node.size.y)
+		holder.add_child(node)
+	if rounds.size() > 1:
+		var more := UITheme.make_label("+%d" % (rounds.size() - 1), 24, Color.WHITE, true, 8, Color("#5A3420"))
+		more.position = Vector2(PLATE_SIZE.x * _px - 58.0, PLATE_SIZE.y * _px - 44.0)
+		holder.add_child(more)
+
+
+func _refresh_timer() -> void:
+	if _timer_back == null:
+		return
+	var frac := clampf(puzzle.time_left / maxf(puzzle.time_total, 0.01), 0.0, 1.0)
+	var inner := _timer_back.size - Vector2(8.0, 8.0)
+	_timer_fill.position = Vector2(4.0, 4.0)
+	_timer_fill.size = Vector2(maxf(inner.x * frac, 0.0), inner.y)
+	var low := puzzle.time_left < 10.0
+	var col := UITheme.PINK if low else (UITheme.ORANGE if frac < 0.5 else UITheme.GOLD)
+	if low and fmod(puzzle.time_left, 0.5) < 0.25:
+		col = col.lightened(0.3)
+	_timer_fill.add_theme_stylebox_override("panel", UITheme.make_panel_style(col, col, 10, 0, 0, 0))
+
+
+# --- Input -------------------------------------------------------------------------------------
+
+## Pot under a board point (its tray counts too), or -1.
+func pot_at(point: Vector2) -> int:
+	for p in range(_cell_origin.size()):
+		var r := Rect2(_cell_origin[p], Vector2(POT_SIZE.x, POT_SIZE.y + PLATE_GAP + PLATE_SIZE.y) * _px).grow(CELL_GAP.x * _px * 0.5)
+		if r.has_point(point):
+			return p
+	return -1
+
+
+## Slot of the skewer under a board point in that pot, or -1.
+func slot_at(pot: int, point: Vector2) -> int:
+	for s in range(SkewerPuzzle.POT_SLOTS):
+		if Rect2(slot_position(pot, s), SKEWER_SIZE * _px).grow(_px).has_point(point):
+			return s
+	return -1
+
+
+func _on_board_input(event: InputEvent) -> void:
+	if not _playing or _over:
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var e := event as InputEventMouseButton
+		if e.pressed:
+			_press(e.position)
+		else:
+			_release(e.position)
+	elif event is InputEventMouseMotion and not _held.is_empty() and _dragging_allowed():
+		var m := event as InputEventMouseMotion
+		if not _dragging and m.position.distance_to(_press_pos) > DRAG_SLOP:
+			_dragging = true
+		if _dragging:
+			var node: TextureRect = _held["node"]
+			node.position = m.position - (_held["grab"] as Vector2)
+			_highlight(pot_at(m.position))
+
+
+func _dragging_allowed() -> bool:
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _dragging
+
+
+func _press(point: Vector2) -> void:
+	_press_pos = point
+	_dragging = false
+	var pot := pot_at(point)
+	if not _held.is_empty():
+		# Something is already lifted (tap mode): tapping another pot sends it there.
+		if pot >= 0 and pot != int(_held["pot"]):
+			var other_slot := slot_at(pot, point)
+			if other_slot >= 0 and puzzle.food_at(pot, other_slot) != SkewerPuzzle.EMPTY and puzzle.free_slot(pot) < 0:
+				_drop_back()
+				_pick(pot, other_slot, point)
+				return
+			try_move(int(_held["pot"]), int(_held["slot"]), pot, -1)
+			return
+		var same := int(_held["pot"]) == pot and slot_at(pot, point) == int(_held["slot"])
+		_drop_back()
+		if same:
+			return
+	if pot < 0:
+		return
+	var slot := slot_at(pot, point)
+	if slot >= 0 and puzzle.food_at(pot, slot) != SkewerPuzzle.EMPTY:
+		_pick(pot, slot, point)
+
+
+func _release(point: Vector2) -> void:
+	if _held.is_empty():
+		return
+	if not _dragging:
+		return  # A tap: keep it lifted until the player taps a pot.
+	_dragging = false
+	_highlight(-1)
+	var pot := pot_at(point)
+	if pot >= 0 and pot != int(_held["pot"]):
+		# Dropped over a free slot: land there, else in the pot's first free slot.
+		var slot := -1
+		for s in range(SkewerPuzzle.POT_SLOTS):
+			if Rect2(slot_position(pot, s), SKEWER_SIZE * _px).has_point(point) and puzzle.food_at(pot, s) == SkewerPuzzle.EMPTY:
+				slot = s
+		try_move(int(_held["pot"]), int(_held["slot"]), pot, slot)
+	else:
+		_drop_back()
+
+
+func _pick(pot: int, slot: int, point: Vector2) -> void:
+	var node: TextureRect = _skewer_nodes.get(Vector2i(pot, slot))
+	if node == null:
+		return
+	_held = {"pot": pot, "slot": slot, "node": node, "grab": point - node.position}
+	node.z_index = 10
+	node.create_tween().tween_property(node, "scale", Vector2(1.08, 1.08), 0.08)
+	node.position = slot_position(pot, slot) - Vector2(0.0, 6.0 * _px)
+	_held["grab"] = point - node.position
+	AudioManager.play_pop(1.2)
+	_hint_fade()
+
+
+func _drop_back() -> void:
+	if _held.is_empty():
+		return
+	var held: Variant = _held["node"]
+	if is_instance_valid(held):
+		var node := held as TextureRect
+		node.z_index = 0
+		var tw := node.create_tween().set_parallel(true)
+		tw.tween_property(node, "position", slot_position(int(_held["pot"]), int(_held["slot"])), 0.12)
+		tw.tween_property(node, "scale", Vector2.ONE, 0.12)
+	_held = {}
+	_highlight(-1)
+
+
+func _highlight(pot: int) -> void:
+	for p in range(_pot_nodes.size()):
+		var lit := p == pot and not _held.is_empty() and p != int(_held["pot"]) and puzzle.free_slot(p) >= 0
+		_pot_nodes[p].modulate = Color(1.18, 1.12, 1.0) if lit else Color.WHITE
+
+
+func _hint_fade() -> void:
+	if _hint.visible and _hint.modulate.a >= 1.0:
+		var tw := _hint.create_tween()
+		tw.tween_interval(1.5)
+		tw.tween_property(_hint, "modulate:a", 0.0, 0.5)
+		tw.tween_callback(func() -> void: _hint.visible = false)
+
+
+## Moves a skewer (from a drag, a tap or a test) and plays the result. Returns the puzzle's report.
+func try_move(from_pot: int, from_slot: int, to_pot: int, to_slot: int) -> Dictionary:
+	var held_node: TextureRect = null
+	if not _held.is_empty() and is_instance_valid(_held["node"]):
+		held_node = _held["node"]
+	var food := puzzle.food_at(from_pot, from_slot) if from_pot >= 0 and from_pot < puzzle.pots.size() else SkewerPuzzle.EMPTY
+	var res := puzzle.move(from_pot, from_slot, to_pot, to_slot)
+	if not bool(res["ok"]):
+		_drop_back()
+		AudioManager.play_pop(0.7)
+		if to_pot >= 0 and to_pot < _pot_nodes.size():
+			_shake_node(_pot_nodes[to_pot])
+		return res
+	_held = {}
+	_highlight(-1)
+	var landed_at := slot_position(to_pot, int(res["slot"]))
+	var from_at := held_node.position if held_node != null else slot_position(from_pot, from_slot)
+	AudioManager.play_drop()
+	var served: Array = res["served"]
+	if not served.is_empty():
+		_serve_effect(int(served[0]), food, int(res["points"]))
+	_refresh_skewers()
+	# Slide the moved skewer in from where it was dropped.
+	if served.is_empty():
+		var node: TextureRect = _skewer_nodes.get(Vector2i(to_pot, int(res["slot"])))
+		if node != null:
+			node.position = from_at
+			node.create_tween().tween_property(node, "position", landed_at, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	for p in res["refilled"]:
+		_refill_effect(int(p))
+	if puzzle.is_cleared():
+		_level_cleared()
+	elif puzzle.is_stuck():
+		_end_run("skewer.stuck")
+	return res
+
+
+## Three skewers lift off the pot, flash and fly up, with sparkles and the points.
+func _serve_effect(pot: int, food: int, points: int) -> void:
+	var origin := _board.position
+	for s in range(SkewerPuzzle.POT_SLOTS):
+		var ghost := _make_skewer(food, _px)
+		ghost.position = origin + slot_position(pot, s)
+		_fx.add_child(ghost)
+		var tw := ghost.create_tween().set_parallel(true)
+		tw.tween_property(ghost, "modulate", Color(1.6, 1.4, 1.0), 0.1)
+		tw.tween_property(ghost, "position:y", ghost.position.y - 70.0, 0.45).set_delay(0.08 * float(s)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.tween_property(ghost, "modulate:a", 0.0, 0.3).set_delay(0.2 + 0.08 * float(s))
+		tw.chain().tween_callback(ghost.queue_free)
+	var mid := origin + _cell_origin[pot] + POT_SIZE * _px * 0.5
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.count = 14 + puzzle.combo * 3
+	burst.position = mid
+	_fx.add_child(burst)
+	_float_text("+%d" % points, mid - Vector2(0.0, 40.0), 44, UITheme.GOLD)
+	if puzzle.combo >= 2:
+		_float_text(Loc.t("skewer.combo", [puzzle.combo]), mid + Vector2(0.0, 10.0), 32, UITheme.PINK, 0.1)
+	AudioManager.play_merge(clampi(puzzle.combo + 2, 0, 10))
+	_punch(_score_label)
+
+
+## The next round hops up from the tray into the pot.
+func _refill_effect(pot: int) -> void:
+	for s in range(SkewerPuzzle.POT_SLOTS):
+		var node: TextureRect = _skewer_nodes.get(Vector2i(pot, s))
+		if node == null:
+			continue
+		var to := node.position
+		node.position = to + Vector2(0.0, 40.0 * _px)
+		node.scale = Vector2(0.5, 0.5)
+		var tw := node.create_tween().set_parallel(true)
+		tw.tween_property(node, "position", to, 0.3).set_delay(0.05 * float(s)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(node, "scale", Vector2.ONE, 0.3).set_delay(0.05 * float(s))
+
+
+func _level_cleared() -> void:
+	_playing = false
+	AudioManager.play_unlock()
+	var center := get_viewport_rect().size * 0.5
+	_float_text(Loc.t("skewer.cleared"), center - Vector2(0.0, 60.0), 56, UITheme.GREEN, 0.0, 1.4)
+	_float_text(Loc.t("skewer.time_bonus", [int(ceil(puzzle.time_left)) * SkewerPuzzle.TIME_BONUS_PER_SECOND]), center + Vector2(0.0, 10.0), 32, UITheme.GOLD, 0.2, 1.4)
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GREEN
+	burst.count = 30
+	burst.position = center
+	_fx.add_child(burst)
+	await get_tree().create_timer(1.6).timeout
+	if not _over and is_inside_tree():
+		_start_level(puzzle.level + 1)
+
+
+## The run is over (time up or jammed): pay out and show the summary card.
+func _end_run(title_key: String) -> void:
+	if _over:
+		return
+	_over = true
+	_playing = false
+	_drop_back()
+	AudioManager.play_game_over()
+	var score := puzzle.score
+	SaveManager.record_run(0)
+	var cash := Economy.award_run(score)
+	var best := SaveManager.try_update_high_score(score, GameMode.Mode.SKEWER)
+	var lines: Array[String] = [
+		Loc.t("skewer.served_count", [puzzle.served]),
+		Loc.t("skewer.reached", [puzzle.level]),
+		Loc.t("game.cash_earned", [UITheme.format_number(cash)]),
+	]
+	DailyMissions.record_run(GameMode.Mode.SKEWER, score)
+	for text in DailyMissions.take_completed():
+		lines.append(Loc.t("missions.done_line", [text]))
+	_over_title.text = Loc.t(title_key)
+	_best_badge.visible = best
+	_best_badge.text = Loc.t("game.record") if best else ""
+	_over_score.text = UITheme.format_number(score)
+	_over_info.text = "\n".join(lines) + "\n" + Loc.t("game.final_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.SKEWER))])
+	_over_layer.visible = true
+	_over_card.pivot_offset = _over_card.size * 0.5
+	_over_card.scale = Vector2(0.7, 0.7)
+	_over_card.create_tween().tween_property(_over_card, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func is_over() -> bool:
+	return _over
+
+
+# --- Small effects -----------------------------------------------------------------------------
+
+func _float_text(text: String, pos: Vector2, font_size: int, color: Color, delay: float = 0.0, life: float = 0.8) -> void:
+	var lbl := UITheme.make_label(text, font_size, color, true, 12, UITheme.OUTLINE_DARK)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.size = Vector2(600.0, font_size * 1.5)
+	lbl.position = pos - Vector2(300.0, font_size * 0.75)
+	lbl.modulate.a = 0.0
+	_fx.add_child(lbl)
+	var tw := lbl.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.1)
+	tw.parallel().tween_property(lbl, "position:y", lbl.position.y - 50.0, life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(lbl.queue_free)
+
+
+func _punch(node: Control) -> void:
+	node.pivot_offset = node.size * 0.5
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector2(1.15, 1.15), 0.08)
+	tw.tween_property(node, "scale", Vector2.ONE, 0.15)
+
+
+func _shake_node(node: Control) -> void:
+	var at := node.position
+	var tw := node.create_tween()
+	for i in range(4):
+		tw.tween_property(node, "position:x", at.x + (6.0 if i % 2 == 0 else -6.0), 0.04)
+	tw.tween_property(node, "position:x", at.x, 0.04)
+
+
+# --- Buttons -----------------------------------------------------------------------------------
+
+func _on_again_pressed() -> void:
+	AudioManager.play_click()
+	start_run()
+
+
+func _on_home_pressed() -> void:
+	AudioManager.play_click()
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.home"))

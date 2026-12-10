@@ -72,6 +72,7 @@ func _run_all() -> void:
 	await _test_stash_and_box_rewards()
 	_test_cat_walk_frames()
 	await _test_decorating_and_beauty()
+	await _test_skewer_sizzle()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -87,6 +88,85 @@ func _run_all() -> void:
 		for f in _failures:
 			printerr("  - " + f)
 		get_tree().quit(1)
+
+
+## Skewer Sizzle (the Grill Stall's mini-game): the puzzle rules, then the scene playing them.
+func _test_skewer_sizzle() -> void:
+	var E := SkewerPuzzle.EMPTY
+	var pz := SkewerPuzzle.new()
+	pz.start_level(1, 4242)
+	_assert(pz.pots.size() == SkewerPuzzle.pots_for(1) and pz.plates.size() == pz.pots.size(), "Level 1 must deal one tray per grill pot")
+	var counts := {}
+	var free := 0
+	for p in range(pz.pots.size()):
+		var pot: Array = pz.pots[p]
+		_assert(not (pot[0] != E and pot[0] == pot[1] and pot[1] == pot[2]), "No pot may start as a finished triple")
+		for f in pot:
+			if int(f) == E:
+				free += 1
+			else:
+				counts[int(f)] = int(counts.get(int(f), 0)) + 1
+		for round in pz.plates[p]:
+			for f in round:
+				counts[int(f)] = int(counts.get(int(f), 0)) + 1
+	_assert(free >= 2, "A new level must leave free slots to move into (got %d)" % free)
+	for f in counts.keys():
+		_assert(int(counts[f]) % 3 == 0, "Every skewer kind must come in threes (food %d: %d)" % [f, counts[f]])
+	var pz2 := SkewerPuzzle.new()
+	pz2.start_level(5, 7)
+	_assert(pz2.pots.size() > pz.pots.size() and pz2.time_total > pz.time_total, "Later levels must have more pots and more time")
+
+	# Serving, refilling from the tray, combos and clearing.
+	pz.pots = [[0, 0, E], [0, 1, 1], [2, 2, E], [1, E, E]]
+	pz.plates = [[[3, 3, 3]], [], [], []]
+	pz.score = 0
+	pz.served = 0
+	pz.time_left = 10.0
+	_assert(not pz.can_move(0, 2, 1), "An empty slot can't be moved")
+	_assert(not pz.can_move(1, 1, 1), "A skewer can't move into its own pot")
+	var r := pz.move(1, 0, 0)
+	_assert(r["ok"] and (r["served"] as Array) == [0] and pz.served == 1 and pz.score == SkewerPuzzle.SERVE_POINTS, "Three alike in a pot must be served")
+	_assert((r["refilled"] as Array).has(0) and pz.pots[0] == [3, 3, 3] or pz.food_at(0, 2) == E, "An emptied pot must take the next round from its tray")
+	_assert(pz.plates[0].is_empty(), "The tray round must leave the tray")
+	pz.pots = [[E, E, E], [1, 1, E], [2, 2, E], [1, 2, E]]
+	pz.plates = [[], [], [], []]
+	pz.combo = 0
+	var before := pz.score
+	pz.move(3, 0, 1)
+	_assert(pz.combo == 1, "A first serve starts the combo at 1")
+	pz.tick(1.0)
+	pz.move(3, 1, 2)
+	_assert(pz.combo == 2 and pz.score - before >= SkewerPuzzle.SERVE_POINTS * 3, "A quick second serve must score double")
+	_assert(pz.is_cleared(), "Empty pots and trays mean the level is cleared")
+	pz.pots = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [3, 3, 4]]
+	_assert(pz.is_stuck(), "A full grill with nothing to serve is jammed")
+	pz.time_left = 0.5
+	_assert(pz.tick(1.0) and pz.time_left == 0.0, "The timer must run out")
+
+	# The scene: drawing, moving a skewer, and paying out at the end.
+	var scene: Control = (load("res://scenes/skewer/skewer_game.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(scene)
+	await get_tree().process_frame
+	scene.start_run(99)
+	await get_tree().process_frame
+	_assert(scene._pot_nodes.size() == SkewerPuzzle.pots_for(1), "The scene must draw one grill pot per pot")
+	scene.puzzle.pots = [[0, 0, E], [0, 1, 1], [2, 2, E], [1, E, E]]
+	scene.puzzle.plates = [[[3, 4, 5]], [[6]], [], []]
+	scene._refresh_skewers()
+	_assert(scene._skewer_nodes.size() == 8, "The scene must draw every skewer on the grill")
+	var res: Dictionary = scene.try_move(1, 0, 0, -1)
+	_assert(res["ok"] and scene.puzzle.served == 1 and scene._skewer_nodes.has(Vector2i(0, 0)), "Moving the third skewer in must serve and bring the tray's round up")
+	var target: Vector2 = scene._board.position + scene.slot_position(3, 1) + Vector2(4.0, 4.0)
+	_assert(scene.pot_at(target - scene._board.position) == 3, "pot_at must find the pot under a point")
+	var cash := SaveManager.get_cash()
+	var score: int = scene.puzzle.score
+	scene.puzzle.time_left = 0.01
+	scene._process(0.1)
+	_assert(scene.is_over() and scene._over_layer.visible, "Running out of time must end the run and show the summary")
+	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score), "A Skewer Sizzle run must pay cash")
+	_assert(SaveManager.get_high_score(GameMode.Mode.SKEWER) >= score, "The run must count for the Skewer Sizzle best")
+	scene.queue_free()
+	await get_tree().process_frame
 
 
 ## Settings > Reset progress wipes everything but language and sound. Runs on a backup of the
@@ -152,6 +232,7 @@ func _test_scenes_load_and_instantiate() -> void:
 		"res://scenes/merge/merge_game.tscn",
 		"res://scenes/game/game.tscn",
 		"res://scenes/slash/slash_game.tscn",
+		"res://scenes/skewer/skewer_game.tscn",
 	]
 	for path in paths:
 		var packed := ResourceLoader.load(path) as PackedScene

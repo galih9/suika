@@ -8,6 +8,7 @@ enum Mode {
 	FRENZY,
 	SLASH,
 	MERGE,
+	SKEWER,
 }
 
 
@@ -19,6 +20,8 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.slash")
 		Mode.MERGE:
 			return Loc.t("mode.merge")
+		Mode.SKEWER:
+			return Loc.t("mode.skewer")
 		_:
 			return Loc.t("mode.normal")
 
@@ -36,5 +39,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "SLASH"
 		Mode.MERGE:
 			return "MERGE"
+		Mode.SKEWER:
+			return "SKEWER"
 		_:
 			return "NORMAL"

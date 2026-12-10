@@ -7,6 +7,7 @@ const LOADING_SCENE := "res://scenes/loading/loading.tscn"
 const GAME_SCENE := "res://scenes/game/game.tscn"
 const SLASH_SCENE := "res://scenes/slash/slash_game.tscn"
 const MERGE_SCENE := "res://scenes/merge/merge_game.tscn"
+const SKEWER_SCENE := "res://scenes/skewer/skewer_game.tscn"
 ## The game revolves around Merge Mode: the island is home, and the falling-fruit and Slash
 ## games are mini-games opened from production items on it. "Home" always means the island.
 const HOME_SCENE := MERGE_SCENE

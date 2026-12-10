@@ -7,6 +7,7 @@ extends SceneTree
 ##   skewers.png   8 full skewers, 16x56 each, left to right in FOODS order: 3 pieces on a stick,
 ##                 or one big piece for the foods in WHOLE_FOODS
 ##   grill_pot.png a charcoal grill pot, 72x62, with room for 3 skewers side by side (POT_SLOTS)
+##   plate.png     a wooden serving tray, 72x22, under each pot, holding the skewers that come next
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_skewer_assets.gd
 ## Pass `-- --only=food.png` (comma-separated) to redraw only some files, so PNGs touched up by
@@ -70,6 +71,7 @@ func _init() -> void:
 		sheet.blend_rect(sk, Rect2i(0, 0, PIECE, STICK_H), Vector2i(i * PIECE, 0))
 	_save(sheet, "skewers.png")
 	_save(_grill_pot(), "grill_pot.png")
+	_save(_plate(), "plate.png")
 	print("Skewer assets written to ", OUT_DIR)
 	quit()
 
@@ -542,4 +544,32 @@ func _grill_pot() -> Image:
 		_rect(img, outer, 18, outer, 31, IRON_FRONT)
 		_rect(img, outer, 20, outer, 29, IRON_TOP)
 	_outline(img, 0.6)
+	return img
+
+
+## Wooden serving tray seen from above with its front edge showing: light planks, a raised rim
+## and a darker front face.
+func _plate() -> Image:
+	var w := POT_W
+	var h := 22
+	var img := _blank(w, h)
+	var top := Color("#E9B57C")
+	var plank := Color("#D29A60")
+	var rim := Color("#C98E58")
+	var front := Color("#A66F40")
+	for y in range(h):
+		for x in range(2, w - 2):
+			if not _in_round_rect(x, y, 2, 0, w - 3, h - 1, 4):
+				continue
+			var col := top
+			if y >= h - 6:
+				col = front
+			elif y <= 1 or y >= h - 8 or x <= 3 or x >= w - 5:
+				col = rim
+			elif y % 4 == 3:
+				col = plank
+			img.set_pixel(x, y, col)
+	for x in range(6, w - 6):
+		img.set_pixel(x, h - 4, front.lightened(0.15))
+	_outline(img, 0.55)
 	return img
