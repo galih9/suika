@@ -1,0 +1,280 @@
+class_name QuickPlayModal
+extends Control
+
+## Quick Play: every mini-game in one list, opened from the play button on the island's top bar,
+## so the player can jump into one without finding its stall on the island. A mini-game is open
+## once the player owns the item that plays it (on the island or waiting in the stash). Locked
+## ones stay in the list, dimmed with a padlock, naming the item to get and a button that opens
+## the Store on it. Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
+
+signal play_pressed(mode: int)
+signal unlock_pressed(item_id: int)
+signal closed
+
+## The mini-games in list order: the mode it starts, the item that unlocks it (any tier of that
+## item's line counts) and the Loading screen's hint.
+const GAMES: Array[Dictionary] = [
+	{"mode": GameMode.Mode.NORMAL, "item": MergeBoard.JUICE_STAND, "hint": "load.filling"},
+	{"mode": GameMode.Mode.FRENZY, "item": MergeBoard.JUICE_STAND, "hint": "load.charging"},
+	{"mode": GameMode.Mode.SLASH, "item": MergeBoard.DOJO, "hint": "load.sharpening"},
+	{"mode": GameMode.Mode.SKEWER, "item": MergeBoard.GRILL, "hint": "load.grill"},
+	{"mode": GameMode.Mode.JUMBLE, "item": MergeBoard.FRUIT_SHOP, "hint": "load.squeeze"},
+]
+
+var _dim: ColorRect
+var _card: PanelContainer
+var _title_label: Label
+var _subtitle_label: Label
+var _list: VBoxContainer
+var _done_button: Button
+var _is_open := false
+## Mode -> its row's Play (or Get it) button, for tests.
+var _row_buttons := {}
+
+
+## True if the player owns something from `item_id`'s line, on the island or in the stash.
+static func owns_line(item_id: int) -> bool:
+	var line := MergeBoard.line_of(item_id)
+	for id in SaveManager.get_merge_items().values():
+		if MergeBoard.line_of(int(id)) == line:
+			return true
+	for id in SaveManager.get_stash():
+		if MergeBoard.line_of(int(id)) == line:
+			return true
+	return false
+
+
+static func game_info(mode: int) -> Dictionary:
+	for g in GAMES:
+		if int(g["mode"]) == mode:
+			return g
+	return GAMES[0]
+
+
+static func is_unlocked(mode: int) -> bool:
+	return owns_line(int(game_info(mode)["item"]))
+
+
+static func scene_for(mode: int) -> String:
+	match mode:
+		GameMode.Mode.SLASH:
+			return SceneManager.SLASH_SCENE
+		GameMode.Mode.SKEWER:
+			return SceneManager.SKEWER_SCENE
+		GameMode.Mode.JUMBLE:
+			return SceneManager.JUMBLE_SCENE
+	return SceneManager.GAME_SCENE
+
+
+func _init() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	_build()
+
+
+func _build() -> void:
+	_dim = ColorRect.new()
+	_dim.color = Color(0.1, 0.16, 0.3, 0.6)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			close()
+	)
+	add_child(_dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_card = PanelContainer.new()
+	_card.custom_minimum_size = Vector2(620, 0)
+	_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, 26, 24, 9))
+	center.add_child(_card)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	_card.add_child(col)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	col.add_child(header)
+	var icon := PixelIcons.make_rect("play", 40.0, UITheme.GREEN_SHADOW)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(icon)
+	_title_label = UITheme.make_label("", 40, UITheme.TEXT_DARK, true)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title_label)
+	var close_btn := UITheme.make_icon_button("close", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_MUTED, 60.0, 26.0)
+	close_btn.pressed.connect(close)
+	header.add_child(close_btn)
+
+	_subtitle_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED)
+	col.add_child(_subtitle_label)
+
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 10)
+	col.add_child(_list)
+
+	_done_button = Button.new()
+	_done_button.custom_minimum_size = Vector2(0, 80)
+	_done_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_secondary_button(_done_button, 28, 30)
+	_done_button.pressed.connect(close)
+	col.add_child(_done_button)
+
+	refresh_language()
+
+
+func refresh_language() -> void:
+	_title_label.text = Loc.t("quick.title")
+	_subtitle_label.text = Loc.t("quick.subtitle")
+	_done_button.text = Loc.t("skin.done")
+	_refresh()
+
+
+func _refresh() -> void:
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_row_buttons.clear()
+	for g in GAMES:
+		_list.add_child(_make_row(g))
+
+
+func _make_row(g: Dictionary) -> Control:
+	var mode := int(g["mode"])
+	var item_id := int(g["item"])
+	var open := is_unlocked(mode)
+	var panel := PanelContainer.new()
+	var bg := Color("#F4FAFD") if open else Color("#ECEFF2")
+	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(bg, Color("#D3E6EE"), 24, false, 16, 10))
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	# The item that plays it, dimmed under a padlock while it's locked.
+	var art := Control.new()
+	art.custom_minimum_size = Vector2(84, 84)
+	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(art)
+	var tex := TextureRect.new()
+	tex.texture = MergeBoard.item_texture(item_id)
+	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not open:
+		tex.modulate = Color(0.45, 0.48, 0.55, 0.75)
+	art.add_child(tex)
+	var badge_name := "lock" if not open else ("fire" if mode == GameMode.Mode.FRENZY else "")
+	if not badge_name.is_empty():
+		var badge := PixelIcons.make_rect(badge_name, 32.0, UITheme.TEXT_DARK if not open else UITheme.PINK_SHADOW)
+		badge.position = Vector2(52, 52) if open else Vector2(26, 26)
+		art.add_child(badge)
+
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text_col.add_theme_constant_override("separation", 4)
+	row.add_child(text_col)
+	var name_label := UITheme.make_label(GameMode.get_minigame_name(mode), 26, UITheme.TEXT_DARK if open else UITheme.TEXT_MUTED, true)
+	text_col.add_child(name_label)
+	var sub := ""
+	if open:
+		sub = Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(mode as GameMode.Mode))])
+	else:
+		sub = Loc.t("quick.needs", [Loc.t(MergeBoard.item_name_key(item_id))])
+	var sub_label := UITheme.make_label(sub, 20, UITheme.TEXT_MUTED, not open)
+	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_label.custom_minimum_size = Vector2(240, 0)
+	text_col.add_child(sub_label)
+
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(170, 76)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.focus_mode = Control.FOCUS_NONE
+	if open:
+		if mode == GameMode.Mode.FRENZY:
+			UITheme.style_accent_button(btn, 24, 26)
+			UITheme.set_button_content(btn, "fire", Loc.t("menu.play"), 26, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 26.0)
+		else:
+			UITheme.style_primary_button(btn, 24, 26)
+			UITheme.set_button_content(btn, "play", Loc.t("menu.play"), 26, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 26.0)
+		btn.pressed.connect(_on_play.bind(mode))
+	else:
+		UITheme.style_blue_button(btn, 24, 24)
+		UITheme.set_button_content(btn, "cart", Loc.t("quick.get"), 24, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 24.0)
+		btn.pressed.connect(_on_unlock.bind(item_id))
+	row.add_child(btn)
+	_row_buttons[mode] = btn
+	return panel
+
+
+## The row's button for a mode: Play when it's open, Get it when it's locked.
+func get_row_button(mode: int) -> Button:
+	return _row_buttons.get(mode, null)
+
+
+func _on_play(mode: int) -> void:
+	if not _is_open or not is_unlocked(mode):
+		return
+	_is_open = false
+	play_pressed.emit(mode)
+
+
+func _on_unlock(item_id: int) -> void:
+	if not _is_open:
+		return
+	close()
+	unlock_pressed.emit(item_id)
+
+
+func open() -> void:
+	if _is_open:
+		return
+	_is_open = true
+	_refresh()
+	visible = true
+	AudioManager.play_click()
+	_dim.modulate.a = 0.0
+	_card.pivot_offset = _card.size * 0.5
+	_card.scale = Vector2(0.85, 0.85)
+	_card.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_dim, "modulate:a", 1.0, 0.18)
+	tw.tween_property(_card, "modulate:a", 1.0, 0.14)
+	tw.tween_property(_card, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await get_tree().process_frame
+	_card.pivot_offset = _card.size * 0.5
+
+
+func close() -> void:
+	if not visible:
+		return
+	_is_open = false
+	AudioManager.play_click()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_dim, "modulate:a", 0.0, 0.14)
+	tw.tween_property(_card, "modulate:a", 0.0, 0.12)
+	tw.tween_property(_card, "scale", Vector2(0.9, 0.9), 0.12)
+	tw.chain().tween_callback(func() -> void:
+		visible = false
+		closed.emit()
+	)
+
+
+func is_open() -> bool:
+	return _is_open

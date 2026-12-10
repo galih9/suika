@@ -406,4 +406,8 @@ const STRINGS := {
 	"fruit.pineapple": "Ananas",
 	"fruit.melon": "Melon",
 	"fruit.watermelon": "Arbuz",
+	"quick.title": "Szybka gra",
+	"quick.subtitle": "Od razu do minigry",
+	"quick.needs": "Potrzebujesz: %s",
+	"quick.get": "Zdobądź",
 }

@@ -74,6 +74,7 @@ func _run_all() -> void:
 	await _test_decorating_and_beauty()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
+	await _test_quick_play()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -378,6 +379,58 @@ func _test_juice_jumble() -> void:
 				saw = true
 	_assert(not saw, "Without a Fruit Shop, no mission may ask for Juice Jumble")
 	SaveManager.set_merge_items(island)
+
+
+## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
+func _test_quick_play() -> void:
+	var items_before := SaveManager.get_merge_items().duplicate()
+	var stash_before: Array[int] = SaveManager.get_stash().duplicate()
+	while not SaveManager.get_stash().is_empty():
+		SaveManager.take_from_stash(SaveManager.get_stash()[0])
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.BOX})
+	for g in QuickPlayModal.GAMES:
+		_assert(not QuickPlayModal.is_unlocked(int(g["mode"])), "With no stalls every mini-game must be locked (%d)" % int(g["mode"]))
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.JUICE_STAND + 2, Vector2i(4, 4): MergeBoard.FRUIT_SHOP + 1})
+	SaveManager.add_to_stash(MergeBoard.GRILL)
+	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL) and QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY), "Any Juice Stand tier must open Fruit Drop and Frenzy")
+	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.JUMBLE), "Any Fruit Shop tier must open Juice Jumble")
+	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.SKEWER), "A Grill Stall waiting in the stash must open Skewer Sizzle")
+	_assert(not QuickPlayModal.is_unlocked(GameMode.Mode.SLASH), "Slash must stay locked without a Dojo")
+	_assert(QuickPlayModal.scene_for(GameMode.Mode.SLASH) == SceneManager.SLASH_SCENE and QuickPlayModal.scene_for(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE, "Each mode must open its own scene")
+
+	var modal := QuickPlayModal.new()
+	get_tree().root.add_child(modal)
+	modal.open()
+	await get_tree().process_frame
+	_assert(modal._list.get_child_count() == QuickPlayModal.GAMES.size(), "Quick Play must list every mini-game, locked ones too")
+	var played := []
+	var wanted := []
+	modal.play_pressed.connect(func(m: int) -> void: played.append(m))
+	modal.unlock_pressed.connect(func(id: int) -> void: wanted.append(id))
+	modal.get_row_button(GameMode.Mode.SLASH).pressed.emit()
+	_assert(played.is_empty() and wanted == [MergeBoard.DOJO], "A locked game's button must point to the item that unlocks it")
+	modal.open()
+	await get_tree().process_frame
+	modal.get_row_button(GameMode.Mode.JUMBLE).pressed.emit()
+	_assert(played == [GameMode.Mode.JUMBLE], "An open game's Play must start it")
+	modal.queue_free()
+
+	# The island's top bar has the button.
+	var island: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(island)
+	await get_tree().process_frame
+	_assert(is_instance_valid(island._quick_button) and island._quick_button.is_inside_tree(), "The island must have a Quick Play button")
+	island._quick_button.pressed.emit()
+	await get_tree().process_frame
+	_assert(island._quick_modal.is_open(), "The Quick Play button must open the list")
+	island.queue_free()
+	await get_tree().process_frame
+
+	while not SaveManager.get_stash().is_empty():
+		SaveManager.take_from_stash(SaveManager.get_stash()[0])
+	for id in stash_before:
+		SaveManager.add_to_stash(id)
+	SaveManager.set_merge_items(items_before)
 
 
 func _test_reset_progress() -> void:

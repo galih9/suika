@@ -9,7 +9,8 @@ extends Control
 ## island, and Expand buys more 8x8 land next to the island. Everything is saved.
 ## Production items open the mini-games: a Juice Stand (any tier) plays the falling-fruit game
 ## (normal or Frenzy) and a Dojo plays Fruit Slash. The gear button opens Settings (sound,
-## language, skins, leaderboards, power-ups, best scores and Reset progress).
+## language, skins, leaderboards, power-ups, best scores and Reset progress). The play button
+## next to it opens Quick Play: every mini-game in one list, locked ones showing what unlocks them.
 
 @onready var _board: MergeBoard = %MergeBoard
 @onready var _top_margin: MarginContainer = %TopMargin
@@ -21,6 +22,8 @@ var _settings_button: Button
 var _missions_button: Button
 var _missions_badge: Label
 var _missions_modal: MissionsModal
+var _quick_button: Button
+var _quick_modal: QuickPlayModal
 ## Items bought in the Store or won from missions wait here; tap one to put it on the island.
 var _stash_bar: PanelContainer
 var _stash_title: Label
@@ -68,6 +71,10 @@ func _ready() -> void:
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
+	_quick_modal = QuickPlayModal.new()
+	_quick_modal.play_pressed.connect(_on_quick_play)
+	_quick_modal.unlock_pressed.connect(_on_quick_unlock)
+	add_child(_quick_modal)
 	SaveManager.missions_changed.connect(_refresh_missions_badge)
 	_refresh_missions_badge()
 	SaveManager.stash_changed.connect(_refresh_stash)
@@ -143,6 +150,12 @@ func _build_hud() -> void:
 	_missions_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_missions_button.add_child(_missions_badge)
 
+	# Quick Play: pick any mini-game from a list instead of tapping its stall on the island.
+	_quick_button = UITheme.make_icon_button("play", UITheme.GREEN, UITheme.GREEN_SHADOW, Color.WHITE, 84.0, 40.0)
+	_quick_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_quick_button.pressed.connect(func() -> void: _quick_modal.open())
+	top_row.add_child(_quick_button)
+
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -189,6 +202,7 @@ func _refresh_texts() -> void:
 		_stash_title.text = Loc.t("merge.stash")
 	_settings_button.tooltip_text = Loc.t("settings.title")
 	_missions_button.tooltip_text = Loc.t("missions.title")
+	_quick_button.tooltip_text = Loc.t("quick.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_refresh_expand_texts()
@@ -530,36 +544,40 @@ func _announce_forest_result() -> void:
 		_toasts.show_toast(Loc.t("forest.still_there"), "", PixelIcons.get_icon("land"), UITheme.ORANGE, 2.0)
 
 
-## Confirmed in the Juice Stand popup: off to the falling-fruit game.
 ## Frenzy button in the Juice Stand popup: the falling-fruit game with power-up fruits.
 func _on_juice_frenzy_confirmed() -> void:
-	AudioManager.play_click()
-	SceneManager.selected_mode = GameMode.Mode.FRENZY
-	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.charging"))
+	launch_minigame(GameMode.Mode.FRENZY)
 
 
+## Play in a production item's popup: the Dojo plays Slash, the Grill Stall Skewer Sizzle, the
+## Fruit Shop Juice Jumble and a Juice Stand the falling-fruit game.
 func _on_juice_play_confirmed() -> void:
-	AudioManager.play_click()
+	var mode := GameMode.Mode.NORMAL
 	if MergeBoard.is_dojo(_play_item):
-		# The Dojo plays Fruit Slash (a normal run, not a forest challenge).
-		SceneManager.forest_challenge = {}
-		SceneManager.selected_mode = GameMode.Mode.SLASH
-		SceneManager.goto_scene_with_loading(SceneManager.SLASH_SCENE, Loc.t("load.sharpening"))
-		return
-	if MergeBoard.is_fruit_shop(_play_item):
-		# The Fruit Shop plays Juice Jumble (a normal run, not a forest challenge).
-		SceneManager.forest_challenge = {}
-		SceneManager.selected_mode = GameMode.Mode.JUMBLE
-		SceneManager.goto_scene_with_loading(SceneManager.JUMBLE_SCENE, Loc.t("load.squeeze"))
-		return
-	if MergeBoard.is_grill(_play_item):
-		# The Grill Stall plays Skewer Sizzle (a normal run, not a forest challenge).
-		SceneManager.forest_challenge = {}
-		SceneManager.selected_mode = GameMode.Mode.SKEWER
-		SceneManager.goto_scene_with_loading(SceneManager.SKEWER_SCENE, Loc.t("load.grill"))
-		return
-	SceneManager.selected_mode = GameMode.Mode.NORMAL
-	SceneManager.goto_scene_with_loading(SceneManager.GAME_SCENE, Loc.t("load.filling"))
+		mode = GameMode.Mode.SLASH
+	elif MergeBoard.is_fruit_shop(_play_item):
+		mode = GameMode.Mode.JUMBLE
+	elif MergeBoard.is_grill(_play_item):
+		mode = GameMode.Mode.SKEWER
+	launch_minigame(mode)
+
+
+## Starts a normal run (not a forest challenge) of a mini-game.
+func launch_minigame(mode: int) -> void:
+	AudioManager.play_click()
+	SceneManager.forest_challenge = {}
+	SceneManager.selected_mode = mode as GameMode.Mode
+	SceneManager.goto_scene_with_loading(QuickPlayModal.scene_for(mode), Loc.t(String(QuickPlayModal.game_info(mode)["hint"])))
+
+
+func _on_quick_play(mode: int) -> void:
+	launch_minigame(mode)
+
+
+## A locked game's "Get it": the Store, on the item that unlocks it.
+func _on_quick_unlock(item_id: int) -> void:
+	_store_modal.open()
+	_store_modal.focus_item(item_id)
 
 
 # --- Land ------------------------------------------------------------------------------------
@@ -709,6 +727,7 @@ func _on_language_changed(_code: String) -> void:
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
 	_missions_modal.refresh_language()
+	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()
 	_power_up_modal.refresh_language()
 	_skin_modal.refresh_language()
