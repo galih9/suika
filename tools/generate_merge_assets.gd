@@ -34,7 +34,7 @@ const DIRT_DEEP := Color("#6E3F2C")
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	_save(_make_tile(GRASS_A, 0), "grass_a.png")
-	_save(_make_tile(GRASS_B, 1), "grass_b.png")
+	_save_if_missing(_make_tile(GRASS_B, 1), "grass_b.png")  # kiki edits this one by hand.
 	_save(_make_box_1(), "box_1.png")
 	_save(_make_box_2(), "box_2.png")
 	_save(_make_box_3(), "box_3.png")
@@ -927,26 +927,94 @@ func _make_toilet() -> Image:
 	return img
 
 
-## Cherry blossom tree: a curved trunk under a big pink canopy, with petals on the grass.
+## Cherry blossom tree, bonsai style: a twisted trunk rooted in a little dirt mound, under a
+## canopy of layered pink blossom clumps. 32x50, the ground in the usual spot.
 func _make_cherry() -> Image:
-	var img := _small_canvas()
-	for pt in [Vector2(-2.5, 1.5), Vector2(2.0, 2.5), Vector2(1.5, -2.5), Vector2(-1.5, -1.0)]:
-		var g := _p(pt.x, pt.y, 0.0)
-		_put(img, floori(g.x), floori(g.y), Color("#FFB7D0"))
-		_put(img, floori(g.x) + 1, floori(g.y), Color("#FF8DB5"))
-	_post(img, 0.0, 0.0, 0.0, 10.0, Color("#7A4A3A"), Color("#5A3428"))
-	var c := _p(0.0, 0.0, 19.0)
-	var r := 10.0
-	for y in range(floori(c.y - r) - 1, floori(c.y + r) + 2):
-		for x in range(floori(c.x - r) - 2, floori(c.x + r) + 3):
-			var d := Vector2(float(x) + 0.5, (float(y) + 0.5 - c.y) * 1.15 + c.y) - c
-			if d.length() <= r:
-				var shade := d.dot(Vector2(0.6, 0.8)) / r
-				_put(img, x, y, Color("#FFD6E5") if shade < -0.45 else (Color("#F07BA4") if shade > 0.35 else Color("#FFA6C7")))
-	for o in [Vector2i(-4, -2), Vector2i(2, -5), Vector2i(5, 1), Vector2i(-1, 3), Vector2i(-6, 2), Vector2i(3, 5)]:
-		_put(img, floori(c.x) + o.x, floori(c.y) + o.y, Color("#FFFFFF"))
-		_put(img, floori(c.x) + o.x + 1, floori(c.y) + o.y, Color("#F07BA4"))
-	_outline(img, Color("#8A3358"))
+	var img := Image.create(ITEM_W, 50, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_c = Vector2(16.0, 42.0)
+	var gy := 42.0
+	# Dirt mound, with crumbs around it.
+	for y in range(36, 47):
+		for x in range(4, 29):
+			var d := Vector2((float(x) + 0.5 - 16.0) / 10.0, (float(y) + 0.5 - gy) / 3.6)
+			if d.length() <= 1.0:
+				var col := Color("#6B4226") if d.y > 0.35 else (Color("#9A6A40") if d.y < -0.4 else Color("#83552F"))
+				_put(img, x, y, col)
+	for cr in [Vector2i(4, 44), Vector2i(27, 43), Vector2i(7, 46), Vector2i(24, 46), Vector2i(29, 41)]:
+		_put(img, cr.x, cr.y, Color("#83552F"))
+	# Roots spreading over the mound.
+	for root in [[Vector2(15.0, 39.0), Vector2(8.0, 42.0)], [Vector2(18.0, 39.0), Vector2(25.0, 42.0)], [Vector2(16.0, 40.0), Vector2(12.0, 44.0)], [Vector2(18.0, 40.0), Vector2(21.0, 44.0)]]:
+		var a: Vector2 = root[0]
+		var b: Vector2 = root[1]
+		for k in range(9):
+			var q := a.lerp(b, float(k) / 8.0)
+			_put(img, floori(q.x), floori(q.y), Color("#4E2E1C"))
+			_put(img, floori(q.x), floori(q.y) - 1, Color("#7A4A2E"))
+	# Twisted trunk: leans right, then curves back up-left into the canopy.
+	for y in range(18, 41):
+		var t := float(40 - y) / 22.0
+		var cx := 16.0 + 4.0 * sin(t * PI * 0.9) - 2.5 * t
+		var w := lerpf(4.2, 2.0, t)
+		for x in range(floori(cx - w), ceili(cx + w)):
+			var f := (float(x) + 0.5 - (cx - w)) / (2.0 * w)
+			var col := Color("#A8703F") if f < 0.3 else (Color("#4E2E1C") if f > 0.72 else Color("#7A4A2E"))
+			# Bark twist: a light streak winding round.
+			if absf(f - fposmod(float(y) * 0.11, 1.0)) < 0.12:
+				col = Color("#C08A55")
+			_put(img, x, y, col)
+	# Branches into the canopy.
+	for br in [[Vector2(16.0, 24.0), Vector2(23.0, 19.0)], [Vector2(15.0, 25.0), Vector2(9.0, 21.0)], [Vector2(16.0, 21.0), Vector2(15.0, 14.0)]]:
+		var a: Vector2 = br[0]
+		var b: Vector2 = br[1]
+		for k in range(11):
+			var q := a.lerp(b, float(k) / 10.0)
+			_put(img, floori(q.x), floori(q.y), Color("#5A3428"))
+			_put(img, floori(q.x) + 1, floori(q.y), Color("#7A4A2E"))
+	# Blossom clumps, back to front: light on the top-left, a darker rim on the bottom-right so
+	# each clump stands out from the one behind it.
+	var clumps := [
+		[15.0, 6.5, 5.0], [10.0, 9.0, 4.5], [20.5, 8.5, 4.5], [6.5, 14.0, 4.0], [15.5, 12.0, 5.0],
+		[25.0, 14.5, 3.8], [10.5, 17.0, 4.2], [20.5, 16.5, 4.2], [5.5, 20.5, 3.2], [26.0, 21.0, 3.2],
+	]
+	for cl in clumps:
+		var cc := Vector2(cl[0], cl[1])
+		var r: float = cl[2]
+		for y in range(floori(cc.y - r) - 1, ceili(cc.y + r) + 1):
+			for x in range(floori(cc.x - r) - 1, ceili(cc.x + r) + 1):
+				var d := Vector2(float(x) + 0.5, float(y) + 0.5) - cc
+				# Bumpy edge, like little flower bunches.
+				var rr := r + 0.6 * sin(atan2(d.y, d.x) * 5.0 + cc.x)
+				if d.length() > rr:
+					continue
+				var shade := d.dot(Vector2(0.6, 0.8)) / rr
+				var col := Color("#F4A3B9")
+				if d.length() > rr - 0.9 and shade > 0.25:
+					col = Color("#8E3E5A")
+				elif d.length() > rr - 1.8 and shade > 0.0:
+					col = Color("#C4607F")
+				elif shade < -0.45:
+					col = Color("#FFE0EA")
+				elif shade < -0.1:
+					col = Color("#FFC2D3")
+				elif shade > 0.45:
+					col = Color("#DE7E9C")
+				_put(img, x, y, col)
+		# A few single flowers with peach centres.
+		for o in [Vector2i(-2, -1), Vector2i(1, 1), Vector2i(-1, 2)]:
+			var fx: int = floori(cc.x) + o.x
+			var fy: int = floori(cc.y) + o.y
+			if img.get_pixel(fx, fy).a > 0.0:
+				_put(img, fx, fy, Color("#F7B28A"))
+				_put(img, fx - 1, fy, Color("#FFE0EA"))
+	# Twigs peeking out between clumps.
+	for tw in [Vector2i(12, 13), Vector2i(19, 12), Vector2i(8, 18), Vector2i(23, 18), Vector2i(16, 9)]:
+		_put(img, tw.x, tw.y, Color("#5A3428"))
+		_put(img, tw.x + 1, tw.y + 1, Color("#5A3428"))
+	_outline(img, Color("#3E2028"))
+	# Fallen petals on the grass.
+	for pt in [Vector2i(3, 47), Vector2i(28, 46), Vector2i(26, 48)]:
+		_put(img, pt.x, pt.y, Color("#FFC2D3"))
 	return img
 
 
