@@ -34,6 +34,7 @@ const KEY_LANGUAGE := "language"
 const KEY_SKIN := "skin"
 const KEY_HIDE_FRENZY_INTRO := "hide_frenzy_intro"
 const KEY_HIDE_SLASH_INTRO := "hide_slash_intro"
+const KEY_SKEWER_TUTORIAL_SEEN := "skewer_tutorial_seen"
 const SECTION_COLLECTION := "collection"
 const KEY_DISCOVERED := "discovered_mask"
 const KEY_SEEN_POWERUPS := "seen_powerups_mask"
@@ -70,6 +71,7 @@ var _skin_id: String = SkinCatalog.DEFAULT_SKIN_ID
 var _unlocked_skins: Array[String] = [SkinCatalog.DEFAULT_SKIN_ID]
 var _hide_frenzy_intro: bool = false
 var _hide_slash_intro: bool = false
+var _skewer_tutorial_seen: bool = false
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _merge_started: bool = false
@@ -102,6 +104,7 @@ func _load() -> void:
 		_skin_id = String(_config.get_value(SECTION_SETTINGS, KEY_SKIN, SkinCatalog.DEFAULT_SKIN_ID))
 		_hide_frenzy_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, false))
 		_hide_slash_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, false))
+		_skewer_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_SKEWER_TUTORIAL_SEEN, false))
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
 		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
@@ -130,6 +133,7 @@ func _load() -> void:
 		_unlocked_skins = [SkinCatalog.DEFAULT_SKIN_ID]
 		_hide_frenzy_intro = false
 		_hide_slash_intro = false
+		_skewer_tutorial_seen = false
 		_cash = 0
 		_merge_items = {}
 		_merge_started = false
@@ -166,6 +170,7 @@ func _save() -> void:
 	_config.set_value(SECTION_SETTINGS, KEY_SKIN, _skin_id)
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, _hide_frenzy_intro)
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, _hide_slash_intro)
+	_config.set_value(SECTION_SETTINGS, KEY_SKEWER_TUTORIAL_SEEN, _skewer_tutorial_seen)
 	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
@@ -212,6 +217,7 @@ func reset_progress() -> void:
 	_unlocked_skins = [SkinCatalog.DEFAULT_SKIN_ID]
 	_hide_frenzy_intro = false
 	_hide_slash_intro = false
+	_skewer_tutorial_seen = false
 	_cash = 0
 	_merge_items = {}
 	_merge_started = false
@@ -275,6 +281,18 @@ func set_slash_intro_hidden(hidden: bool) -> void:
 	if _hide_slash_intro == hidden:
 		return
 	_hide_slash_intro = hidden
+	_save()
+
+
+## Whether the Skewer Sizzle how-to card has been shown once (it then only opens from its button).
+func is_skewer_tutorial_seen() -> bool:
+	return _skewer_tutorial_seen
+
+
+func set_skewer_tutorial_seen(seen: bool) -> void:
+	if _skewer_tutorial_seen == seen:
+		return
+	_skewer_tutorial_seen = seen
 	_save()
 
 

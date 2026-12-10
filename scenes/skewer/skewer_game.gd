@@ -6,6 +6,8 @@ extends Control
 ## Three alike in one pot sizzle and get served. Clearing every pot and tray moves on to the next,
 ## bigger level with a fresh timer; the run ends when time runs out or the grill jams. The run
 ## pays cash like the other mini-games.
+## The first time it's played a short how-to card opens (timer paused); the "?" button opens it
+## again any time.
 ## Everything is built in code; the .tscn is only the root node.
 
 const SKEWERS := preload("res://assets/skewer/skewers.png")
@@ -59,6 +61,10 @@ var _again_button: Button
 var _over_home_button: Button
 var _best_badge: Label
 
+var _help_button: Button
+var _tutorial_layer: Control
+var _tutorial_card: PanelContainer
+
 
 func _ready() -> void:
 	UITheme.apply_to(self)
@@ -90,6 +96,8 @@ func start_run(seed_value: int = 0) -> void:
 	_start_level(1, seed_value)
 	_hint.visible = true
 	_hint.modulate.a = 1.0
+	if not SaveManager.is_skewer_tutorial_seen():
+		open_tutorial()
 
 
 func _start_level(lvl: int, seed_value: int = 0) -> void:
@@ -113,7 +121,7 @@ func _start_level(lvl: int, seed_value: int = 0) -> void:
 
 
 func _process(delta: float) -> void:
-	if _playing and not _over:
+	if _playing and not _over and not is_tutorial_open():
 		if puzzle.tick(delta):
 			_end_run("skewer.time_up")
 	_refresh_timer()
@@ -155,6 +163,9 @@ func _build_ui() -> void:
 	_home_button = UITheme.make_icon_button("home")
 	_home_button.pressed.connect(_on_home_pressed)
 	add_child(_home_button)
+	_help_button = UITheme.make_icon_button("question")
+	_help_button.pressed.connect(_on_help_pressed)
+	add_child(_help_button)
 	_level_label = UITheme.make_label("", 30, UITheme.TEXT_DARK, true)
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_level_label)
@@ -176,6 +187,122 @@ func _build_ui() -> void:
 	add_child(_hint)
 
 	_build_over_card()
+	_build_tutorial()
+
+
+## The how-to card: three steps, each with a little picture made from the game's own art.
+func _build_tutorial() -> void:
+	_tutorial_layer = Control.new()
+	_tutorial_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_tutorial_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.06, 0.04, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_layer.add_child(center)
+	_tutorial_card = PanelContainer.new()
+	_tutorial_card.custom_minimum_size = Vector2(620.0, 0.0)
+	_tutorial_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, 28, 24, 9))
+	center.add_child(_tutorial_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 18)
+	_tutorial_card.add_child(col)
+	var title := UITheme.make_label(Loc.t("skewer.tut_title"), 44, Color.WHITE, true, 14, UITheme.ORANGE_SHADOW)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+
+	# 1. Move: a skewer, an arrow, a grill.
+	var move_pic := HBoxContainer.new()
+	move_pic.add_child(_pic(_skewer_texture(0), Vector2(32.0, 112.0)))
+	move_pic.add_child(_arrow(0.0))
+	move_pic.add_child(_pic(POT, Vector2(108.0, 93.0)))
+	col.add_child(_tutorial_row(move_pic, Loc.t("skewer.tut_1")))
+	# 2. Serve: three alike.
+	var serve_pic := HBoxContainer.new()
+	serve_pic.add_theme_constant_override("separation", 2)
+	for i in range(3):
+		serve_pic.add_child(_pic(_skewer_texture(6), Vector2(32.0, 112.0)))
+	col.add_child(_tutorial_row(serve_pic, Loc.t("skewer.tut_2")))
+	# 3. Trays: the next round comes up.
+	var tray_pic := HBoxContainer.new()
+	tray_pic.add_child(_pic(PLATE, Vector2(144.0, 44.0)))
+	tray_pic.add_child(_arrow(-PI * 0.5))
+	col.add_child(_tutorial_row(tray_pic, Loc.t("skewer.tut_3")))
+
+	var ok := Button.new()
+	ok.custom_minimum_size = Vector2(0.0, 90.0)
+	UITheme.style_primary_button(ok)
+	UITheme.set_button_content(ok, "play", Loc.t("skewer.tut_ok"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	ok.pressed.connect(close_tutorial)
+	col.add_child(ok)
+	_tutorial_layer.visible = false
+
+
+func _tutorial_row(picture: Control, text: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	var holder := CenterContainer.new()
+	holder.custom_minimum_size = Vector2(200.0, 0.0)
+	holder.add_child(picture)
+	row.add_child(holder)
+	var lbl := UITheme.make_label(text, 26, UITheme.TEXT_DARK, true)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(lbl)
+	return row
+
+
+func _pic(tex: Texture2D, px_size: Vector2) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = px_size
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return t
+
+
+## An orange arrow (the play triangle), turned by angle. It sits in a plain holder because
+## containers reset their children's rotation.
+func _arrow(angle: float) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(36.0, 36.0)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var r := PixelIcons.make_rect("play", 36.0, UITheme.ORANGE)
+	r.size = Vector2(36.0, 36.0)
+	r.pivot_offset = Vector2(18.0, 18.0)
+	r.rotation = angle
+	holder.add_child(r)
+	return holder
+
+
+func open_tutorial() -> void:
+	_drop_back()
+	_tutorial_layer.visible = true
+	_tutorial_card.pivot_offset = _tutorial_card.size * 0.5
+	_tutorial_card.scale = Vector2(0.8, 0.8)
+	_tutorial_card.create_tween().tween_property(_tutorial_card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func close_tutorial() -> void:
+	AudioManager.play_click()
+	_tutorial_layer.visible = false
+	SaveManager.set_skewer_tutorial_seen(true)
+
+
+func is_tutorial_open() -> bool:
+	return _tutorial_layer != null and _tutorial_layer.visible
+
+
+func _on_help_pressed() -> void:
+	AudioManager.play_click()
+	if not _over:
+		open_tutorial()
 
 
 func _build_over_card() -> void:
@@ -254,6 +381,7 @@ func _layout() -> void:
 	var top := UITheme.get_safe_top(vp) + AdManager.get_banner_height_in_viewport(vp) + 20.0
 	var bottom := UITheme.get_safe_bottom(vp) + 20.0
 	_home_button.position = Vector2(24.0, top)
+	_help_button.position = Vector2(116.0, top)
 	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
 	_level_label.size = Vector2(200.0, 40.0)
 	_score_label.position = Vector2(size_vp.x * 0.5 - 160.0, top - 6.0)
@@ -399,7 +527,7 @@ func slot_at(pot: int, point: Vector2) -> int:
 
 
 func _on_board_input(event: InputEvent) -> void:
-	if not _playing or _over:
+	if not _playing or _over or is_tutorial_open():
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var e := event as InputEventMouseButton

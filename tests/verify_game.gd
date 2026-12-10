@@ -144,11 +144,24 @@ func _test_skewer_sizzle() -> void:
 	_assert(pz.tick(1.0) and pz.time_left == 0.0, "The timer must run out")
 
 	# The scene: drawing, moving a skewer, and paying out at the end.
+	var tut_was_seen := SaveManager.is_skewer_tutorial_seen()
+	SaveManager.set_skewer_tutorial_seen(false)
 	var scene: Control = (load("res://scenes/skewer/skewer_game.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child(scene)
 	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "The how-to card must open the first time Skewer Sizzle is played")
+	var t_before: float = scene.puzzle.time_left
+	scene._process(1.0)
+	_assert(scene.puzzle.time_left == t_before, "The timer must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(not scene.is_tutorial_open() and SaveManager.is_skewer_tutorial_seen(), "Closing the how-to card must remember it was seen")
 	scene.start_run(99)
 	await get_tree().process_frame
+	_assert(not scene.is_tutorial_open(), "The how-to card must not open by itself once seen")
+	scene._on_help_pressed()
+	_assert(scene.is_tutorial_open(), "The help button must open the how-to card again")
+	scene.close_tutorial()
+	SaveManager.set_skewer_tutorial_seen(tut_was_seen)
 	_assert(scene._pot_nodes.size() == SkewerPuzzle.pots_for(1), "The scene must draw one grill pot per pot")
 	scene.puzzle.pots = [[0, 0, E], [0, 1, 1], [2, 2, E], [1, E, E]]
 	scene.puzzle.plates = [[[3, 4, 5]], [[6]], [], []]
