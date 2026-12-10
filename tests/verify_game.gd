@@ -282,6 +282,16 @@ func _test_juice_jumble() -> void:
 	_assert(jb.tick(1.0) and jb.time_left == 0.0, "The timer must run out")
 
 	# The scene: drawing, a swap with its splash, and paying out at the end.
+	_assert(JumbleBoard.new().at(Vector2i(0, 0)) == JumbleBoard.EMPTY, "An undealt Juice Jumble board must read as empty, not crash")
+	var early: Control = (load("res://scenes/jumble/jumble_game.tscn") as PackedScene).instantiate()
+	early.set_meta("instant", true)
+	get_tree().root.add_child(early)
+	var first_tile: Node = early._tiles[Vector2i(0, 0)]
+	early.puzzle = JumbleBoard.new()
+	AdManager.banner_height_changed.emit(50)  # Banner news before the board is dealt (from the island).
+	_assert(early._tiles[Vector2i(0, 0)] == first_tile, "A relayout before the deal must not redraw tiles from an empty board")
+	early.queue_free()
+	await get_tree().process_frame
 	var tut_was_seen := SaveManager.is_jumble_tutorial_seen()
 	SaveManager.set_jumble_tutorial_seen(false)
 	var scene: Control = (load("res://scenes/jumble/jumble_game.tscn") as PackedScene).instantiate()

@@ -91,7 +91,8 @@ func in_bounds(c: Vector2i) -> bool:
 
 
 func at(c: Vector2i) -> int:
-	return grid[c.y * COLS + c.x] if in_bounds(c) else EMPTY
+	# EMPTY before the first deal too (the grid is filled by start_level).
+	return grid[c.y * COLS + c.x] if in_bounds(c) and not grid.is_empty() else EMPTY
 
 
 func set_at(c: Vector2i, kind: int) -> void:
@@ -199,7 +200,7 @@ func _resolve_step(groups: Array, step_i: int, focus: Array[Vector2i]) -> Dictio
 		points += int(BIG_MATCH_BONUS.get(mini(cells.size(), 5), 0))
 		# A long line leaves a Blender: on the tile the player moved, else the line's middle.
 		if cells.size() >= BLENDER_MIN:
-			var spot: Vector2i = cells[cells.size() / 2]
+			var spot: Vector2i = cells[cells.size() >> 1]
 			for f in focus:
 				if cells.has(f):
 					spot = f

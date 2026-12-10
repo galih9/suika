@@ -456,7 +456,9 @@ func _layout() -> void:
 	_tiles_layer.position = Vector2(BOARD_PAD, BOARD_PAD) * _px
 	_tiles_layer.size = Vector2(JumbleBoard.COLS, JumbleBoard.ROWS) * TILE * _px
 	_build_cells()
-	if not _busy:
+	# The ad banner can report its height before the first board is dealt (it was already showing
+	# on the island): only lay out the cells then, the tiles come with start_run.
+	if not _busy and not puzzle.grid.is_empty():
 		_build_tiles(false)
 
 
