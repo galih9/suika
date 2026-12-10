@@ -1,9 +1,11 @@
 extends SceneTree
 
-## Generates the skewer mini-game pixel art (side view, not isometric) into res://assets/skewer/:
-##   food.png     7 food pieces, 16x16 each, left to right in SKEWER_FOODS order
-##   stick.png    a bare wooden skewer, 64x16, the stick running along row 7-8
-##   skewers.png  7 full skewers (stick + 3 pieces), 64x16 each, top to bottom
+## Generates the skewer mini-game pixel art into res://assets/skewer/. The game is seen from
+## above: skewers stand up the screen (tip at the top, handle at the bottom) and lie on grill pots.
+##   food.png      7 food pieces, 16x16 each, left to right in FOODS order
+##   stick.png     a bare wooden skewer, 16x56, the stick running down columns 7-8
+##   skewers.png   7 full skewers (stick + 3 pieces), 16x56 each, left to right in FOODS order
+##   grill_pot.png a charcoal grill pot, 72x62, with room for 3 skewers side by side (POT_SLOTS)
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_skewer_assets.gd
 ## Pass `-- --only=food.png` (comma-separated) to redraw only some files, so PNGs touched up by
@@ -11,15 +13,31 @@ extends SceneTree
 
 const OUT_DIR := "res://assets/skewer/"
 const PIECE := 16
-const STICK_W := 64
-## Where the 3 pieces sit on a full skewer (left edge x of each 16 px piece).
-const SLOTS := [5, 22, 39]
-## Order of the foods in every sheet (same order as SkewerFood ids in the game).
+const STICK_H := 56
+## Where the 3 pieces sit on a full skewer (top edge y of each 16 px piece).
+const PIECE_YS := [3, 16, 29]
+## Order of the foods in every sheet (same order as the food ids in the game).
 const FOODS := ["shrimp", "lobster", "fish", "sausage", "broccoli", "pepper", "cucumber"]
 
 const STICK_LIGHT := Color("#EED3A0")
 const STICK_DARK := Color("#C49A62")
 const STICK_LINE := Color("#7A5230")
+
+## Grill pot: canvas size, and the top-left corner of each skewer's 16x56 spot on it.
+const POT_W := 72
+const POT_H := 62
+const POT_SLOTS := [Vector2i(10, 4), Vector2i(28, 4), Vector2i(46, 4)]
+const IRON_OUTLINE := Color("#15171B")
+const IRON_TOP := Color("#4A505C")
+const IRON_LIGHT := Color("#6E7684")
+const IRON_FRONT := Color("#2A2D34")
+const IRON_FRONT_LIGHT := Color("#3C4049")
+const COAL_BED := Color("#4A1C16")
+const COAL_RED := Color("#C8412A")
+const COAL_ORANGE := Color("#FF8A2E")
+const COAL_HOT := Color("#FFD84A")
+const GRATE := Color("#23262C")
+const GRATE_LIGHT := Color("#5A606C")
 
 var _only: PackedStringArray = []
 
@@ -38,14 +56,21 @@ func _init() -> void:
 	_save(food, "food.png")
 	var stick := _stick()
 	_save(stick, "stick.png")
-	var sheet := _blank(STICK_W, PIECE * FOODS.size())
+	var sheet := _blank(PIECE * FOODS.size(), STICK_H)
 	for i in range(pieces.size()):
-		sheet.blend_rect(stick, Rect2i(0, 0, STICK_W, PIECE), Vector2i(0, i * PIECE))
-		for x in SLOTS:
-			sheet.blend_rect(pieces[i], Rect2i(0, 0, PIECE, PIECE), Vector2i(x, i * PIECE))
+		sheet.blend_rect(_skewer(stick, pieces[i]), Rect2i(0, 0, PIECE, STICK_H), Vector2i(i * PIECE, 0))
 	_save(sheet, "skewers.png")
+	_save(_grill_pot(), "grill_pot.png")
 	print("Skewer assets written to ", OUT_DIR)
 	quit()
+
+
+## A full skewer: the stick with 3 pieces threaded on it (lower pieces in front).
+static func _skewer(stick: Image, piece: Image) -> Image:
+	var img := stick.duplicate() as Image
+	for y in PIECE_YS:
+		img.blend_rect(piece, Rect2i(0, 0, PIECE, PIECE), Vector2i(0, y))
+	return img
 
 
 func _save(img: Image, file_name: String) -> void:
@@ -325,29 +350,109 @@ func _draw_cucumber(img: Image) -> void:
 	_outline(img, 0.35)
 
 
-## Bare wooden skewer: a two-tone stick (rows 7-8) with a dark edge above and below, a pointed
-## tip on the right and a knob on the left to hold it by.
+## Bare wooden skewer, standing up: a two-tone stick (columns 7-8) with a dark edge either side,
+## a pointed tip at the top and a knob at the bottom to hold it by.
 func _stick() -> Image:
-	var img := _blank(STICK_W, PIECE)
-	for x in range(2, STICK_W - 3):
-		img.set_pixel(x, 6, STICK_LINE)
-		img.set_pixel(x, 7, STICK_LIGHT)
-		img.set_pixel(x, 8, STICK_DARK)
-		img.set_pixel(x, 9, STICK_LINE)
+	var img := _blank(PIECE, STICK_H)
+	for y in range(2, STICK_H - 3):
+		img.set_pixel(6, y, STICK_LINE)
+		img.set_pixel(7, y, STICK_LIGHT)
+		img.set_pixel(8, y, STICK_DARK)
+		img.set_pixel(9, y, STICK_LINE)
 	# Pointed tip.
-	img.set_pixel(STICK_W - 3, 7, STICK_LINE)
-	img.set_pixel(STICK_W - 3, 8, STICK_DARK)
-	img.set_pixel(STICK_W - 3, 9, STICK_LINE)
-	img.set_pixel(STICK_W - 2, 8, STICK_LINE)
+	img.set_pixel(7, 1, STICK_LINE)
+	img.set_pixel(8, 1, STICK_LINE)
+	img.set_pixel(7, 0, STICK_LINE)
+	img.set_pixel(7, 2, STICK_LIGHT)
+	img.set_pixel(8, 2, STICK_DARK)
 	# Knob.
-	for y in range(5, 11):
-		img.set_pixel(0, y, STICK_LINE)
-		img.set_pixel(1, y, STICK_LIGHT if y < 8 else STICK_DARK)
-		img.set_pixel(2, y, STICK_DARK)
-	img.set_pixel(1, 5, STICK_LINE)
-	img.set_pixel(1, 10, STICK_LINE)
-	img.set_pixel(2, 5, STICK_LINE)
-	img.set_pixel(2, 10, STICK_LINE)
-	img.set_pixel(3, 6, STICK_LINE)
-	img.set_pixel(3, 9, STICK_LINE)
+	var b := STICK_H - 1
+	for x in range(5, 11):
+		img.set_pixel(x, b, STICK_LINE)
+		img.set_pixel(x, b - 1, STICK_DARK)
+		img.set_pixel(x, b - 2, STICK_LIGHT if x < 8 else STICK_DARK)
+	img.set_pixel(5, b - 1, STICK_LINE)
+	img.set_pixel(5, b - 2, STICK_LINE)
+	img.set_pixel(10, b - 1, STICK_LINE)
+	img.set_pixel(10, b - 2, STICK_LINE)
+	for x in range(5, 11):
+		img.set_pixel(x, b - 3, STICK_LINE)
+	img.set_pixel(7, b - 3, STICK_LIGHT)
+	img.set_pixel(8, b - 3, STICK_DARK)
+	return img
+
+
+static func _rect(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+				img.set_pixel(x, y, c)
+
+
+## Whether (x, y) is inside a rectangle with corners cut round by radius r.
+static func _in_round_rect(x: int, y: int, x0: int, y0: int, x1: int, y1: int, r: int) -> bool:
+	if x < x0 or x > x1 or y < y0 or y > y1:
+		return false
+	var cx := clampi(x, x0 + r, x1 - r)
+	var cy := clampi(y, y0 + r, y1 - r)
+	return Vector2(x - cx, y - cy).length() <= float(r) + 0.3
+
+
+## Charcoal grill pot seen from above with a little of its front showing: an iron rim with
+## handles on both sides, glowing coals inside and a grate of bars the skewers lie across.
+func _grill_pot() -> Image:
+	var img := _blank(POT_W, POT_H)
+	var x0 := 4
+	var x1 := POT_W - 5
+	var top := 0
+	var rim_bottom := POT_H - 8  # Last row of the top (rim) face.
+	var bottom := POT_H - 1
+	# Front face (below the rim), then the top face over it.
+	for y in range(top, bottom + 1):
+		for x in range(x0, x1 + 1):
+			if _in_round_rect(x, y, x0, top, x1, bottom, 5):
+				img.set_pixel(x, y, IRON_FRONT if y > rim_bottom else IRON_TOP)
+	# A lighter band along the front face, and two little feet.
+	_rect(img, x0 + 2, rim_bottom + 3, x1 - 2, rim_bottom + 3, IRON_FRONT_LIGHT)
+	# Rim highlight along the top and left edges.
+	for x in range(x0 + 5, x1 - 4):
+		img.set_pixel(x, top + 1, IRON_LIGHT)
+	for y in range(top + 5, rim_bottom - 4):
+		img.set_pixel(x0 + 1, y, IRON_LIGHT)
+	# Coal bed inside the rim.
+	var ix0 := x0 + 4
+	var ix1 := x1 - 4
+	var iy0 := top + 4
+	var iy1 := rim_bottom - 4
+	for y in range(iy0, iy1 + 1):
+		for x in range(ix0, ix1 + 1):
+			if not _in_round_rect(x, y, ix0, iy0, ix1, iy1, 2):
+				continue
+			# A deep red bed glowing brighter towards the middle, with a few scattered embers.
+			var mid := 1.0 - absf(float(y - iy0) / float(iy1 - iy0) - 0.5) * 2.0
+			var col := COAL_BED.lerp(COAL_RED, clampf(mid * 0.8 + 0.1, 0.0, 1.0))
+			if (x * 7 + y * 13) % 23 == 0:
+				col = COAL_ORANGE
+			elif (x * 5 + y * 11) % 61 == 0:
+				col = COAL_HOT
+			img.set_pixel(x, y, col)
+	# Inner shadow under the rim's top and left edges.
+	for x in range(ix0, ix1 + 1):
+		img.set_pixel(x, iy0, Color("#2A100C"))
+	for y in range(iy0, iy1 + 1):
+		img.set_pixel(ix0, y, Color("#2A100C"))
+	# Grate: bars across the pot, each with a highlight on top.
+	var y := iy0 + 4
+	while y < iy1 - 1:
+		_rect(img, ix0, y, ix1, y + 1, GRATE)
+		_rect(img, ix0, y, ix1, y, GRATE_LIGHT)
+		y += 6
+	# Handles on both sides.
+	for hx in [0, POT_W - 4]:
+		_rect(img, hx, 18, hx + 3, 19, IRON_FRONT)
+		_rect(img, hx, 30, hx + 3, 31, IRON_FRONT)
+		var outer: int = hx if hx == 0 else hx + 3
+		_rect(img, outer, 18, outer, 31, IRON_FRONT)
+		_rect(img, outer, 20, outer, 29, IRON_TOP)
+	_outline(img, 0.6)
 	return img
