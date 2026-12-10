@@ -73,6 +73,7 @@ func _run_all() -> void:
 	_test_cat_walk_frames()
 	await _test_decorating_and_beauty()
 	await _test_skewer_sizzle()
+	await _test_juice_jumble()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -220,6 +221,98 @@ func _test_skewer_sizzle() -> void:
 
 ## Settings > Reset progress wipes everything but language and sound. Runs on a backup of the
 ## real save, which is put back afterwards.
+## A lineless Juice Jumble board for tests: kind (x + 2y) % 5, kinds 0..4 dealt.
+func _jumble_base(jb: JumbleBoard) -> void:
+	jb.kinds.assign([0, 1, 2, 3, 4])
+	jb.blenders.clear()
+	jb.grid.resize(JumbleBoard.COLS * JumbleBoard.ROWS)
+	for y in range(JumbleBoard.ROWS):
+		for x in range(JumbleBoard.COLS):
+			jb.set_at(Vector2i(x, y), (x + 2 * y) % 5)
+
+
+func _test_juice_jumble() -> void:
+	var jb := JumbleBoard.new()
+	jb.start_level(1, 777)
+	_assert(jb.kinds.size() == JumbleBoard.kinds_for(1) and jb.grid.size() == JumbleBoard.COLS * JumbleBoard.ROWS, "Level 1 must deal a full board of its fruit kinds")
+	_assert(jb._find_groups().is_empty() and not jb.find_move().is_empty(), "A new board must have no lines and at least one move")
+	for k in jb.grid:
+		_assert(jb.kinds.has(k), "Only the level's fruit kinds may be dealt")
+	var jb5 := JumbleBoard.new()
+	jb5.start_level(5, 3)
+	_assert(jb5.kinds.size() > jb.kinds.size() and jb5.goal > jb.goal, "Later levels must bring more kinds and a bigger goal")
+	_assert(not jb.swap(Vector2i(0, 0), Vector2i(2, 0))["ok"], "Only neighbours can swap")
+
+	# A swap that lines up three: squeezed, refilled, scored.
+	_jumble_base(jb)
+	jb.score = 0
+	jb.progress = 0
+	_assert(jb._find_groups().is_empty(), "The test board must start with no lines")
+	var before := jb.grid.duplicate()
+	var dud: Dictionary = jb.swap(Vector2i(5, 5), Vector2i(5, 6))
+	_assert(not dud["ok"] and jb.grid == before, "A swap that makes no line must be undone")
+	jb.set_at(Vector2i(0, 0), 10)
+	jb.set_at(Vector2i(1, 0), 10)
+	jb.set_at(Vector2i(2, 1), 10)
+	var r: Dictionary = jb.swap(Vector2i(2, 0), Vector2i(2, 1))
+	_assert(r["ok"] and not (r["steps"] as Array).is_empty(), "Lining up three must work")
+	var first: Dictionary = r["steps"][0]
+	_assert((first["groups"] as Array).size() == 1 and int(first["groups"][0]["kind"]) == 10 and (first["cleared"] as Dictionary).size() == 3, "The three in line must be squeezed")
+	_assert(jb.progress >= 3 and jb.squeezed >= 3 and jb.score > 0 and jb.score == int(r["points"]), "Squeezing must count towards the goal and score")
+	_assert(not jb.grid.has(JumbleBoard.EMPTY) and jb._find_groups().is_empty(), "The board must be refilled and settled after a swap")
+
+	# Four in a line leaves a Blender; a Blender squeezed in a line blasts its row and column.
+	_jumble_base(jb)
+	for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(3, 0), Vector2i(2, 1)]:
+		jb.set_at(c, 10)
+	r = jb.swap(Vector2i(2, 0), Vector2i(2, 1))
+	_assert(r["ok"] and jb.blenders.has(Vector2i(2, 0)) and jb.at(Vector2i(2, 0)) == 10, "Four in a line must leave a Blender on the swapped tile")
+	_jumble_base(jb)
+	jb.blenders[Vector2i(3, 4)] = true
+	for c in [Vector2i(1, 4), Vector2i(3, 4), Vector2i(2, 3)]:
+		jb.set_at(c, 11)
+	r = jb.swap(Vector2i(2, 3), Vector2i(2, 4))
+	first = r["steps"][0]
+	_assert((first["blasts"] as Array).has(Vector2i(3, 4)) and (first["cleared"] as Dictionary).size() >= JumbleBoard.COLS + JumbleBoard.ROWS - 1, "A Blender must squeeze its whole row and column")
+	_assert(not jb.blenders.has(Vector2i(3, 4)), "A Blender is used up when it goes off")
+
+	jb._reshuffle()
+	_assert(jb._find_groups().is_empty() and not jb.find_move().is_empty(), "A reshuffle must leave no lines and a move to make")
+	jb.time_left = 0.5
+	_assert(jb.tick(1.0) and jb.time_left == 0.0, "The timer must run out")
+
+	# The scene: drawing, a swap with its splash, and paying out at the end.
+	var scene: Control = (load("res://scenes/jumble/jumble_game.tscn") as PackedScene).instantiate()
+	scene.set_meta("instant", true)
+	get_tree().root.add_child(scene)
+	await get_tree().process_frame
+	_assert(scene._tiles.size() == JumbleBoard.COLS * JumbleBoard.ROWS, "The scene must draw a tile on every cell")
+	_jumble_base(scene.puzzle)
+	scene.puzzle.blenders[Vector2i(3, 4)] = true
+	for c in [Vector2i(1, 4), Vector2i(3, 4), Vector2i(2, 3)]:
+		scene.puzzle.set_at(c, 11)
+	scene._build_tiles(false)
+	var cell: Vector2i = scene.cell_at(scene._tiles_layer.position + scene.cell_position(Vector2i(4, 5)) + Vector2(3.0, 3.0))
+	_assert(cell == Vector2i(4, 5), "cell_at must find the cell under a point")
+	var sres: Dictionary = await scene.play_swap(Vector2i(2, 3), Vector2i(2, 4))
+	_assert(sres["ok"] and scene.puzzle.score > 0, "Swapping in the scene must squeeze the line")
+	_assert(scene._splatter.get_active_count() > 0, "A Blender blast must splash juice over the board")
+	var drawn := 0
+	for c in scene._tiles.keys():
+		if is_instance_valid(scene._tiles[c]) and int(scene._tiles[c].get_meta("kind")) == scene.puzzle.at(c):
+			drawn += 1
+	_assert(drawn == JumbleBoard.COLS * JumbleBoard.ROWS, "After a swap every tile must show the puzzle's fruit")
+	var cash := SaveManager.get_cash()
+	var score: int = scene.puzzle.score
+	scene.puzzle.time_left = 0.01
+	scene._process(0.1)
+	_assert(scene.is_over() and scene._over_layer.visible, "Running out of time must end the run and show the summary")
+	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score), "A Juice Jumble run must pay cash")
+	_assert(SaveManager.get_high_score(GameMode.Mode.JUMBLE) >= score, "The run must count for the Juice Jumble best")
+	scene.queue_free()
+	await get_tree().process_frame
+
+
 func _test_reset_progress() -> void:
 	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
 	var lang_before := SaveManager.get_language()

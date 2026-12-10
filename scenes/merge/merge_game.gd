@@ -464,8 +464,11 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))
 	elif MergeBoard.is_fruit_shop(item_id):
-		# The fruit mini-game isn't in yet: show what the shop does.
-		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % MergeBoard.FRUIT_SHOP), PixelIcons.get_icon("star"), UITheme.ORANGE, 2.0)
+		# The Fruit Shop plays Juice Jumble.
+		AudioManager.play_click()
+		SceneManager.forest_challenge = {}
+		SceneManager.selected_mode = GameMode.Mode.JUMBLE
+		SceneManager.goto_scene_with_loading(SceneManager.JUMBLE_SCENE, Loc.t("load.squeeze"))
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
 	elif MergeBoard.is_support(item_id):

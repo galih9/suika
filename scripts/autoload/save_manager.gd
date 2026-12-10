@@ -25,6 +25,7 @@ const KEY_HIGH_SCORE := "high_score"
 const KEY_FRENZY_HIGH_SCORE := "frenzy_high_score"
 const KEY_SLASH_HIGH_SCORE := "slash_high_score"
 const KEY_SKEWER_HIGH_SCORE := "skewer_high_score"
+const KEY_JUMBLE_HIGH_SCORE := "jumble_high_score"
 const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
@@ -61,6 +62,7 @@ var _high_score: int = 0
 var _frenzy_high_score: int = 0
 var _slash_high_score: int = 0
 var _skewer_high_score: int = 0
+var _jumble_high_score: int = 0
 var _sfx_enabled: bool = true
 var _discovered_mask: int = 1
 var _seen_powerups_mask: int = 0
@@ -95,6 +97,7 @@ func _load() -> void:
 		_frenzy_high_score = int(_config.get_value(SECTION_STATS, KEY_FRENZY_HIGH_SCORE, 0))
 		_slash_high_score = int(_config.get_value(SECTION_STATS, KEY_SLASH_HIGH_SCORE, 0))
 		_skewer_high_score = int(_config.get_value(SECTION_STATS, KEY_SKEWER_HIGH_SCORE, 0))
+		_jumble_high_score = int(_config.get_value(SECTION_STATS, KEY_JUMBLE_HIGH_SCORE, 0))
 		_total_merges = int(_config.get_value(SECTION_STATS, KEY_TOTAL_MERGES, 0))
 		_games_played = int(_config.get_value(SECTION_STATS, KEY_GAMES_PLAYED, 0))
 		_sfx_enabled = bool(_config.get_value(SECTION_AUDIO, KEY_SFX_ENABLED, true))
@@ -124,6 +127,7 @@ func _load() -> void:
 		_frenzy_high_score = 0
 		_slash_high_score = 0
 		_skewer_high_score = 0
+		_jumble_high_score = 0
 		_total_merges = 0
 		_games_played = 0
 		_sfx_enabled = true
@@ -160,6 +164,7 @@ func _save() -> void:
 	_config.set_value(SECTION_STATS, KEY_FRENZY_HIGH_SCORE, _frenzy_high_score)
 	_config.set_value(SECTION_STATS, KEY_SLASH_HIGH_SCORE, _slash_high_score)
 	_config.set_value(SECTION_STATS, KEY_SKEWER_HIGH_SCORE, _skewer_high_score)
+	_config.set_value(SECTION_STATS, KEY_JUMBLE_HIGH_SCORE, _jumble_high_score)
 	_config.set_value(SECTION_STATS, KEY_TOTAL_MERGES, _total_merges)
 	_config.set_value(SECTION_STATS, KEY_GAMES_PLAYED, _games_played)
 	_config.set_value(SECTION_AUDIO, KEY_SFX_ENABLED, _sfx_enabled)
@@ -209,6 +214,7 @@ func reset_progress() -> void:
 	_frenzy_high_score = 0
 	_slash_high_score = 0
 	_skewer_high_score = 0
+	_jumble_high_score = 0
 	_total_merges = 0
 	_games_played = 0
 	_discovered_mask = 1
@@ -328,6 +334,8 @@ func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
 			return _slash_high_score
 		GameMode.Mode.SKEWER:
 			return _skewer_high_score
+		GameMode.Mode.JUMBLE:
+			return _jumble_high_score
 		_:
 			return _high_score
 
@@ -353,6 +361,12 @@ func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMA
 		GameMode.Mode.SKEWER:
 			if score > _skewer_high_score:
 				_skewer_high_score = score
+				_save()
+				return true
+			return false
+		GameMode.Mode.JUMBLE:
+			if score > _jumble_high_score:
+				_jumble_high_score = score
 				_save()
 				return true
 			return false

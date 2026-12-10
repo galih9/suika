@@ -1,0 +1,733 @@
+extends Control
+
+## Juice Jumble: the Fruit Shop's match-3 game (rules in JumbleBoard).
+## Swap two neighbouring fruits (drag one onto the other, or tap one then the other) to line up 3
+## or more alike. Squeezed fruit splashes juice over the board most of the time, more on cascades
+## and Blender blasts. Each level asks for a number of squeezed fruits before the timer runs out;
+## the run ends when time is up and pays cash like the other mini-games.
+## Everything is built in code; the .tscn is only the root node.
+
+const TILES := preload("res://assets/match3/fruits.png")
+const TILE := 24.0  # Source px per tile.
+const BOARD_PAD := 4.0  # Source px of tray around the tiles.
+const DRAG_SLOP := 18.0
+const HINT_AFTER := 6.0  # Seconds without a move before a possible move wiggles.
+## Chance that a squeezed line splashes juice over the board (Blender blasts always do).
+const SPLASH_CHANCE := 0.8
+const BG := Color("#FFF1DC")
+const BG_STRIPE := Color("#FFE4C2")
+const TRAY := Color("#8A5A36")
+const TRAY_DARK := Color("#5A3420")
+const CELL_A := Color("#F7E6CC")
+const CELL_B := Color("#EED7B5")
+## Juice colour of each fruit kind (index = Fruit Drop level), for splashes.
+const JUICE: Array[Color] = [
+	Color("#4C6EDC"), Color("#E02838"), Color("#F23A52"), Color("#8E4CCC"), Color("#8CC63F"),
+	Color("#7CCB36"), Color("#F7A229"), Color("#F2601C"), Color("#DE2E3C"), Color("#E6D348"),
+	Color("#F7A6A2"), Color("#E2388A"), Color("#F5BE26"), Color("#A8DC84"), Color("#E8423F"),
+]
+
+var puzzle := JumbleBoard.new()
+var _playing := false
+var _over := false
+var _busy := false  # A swap is playing out: input waits.
+
+var _px := 4.0  # Screen pixels per source pixel.
+var _board: Control
+var _cells_layer: Control
+var _splatter: SlashSplatter
+var _tiles_layer: Control
+var _fx: Control
+var _tiles := {}  # Vector2i -> TextureRect
+var _tile_tex: Array[AtlasTexture] = []
+
+var _selected := Vector2i(-1, -1)
+var _press_cell := Vector2i(-1, -1)
+var _press_pos := Vector2.ZERO
+var _idle := 0.0
+var _time := 0.0
+
+var _score_label: Label
+var _level_label: Label
+var _goal_label: Label
+var _timer_back: Panel
+var _timer_fill: Panel
+var _goal_back: Panel
+var _goal_fill: Panel
+var _home_button: Button
+var _hint: Label
+var _displayed_score := 0.0
+var _hud_bottom := 200.0
+
+var _over_layer: Control
+var _over_card: PanelContainer
+var _over_title: Label
+var _over_score: Label
+var _over_info: Label
+var _again_button: Button
+var _over_home_button: Button
+var _best_badge: Label
+
+
+func _ready() -> void:
+	UITheme.apply_to(self)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for k in range(JumbleBoard.KINDS_TOTAL):
+		var at := AtlasTexture.new()
+		at.atlas = TILES
+		at.region = Rect2(float(k) * TILE, 0.0, TILE, TILE)
+		_tile_tex.append(at)
+	_build_ui()
+	get_viewport().size_changed.connect(_layout)
+	AdManager.banner_height_changed.connect(_on_banner_height_changed)
+	AdManager.show_banner()
+	start_run()
+
+
+func _exit_tree() -> void:
+	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
+		AdManager.banner_height_changed.disconnect(_on_banner_height_changed)
+	if is_inside_tree() and get_viewport().size_changed.is_connected(_layout):
+		get_viewport().size_changed.disconnect(_layout)
+
+
+func _on_banner_height_changed(_h: int) -> void:
+	_layout()
+
+
+## A fresh run from level 1 (also Play Again).
+func start_run(seed_value: int = 0) -> void:
+	puzzle = JumbleBoard.new()
+	_over = false
+	_busy = false
+	_over_layer.visible = false
+	_displayed_score = 0.0
+	_splatter.clear()
+	_start_level(1, seed_value)
+	_hint.visible = true
+	_hint.modulate.a = 1.0
+
+
+func _start_level(lvl: int, seed_value: int = 0) -> void:
+	puzzle.start_level(lvl, seed_value)
+	_selected = Vector2i(-1, -1)
+	_playing = true
+	_idle = 0.0
+	_level_label.text = Loc.t("jumble.level", [lvl])
+	_layout()
+	_build_tiles(true)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	if _playing and not _over and not _busy:
+		if puzzle.tick(delta):
+			_end_run()
+		_idle += delta
+		if _idle >= HINT_AFTER:
+			_idle = 0.0
+			_show_move_hint()
+	_refresh_timer()
+	_refresh_goal()
+	if absf(_displayed_score - float(puzzle.score)) > 0.5:
+		_displayed_score = lerpf(_displayed_score, float(puzzle.score), minf(delta * 10.0, 1.0))
+	else:
+		_displayed_score = float(puzzle.score)
+	_score_label.text = UITheme.format_number(roundi(_displayed_score))
+	# Blenders glow softly.
+	var glow := 1.0 + 0.25 * (0.5 + 0.5 * sin(_time * 6.0))
+	for c in puzzle.blenders.keys():
+		var node: TextureRect = _tiles.get(c)
+		if node != null and c != _selected:
+			node.modulate = Color(glow, glow, glow)
+
+
+# --- Building the screen -----------------------------------------------------------------------
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	# Soft diagonal-free stripes, like a shop awning.
+	for i in range(14):
+		var stripe := ColorRect.new()
+		stripe.color = BG_STRIPE
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stripe.anchor_bottom = 1.0
+		stripe.offset_left = float(i) * 120.0
+		stripe.offset_right = stripe.offset_left + 60.0
+		add_child(stripe)
+
+	_board = Control.new()
+	_board.mouse_filter = Control.MOUSE_FILTER_STOP
+	_board.gui_input.connect(_on_board_input)
+	add_child(_board)
+	_cells_layer = Control.new()
+	_cells_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_child(_cells_layer)
+	# Juice splashes are painted on the tray, under the fruit.
+	_splatter = SlashSplatter.new()
+	_board.add_child(_splatter)
+	_tiles_layer = Control.new()
+	_tiles_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tiles_layer.clip_contents = true
+	_board.add_child(_tiles_layer)
+	_fx = Control.new()
+	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_fx)
+
+	_home_button = UITheme.make_icon_button("home")
+	_home_button.pressed.connect(_on_home_pressed)
+	add_child(_home_button)
+	_level_label = UITheme.make_label("", 30, UITheme.TEXT_DARK, true)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_level_label)
+	_score_label = UITheme.make_label("0", 64, Color.WHITE, true, 16, UITheme.OUTLINE_DARK)
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_score_label)
+	_timer_back = _bar_back()
+	_timer_fill = Panel.new()
+	_timer_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_back.add_child(_timer_fill)
+	_goal_back = _bar_back()
+	_goal_fill = Panel.new()
+	_goal_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_goal_back.add_child(_goal_fill)
+	_goal_label = UITheme.make_label("", 24, Color.WHITE, true, 8, TRAY_DARK)
+	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_goal_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_goal_back.add_child(_goal_label)
+
+	_hint = UITheme.make_label(Loc.t("jumble.hint"), 26, UITheme.TEXT_DARK, true)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint)
+
+	_build_over_card()
+
+
+func _bar_back() -> Panel:
+	var back := Panel.new()
+	back.add_theme_stylebox_override("panel", UITheme.make_panel_style(TRAY, TRAY_DARK, 14, 0, 0, 0))
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(back)
+	return back
+
+
+func _build_over_card() -> void:
+	_over_layer = Control.new()
+	_over_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_over_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.06, 0.04, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over_layer.add_child(center)
+	_over_card = PanelContainer.new()
+	_over_card.custom_minimum_size = Vector2(560.0, 0.0)
+	_over_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 36, 30, 26, 9))
+	center.add_child(_over_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	_over_card.add_child(col)
+	_over_title = UITheme.make_label(Loc.t("jumble.time_up"), 48, Color.WHITE, true, 16, UITheme.ORANGE_SHADOW)
+	_over_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_over_title)
+	_best_badge = UITheme.make_label(Loc.t("game.record"), 26, UITheme.GOLD_SHADOW, true)
+	_best_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_best_badge)
+	_over_score = UITheme.make_label("0", 72, UITheme.TEXT_DARK, true)
+	_over_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_over_score)
+	_over_info = UITheme.make_label("", 26, UITheme.TEXT_MUTED, true)
+	_over_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_over_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_over_info)
+	_again_button = Button.new()
+	_again_button.custom_minimum_size = Vector2(0.0, 92.0)
+	UITheme.style_primary_button(_again_button)
+	UITheme.set_button_content(_again_button, "restart", Loc.t("game.restart"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	_again_button.pressed.connect(_on_again_pressed)
+	col.add_child(_again_button)
+	_over_home_button = Button.new()
+	_over_home_button.custom_minimum_size = Vector2(0.0, 80.0)
+	UITheme.style_secondary_button(_over_home_button)
+	UITheme.set_button_content(_over_home_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
+	_over_home_button.pressed.connect(_on_home_pressed)
+	col.add_child(_over_home_button)
+	_over_layer.visible = false
+
+
+func _layout() -> void:
+	if not is_inside_tree() or _board == null:
+		return
+	var vp := get_viewport()
+	var size_vp := get_viewport_rect().size
+	var top := UITheme.get_safe_top(vp) + AdManager.get_banner_height_in_viewport(vp) + 20.0
+	var bottom := UITheme.get_safe_bottom(vp) + 20.0
+	_home_button.position = Vector2(24.0, top)
+	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
+	_level_label.size = Vector2(200.0, 40.0)
+	_score_label.position = Vector2(size_vp.x * 0.5 - 160.0, top - 6.0)
+	_score_label.size = Vector2(320.0, 80.0)
+	_timer_back.position = Vector2(40.0, top + 100.0)
+	_timer_back.size = Vector2(size_vp.x - 80.0, 28.0)
+	_goal_back.position = Vector2(40.0, top + 138.0)
+	_goal_back.size = Vector2(size_vp.x - 80.0, 40.0)
+	_goal_label.position = Vector2.ZERO
+	_goal_label.size = _goal_back.size
+	_hud_bottom = top + 200.0
+	_hint.position = Vector2(40.0, size_vp.y - bottom - 90.0)
+	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
+
+	# Fit the board at a whole-pixel scale when it fits.
+	var grid := Vector2(JumbleBoard.COLS, JumbleBoard.ROWS) * TILE + Vector2(BOARD_PAD, BOARD_PAD) * 2.0
+	var avail := Vector2(size_vp.x - 32.0, size_vp.y - _hud_bottom - bottom - 100.0)
+	_px = minf(avail.x / grid.x, avail.y / grid.y)
+	if _px >= 2.0:
+		_px = floorf(_px)
+	_board.size = grid * _px
+	_board.position = Vector2((size_vp.x - _board.size.x) * 0.5, _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
+	_tiles_layer.position = Vector2(BOARD_PAD, BOARD_PAD) * _px
+	_tiles_layer.size = Vector2(JumbleBoard.COLS, JumbleBoard.ROWS) * TILE * _px
+	_splatter.position = _tiles_layer.position
+	_build_cells()
+	if not _busy:
+		_build_tiles(false)
+
+
+## The wooden tray and its checkered cells.
+func _build_cells() -> void:
+	for c in _cells_layer.get_children():
+		c.queue_free()
+	var tray := Panel.new()
+	tray.add_theme_stylebox_override("panel", UITheme.make_panel_style(TRAY, TRAY_DARK, int(3.0 * _px), int(2.0 * _px), 0, 0))
+	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tray.size = _board.size
+	_cells_layer.add_child(tray)
+	for y in range(JumbleBoard.ROWS):
+		for x in range(JumbleBoard.COLS):
+			var r := ColorRect.new()
+			r.color = CELL_A if (x + y) % 2 == 0 else CELL_B
+			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r.position = _tiles_layer.position + Vector2(x, y) * TILE * _px
+			r.size = Vector2(TILE, TILE) * _px
+			_cells_layer.add_child(r)
+
+
+func cell_position(c: Vector2i) -> Vector2:
+	return Vector2(c) * TILE * _px
+
+
+func _make_tile(kind: int) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = _tile_tex[clampi(kind, 0, _tile_tex.size() - 1)]
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.size = Vector2(TILE, TILE) * _px
+	t.pivot_offset = t.size * 0.5
+	t.set_meta("kind", kind)
+	return t
+
+
+## Redraws every tile from the puzzle. drop_in: tiles fall in from above, column by column.
+func _build_tiles(drop_in: bool) -> void:
+	for n in _tiles.values():
+		(n as Node).queue_free()
+	_tiles.clear()
+	for y in range(JumbleBoard.ROWS):
+		for x in range(JumbleBoard.COLS):
+			var c := Vector2i(x, y)
+			var node := _make_tile(puzzle.at(c))
+			node.position = cell_position(c)
+			_tiles_layer.add_child(node)
+			_tiles[c] = node
+			_mark_blender(c)
+			if drop_in:
+				node.position.y -= float(JumbleBoard.ROWS) * TILE * _px
+				var tw := node.create_tween()
+				tw.tween_interval(0.03 * float(x) + 0.015 * float(JumbleBoard.ROWS - y))
+				tw.tween_property(node, "position", cell_position(c), 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
+## Gives the tile at c a Blender badge (a white star in its corner) if it is one.
+func _mark_blender(c: Vector2i) -> void:
+	var node: TextureRect = _tiles.get(c)
+	if node == null:
+		return
+	var has := node.has_node("Blender")
+	if puzzle.blenders.has(c) and not has:
+		var star := PixelIcons.make_rect("star", 9.0 * _px, Color.WHITE)
+		star.name = "Blender"
+		star.size = Vector2(9.0, 9.0) * _px
+		star.position = Vector2(14.0, 14.0) * _px
+		node.add_child(star)
+	elif not puzzle.blenders.has(c) and has:
+		node.get_node("Blender").queue_free()
+		node.modulate = Color.WHITE
+
+
+func _refresh_timer() -> void:
+	if _timer_back == null:
+		return
+	var frac := clampf(puzzle.time_left / maxf(puzzle.time_total, 0.01), 0.0, 1.0)
+	var inner := _timer_back.size - Vector2(8.0, 8.0)
+	_timer_fill.position = Vector2(4.0, 4.0)
+	_timer_fill.size = Vector2(maxf(inner.x * frac, 0.0), inner.y)
+	var low := puzzle.time_left < 10.0
+	var col := UITheme.PINK if low else (UITheme.ORANGE if frac < 0.5 else UITheme.GOLD)
+	if low and fmod(puzzle.time_left, 0.5) < 0.25:
+		col = col.lightened(0.3)
+	_timer_fill.add_theme_stylebox_override("panel", UITheme.make_panel_style(col, col, 10, 0, 0, 0))
+
+
+func _refresh_goal() -> void:
+	if _goal_back == null:
+		return
+	var frac := clampf(float(puzzle.progress) / float(maxi(puzzle.goal, 1)), 0.0, 1.0)
+	var inner := _goal_back.size - Vector2(8.0, 8.0)
+	_goal_fill.position = Vector2(4.0, 4.0)
+	_goal_fill.size = Vector2(maxf(inner.x * frac, 0.0), inner.y)
+	_goal_fill.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.GREEN, UITheme.GREEN, 10, 0, 0, 0))
+	_goal_label.text = Loc.t("jumble.goal", [mini(puzzle.progress, puzzle.goal), puzzle.goal])
+
+
+# --- Input -------------------------------------------------------------------------------------
+
+## Cell under a board point, or (-1, -1).
+func cell_at(point: Vector2) -> Vector2i:
+	var p := (point - _tiles_layer.position) / (TILE * _px)
+	var c := Vector2i(floori(p.x), floori(p.y))
+	return c if puzzle.in_bounds(c) else Vector2i(-1, -1)
+
+
+func _on_board_input(event: InputEvent) -> void:
+	if not _playing or _over or _busy:
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var e := event as InputEventMouseButton
+		if e.pressed:
+			_press(e.position)
+		else:
+			_press_cell = Vector2i(-1, -1)
+	elif event is InputEventMouseMotion and _press_cell.x >= 0:
+		var m := event as InputEventMouseMotion
+		var d := m.position - _press_pos
+		if d.length() > DRAG_SLOP:
+			# Dragged: swap towards the drag's main direction.
+			var step := Vector2i(signi(int(d.x)), 0) if absf(d.x) > absf(d.y) else Vector2i(0, signi(int(d.y)))
+			var from := _press_cell
+			_press_cell = Vector2i(-1, -1)
+			_select(Vector2i(-1, -1))
+			play_swap(from, from + step)
+
+
+func _press(point: Vector2) -> void:
+	var c := cell_at(point)
+	if c.x < 0:
+		return
+	_press_pos = point
+	if _selected.x >= 0 and JumbleBoard.adjacent(_selected, c):
+		var from := _selected
+		_select(Vector2i(-1, -1))
+		play_swap(from, c)
+		return
+	_press_cell = c
+	_select(Vector2i(-1, -1) if c == _selected else c)
+
+
+func _select(c: Vector2i) -> void:
+	if _selected.x >= 0:
+		var old: TextureRect = _tiles.get(_selected)
+		if old != null:
+			old.create_tween().tween_property(old, "scale", Vector2.ONE, 0.08)
+			old.modulate = Color.WHITE
+	_selected = c
+	if c.x >= 0:
+		var node: TextureRect = _tiles.get(c)
+		if node != null:
+			node.create_tween().tween_property(node, "scale", Vector2(1.15, 1.15), 0.08)
+			node.modulate = Color(1.25, 1.2, 1.1)
+			AudioManager.play_pop(1.2)
+
+
+## Plays a swap from input or a test: the two tiles trade places; with no line they slide back,
+## otherwise every squeeze, splash, fall and refill plays out in turn. Returns the puzzle's report.
+func play_swap(a: Vector2i, b: Vector2i) -> Dictionary:
+	if _busy or not puzzle.in_bounds(a) or not puzzle.in_bounds(b) or not JumbleBoard.adjacent(a, b):
+		return {"ok": false}
+	_busy = true
+	_idle = 0.0
+	_hint_fade()
+	var na: TextureRect = _tiles.get(a)
+	var nb: TextureRect = _tiles.get(b)
+	var res := puzzle.swap(a, b)
+	var anim := _is_animated()
+	if anim:
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(na, "position", cell_position(b), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(nb, "position", cell_position(a), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		await tw.finished
+	if not bool(res["ok"]):
+		AudioManager.play_pop(0.7)
+		if anim:
+			var back := create_tween().set_parallel(true)
+			back.tween_property(na, "position", cell_position(a), 0.13)
+			back.tween_property(nb, "position", cell_position(b), 0.13)
+			await back.finished
+		_busy = false
+		return res
+	_tiles[a] = nb
+	_tiles[b] = na
+	var steps: Array = res["steps"]
+	for i in range(steps.size()):
+		await _play_step(steps[i], i)
+	if bool(res["shuffled"]):
+		_float_text(Loc.t("jumble.shuffle"), _board.position + _board.size * 0.5, 44, UITheme.PINK)
+		if anim:
+			await get_tree().create_timer(0.4).timeout
+	_build_tiles(bool(res["shuffled"]) and anim)
+	_busy = false
+	if puzzle.is_level_done() and not _over:
+		_level_cleared()
+	return res
+
+
+## Tests drive the game without waiting on tweens.
+func _is_animated() -> bool:
+	return is_inside_tree() and not Engine.is_editor_hint() and not has_meta("instant")
+
+
+func _play_step(step: Dictionary, index: int) -> void:
+	var anim := _is_animated()
+	var cleared: Dictionary = step["cleared"]
+	var made: Array = step["made"]
+	var origin := _board.position + _tiles_layer.position
+	var half := Vector2(TILE, TILE) * _px * 0.5
+	# Squeeze: tiles pop and vanish; most lines splash juice over the board.
+	for c in cleared.keys():
+		var node: TextureRect = _tiles.get(c)
+		if node == null:
+			continue
+		if made.has(c):
+			continue
+		_tiles.erase(c)
+		var tw := node.create_tween()
+		tw.tween_property(node, "scale", Vector2(1.3, 1.3), 0.07)
+		tw.tween_property(node, "scale", Vector2(0.1, 0.1), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.tween_callback(node.queue_free)
+	for g in step["groups"]:
+		var cells: Array = g["cells"]
+		var mid := Vector2.ZERO
+		for c in cells:
+			mid += cell_position(c) + half
+		mid /= float(cells.size())
+		if randf() < SPLASH_CHANCE + 0.1 * float(index):
+			_splash(int(g["kind"]), mid, cells)
+		var drops := PixelBurst.new()
+		drops.color = JUICE[int(g["kind"])]
+		drops.count = 10 + cells.size() * 3
+		drops.speed = 220.0
+		drops.position = origin + mid
+		_fx.add_child(drops)
+	for c in step["blasts"]:
+		_splash(int(cleared.get(c, 0)), cell_position(c) + half, [c])
+		var flash := PixelBurst.new()
+		flash.color = UITheme.GOLD
+		flash.count = 24
+		flash.speed = 260.0
+		flash.position = origin + cell_position(c) + half
+		_fx.add_child(flash)
+	for c in made:
+		_mark_blender(c)
+		var node: TextureRect = _tiles.get(c)
+		if node != null:
+			node.scale = Vector2(1.4, 1.4)
+			node.create_tween().tween_property(node, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var points := int(step["points"])
+	var center := origin + _avg_cell(cleared.keys()) + half
+	_float_text("+%d" % points, center, 40 + mini(index, 3) * 6, UITheme.GOLD)
+	if index >= 1:
+		_float_text(Loc.t("jumble.cascade", [index + 1]), center + Vector2(0.0, 44.0), 30, UITheme.PINK, 0.08)
+	AudioManager.play_merge(clampi(index + 2, 0, 10))
+	AudioManager.try_play_combo_splash(index + 2)
+	_punch(_score_label)
+	if anim:
+		await get_tree().create_timer(0.2).timeout
+
+	# Fall: tiles above slide down; new fruit drops in from the top.
+	var moved := {}
+	for f in step["falls"]:
+		var node: TextureRect = _tiles.get(f["from"])
+		if node == null:
+			continue
+		_tiles.erase(f["from"])
+		moved[f["to"]] = node
+	for to in moved.keys():
+		_tiles[to] = moved[to]
+	var longest := 0.0
+	for to in moved.keys():
+		var node: TextureRect = moved[to]
+		var dist: float = absf(cell_position(to).y - node.position.y) / (TILE * _px)
+		longest = maxf(longest, dist)
+		if anim:
+			node.create_tween().tween_property(node, "position", cell_position(to), 0.08 + 0.05 * dist).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		else:
+			node.position = cell_position(to)
+	for s in step["spawned"]:
+		var c: Vector2i = s["cell"]
+		var node := _make_tile(int(s["kind"]))
+		node.position = cell_position(c) - Vector2(0.0, float(int(s["drop"])) * TILE * _px)
+		_tiles_layer.add_child(node)
+		_tiles[c] = node
+		var dist := float(int(s["drop"]))
+		longest = maxf(longest, dist)
+		if anim:
+			node.create_tween().tween_property(node, "position", cell_position(c), 0.08 + 0.05 * dist).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		else:
+			node.position = cell_position(c)
+	for c in puzzle.blenders.keys():
+		_mark_blender(c)
+	if anim:
+		await get_tree().create_timer(0.1 + 0.05 * longest).timeout
+		AudioManager.play_drop()
+
+
+func _avg_cell(cells: Array) -> Vector2:
+	if cells.is_empty():
+		return Vector2.ZERO
+	var sum := Vector2.ZERO
+	for c in cells:
+		sum += cell_position(c)
+	return sum / float(cells.size())
+
+
+## A juice splash painted on the tray under the fruit, sprayed along the line.
+func _splash(kind: int, at: Vector2, cells: Array) -> void:
+	var dir := Vector2.RIGHT
+	if cells.size() >= 2:
+		dir = (Vector2(cells[cells.size() - 1]) - Vector2(cells[0])).normalized()
+		dir = dir.rotated(randf_range(-0.5, 0.5))
+	var col: Color = JUICE[clampi(kind, 0, JUICE.size() - 1)]
+	var radius := TILE * _px * (0.6 + 0.15 * float(mini(cells.size(), 5)))
+	_splatter.spawn_splat(at, dir, radius, PackedColorArray([col, col.lightened(0.3)]))
+
+
+## Wiggles the two tiles of a possible move.
+func _show_move_hint() -> void:
+	var move := puzzle.find_move()
+	if move.is_empty():
+		return
+	for c in move:
+		var node: TextureRect = _tiles.get(c)
+		if node == null:
+			continue
+		var tw := node.create_tween()
+		for i in range(3):
+			tw.tween_property(node, "rotation", 0.18, 0.07)
+			tw.tween_property(node, "rotation", -0.18, 0.07)
+		tw.tween_property(node, "rotation", 0.0, 0.07)
+
+
+func _hint_fade() -> void:
+	if _hint.visible and _hint.modulate.a >= 1.0:
+		var tw := _hint.create_tween()
+		tw.tween_interval(1.5)
+		tw.tween_property(_hint, "modulate:a", 0.0, 0.5)
+		tw.tween_callback(func() -> void: _hint.visible = false)
+
+
+func _level_cleared() -> void:
+	_playing = false
+	var bonus := puzzle.time_bonus()
+	puzzle.score += bonus
+	AudioManager.play_unlock()
+	var center := get_viewport_rect().size * 0.5
+	_float_text(Loc.t("jumble.cleared"), center - Vector2(0.0, 60.0), 56, UITheme.GREEN, 0.0, 1.4)
+	_float_text(Loc.t("jumble.time_bonus", [bonus]), center + Vector2(0.0, 10.0), 32, UITheme.GOLD, 0.2, 1.4)
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GREEN
+	burst.count = 30
+	burst.position = center
+	_fx.add_child(burst)
+	if _is_animated():
+		await get_tree().create_timer(1.6).timeout
+	if not _over and is_inside_tree():
+		_start_level(puzzle.level + 1)
+
+
+## Time is up: pay out and show the summary card.
+func _end_run() -> void:
+	if _over:
+		return
+	_over = true
+	_playing = false
+	_select(Vector2i(-1, -1))
+	AudioManager.play_game_over()
+	var score := puzzle.score
+	SaveManager.record_run(0)
+	var cash := Economy.award_run(score)
+	var best := SaveManager.try_update_high_score(score, GameMode.Mode.JUMBLE)
+	var lines: Array[String] = [
+		Loc.t("jumble.squeezed", [puzzle.squeezed]),
+		Loc.t("jumble.reached", [puzzle.level]),
+		Loc.t("game.cash_earned", [UITheme.format_number(cash)]),
+	]
+	_best_badge.visible = best
+	_over_score.text = UITheme.format_number(score)
+	_over_info.text = "\n".join(lines) + "\n" + Loc.t("game.final_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.JUMBLE))])
+	_over_layer.visible = true
+	_over_card.pivot_offset = _over_card.size * 0.5
+	_over_card.scale = Vector2(0.7, 0.7)
+	_over_card.create_tween().tween_property(_over_card, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func is_over() -> bool:
+	return _over
+
+
+# --- Small effects -----------------------------------------------------------------------------
+
+func _float_text(text: String, pos: Vector2, font_size: int, color: Color, delay: float = 0.0, life: float = 0.8) -> void:
+	var lbl := UITheme.make_label(text, font_size, color, true, 12, UITheme.OUTLINE_DARK)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.size = Vector2(600.0, font_size * 1.5)
+	lbl.position = pos - Vector2(300.0, font_size * 0.75)
+	lbl.modulate.a = 0.0
+	_fx.add_child(lbl)
+	var tw := lbl.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.1)
+	tw.parallel().tween_property(lbl, "position:y", lbl.position.y - 50.0, life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(lbl.queue_free)
+
+
+func _punch(node: Control) -> void:
+	node.pivot_offset = node.size * 0.5
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector2(1.15, 1.15), 0.08)
+	tw.tween_property(node, "scale", Vector2.ONE, 0.15)
+
+
+# --- Buttons -----------------------------------------------------------------------------------
+
+func _on_again_pressed() -> void:
+	AudioManager.play_click()
+	start_run()
+
+
+func _on_home_pressed() -> void:
+	AudioManager.play_click()
+	SceneManager.forest_challenge = {}
+	SceneManager.selected_mode = GameMode.Mode.MERGE
+	SceneManager.goto_scene_with_loading(SceneManager.HOME_SCENE, Loc.t("load.home"))
