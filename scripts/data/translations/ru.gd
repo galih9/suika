@@ -183,6 +183,8 @@ const STRINGS := {
 	"merge.dojo_1": "Додзё",
 	"merge.dojo_2": "Большое додзё",
 	"store.desc_16": "Покупатели тренируются внутри. Нажми, чтобы играть в Slash!",
+	"merge.grill": "Гриль-лавка",
+	"store.desc_29": "Шашлычки на гриле сразу для 2 покупателей",
 	"dojo.prompt": "Отточи навыки нарезки! Сыграть раунд Slash?",
 	"store.tab_production": "Производство",
 	"store.tab_support": "Поддержка",

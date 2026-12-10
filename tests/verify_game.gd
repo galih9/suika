@@ -2137,7 +2137,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 29, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 Dojo tiers and 13 decorations")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 30, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 Dojo tiers, 13 decorations and a Grill Stall")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2323,6 +2323,27 @@ func _test_cash_store_and_merge_island() -> void:
 	for i in range(160):
 		crowd.step(0.1)
 	_assert(SaveManager.get_cash() >= dojo_cash + inside * MergeCustomers.pay_for(dojo), "Customers must pay after training in the Dojo")
+	# Grill Stall: a 2x2 production item with one tier; two customers at a time sit on its stools.
+	var grill := MergeBoard.GRILL
+	_assert(MergeBoard.item_size(grill) == 2 and MergeBoard.is_max_tier(grill), "The Grill Stall must be 2x2 with 1 tier")
+	_assert(Economy.store_tab_of(grill) == 0 and Economy.item_price(grill) > 0, "The Store must sell the Grill Stall in the Production tab")
+	SaveManager.set_merge_items({Vector2i(0, 0): grill, Vector2i(4, 0): grill, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	_assert(not board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 0)]), "Grill Stalls must not merge (one tier)")
+	SaveManager.set_merge_items({Vector2i(0, 0): grill, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	for c in crowd._customers.duplicate():
+		if is_instance_valid(c["sprite"]):
+			(c["sprite"] as Node).queue_free()
+	crowd._customers.clear()
+	var grill_guests := 0
+	while crowd.try_spawn():
+		grill_guests += 1
+	_assert(grill_guests == 2, "A Grill Stall must take 2 customers at a time (got %d)" % grill_guests)
+	var grill_cash := SaveManager.get_cash()
+	for i in range(200):
+		crowd.step(0.1)
+	_assert(SaveManager.get_cash() >= grill_cash + 2 * MergeCustomers.pay_for(grill), "Grill Stall customers must pay for their skewers")
 
 	# Customers prefer pathways: with a path along the island's edge, the route follows it.
 	var route_items := {}

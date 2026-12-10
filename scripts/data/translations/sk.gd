@@ -183,6 +183,8 @@ const STRINGS := {
 	"merge.dojo_1": "Dódžó",
 	"merge.dojo_2": "Veľké dódžó",
 	"store.desc_16": "Zákazníci vnútri trénujú. Ťukni a hraj Slash!",
+	"merge.grill": "Grilovací stánok",
+	"store.desc_29": "Grilované špízy pre 2 zákazníkov naraz",
 	"dojo.prompt": "Vypiluj svoje sekanie! Zahrať si kolo Slash?",
 	"store.tab_production": "Výroba",
 	"store.tab_support": "Podpora",

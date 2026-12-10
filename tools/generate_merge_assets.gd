@@ -4,6 +4,8 @@ extends SceneTree
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_merge_assets.gd
 ## Output goes to res://assets/merge/. Tweak the palettes below and re-run to restyle.
+## To redraw only some files (and leave every other PNG alone, e.g. ones kiki is editing):
+##   godot --headless --path . --script res://tools/generate_merge_assets.gd -- --only=grill.png
 
 const OUT_DIR := "res://assets/merge/"
 
@@ -31,7 +33,13 @@ const DIRT_SPECK := Color("#D59A63")
 const DIRT_DEEP := Color("#6E3F2C")
 
 
+var _only: PackedStringArray = []  # File names to write (--only=a.png,b.png); empty: all.
+
+
 func _init() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			_only = arg.substr(7).split(",", false)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	_save(_make_tile(GRASS_A, 0), "grass_a.png")
 	_save_if_missing(_make_tile(GRASS_B, 1), "grass_b.png")  # kiki edits this one by hand.
@@ -66,6 +74,7 @@ func _init() -> void:
 	_save(_make_fountain(), "fountain.png")
 	_save(_make_lantern(), "lantern.png")
 	_save(_make_bamboo(), "bamboo.png")
+	_save(_make_grill(), "grill.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
@@ -76,6 +85,8 @@ func _init() -> void:
 
 
 func _save(img: Image, file_name: String) -> void:
+	if not _only.is_empty() and not _only.has(file_name):
+		return
 	var err := img.save_png(ProjectSettings.globalize_path(OUT_DIR + file_name))
 	if err != OK:
 		push_error("Could not save %s (%d)" % [file_name, err])
@@ -1735,4 +1746,105 @@ func _make_bamboo() -> Image:
 			for k in range(absi(leaf[0])):
 				_put(img, lx + dir * (k + 1), ly + k / 2, Color("#4FA342") if k % 2 == 0 else Color("#6CC64F"))
 	_outline(img, Color("#2F5A1E"))
+	return img
+
+
+# --- Grill Stall (2x2 production item, 1 level) -------------------------------------------------
+
+const GRILL_BRICK := [Color("#C9734E"), Color("#A85A3C"), Color("#8A472F")]  # top, left, right
+const GRILL_COUNTER := [Color("#7A4A2E"), Color("#9C6440"), Color("#7A4A2E")]
+const GRILL_IRON := [Color("#3A3E46"), Color("#2C2F36"), Color("#1F2227")]
+const GRILL_ROOF := [Color("#8A5A36"), Color("#6E4428"), Color("#5A3820")]
+const GRILL_NOREN := Color("#D8433C")
+const GRILL_NOREN_R := Color("#B03530")
+const COAL := Color("#FF8A2E")
+const COAL_HOT := Color("#FFD84A")
+
+
+## A skewer lying along u on a surface at height z: a stick with chunks of food, from u0 to u1.
+func _skewer(img: Image, u0: float, u1: float, v: float, z: float, cols: Array) -> void:
+	var a := _p(u0 - 1.0, v, z)
+	var b := _p(u1 + 1.0, v, z)
+	var n := maxi(absi(floori(b.x) - floori(a.x)), 1)
+	for i in range(n + 1):
+		var q := a.lerp(b, float(i) / float(n))
+		_put(img, floori(q.x), floori(q.y), Color("#E9C891"))
+	for k in range(cols.size()):
+		var t := (float(k) + 0.5) / float(cols.size())
+		var q := _p(lerpf(u0, u1, t), v, z)
+		var col: Color = cols[k]
+		_rect(img, floori(q.x) - 1, floori(q.y) - 3, floori(q.x) + 1, floori(q.y) - 1, col)
+		_rect(img, floori(q.x) - 1, floori(q.y) - 3, floori(q.x), floori(q.y) - 3, col.lightened(0.4))
+		_put(img, floori(q.x) + 1, floori(q.y) - 1, col.darkened(0.3))
+
+
+## A red paper lantern hanging from a roof at screen point top.
+func _paper_lantern(img: Image, top: Vector2) -> void:
+	var x := floori(top.x)
+	var y := floori(top.y)
+	_rect(img, x, y, x, y + 1, Color("#2A1C14"))
+	_rect(img, x - 1, y + 2, x + 1, y + 2, Color("#2A1C14"))
+	_rect(img, x - 2, y + 3, x + 2, y + 7, GRILL_NOREN)
+	_rect(img, x + 1, y + 3, x + 2, y + 7, GRILL_NOREN_R)
+	_rect(img, x - 2, y + 5, x + 2, y + 5, COAL_HOT)
+	_rect(img, x - 1, y + 8, x + 1, y + 8, Color("#2A1C14"))
+
+
+## Grill Stall: a brick floor, a wooden counter along the back with a charcoal grill full of
+## skewers, a plank roof on four posts with a red cloth banner, a paper lantern, and two stools in
+## front for its two customers (seats match MergeCustomers.GRILL_SEATS).
+func _make_grill() -> Image:
+	var img := _big_canvas(86)
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 2, GRILL_BRICK[0], GRILL_BRICK[1], GRILL_BRICK[2], func(u: float, v: float) -> Color:
+		return GRILL_BRICK[1] if posmod(floori(u), 4) == 0 or posmod(floori(v + (2.0 if posmod(floori(u / 4.0), 2) == 0 else 0.0)), 4) == 0 else GRILL_BRICK[0]
+	)
+	# Back posts first (behind the counter).
+	_post(img, -7.2, -6.6, 2.0, 42.0)
+	_post(img, 7.2, -6.6, 2.0, 42.0)
+	# Counter along the back, with a dark plank seam on both faces.
+	_box(img, 0.0, -3.0, 2.0, 15.0, 7.0, 10, GRILL_COUNTER[1], GRILL_COUNTER[1], GRILL_COUNTER[2])
+	_box(img, 0.0, -3.0, 12.0, 15.5, 7.5, 1, Color("#C98E58"), Color("#A66F40"), Color("#8A5A36"))
+	_face(img, true, 0.5, -7.5, 7.5, 6, 6, Color("#5A3420"))
+	_face(img, false, 7.5, -6.5, 0.5, 6, 6, Color("#4A2A18"))
+	# Charcoal grill on the left of the counter: an iron box, glowing coals, a grate and skewers.
+	_box(img, -2.5, -3.0, 13.0, 8.0, 5.0, 3, GRILL_IRON[0], GRILL_IRON[1], GRILL_IRON[2], func(u: float, v: float) -> Color:
+		if absf(u + 2.5) > 3.4 or absf(v + 3.0) > 1.9:
+			return GRILL_IRON[0]
+		return COAL if posmod(floori(v * 2.0), 2) == 0 else Color("#4A2A22")
+	)
+	_skewer(img, -5.0, 0.0, -4.0, 16.0, [Color("#FF7A6E"), Color("#FF7A6E")])
+	_skewer(img, -5.0, 0.0, -1.8, 16.0, [Color("#C0603E"), Color("#6FBF4A")])
+	# Menu board on the counter front: a cream panel with two lines of writing.
+	_face(img, true, 0.5, 2.0, 6.0, 3, 10, Color("#F6EEDF"))
+	_face(img, true, 0.5, 2.75, 5.25, 8, 8, Color("#8A5A36"))
+	_face(img, true, 0.5, 2.75, 4.5, 5, 5, Color("#8A5A36"))
+	# Front posts, the plank roof and the red banner along its front edge.
+	_post(img, -7.2, 0.4, 2.0, 42.0)
+	_post(img, 7.2, 0.4, 2.0, 42.0)
+	_box(img, 0.0, -3.1, 42.0, 17.0, 10.0, 3, GRILL_ROOF[0], GRILL_ROOF[1], GRILL_ROOF[2], func(u: float, _v: float) -> Color:
+		return GRILL_ROOF[1] if posmod(floori(u + 8.0), 3) == 0 else GRILL_ROOF[0]
+	)
+	for k in range(4):
+		var a := -7.5 + float(k) * 4.0
+		_face(img, true, 1.9, a, a + 3.0, 38, 41, GRILL_NOREN)
+		_face(img, true, 1.9, a, a + 0.5, 38, 41, GRILL_NOREN_R)
+	_face(img, false, 8.5, -7.5, 1.5, 39, 41, GRILL_NOREN_R)
+	_paper_lantern(img, _p(-3.0, 1.9, 38.0))
+	# Two stools in front of the counter.
+	_stool(img, -4.0, 4.5)
+	_stool(img, 4.0, 4.5)
+	_outline(img, Color("#3A2216"))
+	# Smoke rising from the grill (after the outline, so it stays soft), hidden by the roof.
+	var smoke := _p(-2.5, -3.0, 19.0)
+	var roofs := [GRILL_ROOF[0], GRILL_ROOF[1], GRILL_ROOF[2], GRILL_NOREN, GRILL_NOREN_R, Color("#3A2216")]
+	for o in [Vector2i(0, 0), Vector2i(-2, -3), Vector2i(1, -6), Vector2i(-1, -9)]:
+		for d in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, -2)]:
+			var x: int = floori(smoke.x) + o.x + d.x
+			var y: int = floori(smoke.y) + o.y + d.y
+			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+				continue
+			var under := img.get_pixel(x, y)
+			if roofs.any(func(c: Color) -> bool: return under.is_equal_approx(c)):
+				continue
+			img.set_pixel(x, y, under.lerp(Color.WHITE, 0.5) if under.a > 0.5 else Color(1, 1, 1, 0.5))
 	return img

@@ -65,6 +65,8 @@ const DOOR := Vector2(0.75, 8.5)  # Juice Store door, for the terrace seats.
 const DOJO_SPOTS := [[-0.5, 8.0, -1.0], [0.5, 8.5, -1.0], [-1.0, 9.0, -1.0], [1.0, 9.0, -1.0]]
 const DOJO_DOOR := Vector2(0.0, 6.0)  # Where they step in (on the wall, behind the spots).
 const TRAIN_TIME := 10.0
+## Grill Stall: its two stools in front of the grill counter (see _make_grill in the generator).
+const GRILL_SEATS := [[-4.0, 4.5, 9.0], [4.0, 4.5, 9.0]]
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -78,6 +80,8 @@ func setup(board: MergeBoard) -> void:
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
 static func pay_for(item_id: int) -> int:
+	if MergeBoard.is_grill(item_id):
+		return Economy.GRILL_PAY
 	if MergeBoard.is_dojo(item_id):
 		return Economy.DOJO_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.DOJO_PAY.size() - 1)]
 	return Economy.customer_pay(MergeBoard.tier_of(item_id))
@@ -86,6 +90,8 @@ static func pay_for(item_id: int) -> int:
 static func seats_for(item_id: int) -> Array:
 	if MergeBoard.is_dojo(item_id):
 		return DOJO_SPOTS
+	if MergeBoard.is_grill(item_id):
+		return GRILL_SEATS
 	if not MergeBoard.is_juice_stand(item_id):
 		return []
 	return SEATS[clampi(MergeBoard.tier_of(item_id), 0, SEATS.size() - 1)]

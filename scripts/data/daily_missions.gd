@@ -79,7 +79,7 @@ static func generate(day: String) -> Array:
 		kinds.append(CLEAR_FOREST)
 	var has_venue := false
 	for id in items:
-		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)):
+		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)) or MergeBoard.is_grill(int(id)):
 			has_venue = true
 	if has_venue and items.has(MergeBoard.BUSH):
 		kinds.append(CUSTOMER_CASH)

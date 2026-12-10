@@ -183,6 +183,8 @@ const STRINGS := {
 	"merge.dojo_1": "道場",
 	"merge.dojo_2": "大道場",
 	"store.desc_16": "お客さんが中で修行するよ。タップしてスラッシュをプレイ！",
+	"merge.grill": "串焼き屋台",
+	"store.desc_29": "一度にお客さん2人に串焼きを出すよ",
 	"dojo.prompt": "切る技をみがこう！スラッシュを1回プレイする？",
 	"store.tab_production": "生産",
 	"store.tab_support": "サポート",

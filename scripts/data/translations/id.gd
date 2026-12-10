@@ -183,6 +183,8 @@ const STRINGS := {
 	"merge.dojo_1": "Dojo",
 	"merge.dojo_2": "Dojo Agung",
 	"store.desc_16": "Pelanggan berlatih di dalam. Ketuk untuk main Slash!",
+	"merge.grill": "Kedai Sate Bakar",
+	"store.desc_29": "Tusukan bakar untuk 2 pelanggan sekaligus",
 	"dojo.prompt": "Asah kemampuan menebasmu! Main satu ronde Slash?",
 	"store.tab_production": "Produksi",
 	"store.tab_support": "Pendukung",

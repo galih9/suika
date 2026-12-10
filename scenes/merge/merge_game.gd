@@ -463,6 +463,9 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))
+	elif MergeBoard.is_grill(item_id):
+		# The skewer mini-game isn't in yet: show what the stall does.
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id), PixelIcons.get_icon("star"), UITheme.ORANGE, 2.0)
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
 	elif MergeBoard.is_support(item_id):
