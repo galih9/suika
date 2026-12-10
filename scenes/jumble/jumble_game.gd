@@ -2,8 +2,8 @@ extends Control
 
 ## Juice Jumble: the Fruit Shop's match-3 game (rules in JumbleBoard).
 ## Swap two neighbouring fruits (drag one onto the other, or tap one then the other) to line up 3
-## or more alike. Squeezed fruit splashes juice over the board most of the time, more on cascades
-## and Blender blasts. Each level asks for a number of squeezed fruits before the timer runs out;
+## or more alike. Most squeezes splash juice in from the screen edges (EdgeSplatter, like the
+## other mini-games), bigger on cascades and Blender blasts. Each level asks for a number of squeezed fruits before the timer runs out;
 ## the run ends when time is up and pays cash like the other mini-games.
 ## Everything is built in code; the .tscn is only the root node.
 
@@ -12,7 +12,7 @@ const TILE := 24.0  # Source px per tile.
 const BOARD_PAD := 4.0  # Source px of tray around the tiles.
 const DRAG_SLOP := 18.0
 const HINT_AFTER := 6.0  # Seconds without a move before a possible move wiggles.
-## Chance that a squeezed line splashes juice over the board (Blender blasts always do).
+## Chance that a squeeze splashes juice in from the screen edges (Blender blasts always do).
 const SPLASH_CHANCE := 0.8
 const BG := Color("#FFF1DC")
 const BG_STRIPE := Color("#FFE4C2")
@@ -35,7 +35,7 @@ var _busy := false  # A swap is playing out: input waits.
 var _px := 4.0  # Screen pixels per source pixel.
 var _board: Control
 var _cells_layer: Control
-var _splatter: SlashSplatter
+var _splatter: EdgeSplatter
 var _tiles_layer: Control
 var _fx: Control
 var _tiles := {}  # Vector2i -> TextureRect
@@ -167,9 +167,6 @@ func _build_ui() -> void:
 	_cells_layer = Control.new()
 	_cells_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_board.add_child(_cells_layer)
-	# Juice splashes are painted on the tray, under the fruit.
-	_splatter = SlashSplatter.new()
-	_board.add_child(_splatter)
 	_tiles_layer = Control.new()
 	_tiles_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tiles_layer.clip_contents = true
@@ -178,6 +175,9 @@ func _build_ui() -> void:
 	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_fx)
+	# Juice splashes burst in from the screen edges, over the board.
+	_splatter = EdgeSplatter.new()
+	add_child(_splatter)
 
 	_home_button = UITheme.make_icon_button("home")
 	_home_button.pressed.connect(_on_home_pressed)
@@ -298,7 +298,6 @@ func _layout() -> void:
 	_board.position = Vector2((size_vp.x - _board.size.x) * 0.5, _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
 	_tiles_layer.position = Vector2(BOARD_PAD, BOARD_PAD) * _px
 	_tiles_layer.size = Vector2(JumbleBoard.COLS, JumbleBoard.ROWS) * TILE * _px
-	_splatter.position = _tiles_layer.position
 	_build_cells()
 	if not _busy:
 		_build_tiles(false)
@@ -531,16 +530,16 @@ func _play_step(step: Dictionary, index: int) -> void:
 		for c in cells:
 			mid += cell_position(c) + half
 		mid /= float(cells.size())
-		if randf() < SPLASH_CHANCE + 0.1 * float(index):
-			_splash(int(g["kind"]), mid, cells)
 		var drops := PixelBurst.new()
 		drops.color = JUICE[int(g["kind"])]
 		drops.count = 10 + cells.size() * 3
 		drops.speed = 220.0
 		drops.position = origin + mid
 		_fx.add_child(drops)
-	for c in step["blasts"]:
-		_splash(int(cleared.get(c, 0)), cell_position(c) + half, [c])
+	var blasts: Array = step["blasts"]
+	if not blasts.is_empty() or randf() < SPLASH_CHANCE + 0.1 * float(index):
+		_splash(step, index)
+	for c in blasts:
 		var flash := PixelBurst.new()
 		flash.color = UITheme.GOLD
 		flash.count = 24
@@ -611,15 +610,18 @@ func _avg_cell(cells: Array) -> Vector2:
 	return sum / float(cells.size())
 
 
-## A juice splash painted on the tray under the fruit, sprayed along the line.
-func _splash(kind: int, at: Vector2, cells: Array) -> void:
-	var dir := Vector2.RIGHT
-	if cells.size() >= 2:
-		dir = (Vector2(cells[cells.size() - 1]) - Vector2(cells[0])).normalized()
-		dir = dir.rotated(randf_range(-0.5, 0.5))
-	var col: Color = JUICE[clampi(kind, 0, JUICE.size() - 1)]
-	var radius := TILE * _px * (0.6 + 0.15 * float(mini(cells.size(), 5)))
-	_splatter.spawn_splat(at, dir, radius, PackedColorArray([col, col.lightened(0.3)]))
+## Juice splats burst in from the screen edges in the colours of the squeezed fruit: more and
+## bigger ones for cascades, long lines and Blender blasts.
+func _splash(step: Dictionary, index: int) -> void:
+	var colors := PackedColorArray()
+	var longest := 3
+	for g in step["groups"]:
+		var col: Color = JUICE[clampi(int(g["kind"]), 0, JUICE.size() - 1)]
+		if not colors.has(col):
+			colors.append(col)
+		longest = maxi(longest, (g["cells"] as Array).size())
+	var strength := 2 + index + (longest - 3) + (2 if not (step["blasts"] as Array).is_empty() else 0)
+	_splatter.splash(colors, strength)
 
 
 ## Wiggles the two tiles of a possible move.

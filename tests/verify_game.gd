@@ -296,7 +296,7 @@ func _test_juice_jumble() -> void:
 	_assert(cell == Vector2i(4, 5), "cell_at must find the cell under a point")
 	var sres: Dictionary = await scene.play_swap(Vector2i(2, 3), Vector2i(2, 4))
 	_assert(sres["ok"] and scene.puzzle.score > 0, "Swapping in the scene must squeeze the line")
-	_assert(scene._splatter.get_active_count() > 0, "A Blender blast must splash juice over the board")
+	_assert(not scene._splatter._splats.is_empty(), "A Blender blast must splash juice in from the screen edges")
 	var drawn := 0
 	for c in scene._tiles.keys():
 		if is_instance_valid(scene._tiles[c]) and int(scene._tiles[c].get_meta("kind")) == scene.puzzle.at(c):
