@@ -57,6 +57,7 @@ const KEY_MISSIONS := "daily"
 ## Flat [x, y, level, x, y, level, ...] list of the boxes on the Merge Mode island.
 const KEY_MERGE_ITEMS := "items"
 const KEY_BUSH_LOOKS := "bush_looks"
+const KEY_TIP_JARS := "tip_jars"
 const KEY_MERGE_STARTED := "started"
 ## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
 const KEY_MERGE_PLOTS := "plots"
@@ -94,6 +95,7 @@ var _cafe_tutorial_seen: bool = false
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
+var _tip_jars := {}  # Vector2i -> coins waiting in the Tip Jar there
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _forests_cleared: int = 0
@@ -139,6 +141,7 @@ func _load() -> void:
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
 		_merge_items = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
 		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
+		_tip_jars = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_TIP_JARS, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
@@ -176,6 +179,7 @@ func _load() -> void:
 		_cash = 0
 		_merge_items = {}
 		_bush_looks = {}
+		_tip_jars = {}
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
 		_forests_cleared = 0
@@ -224,6 +228,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
 	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
+	_config.set_value(SECTION_MERGE, KEY_TIP_JARS, _pack_merge_items(_tip_jars))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
@@ -280,6 +285,7 @@ func reset_progress() -> void:
 	_cash = 0
 	_merge_items = {}
 	_bush_looks = {}
+	_tip_jars = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_forests_cleared = 0
@@ -643,14 +649,34 @@ func get_bush_looks() -> Dictionary:
 	return _bush_looks.duplicate()
 
 
-## `bush_looks` replaces the saved looks; without it, those of bushes that stay put are kept.
-func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null) -> void:
+## Coins waiting in each Tip Jar: Vector2i cell -> coins.
+func get_tip_jars() -> Dictionary:
+	return _tip_jars.duplicate()
+
+
+func set_tip_jar(cell: Vector2i, coins: int) -> void:
+	if coins > 0:
+		_tip_jars[cell] = coins
+	else:
+		_tip_jars.erase(cell)
+	_save()
+
+
+## `bush_looks` and `tip_jars` replace the saved ones; without them, those of bushes and jars that
+## stay put are kept.
+func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null, tip_jars: Variant = null) -> void:
 	if bush_looks is Dictionary:
 		_bush_looks = (bush_looks as Dictionary).duplicate()
 	else:
 		for cell in _bush_looks.keys():
 			if items.get(cell, -1) != _merge_items.get(cell, -1):
 				_bush_looks.erase(cell)
+	if tip_jars is Dictionary:
+		_tip_jars = (tip_jars as Dictionary).duplicate()
+	else:
+		for cell in _tip_jars.keys():
+			if items.get(cell, -1) != _merge_items.get(cell, -1):
+				_tip_jars.erase(cell)
 	_merge_items = items.duplicate()
 	_merge_started = true
 	_save()
@@ -662,6 +688,7 @@ func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant
 func clear_merge_island() -> void:
 	_merge_items = {}
 	_bush_looks = {}
+	_tip_jars = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_forests_cleared = 0

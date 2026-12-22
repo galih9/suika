@@ -63,6 +63,7 @@ func _ready() -> void:
 	_board.item_tapped.connect(_on_item_tapped)
 	_board.merge_blocked.connect(_on_merge_blocked)
 	_board.customer_paid.connect(_on_customer_paid)
+	_board.customer_lucky.connect(_on_customer_lucky)
 	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
@@ -540,11 +541,17 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		if not MergeBoard.is_max_tier(item_id):
 			level_line += "\n" + Loc.t("store.desc_%d" % MergeBoard.BUSH)
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), level_line, PixelIcons.get_icon("sparkle"), UITheme.GREEN, 2.2)
+	elif item_id == MergeBoard.TIP_JAR and _board.tips_in(cell) > 0:
+		_collect_tips(cell, screen_pos)
+	elif item_id == MergeBoard.SIGNPOST:
+		_board.show_support_area(cell)
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id), PixelIcons.get_icon("land"), UITheme.GREEN, 2.2)
 	elif MergeBoard.is_support(item_id):
 		# Show what it reaches, and how many stands it's helping.
 		_board.show_support_area(cell)
 		var n := _board.stands_reached(cell).size()
-		var sub := Loc.t("merge.boosting", [n]) if n > 0 else Loc.t("merge.boosting_none")
+		var kind := "boosting_shops" if MergeBoard.support_helps(item_id, MergeBoard.DOJO) else "boosting"
+		var sub := Loc.t("merge." + kind, [n]) if n > 0 else Loc.t("merge." + kind + "_none")
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id) + "
 " + sub, PixelIcons.get_icon("land"), UITheme.GREEN if n > 0 else UITheme.ORANGE, 2.2)
 	elif Economy.DECOR_BEAUTY.has(item_id):
@@ -554,6 +561,29 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		var line := Loc.t("beauty.deco", [pts]) + "
 " + (Loc.t("beauty.deco_stands", [near]) if near > 0 else Loc.t("beauty.deco_none", [Economy.BEAUTY_RADIUS]))
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), line, PixelIcons.get_icon("sparkle"), UITheme.GREEN if near > 0 else UITheme.ORANGE, 2.2)
+
+
+## Tapping a Tip Jar with coins in it empties it into the wallet.
+func _collect_tips(cell: Vector2i, screen_pos: Vector2) -> void:
+	var coins := _board.take_tips(cell)
+	SaveManager.add_cash(coins)
+	DailyMissions.add(DailyMissions.CUSTOMER_CASH, coins)
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.count = 10 + coins / 2
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
+	_show_cash_pop(coins, screen_pos, 1.3)
+	_announce_missions()
+
+
+## A customer paid double: a burst of gold over it, under the "+cash".
+func _on_customer_lucky(screen_pos: Vector2) -> void:
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.count = 12
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
 
 
 # --- Forests -----------------------------------------------------------------------------------

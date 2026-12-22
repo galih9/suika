@@ -74,6 +74,8 @@ func _run_all() -> void:
 	_test_cat_walk_frames()
 	_test_cat_sitting()
 	_test_cat_stops()
+	_test_cat_fun_poses()
+	await _test_cat_furniture()
 	await _test_decorating_and_beauty()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
@@ -3204,7 +3206,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 38, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery and a Cat Café")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 51, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items and 8 pieces of cat furniture and festive decorations")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -3959,8 +3961,8 @@ func _test_cat_stops() -> void:
 		MergeBoard.VENDING + 1: [MergeCustomers.MEALS, MergeCustomers.BITE],
 		MergeBoard.VENDING + 2: [MergeCustomers.MEALS, MergeCustomers.BITE],
 	}
-	_assert(must_show.size() == MergeCustomers.REST_SPOTS.size(), "Every stop must be tested")
-	for id in MergeCustomers.REST_SPOTS.keys():
+	_assert(must_show.size() + MergeCustomers.FUN_ITEMS.size() == MergeCustomers.REST_SPOTS.size(), "Every stop must be tested")
+	for id in must_show.keys():  # _test_cat_fun_poses covers the others.
 		for idle in range(6):
 			for length in [MergeCustomers.REST_TIME * 0.8, MergeCustomers.REST_TIME * 1.3]:
 				var shown := false
@@ -3969,6 +3971,111 @@ func _test_cat_stops() -> void:
 					_assert(int(pose[1]) >= 0 and int(pose[1]) < MergeCustomers.COLUMNS and int(pose[2]) < MergeCustomers.PROP_COLUMNS, "Stop poses must be on the sheets")
 					shown = shown or [pose[0], pose[1]] == must_show[id]
 				_assert(shown, "A cat must do its thing at item %d" % id)
+
+
+## The cat furniture: what its cats do is on the sheets, and they get up there and back.
+func _test_cat_fun_poses() -> void:
+	_assert(MergeCustomers.FUN.get_size() == MergeCustomers.ACTIONS.get_size(), "cat_fun.png must have the same layout as cat_actions.png")
+	_assert(MergeCustomers.FUN_PROPS.get_size() == Vector2(MergeCustomers.FUN_PROP_COLUMNS * 24, 20), "cat_fun_props.png must hold 24x20 frames")
+	for id in MergeCustomers.FUN_ITEMS:
+		var item_frames := int(MergeBoard.ITEM_FRAMES.get(id, 1))
+		var prop_frames: int = {MergeBoard.CAMPFIRE: MergeCustomers.FUN_PROP_COLUMNS, MergeBoard.PICNIC: MergeCustomers.FRUIT_FRAMES}.get(id, MergeCustomers.PROP_COLUMNS)
+		var spots: Array = MergeCustomers.REST_SPOTS[id]
+		for spot in range(spots.size()):
+			for idle in range(6):
+				for length in [MergeCustomers.REST_TIME * 0.8 - 1.0, MergeCustomers.REST_TIME * 1.3]:
+					var ok := true
+					var shown := {}
+					for i in range(int(float(length) * 60.0)):
+						var t := float(i) / 60.0
+						var pose := MergeCustomers.fun_pose(id, spot, t, float(length) - t, idle)
+						ok = ok and pose.size() == 6 and int(pose[1]) >= 0 and int(pose[1]) < MergeCustomers.COLUMNS and int(pose[2]) < prop_frames and int(pose[5]) < item_frames
+						shown[[pose[0], pose[1]]] = true
+					_assert(ok, "Poses at item %d must be on the sheets" % id)
+					_assert(shown.size() >= 2, "A cat must move at item %d" % id)
+			if float(spots[spot][2]) > 0.0:
+				var climb := MergeCustomers.climb_time(id)
+				var start: Vector2 = MergeCustomers.climb_pose(id, spots[spot], 0.0)[2]
+				var top: Vector2 = MergeCustomers.climb_pose(id, spots[spot], climb - 0.001)[2]
+				var seat := MergeCustomers._iso(spots[spot][0], spots[spot][1], spots[spot][2]) + Vector2(0.0, 2.0)
+				_assert(start.distance_to(MergeCustomers._iso(spots[spot][3], spots[spot][4])) <= 1.0 and top.distance_to(seat) <= 1.5, "A cat must climb from the ground to its spot at item %d" % id)
+	_assert((MergeCustomers.REST_SPOTS[MergeBoard.CAMPFIRE] as Array).size() == 4 and (MergeCustomers.REST_SPOTS[MergeBoard.PICNIC] as Array).size() == 2, "Four cats fit round a campfire, two on a picnic blanket")
+	_assert(MergeCustomers.swing_offset(0.0)[0] == 0 and (MergeCustomers.swing_offset(0.0)[1] as Vector2).is_zero_approx(), "The swing must start at rest")
+
+
+## Cat Tree, Lucky Cat, Speaker, Signpost and Tip Jar help the shops near them, tips are kept in
+## the save and move with their jar, and cats leave the furniture as they found it.
+func _test_cat_furniture() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_cash := SaveManager.get_cash()
+	for id in range(MergeBoard.CAT_TREE, MergeBoard.FAIRY_LIGHTS + 1):
+		_assert(int(Economy.ITEM_PRICES.get(id, 0)) > 0, "Item %d must have a price" % id)
+		_assert(Economy.STORE_ITEMS.has(id), "Item %d must be in the Store" % id)
+		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Item %d must have a name" % id)
+		for frame in range(int(MergeBoard.ITEM_FRAMES.get(id, 1))):
+			_assert(MergeBoard.item_texture(id, 0, frame) != null, "Item %d must have all its frames" % id)
+	var shop := Vector2i(0, 0)
+	var far := Vector2i(5, 5)
+	var jar := Vector2i(2, 2)
+	var signpost := Vector2i(0, 2)
+	var items := {
+		shop: MergeBoard.JUICE_STAND, far: MergeBoard.JUICE_STAND, jar: MergeBoard.TIP_JAR,
+		Vector2i(2, 0): MergeBoard.CAT_TREE, Vector2i(2, 1): MergeBoard.LUCKY_CAT, Vector2i(1, 2): MergeBoard.SPEAKER, signpost: MergeBoard.SIGNPOST,
+		Vector2i(0, 7): MergeBoard.SWING, Vector2i(7, 0): MergeBoard.BUSH,
+	}
+	SaveManager.set_merge_items(items, false, {}, {})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	_assert(is_equal_approx(board.cat_tree_bonus(shop), Economy.CAT_TREE_CUSTOMER_BONUS), "A Cat Tree must draw customers to the shop next to it")
+	_assert(is_equal_approx(board.double_pay_chance(shop), Economy.LUCKY_CAT_CHANCE), "A Lucky Cat must give a chance of double pay")
+	_assert(is_equal_approx(board.serve_speed(shop), 1.0 + Economy.SPEAKER_SPEED_BONUS), "A Speaker must speed up serving")
+	_assert(is_equal_approx(board.serve_speed(far), 1.0) and is_zero_approx(board.double_pay_chance(far)) and is_equal_approx(board.customer_weight(far), 1.0), "Shops out of reach get nothing")
+	_assert(is_equal_approx(board.walk_speed_at(board.cell_to_local(signpost)), Economy.SIGNPOST_SPEED) and is_equal_approx(board.walk_speed_at(board.cell_to_local(Vector2i(7, 7))), 1.0), "Cats must walk faster only near a Signpost")
+
+	# Tips.
+	_assert(board.add_tips(far, 3) == MergeBoard.NO_CELL, "A shop out of reach leaves no tips")
+	_assert(board.add_tips(shop, 3) == jar and board.tips_in(jar) == 3 and int(SaveManager.get_tip_jars().get(jar, 0)) == 3, "Tips must go in the jar and in the save")
+	board.add_tips(shop, 1000)
+	_assert(board.tips_in(jar) == Economy.TIP_JAR_CAPACITY and MergeBoard.tip_frame(board.tips_in(jar)) == 3, "A Tip Jar must stop when it's full")
+	_assert(board.add_tips(shop, 1) == MergeBoard.NO_CELL, "Nothing fits in a full Tip Jar")
+	var to := Vector2i(7, 3)
+	board._try_pick(board.cell_to_local(jar) - Vector2(0, 6))
+	board._drop(board.cell_to_local(to))
+	_assert(int(SaveManager.get_merge_items().get(to, -1)) == MergeBoard.TIP_JAR and SaveManager.get_tip_jars() == {to: Economy.TIP_JAR_CAPACITY}, "A moved Tip Jar must take its coins along")
+	var cash := SaveManager.get_cash()
+	scene._on_item_tapped(MergeBoard.TIP_JAR, Vector2.ZERO, to)
+	_assert(SaveManager.get_cash() == cash + Economy.TIP_JAR_CAPACITY and board.tips_in(to) == 0 and SaveManager.get_tip_jars().is_empty(), "Tapping a Tip Jar must pay out its coins once")
+	scene._on_item_tapped(MergeBoard.TIP_JAR, Vector2.ZERO, to)
+	_assert(SaveManager.get_cash() == cash + Economy.TIP_JAR_CAPACITY, "An empty Tip Jar must pay nothing")
+
+	# A cat on the swing: it's in front of the seat, behind the near leg, and leaves it at rest.
+	var swing: Sprite2D = board._items[Vector2i(0, 7)]
+	var s := Sprite2D.new()
+	s.hframes = MergeCustomers.COLUMNS
+	s.vframes = MergeCustomers.VARIANTS
+	board.get_items_layer().add_child(s)
+	var c := {"sprite": s, "item": swing, "seat": 0, "variant": 1, "state": "to_rest", "t": 0.0, "home": Vector2.ZERO, "rest_item": swing, "rest_spot": 0, "rest_time": 9.0}
+	cats._customers.append(c)
+	cats._settle_rest(c, s)
+	var front: Node = c.get("front")
+	_assert(s.get_parent() == swing and front != null and front.get_index() > s.get_index(), "A cat must sit behind the near side of the swing")
+	var moved := {}
+	for i in range(80):
+		cats._animate_rest(c, s, float(i) * 0.1)
+		moved[int(swing.get_meta("frame", 0))] = true
+	_assert(moved.size() == int(MergeBoard.ITEM_FRAMES[MergeBoard.SWING]), "The swing must swing all the way")
+	cats._animate_rest(c, s, 3.0)
+	cats._leave(c, Vector2.ZERO)
+	_assert(int(swing.get_meta("frame", 0)) == 0 and s.get_parent() == board.get_items_layer() and not c.has("front"), "The swing must be left at rest")
+	scene.queue_free()
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	SaveManager.add_cash(prev_cash - SaveManager.get_cash())
+	await get_tree().process_frame
 
 
 ## Decorating: stash items drag onto a chosen tile, decorations near a Juice Stand add garden

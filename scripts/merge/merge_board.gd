@@ -17,6 +17,8 @@ signal merged(new_level: int, screen_pos: Vector2)
 signal merge_blocked(screen_pos: Vector2)
 ## A Juice Stand customer paid (see MergeCustomers); screen_pos is where to show the cash.
 signal customer_paid(amount: int, screen_pos: Vector2)
+## That customer paid double thanks to a Lucky Cat.
+signal customer_lucky(screen_pos: Vector2)
 ## The player tapped (pressed and released without dragging) an item at anchor `cell`.
 signal item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i)
 ## The board moved or zoomed (screen positions of plots changed).
@@ -67,6 +69,19 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/orchard.png"),
 	preload("res://assets/merge/bakery.png"),
 	preload("res://assets/merge/cafe.png"),
+	preload("res://assets/merge/cat_tree.png"),
+	preload("res://assets/merge/lucky_cat.png"),  # Moving items are a row of frames: see ITEM_FRAMES.
+	preload("res://assets/merge/speaker.png"),
+	preload("res://assets/merge/signpost.png"),
+	preload("res://assets/merge/tip_jar.png"),
+	preload("res://assets/merge/campfire.png"),
+	preload("res://assets/merge/cat_box.png"),
+	preload("res://assets/merge/yarn.png"),
+	preload("res://assets/merge/hammock.png"),
+	preload("res://assets/merge/picnic.png"),
+	preload("res://assets/merge/swing.png"),
+	preload("res://assets/merge/snowman.png"),
+	preload("res://assets/merge/fairy_lights.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -92,7 +107,10 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## And the Apple Orchard (2x2, 1 tier): four apple trees; up to 4 cats catch apples in front of it.
 ## And the Bakery (2x2, 1 tier): up to 3 cats eat cake on the cushions round it.
 ## And the Cat Café (3x3, 1 tier): up to 4 cats sit at its two tables with a drink or cake.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37]]
+## Then cat furniture: five support items that help every kind of shop in range (Cat Tree, Lucky
+## Cat, Speaker, Signpost, Tip Jar), decorations cats play with on their way home (Campfire,
+## Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing) and the festive Snowman and Fairy Lights.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -119,20 +137,43 @@ const FRUIT_SHOP := 30  # 30, 31, 32: Fruit Crate (1x1), Fruit Counter (2x1), Fr
 const ORCHARD := 35  # 2x2 production item, one tier
 const BAKERY := 36  # 2x2 production item, one tier
 const CAFE := 37  # 3x3 production item, one tier
+const CAT_TREE := 38
+const LUCKY_CAT := 39
+const SPEAKER := 40
+const SIGNPOST := 41
+const TIP_JAR := 42
+const CAMPFIRE := 43  # 2x2
+const CAT_BOX := 44
+const YARN := 45
+const HAMMOCK := 46  # 2x1
+const PICNIC := 47  # 2x2
+const SWING := 48  # 2x1
+const SNOWMAN := 49
+const FAIRY_LIGHTS := 50  # Joins up like the Fence, with a second set of pieces for blinking.
+## Frames in the image of each item that moves.
+const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2}
+## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
+## move when a cat plays with them, or as a Tip Jar fills up.)
+const ITEM_LOOPS := {
+	LUCKY_CAT: [0.18, [0, 0, 0, 1, 2, 2, 1, 0, 1, 2, 2, 1]],
+	SPEAKER: [0.25, [0, 1, 0, 2]],
+	CAMPFIRE: [0.14, [0, 1, 2, 3]],
+	FAIRY_LIGHTS: [0.7, [0, 1]],
+}
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
-const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE]
+const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS]
 ## Flat items drawn under everything else.
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
-const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe"}
+const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
-const ITEM_DIMS := {31: Vector2i(2, 1)}
+const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
@@ -180,6 +221,8 @@ const WALK_COST_PATH := 1.0
 const WALK_COST_GRASS := 3.0
 const WALK_COST_ITEM := 8.0
 var _walk_grid: AStarGrid2D
+var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
+var _loop_steps := {}  # Item id -> the step of its loop that is showing (see ITEM_LOOPS).
 var _time := 0.0
 
 # View (zoom + pan), in viewport pixels.
@@ -220,6 +263,9 @@ func _ready() -> void:
 	_customers.paid.connect(func(amount: int, local_pos: Vector2) -> void:
 		customer_paid.emit(amount, get_global_transform_with_canvas() * local_pos)
 	)
+	_customers.lucky.connect(func(local_pos: Vector2) -> void:
+		customer_lucky.emit(get_global_transform_with_canvas() * local_pos)
+	)
 	add_child(_customers)
 	SaveManager.merge_items_changed.connect(_on_save_changed)
 	SaveManager.merge_land_changed.connect(_on_land_changed)
@@ -234,6 +280,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_animate_items()
 	if _area_time > 0.0:
 		_area_time -= delta
 		queue_redraw()
@@ -502,6 +549,83 @@ const SIMPLE_GLYPHS := {
 		"XX.XX",
 		"X...X",
 	],
+	"cat": [
+		"X...X",
+		"XXXXX",
+		"X.X.X",
+		"XXXXX",
+		".XXX.",
+	],
+	"note": [
+		"..XXX",
+		"..X.X",
+		"..X.X",
+		"XXXXX",
+		"XX.XX",
+	],
+	"arrow": [
+		"..X..",
+		"...X.",
+		"XXXXX",
+		"...X.",
+		"..X..",
+	],
+	"coin": [
+		".XXX.",
+		"XX.XX",
+		"X.Y.X",
+		"XX.XX",
+		".XXX.",
+	],
+	"fire": [
+		"..X..",
+		".XX..",
+		".XXX.",
+		"XXYXX",
+		".XXX.",
+	],
+	"ball": [
+		".XXX.",
+		"X.XXX",
+		"XX.XX",
+		"XXX.X",
+		".XXX.",
+	],
+	"hammock": [
+		"X...X",
+		"XX.XX",
+		"XXXXX",
+		"X.X.X",
+		"X...X",
+	],
+	"checks": [
+		"X.X.X",
+		".X.X.",
+		"X.X.X",
+		".X.X.",
+		"X.X.X",
+	],
+	"swing": [
+		"XXXXX",
+		"X.X.X",
+		"X.X.X",
+		"XXXXX",
+		"X...X",
+	],
+	"snow": [
+		"X.X.X",
+		".XXX.",
+		"XXXXX",
+		".XXX.",
+		"X.X.X",
+	],
+	"star": [
+		"..X..",
+		"XXXXX",
+		".XXX.",
+		".XXX.",
+		"X...X",
+	],
 	"hedge": [
 		".....",
 		".XXX.",
@@ -561,6 +685,19 @@ static func _simple_style(item_id: int) -> Dictionary:
 		35: return {"fill": Color("#D8433C"), "border": Color("#7A1C1C"), "glyph": "fruit"}
 		36: return {"fill": Color("#FF8FB8"), "border": Color("#8E3560"), "glyph": "cake"}
 		37: return {"fill": Color("#3F9C8C"), "border": Color("#1E4F48"), "glyph": "mug"}
+		38: return {"fill": Color("#4FB3A5"), "border": Color("#1F5C54"), "glyph": "cat", "support": true}
+		39: return {"fill": Color("#F2B632"), "border": Color("#8A5A10"), "glyph": "cat", "support": true}
+		40: return {"fill": Color("#8E7BD0"), "border": Color("#3F3370"), "glyph": "note", "support": true}
+		41: return {"fill": Color("#F08A5C"), "border": Color("#84401F"), "glyph": "arrow", "support": true}
+		42: return {"fill": Color("#E8A93C"), "border": Color("#80560F"), "glyph": "coin", "support": true}
+		43: return {"fill": Color("#F2602E"), "border": Color("#7E2A10"), "glyph": "fire"}
+		44: return {"fill": Color("#D39A60"), "border": Color("#6E4522"), "glyph": "box"}
+		45: return {"fill": Color("#FF7FA5"), "border": Color("#8E3560"), "glyph": "ball"}
+		46: return {"fill": Color("#FF8A6B"), "border": Color("#8C3A24"), "glyph": "hammock"}
+		47: return {"fill": Color("#EE5A60"), "border": Color("#7A2430"), "glyph": "checks"}
+		48: return {"fill": Color("#D13E48"), "border": Color("#6E1F28"), "glyph": "swing"}
+		49: return {"fill": Color("#8FB8D8"), "border": Color("#3F6080"), "glyph": "snow"}
+		50: return {"fill": Color("#3F7F5A"), "border": Color("#1D4530"), "glyph": "star"}
 	return {"fill": Color("#CCCCCC"), "border": Color("#666666")}
 
 
@@ -670,18 +807,25 @@ static func simple_item_texture(item_id: int) -> Texture2D:
 
 ## The image for an item. Decorations take the frame for their connections (see AUTOTILE_ITEMS);
 ## mask 0 is the lone piece, used for icons. For bushes `mask` is the look (0..BUSH_LOOKS - 1).
-static func item_texture(item_id: int, mask: int = 0) -> Texture2D:
+## `frame` picks the frame of a moving item (see ITEM_FRAMES).
+static func item_texture(item_id: int, mask: int = 0, frame: int = 0) -> Texture2D:
 	var sheet := ITEM_TEXTURES[clamp_item(item_id)]
 	var bush := is_bush(item_id)
-	if not bush and not AUTOTILE_ITEMS.has(item_id):
+	var joins := AUTOTILE_ITEMS.has(item_id)
+	var frames := int(ITEM_FRAMES.get(item_id, 1))
+	if not bush and not joins and frames == 1:
 		return sheet
-	var key := item_id * 16 + mask
+	var key := (item_id * 16 + mask) * 16 + frame
 	if not _atlas_cache.has(key):
 		var at := AtlasTexture.new()
 		at.atlas = sheet
-		var fw := sheet.get_width() / 4
-		var fh := sheet.get_height() if bush else sheet.get_height() / 4
-		at.region = Rect2((mask % 4) * fw, (mask / 4) * fh, fw, fh)
+		if bush or joins:
+			var fw := sheet.get_width() / 4
+			var fh := sheet.get_height() if bush else sheet.get_height() / (4 * frames)
+			at.region = Rect2((mask % 4) * fw, (mask / 4 + frame * 4) * fh, fw, fh)
+		else:
+			var w := sheet.get_width() / frames
+			at.region = Rect2(frame * w, 0, w, sheet.get_height())
 		_atlas_cache[key] = at
 	return _atlas_cache[key]
 
@@ -731,6 +875,22 @@ static func support_reaches(support: Vector2i, support_id: int, anchor: Vector2i
 		if maxi(absi(c.x - support.x), absi(c.y - support.y)) <= r:
 			return true
 	return false
+
+
+## True for buildings that serve customers.
+static func is_shop(item_id: int) -> bool:
+	return not MergeCustomers.seats_for(item_id).is_empty()
+
+
+## Whether this support item does something for this kind of item (if it's in range). The first
+## three only help Juice Stands, a Signpost only helps cats walk, the others help every shop.
+static func support_helps(support_id: int, item_id: int) -> bool:
+	match support_id:
+		TOILET, CHERRY, TRASH:
+			return is_juice_stand(item_id)
+		SIGNPOST:
+			return false
+	return is_shop(item_id)
 
 
 ## Support items reaching the item at `anchor`: id -> how many.
@@ -802,14 +962,131 @@ func juice_multiplier(anchor: Vector2i) -> float:
 	return 1.0 + Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0)) + Economy.beauty_bonus(beauty_of(anchor))
 
 
-## How strongly the stand at `anchor` draws customers (1 = normal).
+## How strongly the shop at `anchor` draws customers (1 = normal).
 func customer_weight(anchor: Vector2i) -> float:
+	return stand_draw(anchor) + cat_tree_bonus(anchor)
+
+
+## What Cat Trees in range add to a shop's customer_weight.
+func cat_tree_bonus(anchor: Vector2i) -> float:
+	return Economy.CAT_TREE_CUSTOMER_BONUS * _supports_of(CAT_TREE, anchor)
+
+
+## The chance that a customer of the shop at `anchor` pays double (Lucky Cats).
+func double_pay_chance(anchor: Vector2i) -> float:
+	return minf(Economy.LUCKY_CAT_CHANCE * _supports_of(LUCKY_CAT, anchor), Economy.LUCKY_CAT_MAX_CHANCE)
+
+
+## How fast customers are served at the shop at `anchor` (1 = normal; Speakers).
+func serve_speed(anchor: Vector2i) -> float:
+	return 1.0 + minf(Economy.SPEAKER_SPEED_BONUS * _supports_of(SPEAKER, anchor), Economy.SPEAKER_MAX_BONUS)
+
+
+## How fast a cat at board-local `p` walks (1 = normal; Signposts).
+func walk_speed_at(p: Vector2) -> float:
+	if _signpost_cells == null:
+		var near := {}
+		var r := int(Economy.SUPPORT_RADIUS[SIGNPOST])
+		for a in _items.keys():
+			if int(_items[a].get_meta("level")) != SIGNPOST:
+				continue
+			for y in range(a.y - r, a.y + r + 1):
+				for x in range(a.x - r, a.x + r + 1):
+					near[Vector2i(x, y)] = true
+		_signpost_cells = near
+	return Economy.SIGNPOST_SPEED if (_signpost_cells as Dictionary).has(local_to_cell(p)) else 1.0
+
+
+## How many of this support item help the item at `anchor`.
+func _supports_of(support_id: int, anchor: Vector2i) -> int:
+	if not _items.has(anchor) or not support_helps(support_id, int(_items[anchor].get_meta("level"))):
+		return 0
+	return int(supports_for(anchor).get(support_id, 0))
+
+
+# --- Tip Jars ----------------------------------------------------------------------------------
+
+func tips_in(anchor: Vector2i) -> int:
+	return int((_items[anchor] as Sprite2D).get_meta("tips", 0)) if _items.has(anchor) else 0
+
+
+## Puts `coins` in a Tip Jar that reaches the shop at `shop`: a random one with room, so more jars
+## hold more but don't bring in more. Returns the jar's anchor, or NO_CELL.
+func add_tips(shop: Vector2i, coins: int) -> Vector2i:
+	if coins <= 0 or not _items.has(shop):
+		return NO_CELL
+	var shop_id := int(_items[shop].get_meta("level"))
+	var jars: Array[Vector2i] = []
+	for a in _items.keys():
+		if int(_items[a].get_meta("level")) == TIP_JAR and tips_in(a) < Economy.TIP_JAR_CAPACITY and support_reaches(a, TIP_JAR, shop, shop_id):
+			jars.append(a)
+	if jars.is_empty():
+		return NO_CELL
+	var jar: Vector2i = jars[randi() % jars.size()]
+	_set_tips(jar, mini(tips_in(jar) + coins, Economy.TIP_JAR_CAPACITY))
+	return jar
+
+
+## Empties the Tip Jar at `anchor` and returns the coins that were in it.
+func take_tips(anchor: Vector2i) -> int:
+	var coins := tips_in(anchor)
+	if coins > 0:
+		_set_tips(anchor, 0)
+	return coins
+
+
+func _set_tips(anchor: Vector2i, coins: int) -> void:
+	var jar: Sprite2D = _items[anchor]
+	jar.set_meta("tips", coins)
+	set_item_frame(jar, tip_frame(coins))
+	# A jar being dragged is saved where it lands.
+	if jar != _drag_item:
+		SaveManager.set_tip_jar(anchor, coins)
+
+
+## How full a Tip Jar looks: empty, a few coins, half full, full.
+static func tip_frame(coins: int) -> int:
+	if coins <= 0:
+		return 0
+	if coins >= Economy.TIP_JAR_CAPACITY:
+		return 3
+	return 1 if coins * 2 < Economy.TIP_JAR_CAPACITY else 2
+
+
+# --- Moving items ------------------------------------------------------------------------------
+
+## Shows a frame of a moving item (see ITEM_FRAMES).
+func set_item_frame(item: Sprite2D, frame: int) -> void:
+	if int(item.get_meta("frame", 0)) == frame:
+		return
+	item.set_meta("frame", frame)
+	if not _simplify_mode:
+		item.texture = item_texture(int(item.get_meta("level")), int(item.get_meta("mask", 0)), frame)
+
+
+## Steps the items that move by themselves (see ITEM_LOOPS).
+func _animate_items() -> void:
+	if _simplify_mode:
+		return
+	for id in ITEM_LOOPS.keys():
+		var steps: Array = ITEM_LOOPS[id][1]
+		var step := int(_time / float(ITEM_LOOPS[id][0])) % steps.size()
+		if int(_loop_steps.get(id, -1)) == step:
+			continue
+		_loop_steps[id] = step
+		for item in _items.values():
+			if int((item as Sprite2D).get_meta("level")) == id:
+				set_item_frame(item, int(steps[step]))
+
+
+## How strongly a Juice Stand draws customers thanks to Toilets and garden beauty (1 = normal).
+func stand_draw(anchor: Vector2i) -> float:
 	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
 		return 1.0
 	return 1.0 + Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0)) + Economy.beauty_bonus(beauty_of(anchor))
 
 
-## Juice stands the support item at `anchor` reaches.
+## Shops the support item at `anchor` reaches and helps (see support_helps).
 func stands_reached(anchor: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not _items.has(anchor):
@@ -817,7 +1094,7 @@ func stands_reached(anchor: Vector2i) -> Array[Vector2i]:
 	var sid := int(_items[anchor].get_meta("level"))
 	for a in _items.keys():
 		var id := int(_items[a].get_meta("level"))
-		if is_juice_stand(id) and support_reaches(anchor, sid, a, id):
+		if support_helps(sid, id) and support_reaches(anchor, sid, a, id):
 			out.append(a)
 	return out
 
@@ -1073,6 +1350,7 @@ func _build_island() -> void:
 		_cell_set[c] = true
 	_island_rect = _compute_island_rect()
 	_walk_grid = null
+	_signpost_cells = null
 	queue_redraw()
 
 ## Bounding box of the island (tile tops plus dirt sides) in board-local source pixels.
@@ -1153,12 +1431,15 @@ func _on_save_changed() -> void:
 func _save_board() -> void:
 	var out := {}
 	var looks := {}
+	var tips := {}
 	for cell in _items.keys():
 		var id := int(_items[cell].get_meta("level"))
 		out[cell] = id
 		if is_bush(id):
 			looks[cell] = int(_items[cell].get_meta("look", 0))
-	SaveManager.set_merge_items(out, false, looks)
+		elif id == TIP_JAR and tips_in(cell) > 0:
+			tips[cell] = tips_in(cell)
+	SaveManager.set_merge_items(out, false, looks, tips)
 	_refresh_autotiles()
 
 
@@ -1176,12 +1457,15 @@ func autotile_mask(cell: Vector2i, item_id: int) -> int:
 ## Gives every decoration the frame that joins it to its matching neighbours.
 func _refresh_autotiles() -> void:
 	_walk_grid = null  # Items moved: customers' walking costs change.
+	_signpost_cells = null
 	if _simplify_mode:
 		return
 	for cell in _items.keys():
 		var id := int(_items[cell].get_meta("level"))
 		if AUTOTILE_ITEMS.has(id):
-			(_items[cell] as Sprite2D).texture = item_texture(id, autotile_mask(cell, id))
+			var mask := autotile_mask(cell, id)
+			_items[cell].set_meta("mask", mask)
+			(_items[cell] as Sprite2D).texture = item_texture(id, mask, int(_items[cell].get_meta("frame", 0)))
 
 func cell_to_local(cell: Vector2i) -> Vector2:
 	return Vector2(float(cell.x - cell.y) * TILE_HALF.x, float(cell.x + cell.y) * TILE_HALF.y)
@@ -1252,10 +1536,10 @@ func _apply_item_visual(item: Sprite2D, cell: Vector2i = NO_CELL) -> void:
 		item.texture = simple_item_texture(id)
 	elif is_bush(id):
 		item.texture = item_texture(id, int(item.get_meta("look", 0)))
-	elif AUTOTILE_ITEMS.has(id) and cell != NO_CELL:
-		item.texture = item_texture(id, autotile_mask(cell, id))
 	else:
-		item.texture = item_texture(id)
+		var mask := autotile_mask(cell, id) if AUTOTILE_ITEMS.has(id) and cell != NO_CELL else 0
+		item.set_meta("mask", mask)
+		item.texture = item_texture(id, mask, int(item.get_meta("frame", 0)))
 	item.offset = -item_anchor(item.texture)
 
 
@@ -1269,6 +1553,10 @@ func _make_item(level: int, cell: Vector2i, look: int = -1) -> Sprite2D:
 		if look < 0:
 			look = int(SaveManager.get_bush_looks().get(cell, default_bush_look(cell)))
 		item.set_meta("look", posmod(look, BUSH_LOOKS))
+	if level == TIP_JAR:
+		var tips := int(SaveManager.get_tip_jars().get(cell, 0))
+		item.set_meta("tips", tips)
+		item.set_meta("frame", tip_frame(tips))
 	_apply_item_visual(item, cell)
 	(_ground_layer if GROUND_ITEMS.has(level) else _items_layer).add_child(item)
 	_items[cell] = item
@@ -1532,7 +1820,7 @@ func _draw() -> void:
 			_draw_diamond(cell_to_local(c), Color(1.0, 1.0, 1.0, 0.3 + 0.15 * pulse))
 
 
-## Tints the tiles a support item at `at` reaches, and lights up the Juice Stands in range.
+## Tints the tiles a support item at `at` reaches, and lights up the shops it helps.
 func _draw_support_area(at: Vector2i, sid: int, alpha: float, ignore: Array = []) -> void:
 	var r := int(Economy.SUPPORT_RADIUS.get(sid, 0))
 	var col: Color = SUPPORT_COLORS.get(sid, Color.WHITE)
@@ -1546,7 +1834,7 @@ func _draw_support_area(at: Vector2i, sid: int, alpha: float, ignore: Array = []
 		if ignore.has(a):
 			continue
 		var id := int(_items[a].get_meta("level"))
-		if is_juice_stand(id) and support_reaches(at, sid, a, id):
+		if support_helps(sid, id) and support_reaches(at, sid, a, id):
 			_draw_match_light(footprint_center(a, id), pulse, false, float(item_size(id)))
 
 

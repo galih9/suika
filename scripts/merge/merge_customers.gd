@@ -10,11 +10,14 @@ extends Node
 ## (The earlier human sheet, customers.png, has a different layout and isn't used any more.)
 ## After paying, a cat may stop on its way home: a nap on a Bench or under a Cherry Tree, a drink
 ## at a Fountain or from a Vending Machine, a go at the fish in a Pond, or a butterfly to chase at
-## a Flowerbed (see REST_SPOTS and rest_pose).
+## a Flowerbed (see REST_SPOTS and rest_pose). Cat furniture gives it more to do: climbing the Cat
+## Tree, dancing by the Speaker, toasting marshmallows at the Campfire... (see fun_pose).
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
 signal paid(amount: int, local_pos: Vector2)
+## A customer paid double, thanks to a Lucky Cat.
+signal lucky(local_pos: Vector2)
 
 const SHEET := preload("res://assets/merge/cats.png")
 ## More poses for the same cats (sitting down, sipping, licking a paw...), and the things they
@@ -23,6 +26,9 @@ const ACTIONS := preload("res://assets/merge/cat_actions.png")
 const PROPS := preload("res://assets/merge/cat_props.png")
 const MEALS := preload("res://assets/merge/cat_meals.png")
 const PLAY := preload("res://assets/merge/cat_play.png")
+const FUN := preload("res://assets/merge/cat_fun.png")
+const FUN_PROPS := preload("res://assets/merge/cat_fun_props.png")
+const FUN_PROP_COLUMNS := 3  # A marshmallow: white, toasted, half eaten.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
 const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
@@ -105,6 +111,15 @@ const CATCH_TAIL_UP := 1
 const CATCH_STEP := 2
 const CATCH_GOT := 3
 const CATCH_PLEASED := 12  # 2 frames.
+# Columns of cat_fun.png.
+const PEEK := 0
+const DUCK := 1
+const PEEK_SMILE := 2
+const DANCE := 4  # 4 frames.
+const SCRATCH := 8  # 2 frames.
+const LOUNGE := 10  # 2 frames.
+const SWING_BACK := 12
+const SWING_FRONT := 13
 ## Places to stop on the way home: [u, v, z, ground u, ground v] in iso units from the item's
 ## footprint centre (z > 0: up on the seat; 0: on the ground next to the item). None of them pay.
 const REST_SPOTS := {
@@ -116,7 +131,32 @@ const REST_SPOTS := {
 	MergeBoard.VENDING + 2: [[-2.0, 6.5, 0.0, -2.0, 6.5]],
 	MergeBoard.FLOWERBED: [[0.5, 6.0, 0.0, 0.5, 6.0]],
 	MergeBoard.CHERRY: [[-1.0, 5.0, 0.0, -1.0, 5.0], [5.0, -1.0, 0.0, 5.0, -1.0]],
+	MergeBoard.CAT_TREE: [[-1.0, -1.0, 33.0, 4.5, 4.5], [-1.0, 4.0, 0.0, -1.0, 4.0]],
+	MergeBoard.SPEAKER: [[-1.5, 6.0, 0.0, -1.5, 6.0], [6.0, -1.5, 0.0, 6.0, -1.5]],
+	MergeBoard.CAMPFIRE: [[-6.2, 2.2, 3.0, -7.5, 5.5], [2.2, -6.2, 3.0, 5.5, -7.5], [1.4, 6.2, 3.0, 2.0, 8.5], [6.2, 1.4, 3.0, 8.5, 2.0]],
+	MergeBoard.CAT_BOX: [[0.0, 0.0, 2.0, 4.0, 4.0]],
+	MergeBoard.YARN: [[-2.5, 3.5, 0.0, -2.5, 3.5]],
+	MergeBoard.HAMMOCK: [[0.3, 0.0, 9.0, 1.5, 5.0]],
+	MergeBoard.PICNIC: [[-3.0, 4.0, 1.0, -5.0, 8.0], [4.0, -3.0, 1.0, 8.0, -5.0]],
+	MergeBoard.SWING: [[0.0, 0.0, 8.0, 0.0, 6.0]],
 }
+## Stops in fun_pose: cats hop up to those off the ground (and down again).
+const FUN_ITEMS: Array[int] = [MergeBoard.CAT_TREE, MergeBoard.SPEAKER, MergeBoard.CAMPFIRE, MergeBoard.CAT_BOX, MergeBoard.YARN, MergeBoard.HAMMOCK, MergeBoard.PICNIC, MergeBoard.SWING]
+## Perches on the way up to a stop, in iso units like REST_SPOTS.
+const CLIMB := {MergeBoard.CAT_TREE: [[1.3, 1.3, 14.0]]}
+const CLIMB_HOP := 0.35  # Seconds for each jump, with a short rest between two.
+const CLIMB_REST := 0.25
+const CLIMB_HEIGHT := 7.0
+## What goes in front of a cat inside the item, as frames like the item's own.
+const FRONTS := {
+	MergeBoard.CAT_BOX: preload("res://assets/merge/cat_box_front.png"),
+	MergeBoard.HAMMOCK: preload("res://assets/merge/hammock_front.png"),
+	MergeBoard.SWING: preload("res://assets/merge/swing_front.png"),
+}
+const SWING_PERIOD := 2.0
+const SWING_ROPE := 26.0  # As drawn: the ropes' length, and the angle of the widest frame.
+const SWING_ANGLE := 26.0
+const HAMMOCK_PERIOD := 3.2
 ## A cat picks at random among the kinds of stop it can reach within this many board pixels more
 ## than the nearest one.
 const REST_DETOUR := 96.0
@@ -201,6 +241,7 @@ var _board: MergeBoard
 var _customers: Array[Dictionary] = []
 var _spawn_timer := 2.0
 var _carry := 0.0  # Fractions of cash from juice bonuses, paid once they add up to 1.
+var _tips := 0.0  # The same for coins that go in a Tip Jar.
 var _simplified := false
 
 
@@ -215,6 +256,8 @@ func set_simplified(on: bool) -> void:
 		var sprite: Variant = c.get("sprite")
 		if is_instance_valid(sprite) and not (sprite as Node).is_queued_for_deletion():
 			(sprite as Sprite2D).visible = (not _simplified) and (String(c["state"]) != "inside")
+		if is_instance_valid(c.get("front")):
+			(c["front"] as Sprite2D).visible = not _simplified
 
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
@@ -281,7 +324,7 @@ func step(delta: float) -> void:
 		return
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
-		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost()) * randf_range(0.8, 1.2)
+		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost() / _cat_tree_boost()) * randf_range(0.8, 1.2)
 		try_spawn()
 	for c in _customers.duplicate():
 		_update(c, delta)
@@ -302,7 +345,7 @@ func try_spawn() -> bool:
 				spots.append([item, i])
 	if spots.is_empty():
 		return false
-	# Toilets in range make a stand more likely to be picked.
+	# Toilets and Cat Trees in range make a shop more likely to be picked.
 	var total := 0.0
 	for s in spots:
 		total += _board.customer_weight(_board.anchor_of(s[0]))
@@ -345,7 +388,18 @@ func _toilet_boost() -> float:
 	var n := 0
 	for item in _board.get_item_sprites():
 		if MergeBoard.is_juice_stand(int(item.get_meta("level"))):
-			sum += _board.customer_weight(_board.anchor_of(item))
+			sum += _board.stand_draw(_board.anchor_of(item))
+			n += 1
+	return sum / float(n) if n > 0 else 1.0
+
+
+## And this much faster: the average Cat Tree bonus over all the shops.
+func _cat_tree_boost() -> float:
+	var sum := 0.0
+	var n := 0
+	for item in _board.get_item_sprites():
+		if MergeBoard.is_shop(int(item.get_meta("level"))):
+			sum += 1.0 + _board.cat_tree_bonus(_board.anchor_of(item))
 			n += 1
 	return sum / float(n) if n > 0 else 1.0
 
@@ -498,6 +552,10 @@ func _update(c: Dictionary, delta: float) -> void:
 		_customers.erase(c)  # Freed along with the stand it sat at (merged away).
 		return
 	var s := sprite as Sprite2D
+	if ["walk_in", "to_rest", "leave"].has(c["state"]):
+		delta *= _board.walk_speed_at(s.position)
+	elif ["drink", "inside"].has(c["state"]):
+		delta *= float(c.get("speed", 1.0))
 	c["t"] = float(c["t"]) + delta
 	match String(c["state"]):
 		"hop_out":
@@ -542,9 +600,7 @@ func _update(c: Dictionary, delta: float) -> void:
 			if item_ok:
 				var dojo: Sprite2D = c["item"]
 				door = dojo.position + seat_ground(_seat(c))
-				var amount := pay_for(int(dojo.get_meta("level")))
-				SaveManager.add_cash(amount)
-				paid.emit(amount, door - Vector2(0.0, 18.0))
+				_pay(dojo, pay_for(int(dojo.get_meta("level"))), door - Vector2(0.0, 18.0))
 			s.visible = not _simplified
 			s.modulate.a = 0.0
 			s.create_tween().tween_property(s, "modulate:a", 1.0, 0.3)
@@ -563,8 +619,7 @@ func _update(c: Dictionary, delta: float) -> void:
 				var amount := floori(worth)
 				_carry = worth - float(amount)
 				var at := item.position + seat_offset(_seat(c))
-				SaveManager.add_cash(amount)
-				paid.emit(amount, at - Vector2(0.0, 18.0))
+				_pay(item, amount, at - Vector2(0.0, 18.0))
 				_leave(c, item.position + seat_ground(_seat(c)))
 				_maybe_rest(c)
 		"to_rest":
@@ -597,6 +652,23 @@ func _update(c: Dictionary, delta: float) -> void:
 				c["to"] = home - Vector2(0.0, 1.0)
 				c["bush"] = bush
 				s.flip_h = false
+
+
+## A customer of `shop` pays `amount`, or double if a Lucky Cat smiles on it, and leaves a tip if
+## there's a Tip Jar in range.
+func _pay(shop: Sprite2D, amount: int, at: Vector2) -> void:
+	var anchor := _board.anchor_of(shop)
+	if amount > 0 and randf() < _board.double_pay_chance(anchor):
+		amount *= 2
+		lucky.emit(at)
+	SaveManager.add_cash(amount)
+	paid.emit(amount, at)
+	var tip := _tips + float(amount) * Economy.TIP_SHARE
+	# Without a jar in range (or room in it) nothing is saved up for later.
+	if tip < 1.0:
+		_tips = tip if int(_board.supports_for(anchor).get(MergeBoard.TIP_JAR, 0)) > 0 else _tips
+	elif _board.add_tips(anchor, floori(tip)) != MergeBoard.NO_CELL:
+		_tips = tip - floorf(tip)
 
 
 ## Walks along the board's route to target (pathways first, see MergeBoard.walk_route), working it
@@ -639,6 +711,7 @@ func _go_inside(c: Dictionary, s: Sprite2D) -> void:
 	var door := item.position + Vector2(2.0 * DOJO_DOOR.x - 2.0 * DOJO_DOOR.y, DOJO_DOOR.x + DOJO_DOOR.y)
 	c["state"] = "inside"
 	c["t"] = 0.0
+	c["speed"] = _board.serve_speed(_board.anchor_of(item))
 	c["door"] = s.position
 	s.offset = -FRAME_ANCHOR
 	s.flip_h = false
@@ -680,6 +753,7 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	c["food"] = randi()  # Which skewer or fruit it gets.
 	c["state"] = "drink"
 	c["t"] = 0.0
+	c["speed"] = _board.serve_speed(_board.anchor_of(item))
 	_animate_seated(c, s, 0.0)
 
 
@@ -886,20 +960,51 @@ func _settle_rest(c: Dictionary, s: Sprite2D) -> void:
 	s.scale = Vector2.ONE
 	if float(spot[2]) > 0.0:
 		s.get_parent().remove_child(s)
-		item.add_child(s)
+		_add_in_order(item, s, float(spot[0]) + float(spot[1]))
 		c["rest_at"] = _iso(spot[0], spot[1], spot[2]) + Vector2(0.0, 2.0)
-		s.flip_h = randf() < 0.5
+		var x := _iso(spot[0], spot[1]).x
+		s.flip_h = randf() < 0.5 if absf(x) < 5.0 else x > 0.0
+		_add_front(c, item, s)
 	else:
 		c["rest_at"] = s.position
 		s.flip_h = _iso(spot[0], spot[1]).x > 0.0
 	c["idle"] = randi() % 6  # Which of the ways to spend the time, and the butterfly's colour.
+	c["food"] = randi()
 	_add_prop(c, s)
 	_animate_rest(c, s, 0.0)
+
+
+## Adds a cat to an item's sprite, behind any cat already there that sits nearer the viewer.
+func _add_in_order(item: Sprite2D, s: Sprite2D, depth: float) -> void:
+	item.add_child(s)
+	s.set_meta("depth", depth)
+	for child in item.get_children():
+		if child != s and float(child.get_meta("depth", -100.0)) > depth:
+			item.move_child(s, child.get_index())
+			return
+
+
+## The near side of an item the cat is inside of (see FRONTS), over the cat.
+func _add_front(c: Dictionary, item: Sprite2D, s: Sprite2D) -> void:
+	var id := int(item.get_meta("level"))
+	if not FRONTS.has(id):
+		return
+	var front := Sprite2D.new()
+	front.texture = FRONTS[id]
+	front.hframes = maxi(front.texture.get_width() / MergeBoard.item_texture(id).get_width(), 1)
+	front.centered = false
+	front.offset = -MergeBoard.item_anchor(MergeBoard.item_texture(id))
+	item.add_child(front)
+	item.move_child(front, s.get_index() + 1)
+	c["front"] = front
 
 
 ## Shows a cat t seconds into its stop on the way home.
 func _animate_rest(c: Dictionary, s: Sprite2D, t: float) -> void:
 	var id := int((c["rest_item"] as Sprite2D).get_meta("level"))
+	if FUN_ITEMS.has(id):
+		_animate_fun(c, s, t, id)
+		return
 	var pose := rest_pose(id, t, float(c.get("rest_time", REST_TIME)), int(c["idle"]))
 	var side := -1.0 if s.flip_h else 1.0
 	var at: Vector2 = pose[3]
@@ -967,6 +1072,181 @@ static func rest_pose(id: int, t: float, length: float, idle: int) -> Array:
 	return [MEALS, BITE, can + 1, none, none]
 
 
+## The same for the cat furniture: gets the cat up there, then shows fun_pose.
+func _animate_fun(c: Dictionary, s: Sprite2D, t: float, id: int) -> void:
+	var item: Sprite2D = c["rest_item"]
+	var spot := _rest_spot(c)
+	var left := float(c.get("rest_time", REST_TIME)) - t
+	var side := -1.0 if s.flip_h else 1.0
+	var prop: Sprite2D = c["prop"]
+	var front: Variant = c.get("front")
+	s.offset = -FRAME_ANCHOR
+	prop.visible = false
+	var climb := climb_time(id) if float(spot[2]) > 0.0 else 0.0
+	if minf(t, left) < climb:
+		var up := climb_pose(id, spot, minf(t, left))
+		s.texture = up[0]
+		s.frame = int(c["variant"]) * COLUMNS + int(up[1])
+		s.position = up[2]
+		_board.set_item_frame(item, 0)
+		if is_instance_valid(front):
+			(front as Sprite2D).frame = 0
+			(front as Sprite2D).visible = not _simplified and minf(t, left) > climb * 0.6
+		return
+	var pose := fun_pose(id, int(c["rest_spot"]), t - climb, left - climb, int(c["idle"]))
+	var at: Vector2 = pose[3]
+	var prop_at: Vector2 = pose[4]
+	# On the swing and the hammock the cat goes where they go, whichever way it's facing.
+	var x := at.x if id == MergeBoard.SWING or id == MergeBoard.HAMMOCK else at.x * side
+	s.texture = pose[0]
+	s.frame = int(c["variant"]) * COLUMNS + int(pose[1])
+	s.position = (c["rest_at"] as Vector2) + Vector2(roundf(x), 0.0)
+	s.offset.y += roundf(at.y)
+	if int(pose[2]) >= 0:
+		var fun := id == MergeBoard.CAMPFIRE
+		prop.texture = FUN_PROPS if fun else PROPS
+		prop.hframes = FUN_PROP_COLUMNS if fun else PROP_COLUMNS
+		var first := FRUIT + (int(c["food"]) % FRUIT_KINDS) * FRUIT_FRAMES if id == MergeBoard.PICNIC else 0
+		prop.frame = first + int(pose[2])
+		prop.flip_h = s.flip_h
+		prop.offset = -FRAME_ANCHOR + Vector2(roundf(prop_at.x * side), roundf(prop_at.y))
+		prop.visible = true
+	if int(pose[5]) >= 0:
+		_board.set_item_frame(item, int(pose[5]))
+	if is_instance_valid(front):
+		var f := front as Sprite2D
+		f.visible = not _simplified
+		f.frame = clampi(int(pose[5]), 0, f.hframes - 1) if f.hframes > 1 else 0
+
+
+## Seconds a cat takes to get up to this item's spot.
+static func climb_time(id: int) -> float:
+	var hops := 1 + (CLIMB.get(id, []) as Array).size()
+	return CLIMB_HOP * float(hops) + CLIMB_REST * float(hops - 1)
+
+
+## [sheet, column, position on the item] of a cat t seconds into its climb: from the ground next to
+## the item, perch by perch, to its spot. Played backwards when it leaves.
+static func climb_pose(id: int, spot: Array, t: float) -> Array:
+	var stops: Array[Vector2] = [_iso(spot[3], spot[4])]
+	for perch in CLIMB.get(id, []):
+		stops.append(_iso(perch[0], perch[1], perch[2]))
+	stops.append(_iso(spot[0], spot[1], spot[2]) + Vector2(0.0, 2.0))
+	var leg := CLIMB_HOP + CLIMB_REST
+	var n := mini(int(t / leg), stops.size() - 2)
+	var into := t - float(n) * leg
+	if into >= CLIMB_HOP:
+		return [ACTIONS, SITTING, stops[n + 1]]
+	var k := into / CLIMB_HOP
+	var at := stops[n].lerp(stops[n + 1], k) - Vector2(0.0, sin(k * PI) * CLIMB_HEIGHT)
+	return [PLAY, LEAP, at.round()] if k > 0.15 and k < 0.85 else [ACTIONS, CROUCH, at.round()]
+
+
+## Where the swing's seat is t seconds in: [frame of its image, how far it has moved on screen].
+static func swing_offset(t: float) -> Array:
+	var k := sin(t * TAU / SWING_PERIOD)
+	var step := clampi(roundi(k * 2.0), -2, 2)
+	var angle := deg_to_rad(float(step) * SWING_ANGLE * 0.5)
+	var v := sin(angle) * SWING_ROPE / 2.2
+	# The sheet has the seat at rest first, then from the back to the front.
+	return [[1, 2, 0, 3, 4][step + 2], Vector2(-2.0 * v, v - SWING_ROPE * (1.0 - cos(angle)))]
+
+
+## What a cat does at the cat furniture, t seconds after getting there and with `left` seconds to go:
+## [sheet, column, prop frame or -1, the cat's offset, the prop's offset, the item's frame or -1].
+## Offsets are for a cat facing right.
+static func fun_pose(id: int, spot: int, t: float, left: float, idle: int) -> Array:
+	var none := Vector2.ZERO
+	match id:
+		MergeBoard.CAT_TREE:
+			if spot == 1:
+				# Sharpening its claws on the post, with a look round now and then.
+				var go := fmod(t, 2.2)
+				if go < 1.6:
+					return [FUN, SCRATCH + (0 if fmod(go, 0.3) < 0.15 else 1), -1, none, none, -1]
+				return [ACTIONS, SITTING if go < 1.9 else EAR_FLICK, -1, none, none, -1]
+			if idle % 2 == 0:
+				return _nap_pose(t, left, idle) + [-1]
+			var looks: Array = IDLE_POSES[int(t / 0.9) % IDLE_POSES.size()]
+			return [ACTIONS, looks[int(t / IDLE_STEP) % looks.size()], -1, none, none, -1]
+		MergeBoard.SPEAKER:
+			# On the beat, and cats side by side don't all do the same step.
+			var step := int(t / 0.25) + idle
+			if int(t / 2.0) % 3 == 2:
+				return [FUN, DANCE + (step % 2) * 2, -1, none, none, -1]
+			return [FUN, DANCE + step % 4, -1, Vector2([0.0, 1.0, 0.0, -1.0][step % 4], 0.0), none, -1]
+		MergeBoard.CAMPFIRE:
+			return _marshmallow_pose(t, left, idle)
+		MergeBoard.CAT_BOX:
+			# Ducks out of sight, peeks over the edge, then sits up and looks about.
+			if left < 0.4:
+				return [ACTIONS, SITTING, -1, none, none, -1]
+			var go := fmod(t + float(idle) * 0.3, 3.4)
+			if go < 0.8:
+				return [FUN, DUCK, -1, Vector2(1.0 if fmod(go, 0.3) < 0.15 else 0.0, 0.0), none, -1]
+			if go < 1.7:
+				return [FUN, PEEK if go < 1.35 else PEEK_SMILE, -1, none, none, -1]
+			if go < 2.0:
+				return [FUN, DUCK, -1, none, none, -1]
+			if go < 3.2:
+				return [ACTIONS, [SITTING, BLINK, SITTING, EAR_FLICK][int((go - 2.0) / 0.3)], -1, none, none, -1]
+			return [FUN, PEEK, -1, none, none, -1]
+		MergeBoard.YARN:
+			return _yarn_pose(t, left)
+		MergeBoard.HAMMOCK:
+			# Fast asleep on its back, rocking gently.
+			var k := sin(t * TAU / HAMMOCK_PERIOD)
+			var sway := 1 if k > 0.45 else (-1 if k < -0.45 else 0)
+			if left < 0.5:
+				sway = 0
+			return [FUN, LOUNGE + (0 if fmod(t, 1.6) < 0.8 else 1), -1, Vector2(-2.0 * float(sway), float(sway)), none, [2, 0, 1][sway + 1]]
+		MergeBoard.PICNIC:
+			if t < 0.5:
+				return [ACTIONS, LOOK_DOWN, -1, none, none, -1]
+			if left < 1.2:
+				return [ACTIONS, CONTENT[clampi(int((1.2 - left) / 0.2), 0, CONTENT.size() - 1)], -1, none, none, -1]
+			var length := t + left - 1.7
+			var bite := _eating_pose(SERVE_TIME + (t - 0.5) / length * (CUP_TIME - SERVE_TIME - 0.01), SERVE_TIME, idle)
+			var bites := int(bite[2])
+			return [bite[0], bite[1], bites if bites < FRUIT_FRAMES else -1, none, Vector2(-float(maxi(bites, 0)), 0.0), -1]
+	# The swing. It comes to rest before the cat gets off.
+	var swing := swing_offset(t if left > fmod(t + left, SWING_PERIOD * 0.5) else 0.0)
+	return [FUN, SWING_BACK if cos(t * TAU / SWING_PERIOD) > 0.0 else SWING_FRONT, -1, swing[1], none, swing[0]]
+
+
+## Holds a marshmallow over the fire until it's golden, eats it, licks its lips, and starts over.
+static func _marshmallow_pose(t: float, left: float, idle: int) -> Array:
+	var none := Vector2.ZERO
+	if left < 0.6:
+		return [ACTIONS, SMILE, -1, none, none, -1]
+	const ROUND := 5.0
+	var go := fmod(t + float(idle) * 0.35, ROUND)
+	if go < 3.2:
+		var hold: Array = HOLD_POSES[int(go / 1.6) % HOLD_POSES.size()]
+		return [MEALS, hold[int(go / 0.3) % hold.size()], 0 if go < 1.7 else 1, none, Vector2(0.0, 1.0 if fmod(go, 1.2) < 0.6 else 0.0), -1]
+	if go < 3.8:
+		return [MEALS, BITE, 1 if go < 3.5 else 2, none, Vector2(-1.0, 2.0), -1]
+	return [MEALS, CHEW_1 if fmod(go, 0.36) < 0.18 else CHEW_2, -1, none, none, -1]
+
+
+## Stalks the yarn ball, bats it along, then pats it back.
+static func _yarn_pose(t: float, left: float) -> Array:
+	var none := Vector2.ZERO
+	if left < 0.5:
+		return [ACTIONS, SMILE, -1, none, none, 0]
+	var go := fmod(t, 3.0)
+	if go < 0.9:
+		return [PLAY, STALK_1 if fmod(go, 0.3) < 0.15 else STALK_2, -1, none, none, 0]
+	if go < 1.8:  # Three pats, each sending it a bit further.
+		var pat := int((go - 0.9) / 0.3)
+		return [PLAY, BAT_1 if fmod(go - 0.9, 0.3) < 0.15 else BAT_2, -1, Vector2(float(pat), 0.0), none, pat + 1]
+	if go < 2.2:
+		var k := (go - 1.8) / 0.4
+		return [PLAY, LEAP, -1, Vector2(2.0, -sin(k * PI) * 5.0), none, 3]
+	var back := (go - 2.2) / 0.8
+	return [PLAY, BAT_2 if fmod(go, 0.3) < 0.15 else BAT_1, -1, Vector2(roundf(2.0 * (1.0 - back)), 0.0), none, 3 - int(back * 3.99)]
+
+
 ## Curls up, breathes slowly with a "z" floating by, and stretches before getting up.
 static func _nap_pose(t: float, left: float, idle: int) -> Array:
 	var none := Vector2.ZERO
@@ -1012,6 +1292,13 @@ func _leave(c: Dictionary, from_local: Vector2) -> void:
 	if is_instance_valid(prop):
 		(prop as Node).queue_free()
 	c.erase("prop")
+	if is_instance_valid(c.get("front")):
+		(c["front"] as Node).queue_free()
+	c.erase("front")
+	# Leave the swing, hammock or yarn ball as it was.
+	var toy: Variant = c.get("rest_item")
+	if c["state"] == "rest" and is_instance_valid(toy) and not MergeBoard.ITEM_LOOPS.has(int((toy as Sprite2D).get_meta("level"))):
+		_board.set_item_frame(toy, 0)
 	s.position = from_local
 	s.offset = -FRAME_ANCHOR
 	s.scale = Vector2.ONE

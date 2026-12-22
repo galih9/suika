@@ -19,7 +19,7 @@ var _rows: Array[Dictionary] = []
 var _row_of := {}  # Item id -> its row
 var _tab_buttons: Array[Button] = []
 var _tab := 0
-var _group_row: HBoxContainer  # Chips for the tab's groups (only tabs with "groups").
+var _group_row: HFlowContainer  # Chips for the tab's groups (only tabs with "groups").
 var _group_buttons: Array[Button] = []
 var _group := 0
 var _scroll: TouchScroll
@@ -109,8 +109,9 @@ func _build() -> void:
 		)
 		tabs.add_child(tb)
 		_tab_buttons.append(tb)
-	_group_row = HBoxContainer.new()
-	_group_row.add_theme_constant_override("separation", 6)
+	_group_row = HFlowContainer.new()  # Wraps onto a second line when they don't fit on one.
+	_group_row.add_theme_constant_override("h_separation", 6)
+	_group_row.add_theme_constant_override("v_separation", 6)
 	col.add_child(_group_row)
 	_scroll = TouchScroll.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -265,7 +266,7 @@ func _build_group_chips(groups: Array) -> void:
 	_group_row.visible = not groups.is_empty()
 	for g in range(groups.size()):
 		var chip := Button.new()
-		chip.custom_minimum_size = Vector2(0.0, 48.0)
+		chip.custom_minimum_size = Vector2(150.0, 48.0)
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.focus_mode = Control.FOCUS_NONE
 		chip.clip_text = true

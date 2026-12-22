@@ -46,16 +46,29 @@ const FOREST_CHALLENGE_TARGETS := {
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice
 ## Stands in range. Several stack (bonuses add up).
-const SUPPORT_RADIUS := {11: 2, 12: 2, 13: 1}  # Toilet, Cherry Blossom, Trash Can
+const SUPPORT_RADIUS := {11: 2, 12: 2, 13: 1, 38: 2, 39: 2, 40: 2, 41: 2, 42: 2}  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
 const TOILET_CUSTOMER_BONUS := 0.5  # +50% chance a new customer picks that stand
 const CHERRY_JUICE_BONUS := 0.5  # +50% cash per juice
 const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
+## The cat furniture among them helps every kind of shop, not just Juice Stands.
+const CAT_TREE_CUSTOMER_BONUS := 0.4  # +40% chance a new customer picks that shop
+const LUCKY_CAT_CHANCE := 0.25  # Chance a customer pays double, per Lucky Cat in range...
+const LUCKY_CAT_MAX_CHANCE := 0.75  # ...up to this.
+const SPEAKER_SPEED_BONUS := 0.25  # Customers are done this much faster, per Speaker in range...
+const SPEAKER_MAX_BONUS := 1.0  # ...up to this (twice as fast).
+const SIGNPOST_SPEED := 1.5  # How fast cats walk near a Signpost (several don't add up).
+const TIP_SHARE := 0.25  # What a customer adds to a Tip Jar in range, as a share of what it paid.
+const TIP_JAR_CAPACITY := 25  # A full jar gets no more tips until it's emptied.
 ## Garden beauty: decorations within BEAUTY_RADIUS tiles of a Juice Stand add their points; each
 ## point brings BEAUTY_STEP more customers and cash per juice there, up to BEAUTY_MAX_POINTS.
 const DECOR_BEAUTY := {
 	15: 1, 24: 1, 22: 1, 28: 1,  # Hedge, Fence, Pine, Bamboo
 	23: 2, 25: 2, 27: 2, 19: 2, 20: 2, 21: 2,  # Flower Bed, Bench, Stone Lantern, Vending Machines
 	26: 5, 18: 5,  # Fountain, Fishpond
+	45: 1, 50: 1,  # Yarn Ball, Fairy Lights
+	44: 2, 49: 2,  # Cardboard Box, Snowman
+	46: 3, 47: 3, 48: 3,  # Hammock, Picnic Blanket, Swing
+	43: 8,  # Campfire
 }
 const BEAUTY_RADIUS := 2
 const BEAUTY_STEP := 0.04
@@ -67,7 +80,7 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 420}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 420, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[int] = [3, 5]
 ## Cash a customer pays for a skewer at the Grill Stall.
@@ -85,17 +98,19 @@ const CAFE_PAY := 4
 ## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
 const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Bush (boxes are rewards only)
-	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
+	{"key": "store.tab_support", "items": [11, 12, 13, 38, 39, 40, 41, 42]},  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
 	# Decorations come in groups, chosen with a second row of chips under the tabs.
-	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18], "groups": [
+	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 43, 44, 45, 46, 47, 48, 49, 50], "groups": [
 		{"key": "store.group_nature", "items": [15, 23, 22, 28]},  # Hedge, Flower Bed, Pine, Bamboo
 		{"key": "store.group_paths", "items": [14, 24]},  # Pathway, Fence
 		{"key": "store.group_furniture", "items": [25, 27, 19, 20, 21]},  # Bench, Stone Lantern, Vending Machines
 		{"key": "store.group_water", "items": [26, 18]},  # Fountain, Fishpond
+		{"key": "store.group_cats", "items": [43, 44, 45, 46, 47, 48]},  # Campfire, Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing
+		{"key": "store.group_festive", "items": [49, 50]},  # Snowman, Fairy Lights
 	]},
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 9, 11, 12, 13, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 43, 44, 45, 46, 47, 48, 49, 50]
 
 
 ## Index of the Store tab selling this item (-1 if none).

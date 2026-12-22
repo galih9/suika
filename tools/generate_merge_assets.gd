@@ -98,6 +98,25 @@ func _init() -> void:
 	_save_if_missing(_make_cat_props(), "cat_props.png")
 	_save_if_missing(_make_cat_orchard(), "cat_orchard.png")
 	_save_if_missing(_make_orchard_props(), "orchard_props.png")
+	# Cat furniture and seasonal decorations: drawn only when missing, so hand touch-ups stay.
+	_save_if_missing(_make_cat_tree(), "cat_tree.png")
+	_save_if_missing(_strip(range(3).map(_make_lucky_cat)), "lucky_cat.png")
+	_save_if_missing(_strip(range(3).map(_make_speaker)), "speaker.png")
+	_save_if_missing(_make_signpost(), "signpost.png")
+	_save_if_missing(_strip(range(4).map(_make_tip_jar)), "tip_jar.png")
+	_save_if_missing(_strip(range(4).map(_make_campfire)), "campfire.png")
+	_save_if_missing(_make_cat_box(), "cat_box.png")
+	_save_if_missing(_make_cat_box_front(), "cat_box_front.png")
+	_save_if_missing(_strip(range(4).map(_make_yarn)), "yarn.png")
+	_save_if_missing(_strip([0, 1, -1].map(_make_hammock)), "hammock.png")
+	_save_if_missing(_strip([0, 1, -1].map(_make_hammock_front)), "hammock_front.png")
+	_save_if_missing(_make_picnic(), "picnic.png")
+	_save_if_missing(_strip([2, 0, 1, 3, 4].map(_make_swing)), "swing.png")
+	_save_if_missing(_make_swing_front(), "swing_front.png")
+	_save_if_missing(_make_snowman(), "snowman.png")
+	_save_if_missing(_make_fairy_lights(), "fairy_lights.png")
+	_save_if_missing(_make_cat_fun(), "cat_fun.png")
+	_save_if_missing(_make_cat_fun_props(), "cat_fun_props.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -3159,5 +3178,845 @@ func _make_cafe_props() -> Image:
 			_outline_outside(img, Color("#2A1F1A"))
 			if sips == 0:
 				_rect(img, 20, 9, 21, 10, APPLE)
+		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
+	return sheet
+
+
+# --- Cat furniture and seasonal decorations ------------------------------------------------------
+# Items that move are drawn as a row of frames (see MergeBoard.ITEM_FRAMES); frame 0 is the item at
+# rest and its Store icon. The "_front" files hold only the parts that go in front of a cat inside
+# the item (the box's near walls, the hammock's near edge, the swing's near legs).
+
+const FUN_LINE := Color("#3E2A22")
+const ROPE := [Color("#F0DDB4"), Color("#D9BE8A"), Color("#BC9C66")]
+const TEAL := [Color("#7FD6C8"), Color("#4FB3A5"), Color("#3A8F84")]  # top, left, right
+const KRAFT := [Color("#EBBB82"), Color("#D39A60"), Color("#B27A46")]
+
+
+## Puts same-sized frames side by side.
+func _strip(frames: Array) -> Image:
+	var size := (frames[0] as Image).get_size()
+	var sheet := Image.create(size.x * frames.size(), size.y, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for i in range(frames.size()):
+		sheet.blit_rect(frames[i], Rect2i(Vector2i.ZERO, size), Vector2i(i * size.x, 0))
+	return sheet
+
+
+## The pixels of `img` that `part` also covers.
+func _cut_front(img: Image, part: Image) -> Image:
+	var out := _empty_like(img)
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			if part.get_pixel(x, y).a > 0.0:
+				out.set_pixel(x, y, img.get_pixel(x, y))
+	return out
+
+
+## A round patch on a box's left face (v = fixed) or right face (u = fixed), r px in radius: drawn
+## on the slanted face, so it leans with it.
+func _disc(img: Image, on_left: bool, fixed: float, a0: float, z0: float, r: float, col: Color) -> void:
+	for i in range(floori(-r), ceili(r) + 1):
+		var a := a0 + (float(i) + 0.5) * 0.5  # One column of pixels.
+		for dz in range(floori(-r), ceili(r) + 1):
+			if Vector2(float(i) + 0.5, float(dz) + 0.5).length() <= r:
+				var pt := _p(a, fixed, z0 + float(dz)) if on_left else _p(fixed, a, z0 + float(dz))
+				_put(img, floori(pt.x), floori(pt.y), col)
+
+
+func _ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, col: Color) -> void:
+	for y in range(floori(cy - ry) - 1, ceili(cy + ry) + 1):
+		for x in range(floori(cx - rx) - 1, ceili(cx + rx) + 1):
+			if Vector2((float(x) + 0.5 - cx) / rx, (float(y) + 0.5 - cy) / ry).length() <= 1.0:
+				_put(img, x, y, col)
+
+
+func _line(img: Image, a: Vector2, b: Vector2, col: Color, thick := 1) -> void:
+	var n := maxi(ceili(maxf(absf(b.x - a.x), absf(b.y - a.y))), 1)
+	for i in range(n + 1):
+		var q := a.lerp(b, float(i) / float(n))
+		_rect(img, floori(q.x), floori(q.y), floori(q.x) + thick - 1, floori(q.y), col)
+
+
+## Cat Tree: a carpeted base, a low perch on a scratching post, and a bed on a tall one.
+func _make_cat_tree() -> Image:
+	var img := _footprint_canvas(1, 1, 52)
+	_box(img, 0.0, 0.0, 0.0, 6.6, 6.6, 2, TEAL[0], TEAL[1], TEAL[2])
+	_rope_post(img, -1.3, -1.3, 2, 30)
+	# The bed on top: a cushion with a raised rim.
+	_box(img, -1.0, -1.0, 30.0, 5.6, 5.6, 3, TEAL[0], TEAL[1], TEAL[2], func(u: float, v: float) -> Color:
+		return TEAL[0] if maxf(absf(u + 1.0), absf(v + 1.0)) > 2.0 else Color("#FFF1DA")
+	)
+	_rope_post(img, 1.5, 1.5, 2, 13)
+	_box(img, 1.3, 1.3, 13.0, 4.6, 4.6, 2, TEAL[0], TEAL[1], TEAL[2])
+	_outline(img, FUN_LINE)
+	# A pompom hanging from the bed.
+	var from := _p(1.6, -2.6, 30.0)
+	_rect(img, floori(from.x), floori(from.y) + 1, floori(from.x), floori(from.y) + 5, FUN_LINE)
+	var pom := _empty_like(img)
+	_rect(pom, floori(from.x) - 1, floori(from.y) + 6, floori(from.x) + 1, floori(from.y) + 8, Color("#FF7FA5"))
+	_put(pom, floori(from.x) - 1, floori(from.y) + 6, Color("#FFC2D3"))
+	_outline_outside(pom, FUN_LINE)
+	_blend_over(img, pom)
+	return img
+
+
+## A post wound with sisal rope.
+func _rope_post(img: Image, u: float, v: float, z0: int, z1: int) -> void:
+	_box(img, u, v, float(z0), 2.0, 2.0, z1 - z0, ROPE[0], ROPE[0], ROPE[1])
+	for z in range(z0 + 1, z1, 3):
+		_face(img, true, v + 0.99, u - 1.0, u + 0.75, z, z, ROPE[1])
+		_face(img, false, u + 0.99, v - 1.0, v + 0.75, z, z, ROPE[2])
+
+
+## Lucky Cat: a white waving cat with a gold coin on a red cushion. paw: 0 up, 1 half-way, 2 down.
+func _make_lucky_cat(paw: int) -> Image:
+	var img := _footprint_canvas(1, 1, 42)
+	_box(img, 0.0, 0.0, 0.0, 6.4, 6.4, 3, Color("#F2545B"), Color("#D13E48"), Color("#A72F38"))
+	_face(img, true, 3.19, -3.0, 3.0, 1, 1, Color("#FFD04A"))
+	_face(img, false, 3.19, -3.0, 3.0, 1, 1, Color("#E3A21A"))
+	_outline(img, Color("#5E1F28"))
+	var cat := _empty_like(img)
+	var white := Color("#FFFFFF")
+	var shade := Color("#DCE1E8")
+	var gold := Color("#FFD04A")
+	# Body, feet and tail.
+	_rect(cat, 11, 21, 20, 32, white)
+	_rect(cat, 10, 24, 21, 31, white)
+	_rect(cat, 20, 24, 21, 31, shade)
+	_rect(cat, 18, 32, 20, 32, shade)
+	_rect(cat, 10, 32, 13, 33, white)
+	_rect(cat, 18, 32, 21, 33, white)
+	# Head and ears.
+	_rect(cat, 10, 11, 21, 19, white)
+	_rect(cat, 11, 10, 20, 20, white)
+	_rect(cat, 21, 12, 21, 18, shade)
+	for k in range(3):
+		_rect(cat, 10, 9 - k, 13 - k, 9 - k, white)
+		_rect(cat, 18 + k, 9 - k, 21, 9 - k, white)
+	_rect(cat, 11, 8, 11, 9, Color("#FF7F8E"))
+	_rect(cat, 20, 8, 20, 9, Color("#FF7F8E"))
+	# The waving paw, on the left as we see it.
+	match paw:
+		0:
+			_rect(cat, 6, 9, 8, 21, white)
+			_rect(cat, 7, 21, 10, 23, white)
+			_rect(cat, 5, 8, 8, 11, white)
+			_rect(cat, 6, 9, 7, 9, Color("#FF9DB5"))
+		1:
+			_rect(cat, 6, 14, 8, 22, white)
+			_rect(cat, 7, 21, 10, 23, white)
+			_rect(cat, 5, 12, 8, 15, white)
+			_rect(cat, 6, 13, 7, 13, Color("#FF9DB5"))
+		2:
+			_rect(cat, 6, 19, 8, 22, white)
+			_rect(cat, 7, 21, 10, 24, white)
+			_rect(cat, 5, 17, 8, 20, white)
+			_rect(cat, 6, 18, 7, 18, Color("#FF9DB5"))
+	_outline_outside(cat, FUN_LINE)
+	# Face: happy shut eyes, nose, blush.
+	for x in [12, 17]:
+		_put(cat, x, 14, FUN_LINE)
+		_rect(cat, x + 1, 13, x + 1, 13, FUN_LINE)
+		_put(cat, x + 2, 14, FUN_LINE)
+	_rect(cat, 15, 15, 16, 15, Color("#FF7F8E"))
+	for m in [[13, 16], [14, 17], [15, 16], [16, 16], [17, 17], [18, 16]]:
+		_put(cat, m[0], m[1], FUN_LINE)
+	_rect(cat, 10, 16, 11, 17, Color("#FFC2CC"))
+	_rect(cat, 20, 16, 21, 17, Color("#FFC2CC"))
+	# Collar and bell, and the big coin.
+	_rect(cat, 11, 20, 20, 21, Color("#F2545B"))
+	_rect(cat, 15, 21, 16, 22, gold)
+	_rect(cat, 13, 24, 18, 30, Color("#C98A14"))
+	_rect(cat, 14, 23, 17, 31, Color("#C98A14"))
+	_rect(cat, 14, 24, 17, 30, gold)
+	_put(cat, 14, 24, Color("#FFF1B8"))
+	_rect(cat, 15, 26, 16, 28, Color("#C98A14"))
+	_blend_over(img, cat)
+	return img
+
+
+## Speaker: a party speaker with a big and a small cone. beat 0 is quiet; 1 and 2 thump, with a
+## note coming out on either side.
+func _make_speaker(beat: int) -> Image:
+	var img := _footprint_canvas(1, 1, 44)
+	var case_ := [Color("#8E7BD0"), Color("#6E5AB0"), Color("#524290")]
+	_box(img, 0.0, 0.0, 0.0, 5.6, 5.6, 2, Color("#3A3350"), Color("#3A3350"), Color("#2A2540"))
+	_box(img, 0.0, 0.0, 2.0, 6.0, 6.0, 23, case_[0], case_[1], case_[2])
+	_ridge_box(img, 0.0, 0.0, 25.0, 6.0, Color("#B7A8EA"))
+	_outline(img, Color("#241B38"))
+	var f := 2.99
+	var thump := 1.0 if beat > 0 else 0.0
+	for side in [true, false]:
+		var rim: Color = Color("#F2C94C") if side else Color("#CF9F2C")
+		var dark: Color = Color("#2A2540") if side else Color("#201C33")
+		_disc(img, side, f, 0.0, 9.0, 4.6, rim)
+		_disc(img, side, f, 0.0, 9.0, 3.7, dark)
+		_disc(img, side, f, 0.0, 9.0, 1.5 + thump * 1.2, Color("#FF7FA5") if side else Color("#D9648F"))
+		_disc(img, side, f, 0.0, 19.0, 3.0, rim)
+		_disc(img, side, f, 0.0, 19.0, 2.0, dark)
+	if beat > 0:
+		var note := _empty_like(img)
+		var x := 25 if beat == 1 else 3
+		var y := 6 if beat == 1 else 4
+		var col := Color("#FFE066") if beat == 1 else Color("#7FE0F5")
+		_rect(note, x + 2, y, x + 2, y + 5, col)
+		_rect(note, x, y + 4, x + 2, y + 5, col)
+		_rect(note, x + 2, y, x + 4, y + 1, col)
+		_outline_outside(note, Color("#241B38"))
+		_blend_over(img, note)
+	return img
+
+
+## A light line along the two front edges of a square top face at height z.
+func _ridge_box(img: Image, u: float, v: float, z: float, e: float, col: Color) -> void:
+	var a := -e * 0.5
+	while a <= e * 0.5 - 0.25:
+		for pt in [_p(u + a, v + e * 0.5 - 0.05, z), _p(u + e * 0.5 - 0.05, v + a, z)]:
+			_put(img, floori(pt.x), floori(pt.y), col)
+		a += 0.25
+
+
+## Signpost: a wooden post with three painted arrow boards.
+func _make_signpost() -> Image:
+	var img := _footprint_canvas(1, 1, 50)
+	# A little mound of earth.
+	_ellipse(img, 16.0, 43.0, 7.5, 3.8, Color("#9A6A40"))
+	_ellipse(img, 16.0, 42.2, 6.0, 2.6, Color("#B9824F"))
+	_box(img, 0.0, 0.0, 0.0, 1.8, 1.8, 36, WOOD_TOP, WOOD_L, WOOD_R)
+	_outline(img, FUN_LINE)
+	for b in [[true, 1, 27, "#7FD6C8", "#4FB3A5"], [false, 1, 20, "#FFD66B", "#DDA63A"], [true, -1, 13, "#FF9DB5", "#D9648F"]]:
+		var board := _empty_like(img)
+		_arrow_board(board, b[0], int(b[1]), int(b[2]), Color(b[3]), Color(b[4]))
+		_blend_over(img, board)
+	return img
+
+
+## One arrow board across the post's left or right face, from z up, pointing along +a or -a.
+func _arrow_board(img: Image, on_left: bool, dir: int, z: int, col: Color, dark: Color) -> void:
+	var a := -3.0
+	while a <= 3.75:
+		var into := maxf(a - 2.0, 0.0) * 1.8  # The tip.
+		for h in range(6):
+			if absf(float(h) - 2.5) > 2.6 - into:
+				continue
+			var at := a * float(dir)
+			var pt := _p(at, 1.2, float(z + h)) if on_left else _p(1.2, at, float(z + h))
+			_put(img, floori(pt.x), floori(pt.y), dark if h == 0 else col)
+		a += 0.125
+	_outline_outside(img, FUN_LINE)
+	# A line of "writing".
+	a = -1.75
+	while a <= 1.5:
+		var pt := _p(a * float(dir), 1.2, float(z + 3)) if on_left else _p(1.2, a * float(dir), float(z + 3))
+		_put(img, floori(pt.x), floori(pt.y), Color.WHITE)
+		a += 0.25
+
+
+## Tip Jar on a tree stump. fill: 0 empty to 3 full.
+func _make_tip_jar(fill: int) -> Image:
+	var img := _footprint_canvas(1, 1, 38)
+	# Stump, with rings on top.
+	_rect(img, 8, 24, 23, 30, Color("#8A5A36"))
+	_ellipse(img, 16.0, 31.0, 8.0, 3.6, Color("#8A5A36"))
+	_rect(img, 18, 24, 23, 30, Color("#6E4428"))
+	_ellipse(img, 16.0, 24.0, 8.0, 3.8, Color("#E9B57C"))
+	_ellipse(img, 16.0, 24.0, 5.6, 2.5, Color("#C98E58"))
+	_ellipse(img, 16.0, 24.0, 4.6, 1.9, Color("#E9B57C"))
+	_outline(img, FUN_LINE)
+	var jar := _empty_like(img)
+	_ellipse(jar, 16.0, 22.5, 6.0, 2.5, Color("#CDEBF5"))
+	_rect(jar, 10, 11, 21, 22, Color("#CDEBF5"))
+	_rect(jar, 11, 9, 20, 11, Color("#CDEBF5"))
+	_rect(jar, 20, 11, 21, 22, Color("#A9D5E5"))
+	# Coins, heaped from the bottom.
+	if fill > 0:
+		var top := [0, 20, 17, 13][fill] as int
+		for y in range(top, 24):
+			for x in range(11, 21):
+				if jar.get_pixel(x, y).a > 0.0:
+					_put(jar, x, y, Color("#FFD04A"))
+		for y in range(top, 24, 3):
+			for x in range(11, 21):
+				if (x + y) % 4 != 0 and jar.get_pixel(x, y + 1).a > 0.0:
+					_put(jar, x, y + 1, Color("#E3A21A"))
+		_ellipse(jar, 16.0, float(top), 5.0, 1.7, Color("#FFE58A"))
+		_rect(jar, 15, top, 17, top, Color("#E3A21A"))
+	_outline_outside(jar, Color("#2F5668"))
+	# Rim, a shine and a heart label.
+	_rect(jar, 10, 8, 21, 9, Color("#F4FCFF"))
+	_rect(jar, 11, 12, 11, 17, Color("#FFFFFF"))
+	for r in [[14, 17, 14], [18, 18, 14]]:
+		_rect(jar, r[0], r[2], r[0] + 0, r[2], Color("#F2545B"))
+	_rect(jar, 13, 15, 14, 16, Color("#F2545B"))
+	_rect(jar, 17, 15, 18, 16, Color("#F2545B"))
+	_rect(jar, 14, 14, 14, 14, Color("#F2545B"))
+	_rect(jar, 17, 14, 18, 14, Color("#F2545B"))
+	_rect(jar, 13, 14, 14, 14, Color("#F2545B"))
+	_rect(jar, 13, 15, 18, 16, Color("#F2545B"))
+	_rect(jar, 14, 17, 17, 17, Color("#F2545B"))
+	_rect(jar, 15, 18, 16, 18, Color("#F2545B"))
+	if fill == 3:  # Coins poking out over the rim.
+		var over := _empty_like(img)
+		_rect(over, 12, 5, 15, 8, Color("#FFD04A"))
+		_rect(over, 16, 4, 19, 8, Color("#FFD04A"))
+		_put(over, 13, 6, Color("#FFF1B8"))
+		_put(over, 17, 5, Color("#FFF1B8"))
+		_rect(over, 15, 6, 15, 8, Color("#E3A21A"))
+		_rect(over, 19, 5, 19, 8, Color("#E3A21A"))
+		_outline_outside(over, FUN_LINE)
+		_blend_over(img, over)
+	_blend_over(img, jar)
+	return img
+
+
+## Campfire (2x2): a ring of stones with a fire in it, and four log seats round it.
+func _make_campfire(step: int) -> Image:
+	var img := _big_canvas(56)
+	# Trodden earth.
+	_ellipse(img, 32.0, 40.0, 25.0, 12.5, Color("#C99B66"))
+	_ellipse(img, 32.0, 40.0, 23.5, 11.5, Color("#DDB27E"))
+	_ellipse(img, 32.0, 40.0, 13.0, 6.6, Color("#C99B66"))
+	# The two seats at the back, the fire, the two at the front.
+	_log_seat(img, -6.0, 2.0, true)
+	_log_seat(img, 2.0, -6.0, false)
+	var pit := _empty_like(img)
+	for k in range(4):
+		var ang := PI + PI * (float(k) + 0.5) / 4.0
+		_fire_stone(pit, 32.0 + cos(ang) * 9.0, 40.0 + sin(ang) * 4.0)
+	_ellipse(pit, 32.0, 40.5, 7.5, 3.4, Color("#5A3A30"))
+	_line(pit, Vector2(26, 41), Vector2(37, 36), Color("#7A4A2E"), 2)
+	_line(pit, Vector2(26, 42), Vector2(37, 37), Color("#5A3420"), 2)
+	_line(pit, Vector2(37, 41), Vector2(27, 36), Color("#A8703F"), 2)
+	_line(pit, Vector2(37, 42), Vector2(27, 37), Color("#7A4A2E"), 2)
+	_flame(pit, 32.0, 41.0, 6.6, 21.0, step, Color("#F2602E"))
+	_flame(pit, 32.0, 41.0, 5.0, 15.5, step + 1, Color("#FF9A2E"))
+	_flame(pit, 32.0, 41.0, 3.3, 10.0, step + 2, Color("#FFD84A"))
+	_flame(pit, 32.0, 41.0, 1.8, 5.5, step + 3, Color("#FFF6C8"))
+	for at in [Vector2(23, 40), Vector2(41, 40), Vector2(27, 43), Vector2(37, 43), Vector2(32, 44)]:
+		_fire_stone(pit, at.x, at.y)
+	_outline_outside(pit, FUN_LINE)
+	_blend_over(img, pit)
+	_log_seat(img, 1.6, 6.2, true)
+	_log_seat(img, 6.2, 1.6, false)
+	# Sparks.
+	var sparks := [[Vector2i(27, 17), Vector2i(37, 21)], [Vector2i(26, 13), Vector2i(38, 17)], [Vector2i(35, 14), Vector2i(28, 22)], [Vector2i(36, 11), Vector2i(27, 19)]]
+	for sp in sparks[step % 4]:
+		_put(img, sp.x, sp.y, Color("#FFD84A"))
+	return img
+
+
+## One stone of the fire's ring, with its own dark rim.
+func _fire_stone(img: Image, x: float, y: float) -> void:
+	_ellipse(img, x, y, 3.6, 3.0, FUN_LINE)
+	_ellipse(img, x, y, 2.7, 2.1, Color("#A9B0BB"))
+	_rect(img, floori(x) - 1, floori(y) - 2, floori(x), floori(y) - 2, Color("#E3E8EE"))
+	_rect(img, floori(x) - 1, floori(y) + 1, floori(x) + 1, floori(y) + 1, Color("#7D8594"))
+
+
+## A tongue of fire h px tall standing on (cx, by), leaning and flickering with the step.
+func _flame(img: Image, cx: float, by: float, half: float, h: float, step: int, col: Color) -> void:
+	var phase := float(step) * PI * 0.5
+	var tall := h + 1.5 * sin(phase)
+	for i in range(ceili(tall)):
+		var k := float(i) / tall
+		var w := half * (sqrt(1.0 - k) * (0.72 + 0.6 * k * (1.0 - k) * 2.0))
+		var x := cx + sin(phase + k * 4.0) * 2.2 * k
+		_rect(img, floori(x - w), floori(by) - i, floori(x + w) - 1, floori(by) - i, col)
+
+
+## A short log to sit on, lying along u or v.
+func _log_seat(img: Image, u: float, v: float, along_u: bool) -> void:
+	var seat := _empty_like(img)
+	var ex := 5.0 if along_u else 2.4
+	var ey := 2.4 if along_u else 5.0
+	_box(seat, u, v, 0.0, ex, ey, 3, Color("#C98E58"), Color("#9C6440"), Color("#7A4A2E"))
+	# The sawn end.
+	if along_u:
+		_face(seat, false, u + ex * 0.5 - 0.01, v - 1.0, v + 0.75, 0, 2, Color("#F0CB96"))
+	else:
+		_face(seat, true, v + ey * 0.5 - 0.01, u - 1.0, u + 0.75, 0, 2, Color("#F7D9AC"))
+	_outline_outside(seat, FUN_LINE)
+	_blend_over(img, seat)
+
+
+## Cardboard Box to sit in: open, flaps folded out, a blanket inside hanging over the near edge.
+## front_only: just what's in front of a cat in it.
+func _draw_cat_box(img: Image, front_only: bool) -> void:
+	var e := 5.6
+	var h := 9
+	var r := e * 0.5
+	if not front_only:
+		_flap(img, true, -r, r, float(h), 1.5)
+		_flap(img, false, -r, r, float(h), 1.5)
+	_box(img, 0.0, 0.0, 0.0, e, e, h, KRAFT[0], KRAFT[1], KRAFT[2], func(u: float, v: float) -> Color:
+		if front_only:
+			return KRAFT[0] if maxf(u, v) > r - 0.55 else Color(0, 0, 0, 0)
+		if maxf(absf(u), absf(v)) > r - 0.55:
+			return KRAFT[0]
+		if minf(u, v) < -r + 1.6:  # The far walls, in shade.
+			return Color("#9A6638") if u < v else Color("#83542C")
+		return Color("#FFFFFF") if posmod(floori(u * 1.5 + 20.0), 3) == 0 or posmod(floori(v * 1.5 + 20.0), 3) == 0 else Color("#8CC4F2")
+	)
+	# A paw print on the left wall.
+	_disc(img, true, r - 0.01, -0.4, 3.2, 1.4, Color("#8A5A36"))
+	for t in [[-1.3, 5.0], [-0.4, 6.0], [0.5, 5.0]]:
+		_disc(img, true, r - 0.01, t[0], t[1], 0.6, Color("#8A5A36"))
+	_flap(img, true, r, r, float(h), -3.0)
+	# The blanket over the right wall.
+	for z in range(3, h + 1):
+		_face(img, false, r + 0.1, -1.6, 1.4, z, z, Color("#6FA9DC") if z > 4 else Color("#FFFFFF"))
+	for a in [-1.0, 0.5]:
+		_face(img, false, r + 0.1, a, a + 0.25, 3, h, Color("#DCEBF7"))
+
+
+## A flap folded out from the box's edge at `at` (v = at when on_left, u = at otherwise), its far
+## edge `rise` px higher.
+func _flap(img: Image, on_left: bool, at: float, half: float, z: float, rise: float) -> void:
+	var out := 1.0 if at > 0.0 else -1.0
+	var k := 0.0
+	while k <= 1.0:
+		var a := -half + 0.2
+		while a <= half - 0.3:
+			var b := at + out * 1.2 * k
+			var pt := _p(a, b, z + rise * k) if on_left else _p(b, a, z + rise * k)
+			_put(img, floori(pt.x), floori(pt.y), KRAFT[0].lightened(0.2))
+			a += 0.125
+		k += 0.1
+
+
+func _make_cat_box() -> Image:
+	var img := _footprint_canvas(1, 1, 30)
+	_draw_cat_box(img, false)
+	_outline(img, FUN_LINE)
+	return img
+
+
+func _make_cat_box_front() -> Image:
+	var part := _footprint_canvas(1, 1, 30)
+	_draw_cat_box(part, true)
+	return _cut_front(_make_cat_box(), part)
+
+
+## Yarn Ball. roll: how far it has been batted along (0..3).
+func _make_yarn(roll: int) -> Image:
+	var img := _footprint_canvas(1, 1, 30)
+	var c := Vector2(15.0 + float(roll) * 1.7, 18.0 + float(roll) * 0.4)
+	# The loose end trailing on the grass.
+	var thread := [Vector2(c.x, c.y + 5.0), Vector2(9, 25), Vector2(5, 23), Vector2(3, 25), Vector2(5, 27), Vector2(9, 27)]
+	for i in range(thread.size() - 1):
+		_line(img, thread[i] + Vector2(0, 1), thread[i + 1] + Vector2(0, 1), Color("#8E3560"))
+	for i in range(thread.size() - 1):
+		_line(img, thread[i], thread[i + 1], Color("#FF9DBE"))
+	var ball := _empty_like(img)
+	var r := 6.6
+	var spin := float(roll) * 0.8
+	for y in range(ball.get_height()):
+		for x in range(ball.get_width()):
+			var d := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			if d.length() > r:
+				continue
+			var q := d.rotated(-spin)
+			# Two bands of strands wound across each other.
+			var strand := posmod(floori((q.x + q.y * 0.5 + q.y * q.y * 0.05) * 0.7 + 20.0), 2) if q.y < q.x else posmod(floori((q.y - q.x * 0.4 + q.x * q.x * 0.05) * 0.7 + 20.0), 2)
+			var col := Color("#FF7FA5") if strand == 0 else Color("#E85C8A")
+			var shade := d.dot(Vector2(0.6, 0.8)) / r
+			if shade > 0.5:
+				col = Color("#C4456F")
+			elif shade < -0.55:
+				col = Color("#FFB3CB")
+			_put(ball, x, y, col)
+	_outline_outside(ball, Color("#5E1F3C"))
+	_blend_over(img, ball)
+	return img
+
+
+const HAMMOCK_Z := 8.0  # The height of its lowest point.
+
+
+## Hammock (2x1): striped cloth slung between two posts. sway -1..1 swings it to either side.
+func _draw_hammock(img: Image, sway: int, front_only: bool) -> void:
+	var dv := float(sway) * 0.9
+	if not front_only:
+		_box(img, -6.6, 0.0, 0.0, 1.6, 1.6, 23, WOOD_TOP, WOOD_L, WOOD_R)
+	var cloth := _empty_like(img)
+	var u := -5.6
+	while u <= 5.6:
+		var k := u / 5.6
+		var z := HAMMOCK_Z + 10.0 * k * k
+		var half := 2.7 * (1.0 - 0.75 * k * k)
+		var stripe := posmod(floori((u + 8.0) / 1.4), 2) == 0
+		var v := -half
+		while v <= half:
+			var up := 3.0 * pow(v / half, 2.0) * (1.0 - k * k)  # The edges curl up.
+			if not front_only or v > half * 0.55:
+				var pt := _p(u, v + dv * (1.0 - k * k), z + up)
+				var col: Color = Color("#FF8A6B") if stripe else Color("#FFF4E0")
+				if v < -half * 0.35:
+					col = col.darkened(0.16)
+				_put(cloth, floori(pt.x), floori(pt.y), col)
+				if v > half - 0.2:  # The near edge has some depth to it.
+					_put(cloth, floori(pt.x), floori(pt.y) + 1, col.darkened(0.12))
+					_put(cloth, floori(pt.x), floori(pt.y) + 2, col.darkened(0.22))
+			v += 0.125
+		u += 0.125
+	if not front_only:
+		_outline_outside(cloth, FUN_LINE)
+	_blend_over(img, cloth)
+	if front_only:
+		return
+	for side in [-1.0, 1.0]:
+		_line(img, _p(side * 5.5, 0.0, HAMMOCK_Z + 10.0), _p(side * 6.6, 0.0, 20.0), ROPE[0], 2)
+	_box(img, 6.6, 0.0, 0.0, 1.6, 1.6, 23, WOOD_TOP, WOOD_L, WOOD_R)
+
+
+func _make_hammock(sway: int) -> Image:
+	var img := _footprint_canvas(2, 1, 48)
+	_draw_hammock(img, sway, false)
+	_outline_outside(img, FUN_LINE)
+	return img
+
+
+func _make_hammock_front(sway: int) -> Image:
+	var part := _footprint_canvas(2, 1, 48)
+	_draw_hammock(part, sway, true)
+	return _cut_front(_make_hammock(sway), part)
+
+
+const SWING_TOP := 34.0
+const SWING_ROPE := 26.0
+
+
+## Swing (2x1): a plank on two ropes under a beam, with a pair of legs at each end. Frames swing
+## it from the back (0) to the front (4); MergeCustomers.swing_offset() moves the cat with it.
+func _draw_swing(img: Image, step: int, front_only: bool) -> void:
+	var red := [Color("#FF8A8F"), Color("#F2545B"), Color("#C83A44")]
+	if not front_only:
+		_swing_legs(img, -6.4, red)
+		var angle := deg_to_rad(float(step - 2) * 13.0)
+		var dv := sin(angle) * SWING_ROPE / 2.2
+		var z := SWING_TOP - cos(angle) * SWING_ROPE
+		_box(img, 0.0, 0.0, SWING_TOP, 14.0, 1.5, 2, red[0], red[1], red[2])
+		_line(img, _p(-3.2, 0.0, SWING_TOP), _p(-3.2, dv, z), Color("#8A6A3A"))
+		_line(img, _p(3.2, 0.0, SWING_TOP), _p(3.2, dv, z), Color("#8A6A3A"))
+		var plank := _empty_like(img)
+		_box(plank, 0.0, dv, z - 2.0, 7.4, 2.6, 2, WOOD_TOP, WOOD_L, WOOD_R)
+		_outline_outside(plank, FUN_LINE)
+		_blend_over(img, plank)
+	_swing_legs(img, 6.4, red)
+
+
+func _swing_legs(img: Image, u: float, cols: Array) -> void:
+	var legs := _empty_like(img)
+	for v in [-3.0, 3.0]:
+		_line(legs, _p(u, v, 0.0), _p(u, 0.0, SWING_TOP), cols[1] if v > 0.0 else cols[2], 2)
+	_line(legs, _p(u, -1.6, 15.0), _p(u, 1.6, 15.0), cols[2], 1)
+	_outline_outside(legs, FUN_LINE)
+	_blend_over(img, legs)
+
+
+func _make_swing(step: int) -> Image:
+	var img := _footprint_canvas(2, 1, 56)
+	_draw_swing(img, step, false)
+	var line := _empty_like(img)
+	_blend_over(line, img)
+	return line
+
+
+func _make_swing_front() -> Image:
+	var part := _footprint_canvas(2, 1, 56)
+	_draw_swing(part, 2, true)
+	return part
+
+
+## Picnic Blanket (2x2): red gingham with a basket, sandwiches and a slice of watermelon.
+func _make_picnic() -> Image:
+	var img := _big_canvas(48)
+	_box(img, 0.0, 0.0, 0.0, 14.6, 14.6, 1, CLOTH, Color("#D13E48"), Color("#A72F38"), func(u: float, v: float) -> Color:
+		if maxf(absf(u), absf(v)) > 6.8:
+			return Color("#FFFFFF")
+		var a := posmod(floori((u + 8.0) / 1.7), 2)
+		var b := posmod(floori((v + 8.0) / 1.7), 2)
+		return [Color("#FFF8F0"), Color("#FF9A9A"), Color("#EE5A60")][a + b]
+	)
+	_outline(img, Color("#7A2430"))
+	# The basket at the back, with a cloth and a bottle in it.
+	var basket := _empty_like(img)
+	_box(basket, -4.0, -4.0, 1.0, 5.0, 4.0, 6, Color("#8A5A36"), Color("#D9A066"), Color("#B7814E"))
+	for z in [2, 4]:
+		_face(basket, true, -2.01, -6.25, -1.75, z, z, Color("#B7814E"))
+		_face(basket, false, -1.51, -6.0, -2.25, z, z, Color("#956238"))
+	_box(basket, -4.0, -4.0, 7.0, 4.2, 3.2, 1, Color("#FFF4E8"), Color("#FFF4E8"), Color("#E6D9C6"))
+	# Its handle, arching over from side to side.
+	for i in range(25):
+		var ang := PI * float(i) / 24.0
+		var at := _p(-4.0 + cos(ang) * 2.3, -4.0, 7.0 + sin(ang) * 8.0)
+		_rect(basket, floori(at.x), floori(at.y), floori(at.x) + 1, floori(at.y), Color("#B7814E"))
+	_outline_outside(basket, FUN_LINE)
+	_blend_over(img, basket)
+	# A plate of sandwiches in the middle and a watermelon slice in front.
+	var plate := _empty_like(img)
+	var mid := _p(1.0, 1.0, 1.0)
+	_ellipse(plate, mid.x, mid.y, 6.0, 3.0, Color("#FFFFFF"))
+	_outline_outside(plate, Color("#8C99A8"))
+	for o in [-3, 1]:
+		var x: int = floori(mid.x) + o
+		var y := floori(mid.y)
+		_rect(plate, x, y - 4, x + 2, y, Color("#F2C98A"))
+		_rect(plate, x, y - 3, x + 2, y - 3, Color("#8CD14A"))
+		_rect(plate, x, y - 2, x + 2, y - 2, Color("#F2545B"))
+		_put(plate, x, y - 4, Color("#FFE6BC"))
+	_blend_over(img, plate)
+	var melon := _empty_like(img)
+	var m := _p(5.0, 5.0, 1.0)
+	for i in range(5):
+		_rect(melon, floori(m.x) - i, floori(m.y) - 5 + i, floori(m.x) + i, floori(m.y) - 5 + i, Color("#F2545B"))
+	_rect(melon, floori(m.x) - 5, floori(m.y), floori(m.x) + 5, floori(m.y), Color("#F2FBD8"))
+	_rect(melon, floori(m.x) - 5, floori(m.y) + 1, floori(m.x) + 5, floori(m.y) + 1, Color("#4FA342"))
+	_outline_outside(melon, FUN_LINE)
+	for s in [Vector2i(-1, -2), Vector2i(1, -2), Vector2i(-2, -1), Vector2i(2, -1)]:
+		_put(melon, floori(m.x) + s.x, floori(m.y) + s.y, FUN_LINE)
+	_blend_over(img, melon)
+	return img
+
+
+## Snowman: two balls of snow, a carrot nose, a red scarf and a top hat.
+func _make_snowman() -> Image:
+	var img := _footprint_canvas(1, 1, 48)
+	# A patch of snow on the grass.
+	_ellipse(img, 16.0, 41.0, 12.0, 4.6, Color("#C9DCEC"))
+	_ellipse(img, 16.0, 40.3, 11.5, 4.0, Color("#F2F8FD"))
+	# Stick arms, behind the body.
+	for s in [-1, 1]:
+		var from := Vector2(16 + s * 6, 28)
+		_line(img, from, from + Vector2(s * 7, -6), Color("#6E4428"), 1)
+		_line(img, from + Vector2(s * 4, -3), from + Vector2(s * 4, -7), Color("#6E4428"), 1)
+	var snow := _empty_like(img)
+	for ball in [[16.0, 32.5, 9.0], [16.0, 20.0, 6.8]]:
+		var c := Vector2(ball[0], ball[1])
+		var r: float = ball[2]
+		for y in range(snow.get_height()):
+			for x in range(snow.get_width()):
+				var d := (Vector2(float(x) + 0.5, float(y) + 0.5) - c) / r
+				if d.length() > 1.0:
+					continue
+				var shade := d.dot(Vector2(0.65, 0.75))
+				_put(snow, x, y, Color("#B9D0E4") if shade > 0.68 else (Color("#DCE9F4") if shade > 0.35 else Color.WHITE))
+	_outline_outside(snow, Color("#4A6580"))
+	_blend_over(img, snow)
+	# Hat.
+	var hat := _empty_like(img)
+	_rect(hat, 8, 14, 23, 15, Color("#3A4058"))
+	_rect(hat, 11, 6, 20, 13, Color("#3A4058"))
+	_rect(hat, 12, 6, 13, 10, Color("#5A6280"))
+	_rect(hat, 11, 11, 20, 12, Color("#F2545B"))
+	_outline_outside(hat, Color("#1E2233"))
+	_blend_over(img, hat)
+	# Face, scarf and buttons.
+	_rect(img, 13, 18, 13, 19, Color("#1E2233"))
+	_rect(img, 18, 18, 18, 19, Color("#1E2233"))
+	_rect(img, 15, 20, 19, 21, Color("#FF9A2E"))
+	_rect(img, 20, 21, 21, 21, Color("#E07A1A"))
+	for x in [13, 15, 17]:
+		_put(img, x, 23, Color("#1E2233"))
+	var scarf := _empty_like(img)
+	_rect(scarf, 10, 25, 21, 27, Color("#F2545B"))
+	_rect(scarf, 10, 27, 21, 27, Color("#C83A44"))
+	_rect(scarf, 18, 27, 20, 33, Color("#F2545B"))
+	_rect(scarf, 18, 31, 20, 31, Color("#FFF4E8"))
+	_outline_outside(scarf, Color("#6E1F28"))
+	_blend_over(img, scarf)
+	_rect(img, 14, 31, 15, 32, Color("#1E2233"))
+	_rect(img, 14, 35, 15, 36, Color("#1E2233"))
+	return img
+
+
+const LIGHT_COLORS := [Color("#FF5A5F"), Color("#FFD84A"), Color("#5CD67A"), Color("#5AB8FF"), Color("#FF8DE0")]
+
+
+## Fairy Lights: 4x4 pieces like the fence's, twice (the second set has the other bulbs lit).
+func _make_fairy_lights() -> Image:
+	var sheet := Image.create(ITEM_W * 4, ITEM_H * 8, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for blink in range(2):
+		for mask in range(16):
+			var img := _small_canvas()
+			_draw_lights_piece(img, mask, blink)
+			sheet.blit_rect(img, Rect2i(0, 0, ITEM_W, ITEM_H), Vector2i((mask % 4) * ITEM_W, (mask / 4 + blink * 4) * ITEM_H))
+	return sheet
+
+
+## A pole in the middle of the tile with a string of bulbs out to each connected side, sagging to
+## where the next pole's string takes over. A lone pole has its strings pegged to the grass.
+func _draw_lights_piece(img: Image, mask: int, blink: int) -> void:
+	const TOP := 24.0
+	var dirs := [[MASK_N, Vector2(0, -1)], [MASK_W, Vector2(-1, 0)], [MASK_E, Vector2(1, 0)], [MASK_S, Vector2(0, 1)]]
+	for i in range(4):
+		if i == 2:
+			var pole := _empty_like(img)
+			_box(pole, 0.0, 0.0, 0.0, 3.0, 3.0, 2, DOJO_STONE[0], DOJO_STONE[1], DOJO_STONE[2])
+			_box(pole, 0.0, 0.0, 2.0, 1.2, 1.2, int(TOP) - 2, WOOD_TOP, WOOD_L, WOOD_R)
+			_outline_outside(pole, FUN_LINE)
+			_blend_over(img, pole)
+		if mask == 0:
+			if i < 2:
+				_light_string(img, Vector2(1, -1) if i == 0 else Vector2(-1, 1), 3.0, TOP, 1.0, 5.0, i, blink)
+		elif mask & int(dirs[i][0]):
+			_light_string(img, dirs[i][1], 4.0, TOP, 15.0, 0.0, i, blink)
+	# A star on top.
+	var star := _empty_like(img)
+	var t := _p(0.0, 0.0, TOP + 3.0)
+	var sx := floori(t.x)
+	var sy := floori(t.y)
+	_rect(star, sx, sy - 3, sx, sy + 1, Color("#FFE066"))
+	_rect(star, sx - 2, sy - 1, sx + 2, sy - 1, Color("#FFE066"))
+	_rect(star, sx - 1, sy - 2, sx + 1, sy, Color("#FFE066") if blink == 0 else Color("#FFFBE0"))
+	_outline_outside(star, Color("#8A5A10"))
+	_blend_over(img, star)
+
+
+func _light_string(img: Image, dir: Vector2, reach: float, z0: float, z1: float, sag: float, index: int, blink: int) -> void:
+	var at := func(k: float) -> Vector2:
+		# Joined strings level out half-way between two poles.
+		var z := lerpf(z0, z1, 1.0 - (1.0 - k) * (1.0 - k)) if sag == 0.0 else lerpf(z0, z1, k) - sag * sin(k * PI)
+		return _p(dir.x * reach * k, dir.y * reach * k, z)
+	var k := 0.0
+	while k <= 1.0:
+		var pt: Vector2 = at.call(k)
+		_put(img, floori(pt.x), floori(pt.y), Color("#3F5A46"))
+		k += 0.04
+	var spots := [0.3, 0.62, 0.94] if sag > 0.0 else [0.42, 0.86]
+	for b in range(spots.size()):
+		var pt: Vector2 = at.call(spots[b])
+		var x := floori(pt.x)
+		var y := floori(pt.y)
+		var lit := (b + blink) % 2 == 0
+		var col: Color = LIGHT_COLORS[(index * 2 + b) % LIGHT_COLORS.size()]
+		if lit:  # A glow round a lit bulb.
+			for o in [Vector2i(-1, 1), Vector2i(2, 1), Vector2i(-1, 2), Vector2i(2, 2), Vector2i(-1, 3), Vector2i(2, 3), Vector2i(0, 4), Vector2i(1, 4)]:
+				if x + o.x >= 0 and x + o.x < ITEM_W and y + o.y < ITEM_H and img.get_pixel(x + o.x, y + o.y).a < 0.1:
+					_put(img, x + o.x, y + o.y, Color(col, 0.45))
+		var glass := col if lit else col.darkened(0.42)
+		_rect(img, x, y, x + 1, y, Color("#2F4436"))
+		_rect(img, x, y + 1, x + 1, y + 3, glass)
+		if lit:
+			_put(img, x, y + 1, Color.WHITE)
+
+
+# cat_fun.png: cat poses for the cat furniture, laid out like cat_play.png. Columns: 0 peeking over
+# the box's edge, 1 ducked down (ears only), 2 peeking with happy eyes, 3 spare (sitting); 4-7
+# dancing; 8 and 9 scratching a post; 10 and 11 asleep on its back (breathing); 12 and 13 on the
+# swing (leaning back, leaning forward).
+# cat_fun_props.png: a marshmallow on a stick (white, toasted, half eaten), like cat_props.png.
+
+func _make_cat_fun() -> Image:
+	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CATS.size()):
+		for col in range(CAT_COLUMNS):
+			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0, 0, 0, 0))
+			_cat_fun(img, _cat_palette(CATS[row]), col)
+			if col >= 3 and col <= 9:
+				img = _cat_finish(img)
+			else:
+				_outline_outside(img, Color("#2A1F1A"))  # No shadow: these aren't on the ground.
+			sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
+	return sheet
+
+
+func _cat_fun(img: Image, p: Dictionary, col: int) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var pad: Color = Color(p["belly"]).lightened(0.25)
+	match col:
+		0, 2:
+			_rect(img, 9, 12, 14, 14, fur)
+			_cat_head(img, p, 9, 7, "open" if col == 0 else "smile")
+		1:
+			_rect(img, 9, 13, 14, 14, fur)
+			_cat_head(img, p, 9, 10, "open")
+		4, 5, 6, 7:
+			_cat_dance(img, p, col - 4)
+		8, 9:
+			# Up against the post, front paws raking it in turn.
+			for pt in [Vector2i(7, 15), Vector2i(6, 15), Vector2i(5, 14), Vector2i(4, 13), Vector2i(4, 12)]:
+				_put(img, pt.x, pt.y, fur)
+			_rect(img, 9, 8, 14, 14, fur)
+			_rect(img, 8, 11, 14, 15, fur)
+			_rect(img, 8, 16, 10, 16, dark)
+			_rect(img, 12, 15, 14, 16, fur)
+			_cat_marks(img, p, 8, 11)
+			_cat_head(img, p, 10, 3, "open" if col == 8 else "shut")
+			var a := 8 if col == 8 else 11
+			var b := 11 if col == 8 else 8
+			_rect(img, 15, a, 18, a, dark)
+			_put(img, 18, a, pad)
+			_rect(img, 15, b, 19, b + 1, fur)
+			_rect(img, 19, b, 19, b + 1, pad)
+		10, 11:
+			var up := col - 10
+			_rect(img, 5, 12, 16, 15, fur)
+			_rect(img, 7, 11 - up, 14, 12, p["belly"])
+			for x in [7, 9, 12, 14]:  # Paws curled on its tummy.
+				_rect(img, x, 10 - up, x, 11 - up, fur)
+				_put(img, x, 9 - up, pad)
+			for pt in [Vector2i(4, 13), Vector2i(3, 12), Vector2i(2, 11), Vector2i(2, 10)]:
+				_put(img, pt.x, pt.y, fur)
+			_put(img, 2, 10, p["mark"] if p["style"] != "plain" else fur)
+			_cat_marks(img, p, 7, 13)
+			_cat_head(img, p, 15, 8, "shut")
+		12, 13:
+			_cat_sit_body(img, p, 1 if col == 12 else 2, false, false)
+			_cat_head(img, p, 11 if col == 12 else 13, 4 if col == 12 else 5, "smile" if col == 12 else "open")
+		_:
+			_cat_sit_body(img, p, 0, false, false)
+			_cat_head(img, p, 12, 4, "open")
+
+
+## Dancing on the hind legs: both paws up, a step right, a hop, a step left.
+func _cat_dance(img: Image, p: Dictionary, step: int) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var pad: Color = Color(p["belly"]).lightened(0.25)
+	var lean: int = [0, 1, 0, -1][step]
+	var up := 2 if step == 2 else 0
+	# Tail swishing the other way.
+	var tx := 7 - lean
+	_rect(img, tx, 13 - up, 8, 13 - up, fur)
+	_rect(img, tx - 1, 10 - up, tx - 1, 13 - up, fur)
+	_put(img, tx - 1, 9 - up, p["mark"] if p["style"] != "plain" else fur)
+	_rect(img, 9, 9 - up, 14, 14 - up, fur)
+	_rect(img, 11, 10 - up, 13, 13 - up, p["belly"])
+	# Hind legs.
+	_rect(img, 9 - (1 if step == 3 else 0), 15 - up, 10, 16 - up, dark if step == 3 else fur)
+	_rect(img, 13, 15 - up, 14 + (1 if step == 1 else 0), 16 - up, fur)
+	# Front legs, in the air.
+	var l := 6 if step != 1 else 10
+	var r := 6 if step != 3 else 10
+	_rect(img, 7, l - up, 8, l + 3 - up, fur)
+	_rect(img, 8, l + 3 - up, 9, l + 4 - up, fur)
+	_rect(img, 7, l - up, 8, l - up, pad)
+	_rect(img, 16, r - up, 17, r + 3 - up, fur)
+	_rect(img, 14, r + 3 - up, 16, r + 4 - up, fur)
+	_rect(img, 16, r - up, 17, r - up, pad)
+	_cat_head(img, p, 9 + lean, 3 - up, "smile" if step % 2 == 0 else "open")
+
+
+func _make_cat_fun_props() -> Image:
+	var sheet := Image.create(CAT_W * 3, CAT_H, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for col in range(3):
+		var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var puff := Color("#FFFFFF") if col == 0 else Color("#F0C078")
+		_rect(img, 20, 5, 22, 7, puff)
+		_put(img, 22, 7, puff.darkened(0.2))
+		_put(img, 20, 5, puff.lightened(0.4))
+		if col == 2:
+			_rect(img, 20, 5, 20, 7, Color(0, 0, 0, 0))
+			_rect(img, 21, 5, 21, 7, Color("#FFFFFF"))
+		_outline_outside(img, Color("#2A1F1A"))
+		_line(img, Vector2(17, 13), Vector2(20, 9), Color("#8A5A36"))
 		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
 	return sheet
