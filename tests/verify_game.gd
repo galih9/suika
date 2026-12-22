@@ -71,6 +71,7 @@ func _run_all() -> void:
 	await _test_new_decorations_and_tester_tools()
 	await _test_stash_and_box_rewards()
 	_test_cat_walk_frames()
+	_test_cat_sitting()
 	await _test_decorating_and_beauty()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
@@ -3127,6 +3128,28 @@ func _test_cat_walk_frames() -> void:
 	_assert(frames.size() == 4, "The walk must cycle through 4 steps")
 	s.free()
 	mc.free()
+
+
+## Every seated cat sits down, sips a cup that empties, and gets up again, at every stand.
+func _test_cat_sitting() -> void:
+	var sheet: Texture2D = MergeCustomers.ACTIONS
+	_assert(sheet.get_width() == MergeCustomers.COLUMNS * 24 and sheet.get_height() == MergeCustomers.VARIANTS * 20, "cat_actions.png must hold 14 frames of 24x20 for each of the 5 cats")
+	_assert(MergeCustomers.PROPS.get_width() == MergeCustomers.PROP_COLUMNS * 24 and MergeCustomers.PROPS.get_height() == 20, "cat_props.png must hold 24x20 frames")
+	for idle in range(MergeCustomers.IDLE_POSES.size()):
+		for groom in [false, true]:
+			var seen := {}
+			var cup := 0
+			for i in range(int(MergeCustomers.DRINK_TIME * 60.0)):
+				var t := float(i) / 60.0
+				var pose := MergeCustomers.seated_pose(t, idle, groom)
+				seen[pose[0]] = true
+				_assert(int(pose[0]) >= 0 and int(pose[0]) < MergeCustomers.COLUMNS and int(pose[1]) < MergeCustomers.PROP_COLUMNS, "Seated poses must be on the sheets")
+				if int(pose[1]) >= 0:
+					_assert(int(pose[1]) >= cup, "The cup must only get emptier")
+					cup = int(pose[1])
+			_assert(cup == MergeCustomers.PROP_COLUMNS - 1, "The cup must end up nearly empty")
+			_assert(seen.has(MergeCustomers.CROUCH) and seen.has(MergeCustomers.SIP) and seen.has(MergeCustomers.TAIL_UP), "A seated cat sits down, sips and swishes its tail")
+			_assert(seen.has(MergeCustomers.LICK_2) == groom, "Only some cats lick a paw before leaving")
 
 
 ## Decorating: stash items drag onto a chosen tile, decorations near a Juice Stand add garden

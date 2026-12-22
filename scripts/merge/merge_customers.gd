@@ -2,7 +2,7 @@ class_name MergeCustomers
 extends Node
 
 ## Juice Stand customers for Merge Mode. Little cats jump out of Bush items (the bush rustles),
-## walk to a free seat (or standing spot) at any Juice Stand, sit straight down, drink, pay cash,
+## walk to a free seat (a stool or a spot on the ground) at any stand, sit down, drink, pay cash,
 ## then walk back and jump into a bush.
 ## Poses come from assets/merge/cats.png, which can be edited by hand: 12 columns x 5 cats of
 ## 24x20 frames (see tools/generate_merge_assets.gd): a 4-step walk towards the viewer, a 4-step
@@ -16,16 +16,36 @@ extends Node
 signal paid(amount: int, local_pos: Vector2)
 
 const SHEET := preload("res://assets/merge/cats.png")
-const COLUMNS := 14
+## More poses for the same cats (sitting down, sipping, licking a paw...), and the things they
+## have in front of them. Same frame size and layout; see tools/generate_merge_assets.gd.
+const ACTIONS := preload("res://assets/merge/cat_actions.png")
+const PROPS := preload("res://assets/merge/cat_props.png")
+const PROP_COLUMNS := 3
+const COLUMNS := 14  # Of both cat sheets.
 const VARIANTS := 5
 const WALK_FRONT := 0  # 4 frames, walking down the screen.
 const WALK_BACK := 4  # 4 frames, walking up the screen.
 const STAND := 8
 const STAND_DRINK := 9
-const SIT := 10
+const SIT := 10  # 9-11 are the older drinking poses; cat_actions.png has the ones used now.
 const SIT_DRINK := 11
 const SLEEP := 12
 const DRINK_WATER := 13
+# Columns of cat_actions.png.
+const CROUCH := 0
+const SITTING := 1
+const TAIL_OUT := 2
+const TAIL_UP := 3
+const BLINK := 4
+const EAR_FLICK := 5
+const LEAN_IN := 6
+const SIP := 7
+const PAW_UP := 8
+const LICK_1 := 9
+const LICK_2 := 10
+const LOOK_DOWN := 11
+const YAWN := 12
+const SMILE := 13
 ## Places to rest on the way home: [u, v, z, ground u, ground v] in iso units from the item's
 ## footprint centre (z > 0: up on the seat, asleep; 0: standing at the water, drinking).
 const REST_SPOTS := {
@@ -39,6 +59,19 @@ const FRAME_ANCHOR := Vector2(12.0, 17.0)  # Feet (or seat) pixel of a frame.
 
 const WALK_SPEED := 24.0  # Board pixels per second.
 const DRINK_TIME := 8.0
+const SIT_TIME := 0.35  # Getting onto the seat, and the crouch before leaving it.
+const SEAT_HOP := 5.0  # How high a cat jumps to get up on a stool.
+const CUP_TIME := 6.0  # When the cup is empty; the rest of the visit is for cleaning up.
+const GROOM_CHANCE := 0.5
+const IDLE_STEP := 0.15
+## What a seated cat does between sips, IDLE_STEP seconds a pose.
+const IDLE_POSES := [
+	[TAIL_OUT, TAIL_UP, TAIL_UP, TAIL_OUT, SITTING, BLINK],
+	[SITTING, SITTING, EAR_FLICK, SITTING, EAR_FLICK, SITTING],
+	[SITTING, BLINK, SITTING, TAIL_OUT, TAIL_UP, TAIL_OUT],
+]
+const LICKS := [PAW_UP, LICK_1, LICK_2, LICK_1, LICK_2, LICK_1, LICK_2, PAW_UP]
+const CONTENT := [SMILE, SMILE, SITTING, TAIL_OUT, YAWN, YAWN, BLINK, SITTING]
 const SPAWN_EVERY := 8.0  # Seconds between customers for one bush; more bushes, more customers.
 const MIN_SPAWN_GAP := 1.5
 const MAX_CUSTOMERS := 16
@@ -56,7 +89,7 @@ const SEATS := [
 	[[-0.5, 5.5, 0.0]],  # Juice Cart.
 	[[-0.5, 5.5, 0.0]],  # Juice Stand.
 	[[4.5, -3.0, 9.0], [-3.0, 4.5, 9.0]],  # Juice Corner: its two stools.
-	[[-4.5, 4.0, 9.0], [-1.0, 2.0, 2.0]],  # Juice Bar: the stool, and one spot at the counter.
+	[[-4.5, 4.0, 9.0], [5.0, 8.0, 0.0]],  # Juice Bar: the stool, and the floor in front of the table.
 	[[-0.5, -4.5, 33.0], [-4.5, -0.5, 33.0], [1.0, 4.5, 33.0], [4.5, 1.0, 33.0]],  # Juice Store terrace.
 ]
 const DOOR := Vector2(0.75, 8.5)  # Juice Store door, for the terrace seats.
@@ -396,11 +429,8 @@ func _update(c: Dictionary, delta: float) -> void:
 			if not _item_ok(c):
 				_customers.erase(c)
 				return
-			var seated := float(_seat(c)[2]) > 0.0
 			var t := float(c["t"])
-			var sipping := fmod(t, 2.0) > 1.1
-			var col := (SIT_DRINK if sipping else SIT) if seated else (STAND_DRINK if sipping else STAND)
-			s.frame = int(c["variant"]) * COLUMNS + col
+			_animate_seated(c, s, t)
 			if t >= DRINK_TIME:
 				var item: Sprite2D = c["item"]
 				# Cherry trees and trash cans in range make each juice worth more; the fraction
@@ -487,8 +517,6 @@ func _walk(s: Sprite2D, target: Vector2, delta: float, t: float) -> bool:
 	return false
 
 
-## Hops straight onto the seat: the customer becomes a child of the stand's sprite, so it moves
-## (and disappears) with the stand.
 ## Steps through the Dojo door and fades out of sight.
 func _go_inside(c: Dictionary, s: Sprite2D) -> void:
 	var item: Sprite2D = c["item"]
@@ -504,17 +532,69 @@ func _go_inside(c: Dictionary, s: Sprite2D) -> void:
 	tw.chain().tween_callback(func() -> void: s.visible = false)
 
 
+## Takes the seat, on a stool or on the ground: the customer becomes a child of the stand's sprite,
+## so it moves (and disappears) with the stand. _animate_seated does the rest.
 func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	var item: Sprite2D = c["item"]
-	var off := seat_offset(_seat(c))
 	s.get_parent().remove_child(s)
 	item.add_child(s)
-	s.position = off
 	s.offset = -FRAME_ANCHOR
-	s.flip_h = off.x > 0.0  # Face in towards the table.
-	s.frame = int(c["variant"]) * COLUMNS + (SIT if float(_seat(c)[2]) > 0.0 else STAND)
+	s.flip_h = seat_offset(_seat(c)).x > 0.0  # Face in towards the table.
+	var prop := Sprite2D.new()
+	prop.texture = PROPS
+	prop.hframes = PROP_COLUMNS
+	prop.centered = false
+	prop.offset = -FRAME_ANCHOR
+	prop.flip_h = s.flip_h
+	prop.visible = false
+	s.add_child(prop)
+	c["prop"] = prop
+	c["groom"] = randf() < GROOM_CHANCE
+	c["idle"] = randi() % IDLE_POSES.size()  # So cats side by side don't move in step.
 	c["state"] = "drink"
 	c["t"] = 0.0
+	_animate_seated(c, s, 0.0)
+
+
+## Shows a seated cat t seconds into its visit: getting onto the seat, drinking, cleaning up.
+func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
+	var seat := _seat(c)
+	var to := seat_offset(seat)
+	var k := clampf(t / SIT_TIME, 0.0, 1.0)
+	if float(seat[2]) > 20.0:
+		s.position = to  # Up on the terrace: it came up the stairs inside.
+	else:
+		var hop := SEAT_HOP if float(seat[2]) > 4.0 else 0.0
+		s.position = (seat_ground(seat).lerp(to, k) - Vector2(0.0, sin(k * PI) * hop)).round() if k < 1.0 else to
+	var pose := seated_pose(t, int(c["idle"]), bool(c["groom"]))
+	s.texture = ACTIONS
+	s.frame = int(c["variant"]) * COLUMNS + int(pose[0])
+	var prop: Sprite2D = c["prop"]
+	prop.visible = int(pose[1]) >= 0
+	if prop.visible:
+		prop.frame = int(pose[1])
+
+
+## [cat_actions column, cup column or -1 for no cup] for a cat t seconds into its visit.
+static func seated_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SIT_TIME or t > DRINK_TIME - SIT_TIME:
+		return [CROUCH, -1]
+	if t >= CUP_TIME:
+		var clean: Array = LICKS if groom else CONTENT
+		return [clean[mini(int((t - CUP_TIME) / 0.2), clean.size() - 1)], -1]
+	# Three rounds of looking about and then taking a sip; the cup empties as they go.
+	var drinking := t - SIT_TIME
+	var round_time := (CUP_TIME - SIT_TIME) / 3.0
+	var turn := mini(int(drinking / round_time), 2)
+	var into := drinking - float(turn) * round_time
+	var poses: Array = IDLE_POSES[(idle + turn) % IDLE_POSES.size()]
+	var look := float(poses.size()) * IDLE_STEP
+	if into < look:
+		return [poses[int(into / IDLE_STEP)], turn]
+	var left := round_time - into
+	if into < look + 0.12 or left < 0.12:
+		return [LEAN_IN, turn]
+	return [SIP if fmod(into - look, 0.5) < 0.34 else LEAN_IN, turn]
 
 
 ## Sometimes a cat heading home stops at a free bench or fountain first.
@@ -556,8 +636,13 @@ func _leave(c: Dictionary, from_local: Vector2) -> void:
 	if s.get_parent() != _board.get_items_layer():
 		s.get_parent().remove_child(s)
 		_board.get_items_layer().add_child(s)
+	var prop: Variant = c.get("prop")
+	if is_instance_valid(prop):
+		(prop as Node).queue_free()
+	c.erase("prop")
 	s.position = from_local
 	s.scale = Vector2.ONE
+	s.texture = SHEET
 	s.frame = int(c["variant"]) * COLUMNS + STAND
 	c["state"] = "leave"
 	c["t"] = 0.0

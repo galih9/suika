@@ -83,6 +83,8 @@ func _init() -> void:
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
 	# touched up by hand, so it's only drawn when missing too.
 	_save_if_missing(_make_cats(), "cats.png")
+	_save_if_missing(_make_cat_actions(), "cat_actions.png")
+	_save_if_missing(_make_cat_props(), "cat_props.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -1392,11 +1394,7 @@ func _make_cats() -> Image:
 func _cat_frame(c: Dictionary, col: int) -> Image:
 	var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var fur := Color(c["fur"])
-	var pal := {
-		"fur": fur, "dark": fur.darkened(0.22), "mark": Color(c["mark"]), "belly": Color(c["belly"]),
-		"eyes": Color(c["eyes"]), "collar": Color(c["collar"]), "pink": Color("#FF9DB5"), "style": String(c["style"]),
-	}
+	var pal := _cat_palette(c)
 	if col < 8:
 		_cat_walk(img, pal, col % 4, col >= 4, 0)
 	elif col == 8 or col == 9:
@@ -1407,6 +1405,19 @@ func _cat_frame(c: Dictionary, col: int) -> Image:
 		_cat_walk(img, pal, -1, false, 3, false)
 	else:
 		_cat_sit(img, pal, col == 11)
+	return _cat_finish(img)
+
+
+func _cat_palette(c: Dictionary) -> Dictionary:
+	var fur := Color(c["fur"])
+	return {
+		"fur": fur, "dark": fur.darkened(0.22), "mark": Color(c["mark"]), "belly": Color(c["belly"]),
+		"eyes": Color(c["eyes"]), "collar": Color(c["collar"]), "pink": Color("#FF9DB5"), "style": String(c["style"]),
+	}
+
+
+## Outlines a drawn cat and puts a soft shadow on the ground under it.
+func _cat_finish(img: Image) -> Image:
 	_outline_outside(img, Color("#2A1F1A"))
 	# Soft shadow on the ground, under everything.
 	var out := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
@@ -1595,6 +1606,177 @@ func _cup(img: Image, x: int, y: int) -> void:
 	_rect(img, x, y, x + 2, y, Color("#FF9A2E"))
 	_put(img, x + 2, y - 1, Color("#F2545B"))
 	_put(img, x + 3, y - 2, Color("#F2545B"))
+
+
+# --- Cat actions -------------------------------------------------------------------------------
+# cat_actions.png: more poses for the same 5 cats, laid out like cats.png (CAT_COLUMNS columns x 5
+# rows of 24x20, feet at (12, 17), facing right). Columns: 0 crouching (sitting down / getting up),
+# 1 sitting, 2 and 3 tail swishing, 4 blinking, 5 flicking an ear, 6 leaning in to a drink,
+# 7 sipping, 8 paw up, 9 and 10 licking the paw, 11 looking down, 12 yawning, 13 smiling.
+# cat_props.png: what a cat has in front of it, as frames drawn over the cat's own 24x20 frame.
+# Columns: 0-2 a juice cup, full to nearly empty.
+
+const PROP_COLUMNS := 3
+
+
+func _make_cat_actions() -> Image:
+	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CATS.size()):
+		for col in range(CAT_COLUMNS):
+			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0, 0, 0, 0))
+			_cat_action(img, _cat_palette(CATS[row]), col)
+			sheet.blit_rect(_cat_finish(img), Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
+	return sheet
+
+
+func _make_cat_props() -> Image:
+	var sheet := Image.create(CAT_W * PROP_COLUMNS, CAT_H, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for col in range(PROP_COLUMNS):
+		var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		# A clear cup standing on the ground; the juice goes down as it empties.
+		_rect(img, 19, 13, 21, 16, Color("#E8F6FF"))
+		_rect(img, 19, 13 + col, 21, 16, Color("#FFB52E"))
+		_rect(img, 19, 13 + col, 21, 13 + col, Color("#FFD84A"))
+		_outline_outside(img, Color("#2A1F1A"))
+		# Straw, bent towards the cat.
+		_put(img, 20, 12, Color("#F2545B"))
+		_put(img, 20, 11, Color("#F2545B"))
+		_put(img, 19, 10, Color("#F2545B"))
+		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
+	return sheet
+
+
+func _cat_action(img: Image, p: Dictionary, col: int) -> void:
+	if col == 0:
+		_cat_sit_body(img, p, 0, false, true)
+		_cat_head(img, p, 13, 4, "open")
+		return
+	var tail: int = {2: 1, 3: 2, 5: 1, 13: 1}.get(col, 0)
+	_cat_sit_body(img, p, tail, col >= 8 and col <= 10, false)
+	match col:
+		4: _cat_head(img, p, 12, 4, "shut")
+		5: _cat_head(img, p, 12, 4, "open", true)
+		6: _cat_head(img, p, 13, 6, "open")
+		7: _cat_head(img, p, 13, 7, "shut")
+		8: _cat_head(img, p, 12, 4, "open")
+		9: _cat_head(img, p, 12, 5, "shut")
+		10: _cat_head(img, p, 13, 5, "shut")
+		11: _cat_head(img, p, 13, 5, "open")
+		12: _cat_head(img, p, 12, 3, "shut")
+		13: _cat_head(img, p, 12, 4, "smile")
+		_: _cat_head(img, p, 12, 4, "open")
+	match col:
+		8:
+			_paw(img, p, 18, 11)
+		9:
+			_paw(img, p, 18, 10)
+		10:
+			_paw(img, p, 18, 9)
+			_put(img, 17, 10, Color("#FF6F8E"))  # Tongue.
+		12:
+			_rect(img, 15, 8, 16, 9, Color("#B5384F"))
+			_put(img, 15, 9, p["pink"])
+
+
+## The raised front paw, held up in front of the chest.
+func _paw(img: Image, p: Dictionary, x: int, y: int) -> void:
+	_rect(img, 16, y + 2, 17, y + 3, p["fur"])
+	_rect(img, x - 1, y + 1, x, y + 2, p["fur"])
+	var pad: Color = Color(p["belly"]).lightened(0.25)  # So it shows on the dark cat too.
+	_put(img, x, y, pad)
+	_put(img, x, y + 1, pad)
+
+
+## Body of a cat sitting on its haunches. tail: 0 round its feet, 1 out behind, 2 lifted;
+## paw_up leaves out the near front leg; crouch: half-way down, back still level.
+func _cat_sit_body(img: Image, p: Dictionary, tail: int, paw_up: bool, crouch: bool) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var belly: Color = p["belly"]
+	var tip: Color = p["mark"] if p["style"] != "plain" else fur
+	if crouch:
+		tail = 1
+	match tail:
+		1:
+			for pt in [Vector2i(7, 16), Vector2i(6, 16), Vector2i(5, 15), Vector2i(4, 14)]:
+				_put(img, pt.x, pt.y, fur)
+			_put(img, 4, 13, tip)
+		2:
+			for pt in [Vector2i(7, 16), Vector2i(6, 15), Vector2i(5, 14), Vector2i(5, 13), Vector2i(5, 12)]:
+				_put(img, pt.x, pt.y, fur)
+			_put(img, 6, 11, tip)
+	# Back and haunch: a slope from the neck down to a round bottom.
+	var left := [11, 10, 9, 8, 8, 7, 7, 8]  # First column of rows 9-16.
+	if crouch:
+		left = [13, 9, 8, 7, 7, 7, 7, 8]
+	for i in range(left.size()):
+		_rect(img, left[i], 9 + i, 15, 9 + i, fur)
+	# Curve of the back leg, and its foot.
+	_put(img, 11, 13, dark)
+	_put(img, 12, 14, dark)
+	_put(img, 12, 15, dark)
+	_rect(img, 10, 16, 12, 16, belly)
+	# Chest and the two front legs.
+	_rect(img, 14, 10, 17, 12, fur)
+	_rect(img, 15, 11, 16, 13, belly)
+	_rect(img, 14, 13, 14, 16, dark)
+	_rect(img, 15, 14, 15, 16, dark)
+	if not paw_up:
+		_rect(img, 16, 13, 17, 16, fur)
+		_rect(img, 16, 16, 17, 16, belly)
+	if tail == 0:
+		_rect(img, 7, 16, 12, 16, fur)
+		_rect(img, 12, 16, 13, 16, tip)
+	match String(p["style"]):
+		"tabby":
+			for pt in [Vector2i(10, 11), Vector2i(11, 11), Vector2i(9, 13), Vector2i(8, 13), Vector2i(8, 15)]:
+				_put(img, pt.x, pt.y, p["mark"])
+		"calico":
+			_rect(img, 8, 12, 10, 14, p["mark"])
+			_rect(img, 11, 10, 12, 11, Color("#3A3A48"))
+
+
+## The 6x7 cat head from cats.png with its top-left corner at (hx, hy) and the ears above it.
+## eyes: "open", "shut" (a flat line) or "smile" (shut and lifted). flick folds the right ear.
+func _cat_head(img: Image, p: Dictionary, hx: int, hy: int, eyes: String, flick := false) -> void:
+	var fur: Color = p["fur"]
+	_rect(img, hx, hy + 1, hx + 5, hy + 5, fur)
+	_rect(img, hx + 1, hy, hx + 4, hy + 6, fur)
+	_put(img, hx, hy - 1, fur)
+	_put(img, hx, hy, p["pink"])
+	if flick:
+		_put(img, hx + 5, hy, fur)
+		_put(img, hx + 6, hy, p["pink"])
+	else:
+		_put(img, hx + 5, hy - 1, fur)
+		_put(img, hx + 5, hy, p["pink"])
+	if p["style"] == "tabby":
+		_rect(img, hx + 2, hy, hx + 3, hy, p["mark"])
+	elif p["style"] == "calico":
+		_rect(img, hx, hy + 1, hx + 1, hy + 2, p["mark"])
+		_put(img, hx + 5, hy + 1, Color("#3A3A48"))
+	_rect(img, hx + 2, hy + 4, hx + 4, hy + 5, p["belly"])
+	_put(img, hx + 3, hy + 4, p["pink"])
+	# Shut eyes are a two-pixel line in a colour that shows on this fur.
+	var lid: Color = Color("#1E1E26") if fur.get_luminance() < 0.4 else fur.darkened(0.55)
+	match eyes:
+		"open":
+			_put(img, hx + 2, hy + 3, p["eyes"])
+			_put(img, hx + 4, hy + 3, p["eyes"])
+		"shut":
+			_rect(img, hx + 1, hy + 3, hx + 2, hy + 3, lid)
+			_rect(img, hx + 4, hy + 3, hx + 5, hy + 3, lid)
+		"smile":
+			_put(img, hx + 1, hy + 3, lid)
+			_put(img, hx + 2, hy + 2, lid)
+			_put(img, hx + 4, hy + 2, lid)
+			_put(img, hx + 5, hy + 3, lid)
+	_rect(img, hx + 1, hy + 6, hx + 4, hy + 6, p["collar"])
+	_put(img, hx + 3, hy + 7, Color("#FFD84A"))
 
 
 # --- More decorations ---------------------------------------------------------------------------
