@@ -33,7 +33,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
 	2: [150, 50, 800],  # Slash
-	4: [400, 120, 2000],  # Skewer Sizzle (clearing level 1 alone is worth about 500)
+	4: [400, 100, 1500],  # Skewer Sizzle (clearing level 1 is worth about 500; gimmicks from level 2 make later levels tough)
 	5: [600, 150, 2500],  # Juice Jumble (soaking the 4x4 and 5x5 boards is worth about 600)
 }
 

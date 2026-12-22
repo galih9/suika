@@ -118,7 +118,38 @@ func _test_skewer_sizzle() -> void:
 		_assert(int(counts[f]) % 3 == 0, "Every skewer kind must come in threes (food %d: %d)" % [f, counts[f]])
 	var pz2 := SkewerPuzzle.new()
 	pz2.start_level(5, 7)
-	_assert(pz2.pots.size() > pz.pots.size() and pz2.time_total > pz.time_total, "Later levels must have more pots and more time")
+	_assert(pz2.pots.size() > pz.pots.size() and pz2.time_total < pz.time_total, "Later levels must have more pots and less time")
+	for lvl in range(1, 12):
+		_assert(SkewerPuzzle.time_for(lvl + 1) <= SkewerPuzzle.time_for(lvl), "Each level's timer must be no longer than the one before (level %d)" % lvl)
+		_assert(SkewerPuzzle.gimmick_chance(lvl + 1) >= SkewerPuzzle.gimmick_chance(lvl), "Gimmicks must get likelier with the level (level %d)" % lvl)
+	_assert(SkewerPuzzle.gimmicks_unlocked(1) == 0 and SkewerPuzzle.new_gimmick(1) == -1, "Level 1 has no gimmicks")
+	for g in range(SkewerPuzzle.GIMMICKS.size()):
+		var lvl := SkewerPuzzle.FIRST_GIMMICK_LEVEL + g
+		_assert(SkewerPuzzle.new_gimmick(lvl) == g and SkewerPuzzle.gimmicks_unlocked(lvl) == g + 1, "Level %d must bring in gimmick %d" % [lvl, g])
+		var shown := false
+		for sd in range(1, 6):
+			var gp := SkewerPuzzle.new()
+			gp.start_level(lvl, sd * 31)
+			for p in range(gp.pots.size()):
+				for s in range(SkewerPuzzle.POT_SLOTS):
+					if gp.gimmick_at(p, s) == g:
+						shown = true
+					_assert(gp.gimmick_at(p, s) < g + 1, "A level may only use gimmicks brought in so far")
+		_assert(shown, "The level that brings in a gimmick must deal it")
+	# Heavy skewers never make a level unsolvable.
+	for sd in range(1, 40):
+		var hp := SkewerPuzzle.new()
+		hp.start_level(9, sd)
+		var per_food := {}
+		for p in range(hp.pots.size()):
+			var in_pot := 0
+			for s in range(SkewerPuzzle.POT_SLOTS):
+				if hp.gimmick_at(p, s) == SkewerPuzzle.HEAVY:
+					in_pot += 1
+					per_food[hp.food_at(p, s)] = int(per_food.get(hp.food_at(p, s), 0)) + 1
+			_assert(in_pot <= 1, "A pot may hold one heavy skewer at most")
+		for f in per_food:
+			_assert(int(per_food[f]) <= hp.count_food(f) / 3, "No more heavies of a food than it has triples")
 
 	# Serving, refilling from the tray, combos and clearing.
 	pz.pots = [[0, 0, E], [0, 1, 1], [2, 2, E], [1, E, E]]
@@ -147,6 +178,53 @@ func _test_skewer_sizzle() -> void:
 	pz.time_left = 0.5
 	_assert(pz.tick(1.0) and pz.time_left == 0.0, "The timer must run out")
 
+	# Gimmicks (4 pots: pot 3 sits below pot 0).
+	var gz := SkewerPuzzle.new()
+	gz.start_level(8, 5)
+	gz.pots = [[5, 1, 2], [E, E, E], [3, 3, 4], [E, E, E]]
+	gz.plates = [[], [], [], []]
+	gz.clear_gimmicks()
+	gz.time_left = 30.0
+	_assert(gz.set_gimmick(0, 0, SkewerPuzzle.JUMP) and gz.gimmick_fraction(0, 0) == 1.0, "A jumping skewer starts a full countdown")
+	var hops: int = gz.tags[0][0]["hops"]
+	_assert(hops >= 2, "On later levels jumping skewers have more than one hop in them")
+	_assert(gz.tick_gimmicks(1.0, Vector2i(0, 0)).is_empty() and gz.gimmick_fraction(0, 0) == 1.0, "A held skewer's countdown must wait")
+	var evs := gz.tick_gimmicks(60.0)
+	_assert(evs.size() == 1 and evs[0]["type"] == "jump" and gz.food_at(0, 0) == E, "A jumping skewer must hop out when its countdown ends")
+	var landed: Vector2i = evs[0]["moves"][0][1]
+	_assert(landed.x != 0 and gz.food_at(landed.x, landed.y) == 5, "It must land in a free slot of another pot")
+	_assert(gz.gimmick_at(landed.x, landed.y) == SkewerPuzzle.JUMP and gz.gimmick_fraction(landed.x, landed.y) == 1.0, "With hops left it counts down again")
+	gz.pots = [[5, 1, 2], [E, E, E], [3, 3, 4], [E, 6, E]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.SHY)
+	_assert(not gz.set_gimmick(3, 1, SkewerPuzzle.SHY), "Shy skewers need a pot below them")
+	evs = gz.tick_gimmicks(60.0)
+	_assert(evs.size() == 1 and evs[0]["type"] == "shy" and gz.food_at(3, 0) == 5 and gz.food_at(0, 0) == E, "A shy skewer must drop into the same slot of the pot below")
+	_assert(gz.gimmick_at(3, 0) == -1, "On the bottom row a shy skewer calms down")
+	gz.pots = [[5, 1, 2], [E, E, E], [3, 3, 4], [7, 6, E]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.SHY)
+	_assert(gz.tick_gimmicks(60.0).is_empty() and gz.food_at(0, 0) == 5 and gz.gimmick_fraction(0, 0) == 1.0, "A shy skewer waits when the slot below is taken")
+	gz.pots = [[5, 1, 2], [E, E, E], [3, 3, 4], [E, 6, E]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.BOMB)
+	evs = gz.tick_gimmicks(60.0)
+	_assert(evs.size() == 1 and evs[0]["type"] == "bomb" and (evs[0]["moves"] as Array).size() == 2, "A bomb must throw the other skewers out of its pot")
+	_assert(gz.food_at(0, 0) == 5 and gz.food_at(0, 1) == E and gz.food_at(0, 2) == E and gz.gimmick_at(0, 0) == -1, "The bomb skewer stays put, its fuse spent")
+	gz.pots = [[5, 1, 2], [E, E, E], [3, 3, 4], [5, 5, E]]
+	gz.plates = [[], [], [], [[5, 5, 5]]]
+	gz.clear_gimmicks()
+	_assert(gz.set_gimmick(0, 0, SkewerPuzzle.HEAVY), "A skewer can be heavy")
+	_assert(not gz.set_gimmick(0, 1, SkewerPuzzle.HEAVY), "Never two heavies in one pot")
+	_assert(not gz.can_move(0, 0, 1), "A heavy skewer can't be moved")
+	gz.set_gimmick(0, 2, SkewerPuzzle.BOMB)
+	gz.tick_gimmicks(60.0)
+	_assert(gz.food_at(0, 0) == 5 and gz.gimmick_at(0, 0) == SkewerPuzzle.HEAVY and gz.food_at(0, 1) == E, "A bomb can't move a heavy skewer")
+	gz.move(0, 2, 1)
+	gz.move(3, 0, 0)
+	var srv := gz.move(3, 1, 0)
+	_assert((srv["served"] as Array).has(0) and gz.food_at(0, 0) == E, "Bringing two partners serves a heavy skewer")
+
 	# The scene: drawing, moving a skewer, and paying out at the end.
 	var tut_was_seen := SaveManager.is_skewer_tutorial_seen()
 	SaveManager.set_skewer_tutorial_seen(false)
@@ -173,6 +251,19 @@ func _test_skewer_sizzle() -> void:
 	_assert(scene._skewer_nodes.size() == 8, "The scene must draw every skewer on the grill")
 	var res: Dictionary = scene.try_move(1, 0, 0, -1)
 	_assert(res["ok"] and scene.puzzle.served == 1 and scene._skewer_nodes.has(Vector2i(0, 0)), "Moving the third skewer in must serve and bring the tray's round up")
+	# Gimmicks on screen: badges, heavy skewers refusing to lift, and a jump played out.
+	scene.puzzle.pots = [[0, 1, 2], [E, E, E], [3, 0, 5], [0, E, E]]
+	scene.puzzle.plates = [[], [], [], []]
+	scene.puzzle.clear_gimmicks()
+	scene.puzzle.set_gimmick(0, 0, SkewerPuzzle.HEAVY)
+	scene.puzzle.set_gimmick(2, 0, SkewerPuzzle.JUMP)
+	scene._refresh_skewers()
+	_assert(scene._badges.size() == 2, "Every gimmick skewer must wear a badge")
+	scene._pick(0, 0, scene.slot_position(0, 0))
+	_assert(scene._held.is_empty(), "A heavy skewer can't be picked up")
+	scene.puzzle.tags[2][0]["t"] = 0.05
+	scene._process(0.1)
+	_assert(scene.puzzle.food_at(2, 0) == E and not scene._skewer_nodes.has(Vector2i(2, 0)), "A jumping skewer must leave its slot on screen too")
 	var target: Vector2 = scene._board.position + scene.slot_position(3, 1) + Vector2(4.0, 4.0)
 	_assert(scene.pot_at(target - scene._board.position) == 3, "pot_at must find the pot under a point")
 	var cash := SaveManager.get_cash()
@@ -182,6 +273,21 @@ func _test_skewer_sizzle() -> void:
 	_assert(scene.is_over() and scene._over_layer.visible, "Running out of time must end the run and show the summary")
 	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score), "A Skewer Sizzle run must pay cash")
 	_assert(SaveManager.get_high_score(GameMode.Mode.SKEWER) >= score, "The run must count for the Skewer Sizzle best")
+	# A level that brings in a gimmick explains it the first time, with the timer paused.
+	var seen_mask := SaveManager.get_skewer_gimmicks_seen()
+	SaveManager.set_skewer_gimmicks_seen(0)
+	scene._over = false
+	scene._over_layer.visible = false
+	scene._start_level(2, 77)
+	_assert(scene.is_gimmick_card_open() and scene.is_paused(), "Level 2 must introduce the jumping skewer on a card")
+	var t2: float = scene.puzzle.time_left
+	scene._process(1.0)
+	_assert(scene.puzzle.time_left == t2, "The timer must wait while the gimmick card is open")
+	scene.close_gimmick_card()
+	_assert(SaveManager.is_skewer_gimmick_seen(SkewerPuzzle.JUMP) and not scene.is_paused(), "Closing the card must remember the gimmick")
+	scene._start_level(2, 78)
+	_assert(not scene.is_gimmick_card_open(), "A gimmick already explained doesn't open the card again")
+	SaveManager.set_skewer_gimmicks_seen(seen_mask)
 	scene.queue_free()
 	await get_tree().process_frame
 
@@ -2387,10 +2493,24 @@ func _test_slash_mode() -> void:
 	_assert(arena.get_active_half_count() == 2, "Slicing 1 fruit must produce 2 shader-sliced halves")
 	_assert(arena.get_splatter_count() >= 1, "Slicing 1 fruit must spawn a sky splatter")
 
-	var sides: Array[float] = []
+	_assert(arena._halves[0].cuts[0].is_equal_approx(-arena._halves[1].cuts[0]), "Sliced halves must keep opposite sides of the cut")
+
+	# Pieces can be sliced again for fun, but only the first cut of a fruit counts
+	var once := [arena.score, arena.fruits_slashed, arena.best_combo, arena._combo_count]
+	var recut := arena.apply_slash_segment(Vector2(360.0, 300.0), Vector2(360.0, 740.0))
+	_assert(int(recut["pieces_hit"]) == 0, "The swipe that cut a fruit must not shred its fresh pieces")
+	for _i in range(12):
+		arena._clock += SlashArena.RECUT_DELAY + 0.01
+		for angle in [0.0, 1.5]:
+			var reach := Vector2.from_angle(angle) * 400.0
+			for h in arena._halves.duplicate():
+				arena.apply_slash_segment(h.pos - reach, h.pos + reach)
+				arena._clock += SlashArena.RECUT_DELAY + 0.01
+	_assert(arena.get_active_half_count() > 4, "Pieces must be sliceable again and again")
+	_assert(arena.get_active_half_count() <= SlashArena.MAX_PIECES, "Extra cuts must stop at the piece limit")
 	for h in arena._halves:
-		sides.append(float(h.mat.get_shader_parameter("half_side")))
-	_assert(sides.has(1.0) and sides.has(-1.0), "Sliced halves must configure opposite shader half_side (+1 and -1)")
+		_assert(h.cuts.size() <= SlashArena.MAX_CUTS and h.area > SlashArena.MIN_RECUT_AREA * 0.2, "Pieces must not become slivers")
+	_assert(once == [arena.score, arena.fruits_slashed, arena.best_combo, arena._combo_count], "Slicing pieces must not change the score, fruit count or combo")
 
 	# 3-fruit quick swipe combo
 	arena.spawn_thrown_fruit(10, Vector2(200.0, 620.0), Vector2.ZERO)

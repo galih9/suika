@@ -10,12 +10,30 @@ extends RefCounted
 ## skewer away also brings its next round up, which eats free slots: careless moves can jam the
 ## grill.
 ## The level is cleared when every pot and plate is empty; it's lost when the timer runs out, or
-## when every slot is full and nothing can be served (stuck).
+## when every slot is full and nothing can be served (stuck). Each level's timer is shorter than
+## the one before.
+##
+## Gimmicks: from level 2 on, some skewers that land on the grill (in the deal or coming up from a
+## plate) carry a gimmick. Each level from 2 to 5 brings in a new one, in GIMMICKS order, and the
+## chance of a skewer getting one grows with the level:
+## - Jumping: when its countdown ends it hops into a random free slot of another pot. On higher
+##   levels it has more hops in it, so it can count down and jump again.
+## - Shy: when its countdown ends it drops into the same slot of the pot right below it, if that
+##   slot is free (otherwise it waits another round). On the bottom row it calms down.
+## - Bomb: when its countdown ends every other skewer in its pot is thrown into random free slots
+##   of other pots.
+## - Heavy: can't be moved (by the player or by other gimmicks) until it's served, so its match has
+##   to be built in its own pot. Deals keep that possible: one heavy per pot at most, and never
+##   more heavies of a food than that food has triples left.
+## A gimmick stays on its skewer when the player moves it; the countdown keeps running.
 
 ## Food ids: index into these (same order as the art in assets/skewer/).
 const FOODS := ["shrimp", "lobster", "fish", "sausage", "broccoli", "pepper", "cucumber", "squid"]
 const POT_SLOTS := 3
 const EMPTY := -1
+## Pots stand in rows of this many (the scene lays them out the same way); "below" for shy
+## skewers is the pot GRID_COLUMNS further on.
+const GRID_COLUMNS := 3
 
 const SERVE_POINTS := 30
 ## Serving again within this many seconds of the last serve raises the combo (x2, x3...).
@@ -24,8 +42,22 @@ const MAX_COMBO := 5
 const CLEAR_BONUS := 100
 const TIME_BONUS_PER_SECOND := 5
 
+## Gimmick kinds, in the order levels bring them in (and the order of assets/skewer/gimmicks.png).
+const JUMP := 0
+const SHY := 1
+const BOMB := 2
+const HEAVY := 3
+const GIMMICKS := ["jump", "shy", "bomb", "heavy"]
+## The level that brings in GIMMICKS[0]; each next level brings the next one.
+const FIRST_GIMMICK_LEVEL := 2
+## Countdown seconds per kind at its first level (heavy has none).
+const GIMMICK_TIME := [7.0, 6.5, 9.0, 0.0]
+
 ## Pots, each an Array of POT_SLOTS food ids (EMPTY for a free slot).
 var pots: Array = []
+## Gimmick on each skewer, same shape as pots: {} for none, else
+## {"kind": int, "t": seconds left, "t_max": float, "hops": jumps left (jumping only)}.
+var tags: Array = []
 ## Plates, one per pot: an Array of rounds, top round first; each round is an Array of up to
 ## POT_SLOTS food ids.
 var plates: Array = []
@@ -36,33 +68,37 @@ var score := 0
 var served := 0  # Triples served this run.
 var combo := 0
 var _since_serve := 999.0
+var _clear_paid := false
+var _rng := RandomNumberGenerator.new()
 
 
-## Sets up a level. Harder levels: more pots, more kinds of food, more rounds on the plates and
-## fewer free slots to start with. seed makes the deal repeatable (tests); 0 = random.
+## Sets up a level. Harder levels: more pots, more kinds of food, more rounds on the plates,
+## fewer free slots, less time, and more gimmicks. seed makes the deal repeatable (tests);
+## 0 = random.
 func start_level(new_level: int, seed_value: int = 0) -> void:
 	level = maxi(new_level, 1)
-	var rng := RandomNumberGenerator.new()
 	if seed_value != 0:
-		rng.seed = seed_value
+		_rng.seed = seed_value
 	else:
-		rng.randomize()
+		_rng.randomize()
 	var pot_count := pots_for(level)
 	var kinds := mini(3 + level, FOODS.size())
-	var triples := pot_count + level + 1
+	var triples := triples_for(level)
 	var free_slots := maxi(2, 5 - level / 2)
 	# Three of each skewer, the kinds picked in turn so every kind shows up.
 	var pool: Array = []
 	var order: Array = range(FOODS.size())
-	_shuffle(order, rng)
+	_shuffle(order, _rng)
 	for t in range(triples):
 		var food: int = order[t % kinds]
 		pool.append_array([food, food, food])
-	_shuffle(pool, rng)
+	_shuffle(pool, _rng)
 	pots.clear()
+	tags.clear()
 	plates.clear()
 	for p in range(pot_count):
 		pots.append([EMPTY, EMPTY, EMPTY])
+		tags.append([{}, {}, {}])
 		plates.append([])
 	# Fill the pots, leaving the free slots spread over different pots.
 	var on_grill := mini(pool.size(), pot_count * POT_SLOTS - free_slots)
@@ -85,14 +121,48 @@ func start_level(new_level: int, seed_value: int = 0) -> void:
 		(plates[plate_i % pot_count] as Array).append(round)
 		plate_i += 1
 	_break_up_starting_triples()
-	time_total = 45.0 + float(triples) * 5.0
+	for p in range(pot_count):
+		for s in range(POT_SLOTS):
+			if food_at(p, s) != EMPTY:
+				_maybe_tag(p, s)
+	_show_new_gimmick()
+	time_total = time_for(level)
 	time_left = time_total
 	combo = 0
 	_since_serve = 999.0
+	_clear_paid = false
 
 
 static func pots_for(lvl: int) -> int:
 	return clampi(3 + lvl, 4, 9)
+
+
+## Triples dealt on a level.
+static func triples_for(lvl: int) -> int:
+	return pots_for(lvl) + 1 + lvl / 2
+
+
+## The level's timer: shorter every level, down to 40 seconds.
+static func time_for(lvl: int) -> float:
+	return maxf(40.0, 72.0 - 4.0 * float(lvl - 1))
+
+
+## How many gimmick kinds a level uses (0 on level 1, all four from level 5).
+static func gimmicks_unlocked(lvl: int) -> int:
+	return clampi(lvl - FIRST_GIMMICK_LEVEL + 1, 0, GIMMICKS.size())
+
+
+## The gimmick a level brings in for the first time, or -1.
+static func new_gimmick(lvl: int) -> int:
+	var g := lvl - FIRST_GIMMICK_LEVEL
+	return g if g >= 0 and g < GIMMICKS.size() else -1
+
+
+## Chance that a skewer landing on the grill gets a gimmick.
+static func gimmick_chance(lvl: int) -> float:
+	if gimmicks_unlocked(lvl) == 0:
+		return 0.0
+	return minf(0.14 + 0.05 * float(lvl - FIRST_GIMMICK_LEVEL), 0.5)
 
 
 ## A pot that starts full of one kind would serve itself: swap one of them with another pot.
@@ -121,6 +191,35 @@ func food_at(pot: int, slot: int) -> int:
 	return int(pots[pot][slot])
 
 
+## The gimmick kind on a skewer, or -1.
+func gimmick_at(pot: int, slot: int) -> int:
+	var tag: Dictionary = tags[pot][slot]
+	return int(tag.get("kind", -1))
+
+
+## Countdown left on a skewer's gimmick, 0..1 (1 = just started), or -1 when it has none.
+func gimmick_fraction(pot: int, slot: int) -> float:
+	var tag: Dictionary = tags[pot][slot]
+	if tag.is_empty() or float(tag.get("t_max", 0.0)) <= 0.0:
+		return -1.0
+	return clampf(float(tag["t"]) / float(tag["t_max"]), 0.0, 1.0)
+
+
+## Tests: no gimmicks anywhere (tags reset to fit `pots`).
+func clear_gimmicks() -> void:
+	tags.clear()
+	for p in range(pots.size()):
+		tags.append([{}, {}, {}])
+
+
+## Puts a gimmick on a skewer (tests and the deal). False when the rules don't allow it there.
+func set_gimmick(pot: int, slot: int, kind: int) -> bool:
+	if food_at(pot, slot) == EMPTY or not _allowed(kind, pot, slot):
+		return false
+	tags[pot][slot] = _make_tag(kind)
+	return true
+
+
 func free_slot(pot: int) -> int:
 	for s in range(POT_SLOTS):
 		if int(pots[pot][s]) == EMPTY:
@@ -132,40 +231,63 @@ func free_slot(pot: int) -> int:
 func can_move(from_pot: int, from_slot: int, to_pot: int) -> bool:
 	if from_pot == to_pot or from_pot < 0 or to_pot < 0 or from_pot >= pots.size() or to_pot >= pots.size():
 		return false
+	if gimmick_at(from_pot, from_slot) == HEAVY:
+		return false
 	return food_at(from_pot, from_slot) != EMPTY and free_slot(to_pot) >= 0
 
 
 ## Moves a skewer into to_pot (into to_slot if that one is free, else its first free slot), then
 ## serves any triple and brings plate rounds up into empty pots. Returns what happened:
-## {"ok": bool, "slot": landing slot, "served": [pot ids served], "refilled": [pot ids refilled],
-##  "points": points scored}.
+## {"ok": bool, "slot": landing slot, "served": [pot ids served], "foods": [food of each served
+##  pot], "refilled": [pot ids refilled], "points": points scored}.
 func move(from_pot: int, from_slot: int, to_pot: int, to_slot: int = -1) -> Dictionary:
-	var out := {"ok": false, "slot": -1, "served": [], "refilled": [], "points": 0}
+	var out := _report()
 	if not can_move(from_pot, from_slot, to_pot):
 		return out
 	if to_slot < 0 or to_slot >= POT_SLOTS or food_at(to_pot, to_slot) != EMPTY:
 		to_slot = free_slot(to_pot)
-	pots[to_pot][to_slot] = pots[from_pot][from_slot]
-	pots[from_pot][from_slot] = EMPTY
+	_shift(Vector2i(from_pot, from_slot), Vector2i(to_pot, to_slot))
 	out["ok"] = true
 	out["slot"] = to_slot
-	if _is_triple(to_pot):
-		pots[to_pot] = [EMPTY, EMPTY, EMPTY]
-		served += 1
-		combo = mini(combo + 1, MAX_COMBO) if _since_serve <= COMBO_WINDOW else 1
-		_since_serve = 0.0
-		var pts := SERVE_POINTS * combo
-		score += pts
-		out["points"] = pts
-		(out["served"] as Array).append(to_pot)
-	for p in [from_pot, to_pot]:
-		if _refill(p):
+	_settle([to_pot, from_pot], out)
+	return out
+
+
+static func _report() -> Dictionary:
+	return {"ok": false, "slot": -1, "served": [], "foods": [], "refilled": [], "points": 0}
+
+
+## Moves a skewer and its gimmick to an empty slot.
+func _shift(from: Vector2i, to: Vector2i) -> void:
+	pots[to.x][to.y] = pots[from.x][from.y]
+	tags[to.x][to.y] = tags[from.x][from.y]
+	pots[from.x][from.y] = EMPTY
+	tags[from.x][from.y] = {}
+
+
+## After skewers moved: serve triples in the touched pots, bring rounds up into empty ones, and
+## pay the clear bonus once the level is done. Adds to the report `out`.
+func _settle(touched: Array, out: Dictionary) -> void:
+	for p in touched:
+		if _is_triple(p) and not (out["served"] as Array).has(p):
+			(out["foods"] as Array).append(food_at(p, 0))
+			pots[p] = [EMPTY, EMPTY, EMPTY]
+			tags[p] = [{}, {}, {}]
+			served += 1
+			combo = mini(combo + 1, MAX_COMBO) if _since_serve <= COMBO_WINDOW else 1
+			_since_serve = 0.0
+			var pts := SERVE_POINTS * combo
+			score += pts
+			out["points"] = int(out["points"]) + pts
+			(out["served"] as Array).append(p)
+	for p in touched:
+		if not (out["refilled"] as Array).has(p) and _refill(p):
 			(out["refilled"] as Array).append(p)
-	if is_cleared():
+	if not _clear_paid and is_cleared():
+		_clear_paid = true
 		var bonus := CLEAR_BONUS + int(ceil(time_left)) * TIME_BONUS_PER_SECOND
 		score += bonus
 		out["points"] = int(out["points"]) + bonus
-	return out
 
 
 func _is_triple(pot: int) -> bool:
@@ -186,13 +308,217 @@ func _refill(pot: int) -> bool:
 	for i in range(round.size()):
 		row[i] = round[i]
 	pots[pot] = row
+	tags[pot] = [{}, {}, {}]
 	if _is_triple(pot):
 		# Very rare: a round that is already a triple. Mix one into a neighbour's plate instead.
 		var q := (pot + 1) % pots.size()
 		var t: int = row[2]
 		row[2] = EMPTY
 		(plates[q] as Array).append([t])
+	for s in range(POT_SLOTS):
+		if food_at(pot, s) != EMPTY:
+			_maybe_tag(pot, s)
 	return true
+
+
+# --- Gimmicks ----------------------------------------------------------------------------------
+
+## A skewer landing on the grill may get a gimmick: more likely on higher levels, and the level's
+## new gimmick turns up more often than the older ones.
+func _maybe_tag(pot: int, slot: int) -> void:
+	var unlocked := gimmicks_unlocked(level)
+	if unlocked == 0 or _rng.randf() >= gimmick_chance(level):
+		return
+	var kind := _rng.randi_range(0, unlocked - 1)
+	var fresh := new_gimmick(level)
+	if fresh >= 0 and _rng.randf() < 0.5:
+		kind = fresh
+	if _allowed(kind, pot, slot):
+		tags[pot][slot] = _make_tag(kind)
+
+
+## Makes sure the level's new gimmick shows up at least twice (once for heavy) in the deal.
+func _show_new_gimmick() -> void:
+	var fresh := new_gimmick(level)
+	if fresh < 0:
+		return
+	var want := 1 if fresh == HEAVY else 2
+	var spots: Array = []
+	for p in range(pots.size()):
+		for s in range(POT_SLOTS):
+			if gimmick_at(p, s) == fresh:
+				want -= 1
+			elif food_at(p, s) != EMPTY:
+				spots.append(Vector2i(p, s))
+	_shuffle(spots, _rng)
+	for at in spots:
+		if want <= 0:
+			break
+		if _allowed(fresh, at.x, at.y):
+			tags[at.x][at.y] = _make_tag(fresh)
+			want -= 1
+
+
+## Whether a gimmick may go on the skewer at (pot, slot). Shy needs a pot below it. Heavy keeps
+## the level solvable: no second heavy in the pot, and no more heavies of a food than that food
+## has triples left (each heavy needs two movable partners).
+func _allowed(kind: int, pot: int, slot: int) -> bool:
+	match kind:
+		SHY:
+			return pot + GRID_COLUMNS < pots.size()
+		HEAVY:
+			var food := food_at(pot, slot)
+			var heavies := 0
+			for p in range(pots.size()):
+				for s in range(POT_SLOTS):
+					if gimmick_at(p, s) == HEAVY and not (p == pot and s == slot):
+						if p == pot:
+							return false
+						if food_at(p, s) == food:
+							heavies += 1
+			return heavies + 1 <= count_food(food) / 3
+	return true
+
+
+func _make_tag(kind: int) -> Dictionary:
+	if kind == HEAVY:
+		return {"kind": HEAVY, "t": 0.0, "t_max": 0.0, "hops": 0}
+	var base: float = GIMMICK_TIME[kind]
+	var t := maxf(base - 0.3 * float(clampi(level - FIRST_GIMMICK_LEVEL - kind, 0, 8)), 4.0)
+	t += _rng.randf_range(-1.0, 1.0)
+	var hops := (1 + clampi((level - FIRST_GIMMICK_LEVEL) / 3, 0, 2)) if kind == JUMP else 0
+	return {"kind": kind, "t": t, "t_max": t, "hops": hops}
+
+
+## How many skewers of a food are left on the grill and the plates.
+func count_food(food: int) -> int:
+	var n := 0
+	for p in range(pots.size()):
+		for s in range(POT_SLOTS):
+			if food_at(p, s) == food:
+				n += 1
+		for round in plates[p]:
+			for f in round:
+				if int(f) == food:
+					n += 1
+	return n
+
+
+## Runs the gimmick countdowns. `frozen` is a skewer the player is holding (its countdown waits
+## and nothing moves it). Returns what fired, in order, each a move report (see move()) plus
+## {"type": "jump" | "shy" | "calm" | "bomb", "pot": the gimmick skewer's pot,
+##  "moves": [[from Vector2i, to Vector2i], ...]}.
+func tick_gimmicks(delta: float, frozen := Vector2i(-1, -1)) -> Array:
+	var events: Array = []
+	var ticking: Array = []
+	for p in range(pots.size()):
+		for s in range(POT_SLOTS):
+			var tag: Dictionary = tags[p][s]
+			if not tag.is_empty() and int(tag["kind"]) != HEAVY and Vector2i(p, s) != frozen:
+				ticking.append([Vector2i(p, s), tag])
+	for item in ticking:
+		var at: Vector2i = item[0]
+		var tag: Dictionary = item[1]
+		if not is_same(tags[at.x][at.y], tag):
+			continue  # Moved or served by an earlier gimmick this frame.
+		tag["t"] = float(tag["t"]) - delta
+		if float(tag["t"]) > 0.0:
+			continue
+		var ev := {}
+		match int(tag["kind"]):
+			JUMP:
+				ev = _fire_jump(at)
+			SHY:
+				ev = _fire_shy(at)
+			BOMB:
+				ev = _fire_bomb(at, frozen)
+		if not ev.is_empty():
+			events.append(ev)
+	return events
+
+
+func _free_slots(except_pot: int) -> Array:
+	var out: Array = []
+	for p in range(pots.size()):
+		if p == except_pot:
+			continue
+		for s in range(POT_SLOTS):
+			if food_at(p, s) == EMPTY:
+				out.append(Vector2i(p, s))
+	return out
+
+
+func _fire_jump(at: Vector2i) -> Dictionary:
+	var tag: Dictionary = tags[at.x][at.y]
+	var spots := _free_slots(at.x)
+	if spots.is_empty():
+		tag["t"] = tag["t_max"]  # Nowhere to go: count down again.
+		return {}
+	var to: Vector2i = spots[_rng.randi_range(0, spots.size() - 1)]
+	_shift(at, to)
+	tag["hops"] = int(tag["hops"]) - 1
+	if int(tag["hops"]) <= 0:
+		tags[to.x][to.y] = {}
+	else:
+		tag["t"] = tag["t_max"]
+	var ev := _report()
+	ev["type"] = "jump"
+	ev["pot"] = at.x
+	ev["moves"] = [[at, to]]
+	_settle([to.x, at.x], ev)
+	return ev
+
+
+func _fire_shy(at: Vector2i) -> Dictionary:
+	var tag: Dictionary = tags[at.x][at.y]
+	var below := at.x + GRID_COLUMNS
+	if below >= pots.size():
+		# Bottom row: nowhere lower to hide, so it calms down.
+		tags[at.x][at.y] = {}
+		var calm := _report()
+		calm["type"] = "calm"
+		calm["pot"] = at.x
+		calm["moves"] = []
+		return calm
+	var to := Vector2i(below, at.y)
+	if food_at(to.x, to.y) != EMPTY:
+		tag["t"] = tag["t_max"]  # The slot below is taken: wait another round.
+		return {}
+	_shift(at, to)
+	if to.x + GRID_COLUMNS >= pots.size():
+		tags[to.x][to.y] = {}
+	else:
+		tag["t"] = tag["t_max"]
+	var ev := _report()
+	ev["type"] = "shy"
+	ev["pot"] = at.x
+	ev["moves"] = [[at, to]]
+	_settle([to.x, at.x], ev)
+	return ev
+
+
+func _fire_bomb(at: Vector2i, frozen: Vector2i) -> Dictionary:
+	tags[at.x][at.y] = {}
+	var ev := _report()
+	ev["type"] = "bomb"
+	ev["pot"] = at.x
+	var moves: Array = []
+	var touched: Array = [at.x]
+	for s in range(POT_SLOTS):
+		var from := Vector2i(at.x, s)
+		if from == at or from == frozen or food_at(at.x, s) == EMPTY or gimmick_at(at.x, s) == HEAVY:
+			continue
+		var spots := _free_slots(at.x)
+		if spots.is_empty():
+			break
+		var to: Vector2i = spots[_rng.randi_range(0, spots.size() - 1)]
+		_shift(from, to)
+		moves.append([from, to])
+		if not touched.has(to.x):
+			touched.append(to.x)
+	ev["moves"] = moves
+	_settle(touched, ev)
+	return ev
 
 
 func is_cleared() -> bool:
@@ -227,7 +553,7 @@ func skewers_left() -> int:
 	return n
 
 
-## Advances the timer. Returns true once time is up.
+## Advances the level timer. Returns true once time is up. (Gimmick countdowns: tick_gimmicks.)
 func tick(delta: float) -> bool:
 	_since_serve += delta
 	if _since_serve > COMBO_WINDOW:

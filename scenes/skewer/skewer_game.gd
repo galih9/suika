@@ -10,13 +10,21 @@ extends Control
 ## again any time.
 ## A forest challenge from Merge Mode (SceneManager.forest_challenge with mode SKEWER) shows its
 ## target under the timer and settles at the end of the run, like the other mini-games.
+## Gimmick skewers (see SkewerPuzzle) wear a round badge on top with their logo and a countdown
+## ring. A level that brings in a new gimmick explains it on a card the first time the player
+## meets it (timer paused), and later just names it.
 ## Everything is built in code; the .tscn is only the root node.
 
 const SKEWERS := preload("res://assets/skewer/skewers.png")
 const POT := preload("res://assets/skewer/grill_pot.png")
 const PLATE := preload("res://assets/skewer/plate.png")
+const GIMMICK_ICONS := preload("res://assets/skewer/gimmicks.png")
+const GIMMICK_ICON := 11.0  # Source px of one logo in gimmicks.png.
+const BADGE := 13.0  # Source px across a badge.
+## Countdown ring colour per gimmick (SkewerPuzzle.GIMMICKS order).
+const GIMMICK_COLORS: Array[Color] = [Color("#4FB84E"), Color("#F0679A"), Color("#E8503A"), Color("#6E7684")]
 
-const COLUMNS := 3
+const COLUMNS := SkewerPuzzle.GRID_COLUMNS
 const POT_SIZE := Vector2(72.0, 62.0)  # Source pixels.
 const PLATE_SIZE := Vector2(72.0, 22.0)
 const SKEWER_SIZE := Vector2(16.0, 56.0)
@@ -70,6 +78,38 @@ var _challenge := {}
 var _challenge_hit := false
 var _tutorial_layer: Control
 var _tutorial_card: PanelContainer
+var _gimmick_layer: Control
+var _gimmick_card: PanelContainer
+var _gimmick_title: Label
+var _gimmick_text: Label
+var _gimmick_pic: HBoxContainer
+var _gimmick_shown := -1  # The gimmick on the card while it's open.
+var _badges := {}  # Vector2i(pot, slot) -> GimmickBadge
+
+
+## The round badge on a gimmick skewer: its logo and, for timed gimmicks, a ring that empties as
+## the countdown runs out (and blinks in the last moments).
+class GimmickBadge extends Control:
+	var kind := 0
+	var fraction := -1.0
+	var px := 3.0
+	var ring := Color.WHITE
+
+	const ICONS := preload("res://assets/skewer/gimmicks.png")
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := size.x * 0.5
+		draw_circle(c, r, Color("#3A1E16"))
+		draw_circle(c, r - px, Color("#FFF6E4"))
+		if fraction >= 0.0:
+			var col := ring
+			if fraction < 0.3 and fmod(float(Time.get_ticks_msec()) / 1000.0, 0.3) < 0.15:
+				col = Color("#FFD84A")
+			draw_arc(c, r - px * 0.5, -PI * 0.5, -PI * 0.5 + TAU * fraction, 32, col, px * 1.4)
+		var icon := 11.0 * px * 0.82
+		var src := Rect2(float(kind) * 11.0, 0.0, 11.0, 11.0)
+		draw_texture_rect_region(ICONS, Rect2(c - Vector2(icon, icon) * 0.5, Vector2(icon, icon)), src)
 
 
 func _ready() -> void:
@@ -124,6 +164,13 @@ func _start_level(lvl: int, seed_value: int = 0) -> void:
 	_level_label.text = Loc.t("skewer.level", [lvl])
 	_build_pots()
 	_layout()
+	var fresh := SkewerPuzzle.new_gimmick(lvl)
+	if fresh >= 0:
+		if SaveManager.is_skewer_gimmick_seen(fresh) or is_tutorial_open():
+			var key: String = SkewerPuzzle.GIMMICKS[fresh]
+			_float_text(Loc.t("skewer.new_named", [Loc.t("skewer.g_" + key)]), get_viewport_rect().size * 0.5, 40, GIMMICK_COLORS[fresh], 0.3, 1.6)
+		else:
+			open_gimmick_card(fresh)
 	# Pots drop in one after another.
 	for i in range(_pot_nodes.size()):
 		var pot := _pot_nodes[i]
@@ -134,9 +181,15 @@ func _start_level(lvl: int, seed_value: int = 0) -> void:
 
 
 func _process(delta: float) -> void:
-	if _playing and not _over and not is_tutorial_open():
+	if _playing and not _over and not is_paused():
 		if puzzle.tick(delta):
 			_end_run("skewer.time_up")
+		else:
+			var frozen := Vector2i(int(_held["pot"]), int(_held["slot"])) if not _held.is_empty() else Vector2i(-1, -1)
+			var events := puzzle.tick_gimmicks(delta, frozen)
+			if not events.is_empty():
+				_play_gimmick_events(events)
+	_refresh_badges()
 	_refresh_timer()
 	if absf(_displayed_score - float(puzzle.score)) > 0.5:
 		_displayed_score = lerpf(_displayed_score, float(puzzle.score), minf(delta * 10.0, 1.0))
@@ -212,6 +265,7 @@ func _build_ui() -> void:
 
 	_build_over_card()
 	_build_tutorial()
+	_build_gimmick_card()
 
 
 ## The how-to card: three steps, each with a little picture made from the game's own art.
@@ -321,6 +375,92 @@ func close_tutorial() -> void:
 
 func is_tutorial_open() -> bool:
 	return _tutorial_layer != null and _tutorial_layer.visible
+
+
+## The timer (and the gimmick countdowns) wait while a how-to card is open.
+func is_paused() -> bool:
+	return is_tutorial_open() or is_gimmick_card_open()
+
+
+## The card that introduces a new gimmick: a skewer wearing its badge, its name and what it does.
+func _build_gimmick_card() -> void:
+	_gimmick_layer = Control.new()
+	_gimmick_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gimmick_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_gimmick_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.06, 0.04, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gimmick_layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gimmick_layer.add_child(center)
+	_gimmick_card = PanelContainer.new()
+	_gimmick_card.custom_minimum_size = Vector2(580.0, 0.0)
+	_gimmick_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, 28, 24, 9))
+	center.add_child(_gimmick_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 16)
+	_gimmick_card.add_child(col)
+	var head := UITheme.make_label(Loc.t("skewer.new_gimmick"), 28, UITheme.ORANGE_SHADOW, true)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(head)
+	_gimmick_title = UITheme.make_label("", 42, Color.WHITE, true, 14, UITheme.ORANGE_SHADOW)
+	_gimmick_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_gimmick_title)
+	var pic_holder := CenterContainer.new()
+	col.add_child(pic_holder)
+	_gimmick_pic = HBoxContainer.new()
+	_gimmick_pic.add_theme_constant_override("separation", 10)
+	pic_holder.add_child(_gimmick_pic)
+	_gimmick_text = UITheme.make_label("", 28, UITheme.TEXT_DARK, true)
+	_gimmick_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gimmick_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gimmick_text.custom_minimum_size = Vector2(500.0, 0.0)
+	col.add_child(_gimmick_text)
+	var ok := Button.new()
+	ok.custom_minimum_size = Vector2(0.0, 90.0)
+	UITheme.style_primary_button(ok)
+	UITheme.set_button_content(ok, "play", Loc.t("skewer.tut_ok"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
+	ok.pressed.connect(close_gimmick_card)
+	col.add_child(ok)
+	_gimmick_layer.visible = false
+
+
+func open_gimmick_card(kind: int) -> void:
+	_drop_back()
+	_gimmick_shown = kind
+	var key: String = SkewerPuzzle.GIMMICKS[kind]
+	_gimmick_title.text = Loc.t("skewer.g_" + key)
+	_gimmick_text.text = Loc.t("skewer.g_%s_desc" % key)
+	for c in _gimmick_pic.get_children():
+		c.queue_free()
+	for food in [2, 4]:
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(16.0, 62.0) * 3.0
+		var sk := _make_skewer(food, 3.0)
+		sk.position = Vector2(0.0, 6.0 * 3.0)
+		holder.add_child(sk)
+		var badge := _make_badge(kind, 3.0)
+		badge.fraction = 0.7 if kind != SkewerPuzzle.HEAVY else -1.0
+		sk.add_child(badge)
+		_gimmick_pic.add_child(holder)
+	_gimmick_layer.visible = true
+	_gimmick_card.pivot_offset = _gimmick_card.size * 0.5
+	_gimmick_card.scale = Vector2(0.8, 0.8)
+	_gimmick_card.create_tween().tween_property(_gimmick_card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func close_gimmick_card() -> void:
+	AudioManager.play_click()
+	_gimmick_layer.visible = false
+	if _gimmick_shown >= 0:
+		SaveManager.mark_skewer_gimmick_seen(_gimmick_shown)
+	_gimmick_shown = -1
+
+
+func is_gimmick_card_open() -> bool:
+	return _gimmick_layer != null and _gimmick_layer.visible
 
 
 func _on_help_pressed() -> void:
@@ -433,10 +573,9 @@ func _layout() -> void:
 	for p in range(count):
 		var r := p / COLUMNS
 		var c := p % COLUMNS
-		# The last row is centred when it isn't full.
-		var in_row := mini(COLUMNS, count - r * COLUMNS)
-		var row_shift := float(COLUMNS - in_row) * (cell.x + CELL_GAP.x) * 0.5
-		_cell_origin.append(Vector2(row_shift + float(c) * (cell.x + CELL_GAP.x), float(r) * (cell.y + CELL_GAP.y)) * _px)
+		# Rows fill from the left, so the pot below another is always COLUMNS further on (shy
+		# skewers drop into it).
+		_cell_origin.append(Vector2(float(c) * (cell.x + CELL_GAP.x), float(r) * (cell.y + CELL_GAP.y)) * _px)
 	for p in range(_pot_nodes.size()):
 		_pot_nodes[p].position = _cell_origin[p]
 		_pot_nodes[p].size = POT_SIZE * _px
@@ -467,22 +606,65 @@ func slot_position(pot: int, slot: int) -> Vector2:
 
 ## Redraws every skewer on the grill and the trays from the puzzle state.
 func _refresh_skewers() -> void:
-	# A lifted skewer's node is about to go: put it down first.
-	_held = {}
-	_dragging = false
-	for n in _skewer_nodes.values():
-		(n as Node).queue_free()
+	# A skewer the player is holding stays in their hand if it's still there (a gimmick elsewhere
+	# can redraw the grill mid-drag); otherwise it's put down.
+	var keep: TextureRect = null
+	var keep_at := Vector2i(-1, -1)
+	if not _held.is_empty() and is_instance_valid(_held["node"]):
+		keep_at = Vector2i(int(_held["pot"]), int(_held["slot"]))
+		if puzzle.food_at(keep_at.x, keep_at.y) == int(_held.get("food", -2)):
+			keep = _held["node"]
+	if keep == null:
+		_held = {}
+		_dragging = false
+	for at in _skewer_nodes:
+		if _skewer_nodes[at] != keep:
+			(_skewer_nodes[at] as Node).queue_free()
 	_skewer_nodes.clear()
+	_badges.clear()
 	for p in range(puzzle.pots.size()):
 		for s in range(SkewerPuzzle.POT_SLOTS):
 			var food := puzzle.food_at(p, s)
 			if food == SkewerPuzzle.EMPTY:
 				continue
-			var node := _make_skewer(food, _px)
-			node.position = slot_position(p, s)
-			_board.add_child(node)
+			var node: TextureRect = keep
+			if Vector2i(p, s) != keep_at or keep == null:
+				node = _make_skewer(food, _px)
+				node.position = slot_position(p, s)
+				_board.add_child(node)
+			else:
+				for c in node.get_children():
+					c.queue_free()
 			_skewer_nodes[Vector2i(p, s)] = node
+			var kind := puzzle.gimmick_at(p, s)
+			if kind >= 0:
+				var badge := _make_badge(kind, _px)
+				node.add_child(badge)
+				_badges[Vector2i(p, s)] = badge
 		_refresh_plate(p)
+	_refresh_badges()
+
+
+## A badge for a skewer drawn at `scale_px` screen px per source px, sat on its top end.
+func _make_badge(kind: int, scale_px: float) -> GimmickBadge:
+	# Never smaller than this, so the logo still reads on a crowded grill.
+	var bp := maxf(scale_px, 2.6)
+	var b := GimmickBadge.new()
+	b.kind = kind
+	b.px = bp
+	b.ring = GIMMICK_COLORS[kind]
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.size = Vector2(BADGE, BADGE) * bp
+	b.position = Vector2(SKEWER_SIZE.x * scale_px - b.size.x, -10.0 * bp) * 0.5
+	return b
+
+
+func _refresh_badges() -> void:
+	for at in _badges:
+		var b: GimmickBadge = _badges[at]
+		if is_instance_valid(b):
+			b.fraction = puzzle.gimmick_fraction(at.x, at.y)
+			b.queue_redraw()
 
 
 ## A tray: the plate art, the next round of skewers standing small on it, and how many more
@@ -553,7 +735,7 @@ func slot_at(pot: int, point: Vector2) -> int:
 
 
 func _on_board_input(event: InputEvent) -> void:
-	if not _playing or _over or is_tutorial_open():
+	if not _playing or _over or is_paused():
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var e := event as InputEventMouseButton
@@ -623,7 +805,13 @@ func _pick(pot: int, slot: int, point: Vector2) -> void:
 	var node: TextureRect = _skewer_nodes.get(Vector2i(pot, slot))
 	if node == null:
 		return
-	_held = {"pot": pot, "slot": slot, "node": node, "grab": point - node.position}
+	if puzzle.gimmick_at(pot, slot) == SkewerPuzzle.HEAVY:
+		# Too heavy to lift: it only budges a little.
+		AudioManager.play_concrete_crush()
+		_shake_node(node)
+		_hint_fade()
+		return
+	_held = {"pot": pot, "slot": slot, "node": node, "grab": point - node.position, "food": puzzle.food_at(pot, slot)}
 	node.z_index = 10
 	node.create_tween().tween_property(node, "scale", Vector2(1.08, 1.08), 0.08)
 	node.position = slot_position(pot, slot) - Vector2(0.0, 6.0 * _px)
@@ -665,7 +853,6 @@ func try_move(from_pot: int, from_slot: int, to_pot: int, to_slot: int) -> Dicti
 	var held_node: TextureRect = null
 	if not _held.is_empty() and is_instance_valid(_held["node"]):
 		held_node = _held["node"]
-	var food := puzzle.food_at(from_pot, from_slot) if from_pot >= 0 and from_pot < puzzle.pots.size() else SkewerPuzzle.EMPTY
 	var res := puzzle.move(from_pot, from_slot, to_pot, to_slot)
 	if not bool(res["ok"]):
 		_drop_back()
@@ -679,8 +866,8 @@ func try_move(from_pot: int, from_slot: int, to_pot: int, to_slot: int) -> Dicti
 	var from_at := held_node.position if held_node != null else slot_position(from_pot, from_slot)
 	AudioManager.play_drop()
 	var served: Array = res["served"]
-	if not served.is_empty():
-		_serve_effect(int(served[0]), food, int(res["points"]))
+	for i in range(served.size()):
+		_serve_effect(int(served[i]), int(res["foods"][i]), int(res["points"]) if i == 0 else 0)
 	_refresh_skewers()
 	# Slide the moved skewer in from where it was dropped.
 	if served.is_empty():
@@ -690,11 +877,74 @@ func try_move(from_pot: int, from_slot: int, to_pot: int, to_slot: int) -> Dicti
 			node.create_tween().tween_property(node, "position", landed_at, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	for p in res["refilled"]:
 		_refill_effect(int(p))
+	_check_board()
+	return res
+
+
+## After any change: the level is cleared, or the grill is jammed.
+func _check_board() -> void:
+	if not _playing or _over:
+		return
 	if puzzle.is_cleared():
 		_level_cleared()
 	elif puzzle.is_stuck():
 		_end_run("skewer.stuck")
-	return res
+
+
+## Gimmicks went off: redraw the grill, then send each moved skewer on its way from where it was
+## (a hop for jumping skewers, a drop for shy ones, a blast for bombs), and play any serve.
+func _play_gimmick_events(events: Array) -> void:
+	var origin := _board.position
+	for ev in events:
+		var kind: String = ev["type"]
+		var pot := int(ev["pot"])
+		var pot_mid := origin + _cell_origin[pot] + POT_SIZE * _px * 0.5
+		if kind == "bomb":
+			var burst := PixelBurst.new()
+			burst.color = UITheme.DANGER_RED
+			burst.count = 26
+			burst.position = pot_mid
+			_fx.add_child(burst)
+			_shake_node(_pot_nodes[pot])
+			AudioManager.play_bomb_explode()
+			_float_text(Loc.t("skewer.boom"), pot_mid, 40, UITheme.DANGER_RED)
+		elif kind == "jump":
+			AudioManager.play_charged_bounce()
+		elif kind == "shy":
+			AudioManager.play_whoosh()
+	_refresh_skewers()
+	for ev in events:
+		var kind: String = ev["type"]
+		for mv in ev["moves"]:
+			var from: Vector2i = mv[0]
+			var to: Vector2i = mv[1]
+			var node: TextureRect = _skewer_nodes.get(to)
+			if node == null:
+				continue  # Served on landing.
+			var end := node.position
+			node.position = slot_position(from.x, from.y)
+			var tw := node.create_tween()
+			match kind:
+				"jump":
+					var top := Vector2((node.position.x + end.x) * 0.5, minf(node.position.y, end.y) - 30.0 * _px)
+					tw.tween_property(node, "position", top, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+					tw.tween_property(node, "position", end, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				"shy":
+					node.modulate.a = 0.4
+					tw.set_parallel(true)
+					tw.tween_property(node, "position", end, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+					tw.tween_property(node, "modulate:a", 1.0, 0.35)
+				_:
+					node.rotation = randf_range(-0.6, 0.6)
+					tw.set_parallel(true)
+					tw.tween_property(node, "position", end, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+					tw.tween_property(node, "rotation", 0.0, 0.4)
+		var served: Array = ev["served"]
+		for i in range(served.size()):
+			_serve_effect(int(served[i]), int(ev["foods"][i]), int(ev["points"]) if i == 0 else 0)
+		for p in ev["refilled"]:
+			_refill_effect(int(p))
+	_check_board()
 
 
 ## Three skewers lift off the pot, flash and fly up, with sparkles and the points.
@@ -715,7 +965,8 @@ func _serve_effect(pot: int, food: int, points: int) -> void:
 	burst.count = 14 + puzzle.combo * 3
 	burst.position = mid
 	_fx.add_child(burst)
-	_float_text("+%d" % points, mid - Vector2(0.0, 40.0), 44, UITheme.GOLD)
+	if points > 0:
+		_float_text("+%d" % points, mid - Vector2(0.0, 40.0), 44, UITheme.GOLD)
 	if puzzle.combo >= 2:
 		_float_text(Loc.t("skewer.combo", [puzzle.combo]), mid + Vector2(0.0, 10.0), 32, UITheme.PINK, 0.1)
 	AudioManager.play_merge(clampi(puzzle.combo + 2, 0, 10))

@@ -72,6 +72,7 @@ func _init() -> void:
 	_save(sheet, "skewers.png")
 	_save(_grill_pot(), "grill_pot.png")
 	_save(_plate(), "plate.png")
+	_save(_gimmick_icons(), "gimmicks.png")
 	print("Skewer assets written to ", OUT_DIR)
 	quit()
 
@@ -572,4 +573,83 @@ func _plate() -> Image:
 	for x in range(6, w - 6):
 		img.set_pixel(x, h - 4, front.lightened(0.15))
 	_outline(img, 0.55)
+	return img
+
+
+# --- Gimmick badges ----------------------------------------------------------------------------
+
+## Little 11x11 logos for Skewer Sizzle's gimmick skewers, side by side in SkewerPuzzle.GIMMICKS
+## order: jumping (a green arrow on a spring), shy (a blushing face), bomb, heavy (an iron
+## weight). The game draws them in a round badge with the countdown ring.
+const GIMMICK_ICON := 11
+const GIMMICK_MAPS := [
+	[
+		".....o.....",
+		"....oGo....",
+		"...oLGGo...",
+		"..oLGGGGo..",
+		".oLGGGGGGo.",
+		".ooooGGooo.",
+		"....oGGo...",
+		"...ooooooo.",
+		"..o......o.",
+		"...ooooooo.",
+		"..o......o.",
+	],
+	[
+		"...ooooo...",
+		".ooFFFFFoo.",
+		".oFFFFFFFo.",
+		"oFFoFFFoFFo",
+		"oFoFoFoFoFo",
+		"oFFFFFFFFFo",
+		"oFRRFFFRRFo",
+		"oFFFFoFFFFo",
+		".oFFFFFFFo.",
+		".ooFFFFFoo.",
+		"...ooooo...",
+	],
+	[
+		"........Y..",
+		".......YoY.",
+		"......o.Y..",
+		"....oooo...",
+		"..ooBBBBo..",
+		".oBWBBBBBo.",
+		".oBWBBBBBo.",
+		".oBBBBBBBo.",
+		".oBBBBBBBo.",
+		"..oBBBBBo..",
+		"...ooooo...",
+	],
+	[
+		"...ooooo...",
+		"..oo...oo..",
+		"..o.....o..",
+		".ooooooooo.",
+		".oSHSSSSSo.",
+		"oSHSSSSSSSo",
+		"oSHSSSSSSSo",
+		"oSSSSSSSSSo",
+		"oSSSSSSSDSo",
+		"oDDDDDDDDDo",
+		"ooooooooooo",
+	],
+]
+
+
+func _gimmick_icons() -> Image:
+	var pal := {
+		"o": INK, "G": Color("#5BC85A"), "L": Color("#B8F08A"), "F": Color("#FFE3B0"),
+		"R": Color("#FF7E9A"), "B": Color("#3B3F4A"), "W": Color("#9AA0AE"), "Y": Color("#FFC83A"),
+		"S": Color("#8A919E"), "D": Color("#5B616C"), "H": Color("#C3C8D2"),
+	}
+	var img := _blank(GIMMICK_ICON * GIMMICK_MAPS.size(), GIMMICK_ICON)
+	for i in range(GIMMICK_MAPS.size()):
+		var rows: Array = GIMMICK_MAPS[i]
+		for y in range(rows.size()):
+			var row: String = rows[y]
+			for x in range(row.length()):
+				if pal.has(row[x]):
+					img.set_pixel(i * GIMMICK_ICON + x, y, pal[row[x]])
 	return img

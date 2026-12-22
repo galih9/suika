@@ -36,6 +36,7 @@ const KEY_SKIN := "skin"
 const KEY_HIDE_FRENZY_INTRO := "hide_frenzy_intro"
 const KEY_HIDE_SLASH_INTRO := "hide_slash_intro"
 const KEY_SKEWER_TUTORIAL_SEEN := "skewer_tutorial_seen"
+const KEY_SKEWER_GIMMICKS_SEEN := "skewer_gimmicks_seen"
 const KEY_JUMBLE_TUTORIAL_SEEN := "jumble_tutorial_seen"
 const SECTION_COLLECTION := "collection"
 const KEY_DISCOVERED := "discovered_mask"
@@ -75,6 +76,7 @@ var _unlocked_skins: Array[String] = [SkinCatalog.DEFAULT_SKIN_ID]
 var _hide_frenzy_intro: bool = false
 var _hide_slash_intro: bool = false
 var _skewer_tutorial_seen: bool = false
+var _skewer_gimmicks_seen: int = 0  # Bit per SkewerPuzzle gimmick whose card was shown.
 var _jumble_tutorial_seen: bool = false
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
@@ -110,6 +112,7 @@ func _load() -> void:
 		_hide_frenzy_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, false))
 		_hide_slash_intro = bool(_config.get_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, false))
 		_skewer_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_SKEWER_TUTORIAL_SEEN, false))
+		_skewer_gimmicks_seen = int(_config.get_value(SECTION_SETTINGS, KEY_SKEWER_GIMMICKS_SEEN, 0))
 		_jumble_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_JUMBLE_TUTORIAL_SEEN, false))
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
 		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
@@ -141,6 +144,7 @@ func _load() -> void:
 		_hide_frenzy_intro = false
 		_hide_slash_intro = false
 		_skewer_tutorial_seen = false
+		_skewer_gimmicks_seen = 0
 		_jumble_tutorial_seen = false
 		_cash = 0
 		_merge_items = {}
@@ -180,6 +184,7 @@ func _save() -> void:
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_FRENZY_INTRO, _hide_frenzy_intro)
 	_config.set_value(SECTION_SETTINGS, KEY_HIDE_SLASH_INTRO, _hide_slash_intro)
 	_config.set_value(SECTION_SETTINGS, KEY_SKEWER_TUTORIAL_SEEN, _skewer_tutorial_seen)
+	_config.set_value(SECTION_SETTINGS, KEY_SKEWER_GIMMICKS_SEEN, _skewer_gimmicks_seen)
 	_config.set_value(SECTION_SETTINGS, KEY_JUMBLE_TUTORIAL_SEEN, _jumble_tutorial_seen)
 	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
@@ -229,6 +234,7 @@ func reset_progress() -> void:
 	_hide_frenzy_intro = false
 	_hide_slash_intro = false
 	_skewer_tutorial_seen = false
+	_skewer_gimmicks_seen = 0
 	_jumble_tutorial_seen = false
 	_cash = 0
 	_merge_items = {}
@@ -317,6 +323,28 @@ func set_skewer_tutorial_seen(seen: bool) -> void:
 	if _skewer_tutorial_seen == seen:
 		return
 	_skewer_tutorial_seen = seen
+	_save()
+
+
+## Whether Skewer Sizzle has shown the card for gimmick `kind` (SkewerPuzzle.GIMMICKS index).
+func is_skewer_gimmick_seen(kind: int) -> bool:
+	return (_skewer_gimmicks_seen >> kind) & 1 == 1
+
+
+func mark_skewer_gimmick_seen(kind: int) -> void:
+	if is_skewer_gimmick_seen(kind):
+		return
+	_skewer_gimmicks_seen |= 1 << kind
+	_save()
+
+
+## Tests: read or restore which gimmick cards were shown.
+func get_skewer_gimmicks_seen() -> int:
+	return _skewer_gimmicks_seen
+
+
+func set_skewer_gimmicks_seen(mask: int) -> void:
+	_skewer_gimmicks_seen = mask
 	_save()
 
 
