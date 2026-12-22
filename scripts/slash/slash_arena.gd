@@ -3,7 +3,8 @@ extends Node2D
 
 ## Self-contained Fruit Ninja-style gameplay arena for Slash Mode.
 ## Throws the catalog's biggest fruits and occasional bombs into a clear sky,
-## slices fruits along the swipe angle via `fruit_slice.gdshader`, spawns juice
+## slices fruits along the swipe angle via `fruit_slice.gdshader` (the pieces can be
+## sliced again just for fun, only the first cut scores), spawns juice
 ## splatters & bursts, tracks multi-slice combos, and manages 3 hearts.
 
 signal score_changed(new_score: int, new_best: int, delta_points: int)
@@ -26,6 +27,17 @@ const BOMB_RADIUS := 48.0
 const GRAVITY := 1280.0
 const COMBO_WINDOW := 0.22
 const MIN_WHOOSH_DIST := 16.0
+
+## Must match MAX_CUTS in fruit_slice.gdshader.
+const MAX_CUTS := 5
+## Extra cuts stop while this many pieces are flying, to stay smooth on phones.
+const MAX_PIECES := 48
+## Pieces with a smaller area than this (in screen pixels) can't be cut again.
+const MIN_RECUT_AREA := 2400.0
+## A fresh piece ignores the blade this long, so the swipe that made it doesn't shred it.
+const RECUT_DELAY := 0.1
+## Swipes this close to a piece's middle always count, so small pieces aren't fiddly to hit.
+const RECUT_TOUCH_RADIUS := 18.0
 
 const CLASSIC_FLESH_COLORS := {
 	10: Color("#FFD39E"), # Peach
@@ -58,6 +70,15 @@ class SlicedHalf:
 	var rot: float = 0.0
 	var ang_vel: float = 0.0
 	var flash_time: float = 0.12
+	## Outline in texels from the fruit's centre, already clipped by every cut.
+	var outline: PackedVector2Array
+	## Middle of the outline in texels. `pos` is where it sits in the arena.
+	var centroid: Vector2
+	## Screen-pixel area of the outline.
+	var area: float = 0.0
+	## Each cut keeps the side where dot(texel, (x, y)) >= z.
+	var cuts := PackedVector3Array()
+	var born: float = 0.0
 
 
 var score: int = 0
@@ -461,13 +482,15 @@ func _end_stroke() -> void:
 
 
 ## Tests segment [p0, p1] against all active fruits and bombs, slicing every hit item.
+## Pieces of earlier fruits are sliced too, but never touch the score, combo or run stats.
 func apply_slash_segment(p0: Vector2, p1: Vector2) -> Dictionary:
 	var fruits_hit := 0
 	var bombs_hit := 0
 	if is_game_over or (p1 - p0).length_squared() < 0.25:
-		return {"fruits_hit": 0, "bombs_hit": 0}
+		return {"fruits_hit": 0, "bombs_hit": 0, "pieces_hit": 0}
 
 	var swipe_dir := (p1 - p0).normalized()
+	var pieces_hit := _slash_pieces(p0, p1, swipe_dir)
 	for i in range(_items.size() - 1, -1, -1):
 		if is_game_over:
 			break
@@ -484,7 +507,9 @@ func apply_slash_segment(p0: Vector2, p1: Vector2) -> Dictionary:
 				fruits_hit += 1
 				_handle_fruit_slash(item, closest, swipe_dir)
 			_items.remove_at(i)
-	return {"fruits_hit": fruits_hit, "bombs_hit": bombs_hit}
+	if pieces_hit > 0 and fruits_hit == 0 and bombs_hit == 0:
+		AudioManager.play_slice()
+	return {"fruits_hit": fruits_hit, "bombs_hit": bombs_hit, "pieces_hit": pieces_hit}
 
 
 func _handle_fruit_slash(item: ThrownItem, hit_point: Vector2, swipe_dir: Vector2) -> void:
@@ -492,47 +517,21 @@ func _handle_fruit_slash(item: ThrownItem, hit_point: Vector2, swipe_dir: Vector
 	var palette := FruitRegistry.textures.get_palette(item.level)
 	var primary := FruitRegistry.textures.get_primary_color(item.level)
 	var flesh := get_flesh_color(item.level)
-	var region_uv := compute_region_uv(tex)
 
-	var local_angle := swipe_dir.angle() - item.rot
-	var local_hit := (hit_point - item.pos).rotated(-item.rot)
-	var local_normal := Vector2(-sin(local_angle), cos(local_angle))
-	var sprite_diam := maxf(item.radius * 2.0, 1.0)
-	var cut_offset := clampf(local_hit.dot(local_normal) / sprite_diam, -0.22, 0.22)
-	var world_normal := local_normal.rotated(item.rot)
+	var local_normal := swipe_dir.orthogonal().rotated(-item.rot) * -1.0
+	var local_hit := (hit_point - item.pos).rotated(-item.rot) / FRUIT_PIXEL_SCALE
+	var texel_radius := item.radius / FRUIT_PIXEL_SCALE
+	var max_offset := texel_radius * 0.44
+	var cut_offset := clampf(local_hit.dot(local_normal), -max_offset, max_offset)
 
-	for side in [1.0, -1.0]:
-		var half_sprite := Sprite2D.new()
-		half_sprite.centered = true
-		half_sprite.texture = tex
-		half_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		half_sprite.scale = Vector2(FRUIT_PIXEL_SCALE, FRUIT_PIXEL_SCALE)
-		half_sprite.position = item.pos
-		half_sprite.rotation = item.rot
-
-		var mat: ShaderMaterial = null
-		if _slice_shader != null:
-			mat = ShaderMaterial.new()
-			mat.shader = _slice_shader
-			mat.set_shader_parameter("region_uv", region_uv)
-			mat.set_shader_parameter("cut_angle", local_angle)
-			mat.set_shader_parameter("cut_offset", cut_offset)
-			mat.set_shader_parameter("half_side", side)
-			mat.set_shader_parameter("flesh_color", flesh)
-			mat.set_shader_parameter("edge_texels", 2.0)
-			mat.set_shader_parameter("hit_flash", 1.0)
-			half_sprite.material = mat
-		_halves_layer.add_child(half_sprite)
-
-		var half := SlicedHalf.new()
-		half.sprite = half_sprite
-		half.mat = mat
-		half.level = item.level
-		half.pos = item.pos
-		half.vel = item.vel * 0.72 + world_normal * (side * _rng.randf_range(175.0, 235.0)) + Vector2(0.0, -110.0)
-		half.rot = item.rot
-		half.ang_vel = item.ang_vel + side * _rng.randf_range(3.2, 5.6)
-		_halves.append(half)
+	var circle := PackedVector2Array()
+	for i in range(20):
+		circle.append(Vector2.from_angle(TAU * float(i) / 20.0) * texel_radius)
+	for side: float in [1.0, -1.0]:
+		var cut := Vector3(local_normal.x, local_normal.y, cut_offset) * side
+		var vel := item.vel * 0.72 + local_normal.rotated(item.rot) * (side * _rng.randf_range(175.0, 235.0)) + Vector2(0.0, -110.0)
+		var spin := item.ang_vel + side * _rng.randf_range(3.2, 5.6)
+		_spawn_piece(item.level, item.pos, item.rot, clip_outline(circle, cut), PackedVector3Array([cut]), vel, spin)
 
 	if is_instance_valid(item.sprite):
 		item.sprite.queue_free()
@@ -553,6 +552,130 @@ func _handle_fruit_slash(item: ThrownItem, hit_point: Vector2, swipe_dir: Vector
 	var pts := 10 + (item.level - 10) * 5
 	_add_score(pts)
 	fruit_slashed.emit(item.level, item.pos, swipe_dir, pts, _combo_count)
+
+
+## Cuts every piece the blade crosses in two. Returns how many were cut.
+func _slash_pieces(p0: Vector2, p1: Vector2, swipe_dir: Vector2) -> int:
+	var hit := 0
+	for i in range(_halves.size() - 1, -1, -1):
+		if _halves.size() >= MAX_PIECES:
+			break
+		var piece := _halves[i]
+		if _clock - piece.born < RECUT_DELAY or piece.area < MIN_RECUT_AREA or piece.cuts.size() >= MAX_CUTS:
+			continue
+		var a := _to_piece_texels(piece, p0)
+		var b := _to_piece_texels(piece, p1)
+		var near_middle := Geometry2D.get_closest_point_to_segment(piece.pos, p0, p1).distance_to(piece.pos) <= RECUT_TOUCH_RADIUS
+		if not near_middle and Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([a, b]), piece.outline).is_empty():
+			continue
+		_recut_piece(piece, a, swipe_dir)
+		_halves.remove_at(i)
+		hit += 1
+	return hit
+
+
+func _recut_piece(piece: SlicedHalf, blade_texel: Vector2, swipe_dir: Vector2) -> void:
+	var normal := swipe_dir.orthogonal().rotated(-piece.rot) * -1.0
+	var cut := Vector3(normal.x, normal.y, blade_texel.dot(normal))
+	# A graze would leave a sliver, so cut through the middle instead.
+	var share := outline_area(clip_outline(piece.outline, cut)) / outline_area(piece.outline)
+	if share < 0.25 or share > 0.75:
+		cut.z = piece.centroid.dot(normal)
+
+	var origin := piece.pos - (piece.centroid * FRUIT_PIXEL_SCALE).rotated(piece.rot)
+	for side: float in [1.0, -1.0]:
+		var cuts := piece.cuts.duplicate()
+		cuts.append(cut * side)
+		# A little hop keeps the pieces in the air for another go.
+		var vel := Vector2(piece.vel.x * 0.7, piece.vel.y * 0.4 - 190.0)
+		vel += normal.rotated(piece.rot) * (side * _rng.randf_range(130.0, 190.0))
+		var spin := piece.ang_vel * 0.6 + side * _rng.randf_range(2.4, 4.8)
+		_spawn_piece(piece.level, origin, piece.rot, clip_outline(piece.outline, cut * side), cuts, vel, spin)
+
+	var size := sqrt(piece.area)
+	_effects.spawn_property_splash(piece.pos, size * 0.5, FruitRegistry.textures.get_primary_color(piece.level))
+	_blade.add_cut_flash(piece.pos, swipe_dir.angle(), size * 1.6, get_flesh_color(piece.level))
+	if is_instance_valid(piece.sprite):
+		piece.sprite.queue_free()
+
+
+## Adds one flying piece of a fruit whose centre is at `origin`. It spins around its own middle.
+func _spawn_piece(level: int, origin: Vector2, rot: float, outline: PackedVector2Array, cuts: PackedVector3Array, vel: Vector2, spin: float) -> void:
+	var tex := FruitRegistry.textures.get_texture(level)
+	var piece := SlicedHalf.new()
+	piece.level = level
+	piece.outline = outline
+	piece.cuts = cuts
+	piece.centroid = outline_centroid(outline)
+	piece.area = outline_area(outline) * FRUIT_PIXEL_SCALE * FRUIT_PIXEL_SCALE
+	piece.pos = origin + (piece.centroid * FRUIT_PIXEL_SCALE).rotated(rot)
+	piece.vel = vel
+	piece.rot = rot
+	piece.ang_vel = spin
+	piece.born = _clock
+
+	var spr := Sprite2D.new()
+	spr.centered = true
+	spr.offset = -piece.centroid
+	spr.texture = tex
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.scale = Vector2(FRUIT_PIXEL_SCALE, FRUIT_PIXEL_SCALE)
+	spr.position = piece.pos
+	spr.rotation = rot
+	piece.sprite = spr
+
+	if _slice_shader != null:
+		var mat := ShaderMaterial.new()
+		mat.shader = _slice_shader
+		mat.set_shader_parameter("region_uv", compute_region_uv(tex))
+		mat.set_shader_parameter("cuts", cuts)
+		mat.set_shader_parameter("cut_count", cuts.size())
+		mat.set_shader_parameter("flesh_color", get_flesh_color(level))
+		mat.set_shader_parameter("edge_texels", 2.0)
+		mat.set_shader_parameter("hit_flash", 1.0)
+		spr.material = mat
+		piece.mat = mat
+	_halves_layer.add_child(spr)
+	_halves.append(piece)
+
+
+func _to_piece_texels(piece: SlicedHalf, point: Vector2) -> Vector2:
+	return (point - piece.pos).rotated(-piece.rot) / FRUIT_PIXEL_SCALE + piece.centroid
+
+
+## Keeps the part of a convex outline where dot(point, (cut.x, cut.y)) >= cut.z.
+static func clip_outline(outline: PackedVector2Array, cut: Vector3) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var normal := Vector2(cut.x, cut.y)
+	for i in range(outline.size()):
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var da := a.dot(normal) - cut.z
+		var db := b.dot(normal) - cut.z
+		if da >= 0.0:
+			out.append(a)
+		if (da >= 0.0) != (db >= 0.0):
+			out.append(a.lerp(b, da / (da - db)))
+	return out
+
+
+static func outline_area(outline: PackedVector2Array) -> float:
+	var twice := 0.0
+	for i in range(outline.size()):
+		twice += outline[i].cross(outline[(i + 1) % outline.size()])
+	return absf(twice) * 0.5
+
+
+static func outline_centroid(outline: PackedVector2Array) -> Vector2:
+	var twice := 0.0
+	var sum := Vector2.ZERO
+	for i in range(outline.size()):
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var c := a.cross(b)
+		twice += c
+		sum += (a + b) * c
+	return sum / (3.0 * twice) if absf(twice) > 0.001 else Vector2.ZERO
 
 
 func _flush_combo() -> void:
