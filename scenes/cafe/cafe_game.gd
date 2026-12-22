@@ -17,12 +17,17 @@ const INGREDIENTS := preload("res://assets/cafe/ingredients.png")
 const DISHES := preload("res://assets/cafe/dishes.png")
 const WALL := preload("res://assets/cafe/wall.png")
 const COUNTER := preload("res://assets/cafe/counter.png")
+const DECOR := preload("res://assets/cafe/decor.png")
+const BUNTING := preload("res://assets/cafe/bunting.png")
 
 const PX := 4.0  # Screen pixels per art pixel, for the room and the cats.
-const GUEST := 44.0  # A frame of guests.png.
+const GUEST := 48.0  # A frame of guests.png.
+const DISH := 32.0  # A picture in dishes.png.
+const INGREDIENT := 24.0  # A picture in ingredients.png.
 const GUEST_COLUMNS := 5
 const GUEST_ROWS := 5
 const COUNTER_LIP := 13.0  # Art pixels of counter top above its front.
+const BUBBLE_H := 206.0  # About how tall an order's bubble is.
 const WALL_REPEAT := 80.0  # The rows of wall.png that can repeat upwards.
 const BUBBLE_W := 224.0
 const SEAT_GAP := 240.0
@@ -35,6 +40,8 @@ const IMPATIENT := 2
 const ANGRY := 3
 const DELIGHTED := 4
 const BUBBLE := Color("#FFFFFF")
+const TILE_FACE := Color("#FFF3DF")  # The ingredient buttons: cream trays with a wooden edge.
+const TILE_EDGE := Color("#D9A066")
 const BUBBLE_CHOSEN := Color("#FFF1B8")
 
 var game := CafeRush.new()
@@ -45,6 +52,8 @@ var _counter_y := 780.0
 var _world: Control  # Everything that shakes.
 var _wall_top: TextureRect
 var _wall: TextureRect
+var _decor: TextureRect  # Shelves and the menu board.
+var _bunting: TextureRect
 var _counter: TextureRect
 var _counter_front: TextureRect  # More of its planks, down to the bottom of any screen.
 var _guest_layer: Node2D  # The cats, behind the counter.
@@ -185,7 +194,7 @@ func tap(ingredient: int) -> void:
 ## The order is complete: the dish lands on the counter and the cat is delighted.
 func _serve(seat: int, e: Dictionary) -> void:
 	var at := Vector2(_seat_x(seat), _counter_y)
-	var dish := _pic(DISHES, Rect2(float(e["guest"]["dish"]) * 24.0, 0.0, 24.0, 24.0), PX)
+	var dish := _pic(DISHES, Rect2(float(e["guest"]["dish"]) * DISH, 0.0, DISH, DISH), PX)
 	dish.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx.add_child(dish)
 	dish.size = dish.custom_minimum_size
@@ -283,7 +292,7 @@ func _show_guest(seat: int, guest: Dictionary) -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bubble.add_child(col)
 	var dish := int(guest["dish"])
-	var pic := _pic(DISHES, Rect2(float(dish) * 24.0, 0.0, 24.0, 24.0), 3.0)
+	var pic := _pic(DISHES, Rect2(float(dish) * DISH, 0.0, DISH, DISH), 3.0)
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(pic)
 	var row_box := HBoxContainer.new()
@@ -293,7 +302,7 @@ func _show_guest(seat: int, guest: Dictionary) -> void:
 	col.add_child(row_box)
 	var slots := {}
 	for ingredient in CafeRush.MENU[dish]:
-		var slot := _ingredient_pic(int(ingredient), 3.0)
+		var slot := _ingredient_pic(int(ingredient), 2.0)
 		row_box.add_child(slot)
 		slots[int(ingredient)] = slot
 	var bar := Control.new()
@@ -466,6 +475,9 @@ func _build_world() -> void:
 	# Wallpaper up to the top of any screen, then the wall itself.
 	_wall_top = _strip(_cut(WALL, 0, int(WALL_REPEAT)))
 	_wall = _strip(WALL)
+	_decor = _strip(DECOR)
+	_decor.size = DECOR.get_size()
+	_bunting = _strip(BUNTING)
 	_guest_layer = Node2D.new()
 	_world.add_child(_guest_layer)
 	# A tap on a cat chooses it, like a tap on its bubble.
@@ -485,13 +497,13 @@ func _build_world() -> void:
 		var tile := Button.new()
 		tile.focus_mode = Control.FOCUS_NONE
 		tile.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS  # No waiting for the finger to lift.
-		UITheme.style_secondary_button(tile)
+		UITheme.style_chunky_button(tile, TILE_FACE, TILE_EDGE, UITheme.TEXT_DARK, 26, 24, false)
 		tile.pressed.connect(tap.bind(i))
 		var center := CenterContainer.new()
 		center.set_anchors_preset(Control.PRESET_FULL_RECT)
 		center.offset_bottom = -8.0
 		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		center.add_child(_ingredient_pic(i, 5.0))
+		center.add_child(_ingredient_pic(i, 4.0))
 		tile.add_child(center)
 		add_child(tile)
 		_tiles.append(tile)
@@ -537,7 +549,7 @@ func _hud_label(text: String, font_size: int, color: Color, outline: int) -> Lab
 
 
 func _ingredient_pic(ingredient: int, px: float) -> TextureRect:
-	var t := _pic(INGREDIENTS, Rect2(float(ingredient) * 16.0, 0.0, 16.0, 16.0), px)
+	var t := _pic(INGREDIENTS, Rect2(float(ingredient) * INGREDIENT, 0.0, INGREDIENT, INGREDIENT), px)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
 
@@ -576,6 +588,15 @@ func _layout() -> void:
 	_counter_front.size = Vector2(across, maxf(ceilf((screen.y - _counter_front.position.y) / PX), 0.0) + 5.0)
 	_wall.position = Vector2(-20.0, _counter_y - float(WALL.get_height()) * PX)
 	_wall.size = Vector2(across, WALL.get_height())
+	# Shelves and board sit right above the bubbles, but not so high that the score covers them; on
+	# a short screen the bubbles hide their lower half.
+	var above := _counter_y + _guest_y() - 8.0 - BUBBLE_H - float(DECOR.get_height()) * PX
+	_decor.position = Vector2(roundf((screen.x - float(DECOR.get_width()) * PX) * 0.5), roundf(maxf(above, top + 64.0)))
+	# The rope runs from edge to edge, in step with the board that hangs from it.
+	var swag := float(BUNTING.get_width()) * PX
+	var left := _decor.position.x - ceilf((_decor.position.x + 20.0) / swag) * swag
+	_bunting.position = Vector2(left, _decor.position.y)
+	_bunting.size = Vector2(ceilf((screen.x + 20.0 - left) / PX), BUNTING.get_height())
 	var papers := ceilf((_wall.position.y + 20.0) / (WALL_REPEAT * PX))
 	_wall_top.visible = papers > 0.0
 	_wall_top.position = Vector2(-20.0, _wall.position.y - papers * WALL_REPEAT * PX)
@@ -601,13 +622,13 @@ func _build_tutorial() -> void:
 	# 1. The order: a dish and what goes in it.
 	var order := VBoxContainer.new()
 	order.add_theme_constant_override("separation", 6)
-	var dish := _pic(DISHES, Rect2(6.0 * 24.0, 0.0, 24.0, 24.0), 3.0)
+	var dish := _pic(DISHES, Rect2(6.0 * DISH, 0.0, DISH, DISH), 3.0)
 	dish.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	order.add_child(dish)
 	var parts := HBoxContainer.new()
 	parts.add_theme_constant_override("separation", 6)
 	for ingredient in CafeRush.MENU[6]:
-		parts.add_child(_ingredient_pic(int(ingredient), 3.0))
+		parts.add_child(_ingredient_pic(int(ingredient), 2.0))
 	order.add_child(parts)
 	col.add_child(_tutorial_row(order, Loc.t("cafe.tut_1")))
 	# 2. Two cats: the one that can't wait goes first.
