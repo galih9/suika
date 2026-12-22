@@ -23,6 +23,9 @@ const ACTIONS := preload("res://assets/merge/cat_actions.png")
 const PROPS := preload("res://assets/merge/cat_props.png")
 const MEALS := preload("res://assets/merge/cat_meals.png")
 const PLAY := preload("res://assets/merge/cat_play.png")
+const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
+const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
+const ORCHARD_PROP_COLUMNS := 4
 const PROP_COLUMNS := 39
 ## Columns of cat_props.png: a cup (3 frames), the skewers (4 each) and the fruits (3 each).
 const CUP := 0
@@ -90,6 +93,12 @@ const LAP_2 := 10
 const LIP_LICK := 11
 const LOOK_UP := 12
 const ROLL := 13
+# Columns of cat_orchard.png, plus 4 with an apple in the basket and 8 with a full one.
+const CATCH_LOOK := 0
+const CATCH_TAIL_UP := 1
+const CATCH_STEP := 2
+const CATCH_GOT := 3
+const CATCH_PLEASED := 12  # 2 frames.
 ## Places to stop on the way home: [u, v, z, ground u, ground v] in iso units from the item's
 ## footprint centre (z > 0: up on the seat; 0: on the ground next to the item). None of them pay.
 const REST_SPOTS := {
@@ -132,6 +141,11 @@ const BITE_TIME := 0.3
 const SERVE_TIME := 1.4  # When a Grill Stall cat gets its skewer.
 const SNIFF_TIME := 1.2  # A Fruit Shop cat sniffs the display, then reaches up until PICK_TIME.
 const PICK_TIME := 2.0
+const CATCH_ROUND := 0.95  # An Orchard cat has 3 goes at catching an apple, this long each.
+const CATCH_DROP := 0.2  # In each: when the apple lets go, and when it lands in the basket.
+const CATCH_LAND := 0.65
+const CATCH_SPOTS := [2.0, -2.0, 0.0]  # How far the cat steps aside for each apple.
+const CATCH_HEIGHT := 13.0  # How far an apple falls.
 const LICKS := [PAW_UP, LICK_1, LICK_2, LICK_1, LICK_2, LICK_1, LICK_2, PAW_UP]
 const CONTENT := [SMILE, SMILE, SITTING, TAIL_OUT, YAWN, YAWN, BLINK, SITTING]
 const SPAWN_EVERY := 8.0  # Seconds between customers for one level-1 bush; more or bigger bushes, more customers.
@@ -169,6 +183,9 @@ const FRUIT_SPOTS := [
 	[[-4.0, 6.0, 0.0], [4.0, 6.0, 0.0]],
 	[[-5.0, 5.0, 0.0], [0.5, 5.5, 0.0], [5.5, 5.0, 0.0]],
 ]
+## Apple Orchard: four cats along its two open front edges, their baskets under the leaves. The
+## two at the side corners come first: they stand further back, so they are drawn first.
+const ORCHARD_SPOTS := [[-5.5, 8.5, 0.0], [8.5, -5.5, 0.0], [2.5, 8.5, 0.0], [8.5, 2.5, 0.0]]
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -184,6 +201,8 @@ func setup(board: MergeBoard) -> void:
 static func pay_for(item_id: int) -> int:
 	if MergeBoard.is_grill(item_id):
 		return Economy.GRILL_PAY
+	if MergeBoard.is_orchard(item_id):
+		return Economy.ORCHARD_PAY
 	if MergeBoard.is_fruit_shop(item_id):
 		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
@@ -196,6 +215,8 @@ static func seats_for(item_id: int) -> Array:
 		return DOJO_SPOTS
 	if MergeBoard.is_grill(item_id):
 		return GRILL_SEATS
+	if MergeBoard.is_orchard(item_id):
+		return ORCHARD_SPOTS
 	if MergeBoard.is_fruit_shop(item_id):
 		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
 	if not MergeBoard.is_juice_stand(item_id):
@@ -617,6 +638,8 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	var item: Sprite2D = c["item"]
 	s.get_parent().remove_child(s)
 	item.add_child(s)
+	if MergeBoard.is_orchard(int(item.get_meta("level"))) and int(c["seat"]) < 2:
+		item.move_child(s, 0)
 	s.offset = -FRAME_ANCHOR
 	s.flip_h = seat_offset(_seat(c)).x > 0.0  # Face in towards the table.
 	_add_prop(c, s)
@@ -656,6 +679,16 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		pose = fruit_pose(t, idle, groom)
 		first = FRUIT + (food % FRUIT_KINDS) * FRUIT_FRAMES
 		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
+	elif MergeBoard.is_orchard(id):
+		var catching := t >= SIT_TIME and t < SIT_TIME + 3.0 * CATCH_ROUND
+		pose = orchard_pose(t, idle, groom)
+		first = 0 if catching else FRUIT  # The apple is the first of the fruits.
+		prop.texture = ORCHARD_PROPS if catching else PROPS
+		prop.hframes = ORCHARD_PROP_COLUMNS if catching else PROP_COLUMNS
+		var side := -1.0 if s.flip_h else 1.0
+		s.position.x += roundf(float(pose[3]) * side)
+		var at: Vector2 = pose[4]
+		prop.offset += Vector2(roundf(at.x * side), roundf(at.y))
 	else:
 		pose = [ACTIONS] + seated_pose(t, idle, groom)
 	s.texture = pose[0]
@@ -716,6 +749,37 @@ static func fruit_pose(t: float, idle: int, groom: bool) -> Array:
 	if int(pose[2]) >= FRUIT_FRAMES:
 		pose[2] = -1  # Nothing is left after the last bite.
 	return pose
+
+
+## The same for an Apple Orchard cat, plus how far it has stepped aside and where its apple is
+## (both for a cat facing right): it catches three apples in its basket, then eats one.
+static func orchard_pose(t: float, idle: int, groom: bool) -> Array:
+	var none := Vector2.ZERO
+	var eat_from := SIT_TIME + 3.0 * CATCH_ROUND
+	if t < SIT_TIME:
+		return [ACTIONS, CROUCH, -1, 0.0, none]
+	if t >= CUP_TIME:
+		return [ACTIONS, _finish_pose(t, groom), -1, 0.0, none]
+	if t >= eat_from + 0.4:
+		var bite := _eating_pose(t, eat_from + 0.4, idle)
+		return [bite[0], bite[1], int(bite[2]) if int(bite[2]) < FRUIT_FRAMES else -1, 0.0, none]
+	if t >= eat_from:
+		return [ORCHARD_CATS, CATCH_PLEASED + (0 if t < eat_from + 0.2 else 1), -1, 0.0, none]
+	var turn := mini(int((t - SIT_TIME) / CATCH_ROUND), 2)
+	var into := t - SIT_TIME - float(turn) * CATCH_ROUND
+	var spot: float = CATCH_SPOTS[turn]
+	var from: float = CATCH_SPOTS[turn - 1] if turn > 0 else 0.0
+	var walk := clampf((into - 0.1) / 0.35, 0.0, 1.0)
+	var x := lerpf(from, spot, walk)
+	if into >= CATCH_LAND:
+		# In the basket: the knees bend, then it looks up for the next one.
+		var full := mini(turn + 1, 2) * 4
+		return [ORCHARD_CATS, full + (CATCH_GOT if into < CATCH_LAND + 0.15 else CATCH_LOOK), -1, x, none]
+	var pose := CATCH_STEP if walk > 0.0 and walk < 1.0 and fmod(into, 0.2) < 0.1 else (CATCH_TAIL_UP if (idle + turn) % 2 == 0 else CATCH_LOOK)
+	# The apple wobbles on its branch, then drops faster and faster.
+	var fall := maxf((into - CATCH_DROP) / (CATCH_LAND - CATCH_DROP), 0.0)
+	var wobble := 1 if fall <= 0.0 and fmod(into, 0.16) < 0.08 else 0
+	return [ORCHARD_CATS, turn * 4 + pose, wobble, x, Vector2(spot - x, -CATCH_HEIGHT * (1.0 - fall * fall))]
 
 
 ## [cat_actions column, cup column or -1 for no cup] for a cat t seconds into its visit.

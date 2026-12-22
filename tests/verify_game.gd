@@ -77,6 +77,7 @@ func _run_all() -> void:
 	await _test_decorating_and_beauty()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
+	await _test_fruit_basket()
 	await _test_quick_play()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
@@ -521,6 +522,176 @@ func _test_juice_jumble() -> void:
 				saw = true
 	_assert(not saw, "Without a Fruit Shop, no mission may ask for Juice Jumble")
 	SaveManager.set_merge_items(island)
+
+
+## Fruit Basket (scripts/basket, scenes/basket) and the Apple Orchard that opens it.
+func _basket_scene() -> Control:
+	var scene: Control = (load("res://scenes/basket/basket_game.tscn") as PackedScene).instantiate()
+	scene.set_meta("instant", true)
+	get_tree().root.add_child(scene)
+	return scene
+
+
+## Plays on until something other than a new drop happens, with the basket at x.
+func _basket_until(game: BasketRound, x: float) -> Dictionary:
+	game._wait = 999.0
+	for i in range(400):
+		for e in game.tick(0.02, x):
+			if e["type"] != "drop":
+				return e
+	return {}
+
+
+func _test_fruit_basket() -> void:
+	# Rules: catches score, misses and caught bombs cost one of 3 hearts, dodged bombs are free.
+	var game := BasketRound.new(7)
+	game.set_field(60.0, 660.0, 200.0, 900.0, 1040.0)
+	_assert(game.hearts == 3, "Fruit Basket must start with 3 hearts")
+	game.add_item(false, 300.0, 400.0)
+	_assert(_basket_until(game, 320.0).get("type") == "catch" and game.score == 10 and game.hearts == 3, "A fruit in the basket must score 10")
+	game.add_item(true, 300.0, 400.0)
+	_assert(_basket_until(game, 500.0).get("type") == "dud" and game.hearts == 3 and game.streak == 1, "A dodged bomb must cost nothing")
+	game.add_item(false, 300.0, 400.0)
+	_assert(_basket_until(game, 500.0).get("type") == "miss" and game.hearts == 2 and game.streak == 0, "A missed fruit must cost a heart and the streak")
+	game.add_item(true, 300.0, 400.0)
+	_assert(_basket_until(game, 300.0).get("type") == "boom" and game.hearts == 1, "A caught bomb must cost a heart")
+	game.streak = 10
+	_assert(game.fruit_points() == 14, "A long streak must make fruit worth more")
+	game.add_item(false, 300.0, 400.0)
+	_basket_until(game, 600.0)
+	_assert(game.is_over() and game.tick(1.0, 300.0).is_empty(), "The last heart must end the run")
+	# What falls is always inside the field, bombs come later, and everything gets faster.
+	var long := BasketRound.new(11)
+	long.set_field(60.0, 660.0, 200.0, 900.0, 1040.0)
+	var bombs := 0
+	var first_speed := 0.0
+	var last_speed := 0.0
+	for i in range(6000):
+		long.hearts = 3
+		for e in long.tick(0.02, -5000.0):
+			if e["type"] == "drop":
+				var item: Dictionary = e["item"]
+				_assert(float(item["x"]) >= 60.0 and float(item["x"]) <= 660.0, "Everything must fall inside the field")
+				if bool(item["bomb"]):
+					bombs += 1
+					_assert(long.dropped > BasketRound.NO_BOMBS, "The first drops must all be fruit")
+				if first_speed == 0.0:
+					first_speed = float(item["speed"])
+				last_speed = float(item["speed"])
+	_assert(bombs > 10 and last_speed > first_speed * 1.8, "Bombs must fall too, and the game must speed up")
+
+	# The scene: how-to card, moving, a catch, hearts, the summary.
+	var seen := SaveManager.is_basket_tutorial_seen()
+	SaveManager.set_basket_tutorial_seen(false)
+	var scene := _basket_scene()
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "The how-to card must open the first time Fruit Basket is played")
+	scene._process(1.0)
+	_assert(scene.game.time == 0.0, "Nothing may fall while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_basket_tutorial_seen(), "Closing the how-to card must remember it was seen")
+	scene.start_run(5)
+	scene.set_process(false)
+	_assert(not scene.is_tutorial_open(), "The how-to card must not open by itself once seen")
+	scene.move_to(-900.0)
+	scene._move_cat(2.0)
+	_assert(is_equal_approx(scene._cat_x, scene._field_left), "The cat must stop at the edge of the field")
+	scene.move_to(scene._field_right - 80.0)
+	scene._move_cat(2.0)
+	_assert(is_equal_approx(scene._cat_x, scene._field_right - 80.0), "The cat must go where the finger is")
+	scene.game._wait = 0.0
+	scene._process(0.01)
+	_assert(scene._sprites.size() == 1, "What falls must be drawn")
+	scene.game._wait = 999.0
+	scene.move_to(float(scene.game.items[0]["x"]))
+	for i in range(300):
+		scene._process(0.02)
+	_assert(scene.game.caught == 1 and scene._sprites.is_empty(), "Standing under the fruit must catch it")
+	scene.game.add_item(false, scene._field_left, 400.0)
+	scene._play_event({"type": "drop", "item": scene.game.items[0]})
+	scene.move_to(scene._field_right)
+	for i in range(300):
+		scene._process(0.02)
+	_assert(scene.game.hearts == 2 and scene._hearts[2].modulate != UITheme.DANGER_RED and scene._hearts[1].modulate == UITheme.DANGER_RED, "A missed fruit must grey out one heart")
+	var cash := SaveManager.get_cash()
+	scene.game.score = 400
+	scene.game.hearts = 0
+	scene._process(0.02)
+	_assert(scene.is_over() and scene._over_layer.visible, "Losing the last heart must end the run and show the summary")
+	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(400), "A Fruit Basket run must pay cash")
+	_assert(SaveManager.get_high_score(GameMode.Mode.BASKET) >= 400, "The run must count for the Fruit Basket best")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.game.hearts == 3 and scene.game.score == 0, "Play Again must start a fresh run")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(GameMode.Mode.BASKET) and Economy.FOREST_CHALLENGE_TARGETS.has(GameMode.Mode.BASKET) and MergeBoard.challenge_scene(GameMode.Mode.BASKET) == SceneManager.BASKET_SCENE, "Forests must sometimes ask for Fruit Basket")
+	_assert(GameMode.get_minigame_name(GameMode.Mode.BASKET) == Loc.t("minigame.6"), "Fruit Basket needs its mini-game name")
+	var island := SaveManager.get_merge_items()
+	var forest_cell := Vector2i(40, 40)
+	var with_forest := island.duplicate()
+	with_forest[forest_cell] = MergeBoard.FOREST
+	SaveManager.set_merge_items(with_forest)
+	SceneManager.forest_challenge = {"cell": forest_cell, "target": 50, "mode": GameMode.Mode.BASKET}
+	var ch := _basket_scene()
+	await get_tree().process_frame
+	_assert(ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.game.score = 60
+	ch.game.hearts = 0
+	ch._process(0.02)
+	_assert(not SaveManager.get_merge_items().has(forest_cell) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Beating the target in Fruit Basket must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The Apple Orchard: 2x2, one tier, sold in the Store, opens Fruit Basket and its missions.
+	var id := MergeBoard.ORCHARD
+	_assert(MergeBoard.item_size(id) == 2 and MergeBoard.is_max_tier(id), "The Apple Orchard must be 2x2 with a single tier")
+	_assert(Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0, "The Store must sell the Apple Orchard")
+	_assert(MergeCustomers.seats_for(id).size() == 4, "An Apple Orchard must have room for 4 cats")
+	for owned in [true, false]:
+		SaveManager.set_merge_items({Vector2i(0, 0): id if owned else MergeBoard.BOX, Vector2i(3, 3): MergeBoard.BUSH})
+		_assert(QuickPlayModal.is_unlocked(GameMode.Mode.BASKET) == owned, "Fruit Basket must be in Quick Play only with an Apple Orchard")
+		var saw := false
+		for d in range(80):
+			for m in DailyMissions.generate("2027-02-%02d" % (d % 28 + 1) + str(d)):
+				if int(m["mode"]) == GameMode.Mode.BASKET:
+					saw = true
+		_assert(saw == owned, "Fruit Basket missions must only come up with an Apple Orchard")
+	# Four cats visit at once, catch three apples each in its basket and eat one.
+	for idle in range(2):
+		var steps := {}
+		for i in range(140):
+			var pose := MergeCustomers.orchard_pose(0.05 * float(i), idle, false)
+			var sheet: Texture2D = pose[0]
+			_assert(int(pose[1]) >= 0 and int(pose[1]) < sheet.get_width() / 24, "Every orchard pose must exist in its sheet")
+			if sheet == MergeCustomers.ORCHARD_CATS:
+				steps[int(pose[1])] = true
+				_assert(int(pose[2]) < MergeCustomers.ORCHARD_PROP_COLUMNS, "A falling apple must exist in its sheet")
+		_assert(steps.has(MergeCustomers.CATCH_GOT + 4) and steps.has(MergeCustomers.CATCH_GOT + 8), "The basket must fill up as apples land in it")
+	SaveManager.set_merge_items({Vector2i(3, 3): id, Vector2i(0, 7): MergeBoard.BUSH})
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	var crowd: MergeCustomers = home._board.get_customers()
+	crowd.set_process(false)
+	var guests := 0
+	for i in range(8):
+		if crowd.try_spawn():
+			guests += 1
+	_assert(guests == 4, "An Apple Orchard must take 4 cats at a time (got %d)" % guests)
+	var before := SaveManager.get_cash()
+	for i in range(900):
+		crowd.step(0.05)
+	_assert(SaveManager.get_cash() >= before + 4 * MergeCustomers.pay_for(id), "Orchard cats must pay for their apples")
+	home._on_item_tapped(id, Vector2.ZERO, Vector2i(3, 3))
+	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping an Apple Orchard must open the play popup")
+	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("orchard.prompt"), "The Apple Orchard popup must offer Fruit Basket only")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager.set_merge_items(island)
+	SaveManager.set_basket_tutorial_seen(seen)
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
@@ -2636,7 +2807,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 35, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall and 3 Fruit Shop tiers")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 36, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers and an Apple Orchard")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)

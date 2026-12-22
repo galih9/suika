@@ -79,6 +79,8 @@ func _init() -> void:
 	_save(_make_fruit_1(), "fruit_1.png")
 	_save(_make_fruit_2(), "fruit_2.png")
 	_save(_make_fruit_3(), "fruit_3.png")
+	# The Apple Orchard and its cats: drawn only when missing, so hand touch-ups stay.
+	_save_if_missing(_make_orchard(), "orchard.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
@@ -88,6 +90,8 @@ func _init() -> void:
 	_save_if_missing(_make_cat_meals(), "cat_meals.png")
 	_save_if_missing(_make_cat_play(), "cat_play.png")
 	_save_if_missing(_make_cat_props(), "cat_props.png")
+	_save_if_missing(_make_cat_orchard(), "cat_orchard.png")
+	_save_if_missing(_make_orchard_props(), "orchard_props.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
 
@@ -2610,3 +2614,201 @@ func _make_fruit_3() -> Image:
 	_put(img, sx + 1, sy - 4, LEAF)
 	_outline(img, JUICE_OUTLINE)
 	return img
+
+
+# --- Apple Orchard (2x2) -----------------------------------------------------------------------
+
+const APPLE := Color("#E8404A")
+const APPLE_SHINE := Color("#FFA39B")
+const APPLE_DARK := Color("#B3283A")
+const SOIL := Color("#A9713F")
+const SOIL_DARK := Color("#8A5A36")
+## Leaf clumps of each tree [x, y, half width, half height] from the top of its trunk, back to
+## front, and its apples [x, y]. Four different trees: back, left, right, front.
+const ORCHARD_TREES := [
+	{"at": Vector2(-4.5, -4.5), "clumps": [[-3.0, -9.0, 5.0, 4.5], [3.5, -9.5, 5.0, 4.5], [-5.0, -4.0, 4.5, 4.0], [5.0, -4.0, 4.5, 4.0], [0.0, -3.5, 5.0, 4.5]],
+		"apples": [[-4, -10], [4, -11], [-6, -4], [6, -4], [0, -5]]},
+	{"at": Vector2(-4.5, 3.75), "clumps": [[1.0, -9.5, 5.0, 4.5], [-4.5, -6.5, 4.5, 4.5], [5.0, -5.0, 4.5, 4.5], [0.0, -3.0, 5.5, 4.0]],
+		"apples": [[1, -11], [-6, -7], [5, -6], [-1, -3]]},
+	{"at": Vector2(3.75, -4.5), "clumps": [[-1.0, -9.5, 5.0, 4.5], [4.5, -6.5, 4.5, 4.5], [-5.0, -5.0, 4.5, 4.5], [0.0, -3.0, 5.5, 4.0]],
+		"apples": [[-1, -11], [5, -7], [-6, -5], [1, -3]]},
+	{"at": Vector2(3.75, 3.75), "clumps": [[0.0, -9.5, 5.5, 4.5], [-5.0, -5.0, 4.5, 4.5], [5.0, -5.0, 4.5, 4.5], [0.0, -3.0, 5.0, 4.0]],
+		"apples": [[-1, -11], [-6, -5], [5, -6], [0, -3]]},
+]
+
+
+## Four apple trees, one on each tile, on a mown lawn with a low fence along the two back edges.
+## The front edges stay open: that's where the cats stand and catch apples.
+func _make_orchard() -> Image:
+	var img := _footprint_canvas(2, 2, 52)
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 1, Color("#A6E873"), Color("#4E9A3C"), Color("#3E8233"), func(u: float, _v: float) -> Color:
+		return Color("#A6E873") if posmod(floori((u + 7.5) / 2.5), 2) == 0 else Color("#93DB62")
+	)
+	_outline(img, Color("#2B7440"))
+	_blend_over(img, _orchard_fence(img))
+	for t in ORCHARD_TREES:
+		var at: Vector2 = t["at"]
+		var c := _p(at.x, at.y, 1.0)
+		for y in range(floori(c.y) - 4, floori(c.y) + 5):
+			for x in range(floori(c.x) - 8, floori(c.x) + 9):
+				var d := Vector2((float(x) + 0.5 - c.x) / 6.5, (float(y) + 0.5 - c.y) / 3.2)
+				if d.length() <= 1.0:
+					_put(img, x, y, SOIL_DARK if d.y > 0.35 else SOIL)
+	for t in ORCHARD_TREES:
+		_blend_over(img, _apple_tree(img, t))
+	return img
+
+
+static func _blend_over(img: Image, layer: Image) -> void:
+	img.blend_rect(layer, Rect2i(Vector2i.ZERO, layer.get_size()), Vector2i.ZERO)
+
+
+static func _empty_like(img: Image) -> Image:
+	var out := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	out.fill(Color(0, 0, 0, 0))
+	return out
+
+
+## The fence, on a layer of its own with its own outline so the rails stay clean lines.
+func _orchard_fence(like: Image) -> Image:
+	var img := _empty_like(like)
+	for a in [-6.5, 0.0, 6.5]:
+		_box(img, float(a), -6.75, 1.0, 1.2, 1.2, 9, FENCE_TOP, FENCE_L, FENCE_R)
+		_box(img, -6.75, float(a), 1.0, 1.2, 1.2, 9, FENCE_TOP, FENCE_L, FENCE_R)
+	_face(img, true, -6.75, -6.5, 6.5, 5, 7, FENCE_L)
+	_face(img, false, -6.75, -6.5, 6.5, 5, 7, FENCE_R)
+	_face(img, true, -6.75, -6.5, 6.5, 7, 7, FENCE_TOP)
+	_face(img, false, -6.75, -6.5, 6.5, 7, 7, FENCE_TOP)
+	_outline_outside(img, JUICE_OUTLINE)
+	return img
+
+
+## One tree, on a layer of its own so its outline sets it apart from the trees behind.
+func _apple_tree(like: Image, t: Dictionary) -> Image:
+	var img := _empty_like(like)
+	var at: Vector2 = t["at"]
+	var c := _p(at.x, at.y, 1.0)
+	var cx := floori(c.x)
+	var base := floori(c.y)
+	const TALL := 11
+	# Trunk: lit on the left, with a wider foot.
+	_rect(img, cx - 2, base - TALL, cx + 1, base, TRUNK_L)
+	_rect(img, cx + 1, base - TALL, cx + 1, base, TRUNK_R)
+	_rect(img, cx - 2, base - TALL, cx - 2, base, Color("#A8703F"))
+	_put(img, cx - 3, base, TRUNK_L)
+	_put(img, cx + 2, base, TRUNK_R)
+	var pal: Dictionary = BUSH_PALS[0]
+	for cl in t["clumps"]:
+		_leaf_clump(img, float(cx) + float(cl[0]), float(base - TALL) + float(cl[1]) + 2.0, float(cl[2]), float(cl[3]), pal)
+	for a in t["apples"]:
+		_apple(img, cx + int(a[0]), base - TALL + int(a[1]) + 2, pal["line"])
+	_outline_outside(img, Color("#1F4A2C"))
+	return img
+
+
+## A little apple: a 3x3 with a shine, a dark underside and a stalk.
+func _apple(img: Image, x: int, y: int, line: Color) -> void:
+	_rect(img, x - 1, y - 1, x + 1, y + 1, APPLE)
+	_put(img, x - 1, y - 1, APPLE_SHINE)
+	_rect(img, x, y + 1, x + 1, y + 1, APPLE_DARK)
+	_put(img, x + 1, y, APPLE_DARK)
+	_put(img, x, y - 2, line)
+
+
+# cat_orchard.png: cats catching apples at the Orchard, laid out like cats.png. Everyone stands on
+# the hind legs holding a basket out in front. Columns 0-3 with an empty basket, 4-7 with one apple
+# showing, 8-11 with a full one: looking up, looking up (tail up), stepping, catching (knees bent).
+# 12 and 13: pleased, showing off the full basket.
+# orchard_props.png: 0 a falling apple, 1 the same turned, 2 and 3 leaves shaken loose.
+
+func _make_cat_orchard() -> Image:
+	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CATS.size()):
+		for col in range(CAT_COLUMNS):
+			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0, 0, 0, 0))
+			_cat_catch(img, _cat_palette(CATS[row]), 0 if col >= 12 else col % 4, mini(col / 4, 2), col >= 12, col == 13)
+			sheet.blit_rect(_cat_finish(img), Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
+	return sheet
+
+
+func _cat_catch(img: Image, p: Dictionary, pose: int, apples: int, pleased: bool, bounce: bool) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var tip: Color = p["mark"] if p["style"] != "plain" else fur
+	var dip := 1 if pose == 3 or bounce else 0
+	# Tail behind, up or down.
+	if pose == 1 or bounce:
+		_rect(img, 4, 11, 4, 14, fur)
+		_rect(img, 5, 15, 7, 15, fur)
+		_put(img, 4, 10, tip)
+	else:
+		_rect(img, 5, 15, 7, 15, fur)
+		_rect(img, 4, 13, 4, 14, fur)
+		_put(img, 3, 12, tip)
+	# Body and legs.
+	_rect(img, 8, 9 + dip, 13, 14, fur)
+	_rect(img, 7, 12, 13, 15, fur)
+	_rect(img, 12, 10 + dip, 13, 14, p["belly"])
+	var step := 1 if pose == 2 else 0
+	_rect(img, 7 - step, 16, 9 - step, 16, dark)
+	_rect(img, 11 + step, 16, 13 + step, 16, p["belly"])
+	if p["style"] == "tabby":
+		_rect(img, 8, 10 + dip, 9, 10 + dip, p["mark"])
+		_rect(img, 7, 13, 8, 13, p["mark"])
+	elif p["style"] == "calico":
+		_rect(img, 8, 12, 10, 14, p["mark"])
+	_cat_head(img, p, 8, 2 + dip, "smile" if pleased else "open")
+	if not pleased:
+		# Looking up at the tree.
+		var hy := 2 + dip
+		for ex in [10, 12]:
+			_put(img, ex, hy + 3, fur)
+			_put(img, ex, hy + 2, p["eyes"])
+	# The basket, held out in front.
+	var by := 10 + dip
+	if apples > 0:
+		_rect(img, 17, by - 1, 18, by - 1, APPLE)
+		_put(img, 17, by - 1, APPLE_SHINE)
+	if apples > 1:
+		_rect(img, 16, by - 1, 21, by - 1, APPLE)
+		_rect(img, 18, by - 2, 19, by - 2, APPLE)
+		for ax in [16, 18, 20]:
+			_put(img, ax, by - 1, APPLE_SHINE)
+		_put(img, 18, by - 2, APPLE_SHINE)
+	_rect(img, 15, by, 22, by, Color("#F3CB88"))
+	_rect(img, 15, by + 1, 22, by + 2, Color("#D49A55"))
+	_rect(img, 16, by + 3, 21, by + 3, Color("#A96F38"))
+	for wx in [16, 18, 20, 22]:
+		_put(img, wx, by + 1, Color("#A96F38"))
+		_put(img, wx - 1, by + 2, Color("#A96F38"))
+	# Paws on the basket.
+	_rect(img, 13, by + 1, 15, by + 1, fur)
+	_put(img, 15, by + 1, Color(p["belly"]).lightened(0.25))
+	_rect(img, 13, by + 3, 15, by + 3, dark)
+
+
+func _make_orchard_props() -> Image:
+	var sheet := Image.create(CAT_W * 4, CAT_H, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for col in range(4):
+		var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		if col < 2:
+			_rect(img, 17, 7, 20, 9, APPLE)
+			_rect(img, 18, 6, 19, 10, APPLE)
+			_rect(img, 18, 10, 19, 10, APPLE_DARK)
+			_put(img, 20, 9, APPLE_DARK)
+			_put(img, 18, 7, APPLE_SHINE)
+			_outline_outside(img, Color("#2A1F1A"))
+			_put(img, 18 + col, 5, Color("#7A4E22"))
+			_put(img, 19 if col == 0 else 18, 4, LEAF)
+		else:
+			for l in [[15, 6], [21, 4], [18, 9]]:
+				var x: int = int(l[0]) + (1 if col == 3 else 0)
+				var y: int = int(l[1]) + (2 if col == 3 else 0)
+				_rect(img, x, y, x + 1, y, CANOPY_LIGHT)
+				_put(img, x + 1, y + 1, CANOPY_DARK)
+		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
+	return sheet

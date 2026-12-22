@@ -10,6 +10,7 @@ enum Mode {
 	MERGE,
 	SKEWER,
 	JUMBLE,
+	BASKET,
 }
 
 
@@ -25,14 +26,16 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.skewer")
 		Mode.JUMBLE:
 			return Loc.t("mode.jumble")
+		Mode.BASKET:
+			return Loc.t("mode.basket")
 		_:
 			return Loc.t("mode.normal")
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
-## "Skewer Sizzle", "Juice Jumble").
+## "Skewer Sizzle", "Juice Jumble", "Fruit Basket").
 static func get_minigame_name(mode: int) -> String:
-	if mode == Mode.SKEWER or mode == Mode.JUMBLE:
+	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET:
 		return Loc.t("minigame.%d" % mode)
 	return Loc.t("minigame.%d" % clampi(mode, 0, 2))
 
@@ -49,5 +52,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "SKEWER"
 		Mode.JUMBLE:
 			return "JUMBLE"
+		Mode.BASKET:
+			return "BASKET"
 		_:
 			return "NORMAL"
