@@ -14,6 +14,7 @@ extends SceneTree
 const DIR := "res://assets/merge/"
 
 const WOOD := [Color("#C98E58"), Color("#A66F40"), Color("#7F5230")]  # Top, left, right.
+const BARK := [Color("#B5784A"), Color("#875032"), Color("#5C3322")]  # Lit side, middle, dark side.
 const WOOD_LINE := Color("#40261A")
 const CYAN := Color("#7DF0FF")
 
@@ -234,6 +235,25 @@ static func _trunk(img: Image, cx: float, y0: int, y1: int, half: float, flare: 
 			_put(img, x, y, light if d < 0.12 else dark)
 
 
+## A trunk, root or branch curving from a towards c (b pulls it aside), w0 px to each side where it
+## starts and w1 at its tip, lit from the left. pal: light, main, dark.
+static func _limb(img: Image, a: Vector2, b: Vector2, c: Vector2, w0: float, w1: float, pal: Array) -> void:
+	var steps := ceili(a.distance_to(b) + b.distance_to(c)) * 3
+	for i in range(steps + 1):
+		var k := float(i) / float(steps)
+		var q := a.lerp(b, k).lerp(b.lerp(c, k), k)
+		var along := (b - a).lerp(c - b, k).normalized()
+		var side := Vector2(-along.y, along.x)
+		if side.x + side.y * 0.5 < 0.0:  # Always from the lit side to the dark one.
+			side = -side
+		var w := lerpf(w0, w1, k)
+		var d := -w
+		while d <= w:
+			var pt := q + side * d
+			_put(img, floori(pt.x), floori(pt.y), pal[0] if d < -w * 0.35 else (pal[2] if d > w * 0.4 else pal[1]))
+			d += 0.25
+
+
 ## Height of a round-topped shape `half` units to each side with straight sides `side` px tall.
 static func _round_top(a: float, half: float, side: float) -> int:
 	if absf(a) > half:
@@ -253,7 +273,7 @@ const FALL_LINE := Color("#4E1A12")
 ## A maple with a curving trunk rooted in a dirt mound, under layered bunches of fall leaves.
 func _make_maple() -> Image:
 	var img := _canvas(2, 2, 78)
-	var bark := [Color("#B5784A"), Color("#875032"), Color("#5C3322")]
+	var bark := BARK
 	var mound := _layer(img)
 	_ellipse(mound, 32.0, 64.5, 16.0, 6.5, Color("#6B4226"))
 	_ellipse(mound, 32.0, 63.5, 15.5, 5.6, Color("#8A5A34"))
@@ -441,30 +461,46 @@ func _make_igloo() -> Image:
 
 
 func _make_snowy_pine() -> Image:
-	var img := _canvas(1, 1, 58)
+	var img := _canvas(1, 1, 60)
+	var line := Color("#123F41")
 	var foot := _layer(img)
-	_ellipse(foot, 16.0, 51.0, 9.0, 3.6, Color("#C3DAEE"))
-	_rect(foot, 14, 43, 15, 51, Color("#8A5A36"))
-	_rect(foot, 16, 43, 17, 51, Color("#6E4428"))
-	_add(img, foot, Color("#3B5A78"))
-	# Tiers of branches from the bottom up, each with snow lying on it.
-	for t in [[46, 13, 15], [36, 11, 14], [26, 8, 12], [17, 5, 11]]:
-		var tier := _layer(img)
-		var by: int = t[0]
-		var half: int = t[1]
-		var h: int = t[2]
-		for i in range(h):
-			var w := maxi(roundi(float(half) * float(i + 1) / float(h)), 1)
-			var y := by - h + 1 + i
-			for x in range(16 - w, 16 + w):
-				var snow := i < h - 5 - (2 if posmod(x, 4) < 2 else 0)
-				var right := x >= 16 + w / 3
-				_put(tier, x, y, (Color("#C9DDF0") if right else Color.WHITE) if snow else (Color("#1F6B57") if right else Color("#2F9270")))
-		for x in range(16 - half + 1, 16 + half - 1):  # Branch tips.
-			if posmod(x, 4) < 2:
-				_put(tier, x, by + 1, Color("#1F6B57"))
-		_add(img, tier, Color("#123F41"))
+	_ellipse(foot, 16.0, 53.0, 10.5, 4.0, Color("#B4CEE6"))
+	_ellipse(foot, 15.5, 52.2, 9.5, 3.0, Color("#E4F0FA"))
+	_add(img, foot, Color("#4A6E92"))
+	var wood := _layer(img)
+	_limb(wood, Vector2(16, 53), Vector2(17, 48), Vector2(16, 40), 3.0, 2.0, BARK)
+	_add(img, wood, WOOD_LINE)
+	# Boughs in rows from the bottom up; in each row the middle ones hang in front.
+	var tree := _layer(img)
+	for b in [
+		[7.0, 41.5, 5.0], [25.0, 42.0, 5.0], [12.5, 43.5, 5.0], [20.0, 43.5, 5.0],
+		[8.0, 35.0, 4.6], [24.0, 35.5, 4.6], [16.0, 37.0, 5.4],
+		[10.0, 27.0, 4.2], [22.0, 27.5, 4.2], [16.0, 29.0, 4.8],
+		[12.0, 19.5, 3.6], [20.0, 20.0, 3.6], [16.0, 21.0, 4.0],
+		[16.0, 13.0, 3.4], [16.0, 7.5, 2.2],
+	]:
+		_snow_bough(tree, Vector2(b[0], b[1]), b[2])
+	_add(img, tree, line)
 	return img
+
+
+## A bough of needles that ends in points, with a lump of snow lying on it.
+static func _snow_bough(img: Image, c: Vector2, r: float) -> void:
+	for x in range(floori(c.x - r), ceili(c.x + r)):
+		var dx := (float(x) + 0.5 - c.x) / r
+		var bow := sqrt(maxf(1.0 - dx * dx, 0.0))
+		var top := roundi(c.y - r * 0.95 * bow)
+		var tip := roundi(c.y + r * 0.75 * bow) + (2 if posmod(x - floori(c.x), 3) == 0 else (1 if posmod(x - floori(c.x), 3) == 1 else 0))
+		var snow := roundi(c.y - r * 0.95 * bow + r * (0.75 if posmod(x - floori(c.x), 4) < 2 else 0.5) * minf(bow + 0.25, 1.0))
+		for y in range(top, tip + 1):
+			var col := Color("#2F9270") if dx < 0.1 else Color("#227A60")
+			if y <= snow:
+				col = Color.WHITE if dx < 0.25 else Color("#CFE2F3")
+			elif y == snow + 1:
+				col = Color("#17584C")  # The shadow under the snow.
+			elif y >= tip - 1:
+				col = Color("#195E50")
+			_put(img, x, y, col)
 
 
 func _make_ice_cat() -> Image:
@@ -553,36 +589,65 @@ func _make_beach() -> Image:
 
 func _make_palm() -> Image:
 	var img := _canvas(1, 1, 62)
+	var line := Color("#472814")
+	var sand := _layer(img)
+	_ellipse(sand, 16.0, 55.5, 10.0, 4.0, Color("#D9A455"))
+	_ellipse(sand, 15.5, 54.6, 9.0, 3.0, Color("#F6D58C"))
+	_add(img, sand, Color("#7E5426"))
+	# The trunk swings out to the left and back, ringed all the way up.
+	var pal := [Color("#DDA468"), Color("#B77A46"), Color("#83502C")]
 	var trunk := _layer(img)
-	_ellipse(trunk, 15.5, 55.0, 8.0, 3.4, Color("#E3B566"))
-	_ellipse(trunk, 15.0, 54.4, 7.0, 2.6, Color("#F6D58C"))
-	for y in range(20, 56):
-		var k := float(y - 20) / 35.0
-		var x := floori(17.0 - 4.0 * sin(k * PI * 0.55))
-		var w := 1 if k < 0.6 else 2
-		var ring := y % 4 == 0
-		_rect(trunk, x - w, y, x, y, Color("#8A5630") if ring else Color("#C48A50"))
-		_rect(trunk, x + 1, y, x + w, y, Color("#6E4224") if ring else Color("#99643A"))
-	_add(img, trunk, Color("#472814"))
-	var greens := [Color("#6FD04E"), Color("#3FA540"), Color("#267A3C")]
-	# Fronds: arcs from the top of the trunk, thick in the middle, with a light rib. Back ones first.
-	for f in [[-8.0, -9.0, 2], [9.0, -9.0, 2], [-13.0, 1.0, 1], [13.0, 1.0, 2], [-10.0, 11.0, 0], [10.0, 11.0, 1], [0.0, 10.0, 0]]:
-		var frond := _layer(img)
-		var from := Vector2(17.0, 18.0)
-		var to := from + Vector2(f[0], f[1]) + Vector2(-1.0, 0.0)
-		var bend := (from + to) * 0.5 + Vector2(0.0, -7.0 if absf(f[0]) > 1.0 else 0.0)
-		for i in range(25):
-			var k := float(i) / 24.0
-			var q := from.lerp(bend, k).lerp(bend.lerp(to, k), k)
-			var w := 2.4 * sin(clampf(k * 0.9 + 0.12, 0.0, 1.0) * PI) + 0.4
-			for d in range(floori(-w), ceili(w) + 1):
-				_put(frond, floori(q.x), floori(q.y) + d, greens[f[2]] if d <= 0 else greens[mini(f[2] + 1, 2)])
-		_add(img, frond, Color("#164A2C"))
+	_limb(trunk, Vector2(18, 55), Vector2(8, 40), Vector2(17, 20), 2.6, 1.3, pal)
+	_limb(trunk, Vector2(17, 53), Vector2(14, 54), Vector2(11, 56), 1.8, 0.6, pal)
+	_limb(trunk, Vector2(19, 53), Vector2(21, 54), Vector2(23, 56), 1.8, 0.6, pal)
+	for y in range(24, 52, 4):
+		var bow := 0
+		for x in range(32):
+			if trunk.get_pixel(x, y).a > 0.5:
+				_put(trunk, x, y + (1 if bow in [1, 2] else 0), Color("#6B3F22"))
+				bow += 1
+	_add(img, trunk, line)
+	# Feathery fronds, the back ones first and darker: where each one ends, and how high it arches.
+	var from := Vector2(17.0, 17.0)
+	for f in [
+		[Vector2(17, 9), Vector2(9, 4), 2], [Vector2(20, 7), Vector2(27, 6), 2], [Vector2(9, 5), Vector2(3, 17), 1], [Vector2(26, 6), Vector2(29, 18), 1],
+		[Vector2(8, 12), Vector2(6, 28), 0], [Vector2(26, 13), Vector2(26, 29), 0],
+	]:
+		_frond(img, from, f[0], f[1], f[2])
 	var nuts := _layer(img)
-	_ball(nuts, 14.5, 21.5, 2.3, 2.3, [Color("#B77A4A"), Color("#8E5630"), Color("#5F3519")])
-	_ball(nuts, 19.5, 21.5, 2.3, 2.3, [Color("#B77A4A"), Color("#8E5630"), Color("#5F3519")])
+	for n in [Vector2(14, 21), Vector2(20, 21), Vector2(17, 23)]:
+		_ball(nuts, n.x, n.y, 2.4, 2.4, [Color("#C08552"), Color("#8E5630"), Color("#5F3519")])
 	_add(img, nuts, Color("#3A1E10"))
 	return img
+
+
+## A palm frond bending from `from` over `bend` down to `to`: a pale rib with notched leaflets.
+static func _frond(img: Image, from: Vector2, bend: Vector2, to: Vector2, tone: int) -> void:
+	var greens := [Color("#C2F272"), Color("#62C64C"), Color("#38A044"), Color("#23793C"), Color("#175C36")]
+	var frond := _layer(img)
+	var rib := _layer(img)
+	var steps := 90
+	var far := 0.0
+	var before := from
+	for i in range(steps + 1):
+		var k := float(i) / float(steps)
+		var q := from.lerp(bend, k).lerp(bend.lerp(to, k), k)
+		far += q.distance_to(before)
+		before = q
+		var along := (bend - from).lerp(to - bend, k).normalized()
+		var side := Vector2(-along.y, along.x)
+		if side.y < 0.0 or (absf(side.y) < 0.2 and side.x * (to.x - from.x) > 0.0):
+			side = -side  # Towards the ground, or the trunk.
+		var w := 3.4 * sin((0.12 + 0.86 * k) * PI) * (0.45 if fposmod(far, 4.0) < 1.3 else 1.0) + 0.3
+		var d := -w * 0.7
+		while d <= w:
+			var pt := q + side * d
+			_put(frond, floori(pt.x), floori(pt.y), greens[tone + 1] if d <= 0.4 else greens[tone + 2])
+			d += 0.25
+		if k < 0.9:
+			_put(rib, floori(q.x), floori(q.y), greens[tone])
+	_add(img, frond, Color("#103F28"))
+	img.blend_rect(rib, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
 
 
 func _make_sandcastle() -> Image:
@@ -754,32 +819,41 @@ func _make_torii() -> Image:
 
 
 func _make_bonsai() -> Image:
-	var img := _canvas(1, 1, 50)
+	var img := _canvas(1, 1, 54)
 	var line := Color("#1C2A1E")
 	var stand := _layer(img)
 	for o in [Vector2(-2.6, 2.0), Vector2(2.6, -2.0), Vector2(2.6, 2.0)]:
-		_box(stand, o.x, o.y, 0.0, 1.0, 1.0, 5, WOOD)
-	_box(stand, 0.0, 0.0, 5.0, 6.8, 5.6, 2, WOOD)
+		_box(stand, o.x, o.y, 0.0, 1.0, 1.0, 4, WOOD)
+	_box(stand, 0.0, 0.0, 4.0, 6.8, 5.6, 2, WOOD)
 	_add(img, stand, WOOD_LINE)
 	var tray := _layer(img)
-	_box(tray, 0.0, 0.0, 7.0, 4.8, 3.8, 5, [Color("#8FC4F0"), Color("#3F7FCB"), Color("#2A5A9C")], func(tu: float, tv: float) -> Color:
-		return Color("#6E4A2E") if absf(tu) < 1.8 and absf(tv) < 1.3 else Color("#8FC4F0")
+	_box(tray, 0.0, 0.0, 6.0, 5.2, 4.0, 5, [Color("#8FC4F0"), Color("#3F7FCB"), Color("#2A5A9C")], func(tu: float, tv: float) -> Color:
+		return Color("#5E8E3A") if absf(tu) < 2.0 and absf(tv) < 1.4 else Color("#8FC4F0")
 	)
-	_face(tray, true, 1.89, -1.75, 1.75, 9, 9, Color("#E6F2FC"))
-	_face(tray, false, 2.39, -1.25, 1.25, 9, 9, Color("#A9C8E6"))
+	_face(tray, true, 1.99, -2.0, 2.0, 8, 8, Color("#E6F2FC"))
+	_face(tray, false, 2.59, -1.5, 1.5, 8, 8, Color("#A9C8E6"))
 	_add(img, tray, Color("#142C54"))
-	var trunk := _layer(img)
-	var pts := [Vector2(15, 30), Vector2(18, 26), Vector2(13, 21), Vector2(16, 15)]
-	for i in range(pts.size() - 1):
-		_line(trunk, pts[i], pts[i + 1], Color("#A06A42"), 3 if i < 2 else 2)
-		_line(trunk, (pts[i] as Vector2) + Vector2(2, 0), (pts[i + 1] as Vector2) + Vector2(2, 0), Color("#74472A"))
-	_line(trunk, Vector2(17, 25), Vector2(24, 21), Color("#A06A42"), 2)
-	_add(img, trunk, line)
-	var leaf := [Color("#E4F58A"), Color("#B5DE58"), Color("#84BE3E"), Color("#5A9634"), Color("#356626")]
-	for c in [[24.0, 19.0, 6.0, 4.2], [8.5, 19.5, 6.5, 4.4], [16.5, 10.5, 9.0, 6.0]]:
-		var pad := _layer(img)
-		_clump(pad, c[0], c[1], c[2], c[3], leaf)
-		_add(img, pad, line)
+	# An old trunk in an S, gripping the moss with its roots.
+	var pal := [Color("#C98C58"), Color("#96603A"), Color("#623A26")]
+	var wood := _layer(img)
+	_limb(wood, Vector2(16, 34), Vector2(12, 34), Vector2(10, 36), 1.8, 0.7, pal)
+	_limb(wood, Vector2(17, 34), Vector2(20, 35), Vector2(22, 36), 1.8, 0.7, pal)
+	_limb(wood, Vector2(18, 28), Vector2(23, 28), Vector2(25, 22), 1.8, 1.0, pal)
+	_limb(wood, Vector2(13, 23), Vector2(9, 24), Vector2(7, 21), 1.5, 0.9, pal)
+	_limb(wood, Vector2(16, 35), Vector2(23, 29), Vector2(15, 25), 2.4, 1.8, pal)
+	_limb(wood, Vector2(15, 25), Vector2(10, 21), Vector2(16, 13), 1.8, 1.2, pal)
+	_add(img, wood, line)
+	# Pads of leaves, each made of a few small bunches.
+	var leaf := [Color("#E0F48A"), Color("#ABDC56"), Color("#76B83C"), Color("#478832"), Color("#255A28")]
+	for pad in [
+		[[21.5, 21.5, 3.4], [26.0, 22.0, 3.0], [24.5, 19.5, 3.6]],
+		[[5.0, 21.0, 3.0], [11.0, 21.5, 3.0], [8.0, 19.0, 3.6]],
+		[[10.5, 11.5, 3.8], [22.0, 11.5, 3.8], [13.5, 7.5, 4.2], [19.5, 7.5, 4.0], [16.5, 11.5, 4.4]],
+	]:
+		var layer := _layer(img)
+		for b in pad:
+			_leaf_bunch(layer, Vector2(b[0], b[1]), b[2], leaf)
+		_add(img, layer, line)
 	return img
 
 
@@ -1013,33 +1087,36 @@ func _make_tombstone() -> Image:
 
 
 func _make_dead_tree() -> Image:
-	var img := _canvas(1, 1, 60)
-	var light := Color("#B7A3B8")
-	var dark := Color("#7C6A86")
+	var img := _canvas(1, 1, 62)
+	var pal := [Color("#CDB9CC"), Color("#9C88A2"), Color("#66566F")]
+	var mound := _layer(img)
+	_ellipse(mound, 16.0, 54.6, 11.0, 4.2, Color("#4A3A3E"))
+	_ellipse(mound, 15.5, 53.7, 10.0, 3.3, Color("#6E5650"))
+	_add(img, mound, GRAVE_LINE)
 	var tree := _layer(img)
-	# Branches: from, elbow, tip, thickness.
+	# Roots, then limbs from thick to thin: start, bend, tip, half-widths.
 	for b in [
-		[Vector2(15, 32), Vector2(8, 27), Vector2(5, 17), 3], [Vector2(8, 27), Vector2(4, 25), Vector2(2, 21), 1],
-		[Vector2(17, 27), Vector2(23, 22), Vector2(26, 13), 3], [Vector2(23, 22), Vector2(27, 21), Vector2(29, 19), 1],
-		[Vector2(15, 22), Vector2(14, 14), Vector2(17, 5), 3], [Vector2(14, 15), Vector2(10, 11), Vector2(9, 6), 2], [Vector2(6, 21), Vector2(9, 18), Vector2(10, 15), 1],
+		[Vector2(14, 51), Vector2(10, 52), Vector2(7, 55), 2.0, 0.6], [Vector2(19, 51), Vector2(23, 52), Vector2(25, 55), 2.0, 0.6], [Vector2(16, 52), Vector2(15, 55), Vector2(14, 57), 1.8, 0.6],
+		[Vector2(17, 34), Vector2(8, 31), Vector2(6, 19), 2.2, 0.8], [Vector2(8, 28), Vector2(3, 27), Vector2(3, 22), 1.0, 0.6], [Vector2(6, 23), Vector2(10, 20), Vector2(10, 16), 0.9, 0.6],
+		[Vector2(16, 26), Vector2(25, 25), Vector2(26, 13), 2.0, 0.8], [Vector2(24, 21), Vector2(28, 21), Vector2(29, 17), 0.9, 0.6],
+		[Vector2(17, 53), Vector2(23, 40), Vector2(16, 28), 4.6, 2.8], [Vector2(16, 28), Vector2(11, 18), Vector2(17, 5), 2.8, 0.8], [Vector2(15, 16), Vector2(20, 13), Vector2(21, 8), 0.9, 0.6],
 	]:
-		_line(tree, b[0], b[1], light, b[3])
-		_line(tree, b[1], b[2], light, maxi(int(b[3]) - 1, 1))
-		if int(b[3]) == 3:
-			_line(tree, (b[0] as Vector2) + Vector2(2, 0), (b[1] as Vector2) + Vector2(2, 0), dark)
-	_trunk(tree, 16.5, 20, 56, 2.6, 4.0, light, dark)
+		_limb(tree, b[0], b[1], b[2], b[3], b[4], pal)
 	_add(img, tree, GRAVE_LINE)
+	# Grooves in the bark.
+	_line(img, Vector2(18, 47), Vector2(19, 51), pal[2])
+	_line(img, Vector2(16, 26), Vector2(18, 31), pal[2])
 	# A hollow with two eyes looking out.
-	_ellipse(img, 16.5, 37.0, 2.6, 3.6, GRAVE_LINE)
-	_rect(img, 15, 36, 15, 37, GHOST)
-	_rect(img, 17, 36, 17, 37, GHOST)
-	# A lantern hanging from the right branch.
-	_rect(img, 25, 22, 25, 25, GRAVE_LINE)
+	_ellipse(img, 19.0, 40.0, 2.7, 3.7, GRAVE_LINE)
+	_rect(img, 17, 39, 17, 40, GHOST)
+	_rect(img, 19, 39, 19, 40, GHOST)
+	# A lantern hanging from the right limb.
+	_rect(img, 26, 22, 26, 28, GRAVE_LINE)
 	var lamp := _layer(img)
-	_rect(lamp, 23, 26, 27, 26, Color("#8A90A6"))
-	_rect(lamp, 23, 27, 27, 31, Color("#FFC94A"))
-	_rect(lamp, 24, 28, 25, 30, Color("#FFF3B8"))
-	_rect(lamp, 23, 32, 27, 32, Color("#8A90A6"))
+	_rect(lamp, 24, 29, 28, 29, Color("#8A90A6"))
+	_rect(lamp, 24, 30, 28, 34, Color("#FFC94A"))
+	_rect(lamp, 25, 31, 26, 33, Color("#FFF3B8"))
+	_rect(lamp, 24, 35, 28, 35, Color("#8A90A6"))
 	_add(img, lamp, GRAVE_LINE)
 	return img
 
