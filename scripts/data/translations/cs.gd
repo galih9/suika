@@ -142,6 +142,8 @@ const STRINGS := {
 	"merge.expand_hint": "Klepni na čárkovaný pozemek a kup ho za %s",
 	"merge.land_bought": "Nová půda přidána!",
 	"merge.recenter": "Obnovit pohled",
+	"merge.simplify": "Zjednodušit",
+	"merge.simplify_hint": "Zobrazit ploché tvary, aby byly budovy přehledné a snadno přesouvatelné",
 	"store.title": "Obchod",
 	"store.subtitle": "Utrácej peníze z her za předměty pro ostrov Spojování.",
 	"store.level": "Úroveň %d",

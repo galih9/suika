@@ -142,6 +142,8 @@ const STRINGS := {
 	"merge.expand_hint": "Ketuk petak bergaris untuk membelinya seharga %s",
 	"merge.land_bought": "Tanah baru ditambahkan!",
 	"merge.recenter": "Atur ulang tampilan",
+	"merge.simplify": "Sederhana",
+	"merge.simplify_hint": "Tampilkan bentuk datar agar bangunan mudah dilihat dan dipindah",
 	"store.title": "Toko",
 	"store.subtitle": "Belanjakan uang dari permainanmu untuk barang di pulau Gabung.",
 	"store.level": "Level %d",

@@ -79,6 +79,7 @@ func _run_all() -> void:
 	await _test_juice_jumble()
 	await _test_fruit_basket()
 	await _test_quick_play()
+	await _test_simplify_mode()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -3429,7 +3430,6 @@ func _test_stash_and_box_rewards() -> void:
 	await get_tree().process_frame
 
 
-
 ## Bushes merge up to level 3 whatever they look like, keep their look when moved or reloaded, and
 ## bigger ones bring more customers.
 func _test_bush_levels_and_looks() -> void:
@@ -3661,6 +3661,107 @@ func _test_decorating_and_beauty() -> void:
 		SaveManager.take_from_stash(id)
 	for id in prev_stash:
 		SaveManager.add_to_stash(id)
+	SaveManager.set_merge_items(prev_items, true)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	await get_tree().process_frame
+
+
+## Simplify Mode: flat isometric shapes on the island, exact footprint picking, hidden customers,
+## and clean restoration when turned off.
+func _test_simplify_mode() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_cash := SaveManager.get_cash()
+
+	_assert(PixelIcons.has_icon("flat"), "PixelIcons must define the 'flat' icon for Simplify Mode")
+	for id in range(MergeBoard.ITEM_TEXTURES.size()):
+		var tex := MergeBoard.simple_item_texture(id)
+		var d := MergeBoard.item_dims(id)
+		var expected_size := Vector2i((d.x + d.y) * 16, (d.x + d.y) * 8)
+		_assert(tex != null and tex.get_size() == Vector2(expected_size), "Flat texture for item %d must match exact footprint %s" % [id, str(expected_size)])
+		var img := tex.get_image()
+		var center_px := img.get_pixel(expected_size.x / 2, expected_size.y / 2)
+		_assert(center_px.a > 0.9, "Flat texture for item %d must be opaque at its center" % id)
+
+	# Place a tall 2x2 Juice Store in front of a 1x1 Box, plus a Bush, Dojo, Path and Hedge.
+	var store_cell := Vector2i(3, 3)
+	var behind_box := Vector2i(2, 2)
+	var empty_behind := Vector2i(2, 3)
+	var path_a := Vector2i(5, 3)
+	var path_b := Vector2i(6, 3)
+	var hedge_cell := Vector2i(5, 4)
+	var bush_cell := Vector2i(0, 0)
+	var dojo_cell := Vector2i(0, 5)
+	SaveManager.set_merge_items({
+		store_cell: MergeBoard.JUICE_STAND + 5,
+		behind_box: MergeBoard.BOX,
+		path_a: MergeBoard.PATH,
+		path_b: MergeBoard.PATH,
+		hedge_cell: MergeBoard.HEDGE,
+		bush_cell: MergeBoard.BUSH,
+		dojo_cell: MergeBoard.DOJO,
+	}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+
+	_assert(not board.is_simplify_mode(), "Simplify Mode must default to OFF")
+	_assert(scene._simplify_button != null and scene._simplify_button.visible, "Simplify Mode switch must be visible on the island HUD")
+
+	# Turn Simplify Mode ON via the HUD switch.
+	scene._simplify_button.pressed.emit()
+	_assert(board.is_simplify_mode(), "Pressing the HUD switch must turn Simplify Mode ON")
+	for cell in board._items.keys():
+		var spr: Sprite2D = board._items[cell]
+		var id := int(spr.get_meta("level"))
+		var expected_tex := MergeBoard.simple_item_texture(id)
+		_assert(spr.texture == expected_tex, "Board sprite at %s must use flat simplified texture" % str(cell))
+		_assert(spr.offset == -MergeBoard.item_anchor(expected_tex), "Board sprite offset at %s must match flat texture anchor" % str(cell))
+
+	# Footprint-exact picking: tall building at (3,3) must not occlude (2,2) or empty (2,3) behind it.
+	_assert(board._pick_cell(board.cell_to_local(behind_box)) == behind_box, "In Simplify Mode, tapping behind a tall building must pick the box behind it")
+	_assert(board._pick_cell(board.cell_to_local(Vector2i(4, 4))) == store_cell, "In Simplify Mode, tapping any footprint tile must pick the 2x2 store anchor")
+	_assert(board._pick_cell(board.cell_to_local(empty_behind)) == empty_behind, "In Simplify Mode, tapping an empty tile behind a tall building must not pick the building")
+
+	# Autotile preservation while Simplify Mode is ON.
+	board._save_board()
+	board._refresh_autotiles()
+	_assert((board._items[path_a] as Sprite2D).texture == MergeBoard.simple_item_texture(MergeBoard.PATH), "Refreshing autotiles in Simplify Mode must keep flat path texture")
+	_assert((board._items[hedge_cell] as Sprite2D).texture == MergeBoard.simple_item_texture(MergeBoard.HEDGE), "Refreshing autotiles in Simplify Mode must keep flat hedge texture")
+
+	# Stash drag uses simplified texture while Simplify Mode is ON.
+	var drag_screen := board.get_global_transform_with_canvas() * board.cell_to_local(Vector2i(5, 5))
+	board.begin_stash_drag(MergeBoard.FOUNTAIN, drag_screen)
+	_assert(board._ext_drag != null and board._ext_drag.texture == MergeBoard.simple_item_texture(MergeBoard.FOUNTAIN), "Dragging from stash in Simplify Mode must show flat texture")
+	board.end_stash_drag()
+
+	# Customers spawn hidden in Simplify Mode, and "inside" Dojo cats stay hidden when toggled OFF.
+	var cust: MergeCustomers = board._customers
+	_assert(cust.try_spawn(), "Customer spawning must still work during Simplify Mode")
+	var walking_cat: Dictionary = cust._customers[cust._customers.size() - 1]
+	_assert(not (walking_cat["sprite"] as Sprite2D).visible, "Customers must be hidden while Simplify Mode is ON")
+	var inside_sprite := Sprite2D.new()
+	inside_sprite.texture = MergeCustomers.SHEET
+	inside_sprite.hframes = MergeCustomers.COLUMNS
+	inside_sprite.vframes = MergeCustomers.VARIANTS
+	board.get_items_layer().add_child(inside_sprite)
+	cust._customers.append({"sprite": inside_sprite, "item": board._items[dojo_cell], "seat": 0, "variant": 0, "state": "inside", "t": 0.0, "door": Vector2.ZERO})
+	inside_sprite.visible = false
+
+	# Turn Simplify Mode OFF via the HUD switch.
+	scene._simplify_button.pressed.emit()
+	_assert(not board.is_simplify_mode(), "Pressing the HUD switch again must turn Simplify Mode OFF")
+	_assert((walking_cat["sprite"] as Sprite2D).visible, "Turning Simplify Mode OFF must show visible customers again")
+	_assert(not inside_sprite.visible, "Turning Simplify Mode OFF must keep Dojo-inside customers hidden")
+	for cell in board._items.keys():
+		var spr: Sprite2D = board._items[cell]
+		var id := int(spr.get_meta("level"))
+		var expected_normal := MergeBoard.item_texture(id, board.autotile_mask(cell, id)) if MergeBoard.AUTOTILE_ITEMS.has(id) else MergeBoard.item_texture(id)
+		_assert(spr.texture == expected_normal, "Turning Simplify Mode OFF must restore normal texture at %s" % str(cell))
+		_assert(spr.offset == -MergeBoard.item_anchor(expected_normal), "Turning Simplify Mode OFF must restore normal offset at %s" % str(cell))
+
+	scene.queue_free()
 	SaveManager.set_merge_items(prev_items, true)
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)

@@ -142,6 +142,8 @@ const STRINGS := {
 	"merge.expand_hint": "点線の区画をタップすると %s で購入できます",
 	"merge.land_bought": "新しい土地を追加しました！",
 	"merge.recenter": "表示をリセット",
+	"merge.simplify": "シンプル表示",
+	"merge.simplify_hint": "建物を平面で表示して見やすく動かしやすくします",
 	"store.title": "ショップ",
 	"store.subtitle": "プレイで稼いだお金で、マージの島に置くアイテムを買おう。",
 	"store.level": "レベル %d",

@@ -193,6 +193,7 @@ var _min_zoom := MIN_ZOOM
 var _avail_size := Vector2.ZERO
 # Expand mode: show the plots that can be bought.
 var _expand_mode := false
+var _simplify_mode := false
 var _island_rect := Rect2()
 
 
@@ -352,6 +353,297 @@ static func item_name_key(item_id: int) -> String:
 
 
 static var _atlas_cache := {}
+static var _simple_cache := {}
+
+const SIMPLE_GLYPHS := {
+	"box": [
+		"XXXXX",
+		"XX.XX",
+		"XXXXX",
+		"X...X",
+		"XXXXX",
+	],
+	"cup": [
+		"...X.",
+		"..X..",
+		"XXXXX",
+		".XXX.",
+		".XXX.",
+	],
+	"sword": [
+		"...XX",
+		"..XX.",
+		".XX..",
+		"XX...",
+		"X.X..",
+	],
+	"grill": [
+		"X.X.X",
+		".....",
+		"XXXXX",
+		".X.X.",
+		".X.X.",
+	],
+	"fruit": [
+		"...X.",
+		"..XX.",
+		".XXXX",
+		"XXXXX",
+		".XXX.",
+	],
+	"bush": [
+		".XXX.",
+		"XXXXX",
+		"XXXXX",
+		".XXX.",
+		".....",
+	],
+	"forest": [
+		"..X..",
+		".XXX.",
+		"XXXXX",
+		"..X..",
+		"..X..",
+	],
+	"toilet": [
+		"XX...",
+		"XX...",
+		"XXXXX",
+		".XXX.",
+		".XXX.",
+	],
+	"cherry": [
+		"..X..",
+		".XXX.",
+		"XXXXX",
+		".X.X.",
+		"..X..",
+	],
+	"trash": [
+		".XXX.",
+		"XXXXX",
+		".XXX.",
+		".XXX.",
+		".XXX.",
+	],
+	"water": [
+		"..X..",
+		".X.X.",
+		"X...X",
+		".X.X.",
+		"..X..",
+	],
+	"vending": [
+		"XXXXX",
+		"X.X.X",
+		"XXXXX",
+		"X...X",
+		"XXXXX",
+	],
+	"pine": [
+		"..X..",
+		".XXX.",
+		".XXX.",
+		"XXXXX",
+		"..X..",
+	],
+	"flower": [
+		".X.X.",
+		"XXXXX",
+		".XXX.",
+		"..X..",
+		"..X..",
+	],
+	"fence": [
+		"X.X.X",
+		"XXXXX",
+		"X.X.X",
+		"XXXXX",
+		"X.X.X",
+	],
+	"bench": [
+		".....",
+		"XXXXX",
+		"XXXXX",
+		"X...X",
+		"X...X",
+	],
+	"lantern": [
+		"..X..",
+		".XXX.",
+		"X.Y.X",
+		".XXX.",
+		"..X..",
+	],
+	"bamboo": [
+		"X...X",
+		"XX.XX",
+		"X...X",
+		"XX.XX",
+		"X...X",
+	],
+	"hedge": [
+		".....",
+		".XXX.",
+		"XXXXX",
+		"XXXXX",
+		".....",
+	],
+}
+const SIMPLE_DIGITS := {
+	"1": ["XX.", ".X.", ".X.", ".X.", "XXX"],
+	"2": ["XXX", "..X", "XXX", "X..", "XXX"],
+	"3": ["XXX", "..X", ".XX", "..X", "XXX"],
+	"4": ["X.X", "X.X", "XXX", "..X", "..X"],
+	"5": ["XXX", "X..", "XXX", "..X", "XXX"],
+	"6": ["XXX", "X..", "XXX", "X.X", "XXX"],
+}
+
+
+## Flat colour, border and pixel glyph for each item id in Simplify Mode.
+static func _simple_style(item_id: int) -> Dictionary:
+	match item_id:
+		0: return {"fill": Color("#D89C58"), "border": Color("#7A4E22"), "glyph": "box", "tier": "1"}
+		1: return {"fill": Color("#53B6F5"), "border": Color("#1E6499"), "glyph": "box", "tier": "2"}
+		2: return {"fill": Color("#FF6FA0"), "border": Color("#A32E5C"), "glyph": "box", "tier": "3"}
+		3: return {"fill": Color("#FF9B30"), "border": Color("#9E4D08"), "glyph": "cup", "tier": "1"}
+		4: return {"fill": Color("#FF8F24"), "border": Color("#944505"), "glyph": "cup", "tier": "2"}
+		5: return {"fill": Color("#F58020"), "border": Color("#8A3D05"), "glyph": "cup", "tier": "3"}
+		6: return {"fill": Color("#FFA830"), "border": Color("#995408"), "glyph": "cup", "tier": "4"}
+		7: return {"fill": Color("#F5B428"), "border": Color("#8F5B05"), "glyph": "cup", "tier": "5"}
+		8: return {"fill": Color("#E8C220"), "border": Color("#856604"), "glyph": "cup", "tier": "6"}
+		9: return {"fill": Color("#2D8C56"), "border": Color("#184D30"), "glyph": "bush", "tier": "1"}
+		10: return {"fill": Color("#2F5D42"), "border": Color("#193625"), "glyph": "forest", "hatched": true}
+		11: return {"fill": Color("#4FA6E2"), "border": Color("#1E5D8C"), "glyph": "toilet", "support": true}
+		12: return {"fill": Color("#FF8DB5"), "border": Color("#A83862"), "glyph": "cherry", "support": true}
+		13: return {"fill": Color("#5CBF4A"), "border": Color("#276B1E"), "glyph": "trash", "support": true}
+		14: return {"fill": Color("#E2D6B8"), "border": Color("#B8A98A")}
+		15: return {"fill": Color("#3D9E54"), "border": Color("#1D5C2C"), "glyph": "hedge"}
+		16: return {"fill": Color("#D94646"), "border": Color("#7D1A1A"), "glyph": "sword", "tier": "1"}
+		17: return {"fill": Color("#B92E3A"), "border": Color("#691019"), "glyph": "sword", "tier": "2"}
+		18: return {"fill": Color("#4CC9F0"), "border": Color("#196E8F"), "glyph": "water"}
+		19: return {"fill": Color("#E84C5C"), "border": Color("#8A1C28"), "glyph": "vending"}
+		20: return {"fill": Color("#4B96E8"), "border": Color("#1C4E8A"), "glyph": "vending"}
+		21: return {"fill": Color("#F2C94C"), "border": Color("#8F6E14"), "glyph": "vending"}
+		22: return {"fill": Color("#266E43"), "border": Color("#123B22"), "glyph": "pine"}
+		23: return {"fill": Color("#F078B8"), "border": Color("#942E68"), "glyph": "flower"}
+		24: return {"fill": Color("#B58454"), "border": Color("#664424"), "glyph": "fence"}
+		25: return {"fill": Color("#9E6338"), "border": Color("#573116"), "glyph": "bench"}
+		26: return {"fill": Color("#5FD3F3"), "border": Color("#1F7491"), "glyph": "water"}
+		27: return {"fill": Color("#9CA6B8"), "border": Color("#4F5766"), "glyph": "lantern"}
+		28: return {"fill": Color("#7AC441"), "border": Color("#3D6E19"), "glyph": "bamboo"}
+		29: return {"fill": Color("#E86838"), "border": Color("#8A2E0E"), "glyph": "grill"}
+		30: return {"fill": Color("#B35CE6"), "border": Color("#5E2285"), "glyph": "fruit", "tier": "1"}
+		31: return {"fill": Color("#A048DC"), "border": Color("#521A7A"), "glyph": "fruit", "tier": "2"}
+		32: return {"fill": Color("#8B36CC"), "border": Color("#46126E"), "glyph": "fruit", "tier": "3"}
+		33: return {"fill": Color("#27804D"), "border": Color("#14452A"), "glyph": "bush", "tier": "2"}
+		34: return {"fill": Color("#207244"), "border": Color("#103C24"), "glyph": "bush", "tier": "3"}
+		35: return {"fill": Color("#D8433C"), "border": Color("#7A1C1C"), "glyph": "fruit"}
+	return {"fill": Color("#CCCCCC"), "border": Color("#666666")}
+
+
+static func _stamp_pixel_pattern(img: Image, pattern: Array, ox: int, oy: int, scale: int, fg: Color, shadow: Color, accent: Color = Color("#FFE066")) -> void:
+	for py in range(pattern.size()):
+		var row := String(pattern[py])
+		for px in range(row.length()):
+			var ch := row[px]
+			if ch == ".":
+				continue
+			var col := accent if ch == "Y" else fg
+			for dy in range(scale):
+				for dx in range(scale):
+					var sx := ox + px * scale + dx + 1
+					var sy := oy + py * scale + dy + 1
+					if sx >= 0 and sx < img.get_width() and sy >= 0 and sy < img.get_height():
+						var bg := img.get_pixel(sx, sy)
+						if bg.a > 0.0:
+							img.set_pixel(sx, sy, bg.blend(shadow))
+			for dy in range(scale):
+				for dx in range(scale):
+					var x := ox + px * scale + dx
+					var y := oy + py * scale + dy
+					if x >= 0 and x < img.get_width() and y >= 0 and y < img.get_height():
+						img.set_pixel(x, y, col)
+
+
+## Flat isometric footprint texture for Simplify Mode (cached per item id).
+static func simple_item_texture(item_id: int) -> Texture2D:
+	var id := clamp_item(item_id)
+	if _simple_cache.has(id):
+		return _simple_cache[id]
+	var d := item_dims(id)
+	var w := (d.x + d.y) * 16
+	var h := (d.x + d.y) * 8
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var style := _simple_style(id)
+	var fill: Color = style["fill"]
+	var border: Color = style["border"]
+	var hatched := bool(style.get("hatched", false))
+	var support := bool(style.get("support", false))
+	var pad := 0.04 if id == PATH else 0.07
+	var bw := 0.09 if id == PATH else 0.11
+	var foff := footprint_offset(id)
+
+	for py in range(h):
+		for px in range(w):
+			var lx := (float(px) + 0.5 - float(w) * 0.5) + foff.x
+			var ly := (float(py) + 0.5 - float(h) * 0.5) + foff.y
+			var a := lx / TILE_HALF.x
+			var b := ly / TILE_HALF.y
+			var u := (a + b) * 0.5 + 0.5
+			var v := (b - a) * 0.5 + 0.5
+			var edge := minf(minf(u - pad, float(d.x) - pad - u), minf(v - pad, float(d.y) - pad - v))
+			if edge < 0.0:
+				continue
+			var col := fill
+			if edge < bw:
+				col = border
+			elif support and edge < bw + 0.08:
+				col = Color(0.98, 0.99, 1.0)
+			else:
+				if hatched and posmod(px + py, 6) < 2:
+					col = col.darkened(0.20)
+				if d.x > 1 or d.y > 1:
+					var gu := absf(u - roundf(u))
+					var gv := absf(v - roundf(v))
+					var on_inner_u := u > 0.5 and u < float(d.x) - 0.5 and gu < 0.04
+					var on_inner_v := v > 0.5 and v < float(d.y) - 0.5 and gv < 0.04
+					if on_inner_u or on_inner_v:
+						col = col.darkened(0.22)
+				if u < pad + bw + 0.07 or v < pad + bw + 0.07:
+					col = col.lightened(0.16)
+				elif u > float(d.x) - pad - bw - 0.07 or v > float(d.y) - pad - bw - 0.07:
+					col = col.darkened(0.10)
+			img.set_pixel(px, py, col)
+
+	var glyph := String(style.get("glyph", ""))
+	var tier := String(style.get("tier", ""))
+	if not glyph.is_empty() and SIMPLE_GLYPHS.has(glyph):
+		var pat: Array = SIMPLE_GLYPHS[glyph]
+		var s := 2 if (d.x >= 2 and d.y >= 2) else 1
+		var gw := 5 * s
+		var gh := 5 * s
+		var shadow := Color(border.darkened(0.45), 0.85)
+		var fg := Color.WHITE
+		if not tier.is_empty() and SIMPLE_DIGITS.has(tier):
+			var dpat: Array = SIMPLE_DIGITS[tier]
+			var dw := 3 * s
+			var gap := s
+			var total_w := gw + gap + dw
+			var ox := (w - total_w) / 2
+			var oy := (h - gh) / 2
+			_stamp_pixel_pattern(img, pat, ox, oy, s, fg, shadow)
+			_stamp_pixel_pattern(img, dpat, ox + gw + gap, oy, s, fg, shadow)
+		else:
+			var ox := (w - gw) / 2
+			var oy := (h - gh) / 2
+			_stamp_pixel_pattern(img, pat, ox, oy, s, fg, shadow)
+
+	var tex := ImageTexture.create_from_image(img)
+	_simple_cache[id] = tex
+	return tex
 
 
 ## The image for an item. Decorations take the frame for their connections (see AUTOTILE_ITEMS);
@@ -850,6 +1142,8 @@ func autotile_mask(cell: Vector2i, item_id: int) -> int:
 ## Gives every decoration the frame that joins it to its matching neighbours.
 func _refresh_autotiles() -> void:
 	_walk_grid = null  # Items moved: customers' walking costs change.
+	if _simplify_mode:
+		return
 	for cell in _items.keys():
 		var id := int(_items[cell].get_meta("level"))
 		if AUTOTILE_ITEMS.has(id):
@@ -918,19 +1212,30 @@ static func footprint_offset(item_id: int) -> Vector2:
 	return Vector2(float(d.x - d.y) * TILE_HALF.x * 0.5, float(d.x + d.y) * TILE_HALF.y * 0.5)
 
 
+func _apply_item_visual(item: Sprite2D, cell: Vector2i = NO_CELL) -> void:
+	var id := int(item.get_meta("level"))
+	if _simplify_mode:
+		item.texture = simple_item_texture(id)
+	elif is_bush(id):
+		item.texture = item_texture(id, int(item.get_meta("look", 0)))
+	elif AUTOTILE_ITEMS.has(id) and cell != NO_CELL:
+		item.texture = item_texture(id, autotile_mask(cell, id))
+	else:
+		item.texture = item_texture(id)
+	item.offset = -item_anchor(item.texture)
+
+
 ## `look` picks a bush's variation; -1 takes the saved one.
 func _make_item(level: int, cell: Vector2i, look: int = -1) -> Sprite2D:
 	var item := Sprite2D.new()
-	item.texture = item_texture(level)
+	item.centered = false
+	item.position = footprint_center(cell, level)
+	item.set_meta("level", level)
 	if is_bush(level):
 		if look < 0:
 			look = int(SaveManager.get_bush_looks().get(cell, default_bush_look(cell)))
 		item.set_meta("look", posmod(look, BUSH_LOOKS))
-		item.texture = item_texture(level, int(item.get_meta("look")))
-	item.centered = false
-	item.offset = -item_anchor(item.texture)
-	item.position = footprint_center(cell, level)
-	item.set_meta("level", level)
+	_apply_item_visual(item, cell)
 	(_ground_layer if GROUND_ITEMS.has(level) else _items_layer).add_child(item)
 	_items[cell] = item
 	for c in footprint(cell, level):
@@ -1076,7 +1381,7 @@ func _start_pinch() -> void:
 	_pinch_mid = (a + b) * 0.5
 
 
-# --- Expand mode ------------------------------------------------------------------------------
+# --- Expand mode & Simplify mode --------------------------------------------------------------
 
 func set_expand_mode(on: bool) -> void:
 	_expand_mode = on
@@ -1087,6 +1392,22 @@ func set_expand_mode(on: bool) -> void:
 
 func is_expand_mode() -> bool:
 	return _expand_mode
+
+
+func set_simplify_mode(on: bool) -> void:
+	_simplify_mode = on
+	_cancel_drag()
+	for cell in _items.keys():
+		_apply_item_visual(_items[cell], cell)
+	if _ext_drag != null:
+		_apply_item_visual(_ext_drag, NO_CELL)
+	if _customers != null:
+		_customers.set_simplified(on)
+	queue_redraw()
+
+
+func is_simplify_mode() -> bool:
+	return _simplify_mode
 
 
 ## Board-local centre of a plot (middle of its 8x8 tiles).
@@ -1203,6 +1524,8 @@ func _draw_match_light(at: Vector2, pulse: float, hovered: bool, n: float = 1.0)
 	_draw_diamond(at, Color(GLOW_COLOR, 0.35 * strength), 1.25 * n)
 	_draw_diamond(at, Color(GLOW_COLOR, 0.65 * strength), n)
 	_draw_diamond(at, Color(1.0, 1.0, 0.85, 0.5 * strength), 0.55 * n)
+	if _simplify_mode:
+		return
 	# Beam: fades out as it rises.
 	var h := BEAM_HEIGHT * (1.25 if hovered else 1.0) * (1.0 + 0.5 * (n - 1.0))
 	var w := TILE_HALF.x * 0.8 * n
@@ -1319,7 +1642,7 @@ func _try_pick(p: Vector2) -> void:
 	_hover_cell = cell
 	_hover_target = cell
 	# Keep the box's base under the finger, lifted a little so it isn't hidden by it.
-	_drag_offset = Vector2(0.0, 4.0)
+	_drag_offset = Vector2(0.0, -4.0) if _simplify_mode else Vector2(0.0, 4.0)
 	_drag_item.z_index = 10
 	_drag_item.position = p + _drag_offset
 	var tw := _drag_item.create_tween()
@@ -1332,6 +1655,9 @@ func _try_pick(p: Vector2) -> void:
 ## Picks the item under the pointer (its anchor): an item's body extends up from its tiles, so
 ## test items front-to-back against their sprite before falling back to the tile under the pointer.
 func _pick_cell(p: Vector2) -> Vector2i:
+	if _simplify_mode:
+		var under_simple := local_to_cell(p)
+		return _occ.get(under_simple, under_simple)
 	var cells := _items.keys()
 	var depth := func(a: Vector2i) -> int:
 		var d := item_dims(int(_items[a].get_meta("level")))
@@ -1482,13 +1808,11 @@ func _settle(item: Sprite2D, cell: Vector2i) -> void:
 func begin_stash_drag(item_id: int, screen_pos: Vector2) -> void:
 	end_stash_drag()
 	_ext_drag = Sprite2D.new()
-	_ext_drag.texture = item_texture(item_id)
 	_ext_drag.centered = false
-	_ext_drag.offset = -item_anchor(_ext_drag.texture)
 	_ext_drag.set_meta("level", item_id)
 	if is_bush(item_id):
 		_ext_drag.set_meta("look", randi() % BUSH_LOOKS)
-		_ext_drag.texture = item_texture(item_id, int(_ext_drag.get_meta("look")))
+	_apply_item_visual(_ext_drag, NO_CELL)
 	_ext_drag.z_index = 10
 	_ext_drag.scale = Vector2(1.15, 1.15)
 	_ext_drag.modulate = Color(1, 1, 1, 0.9)
@@ -1501,7 +1825,7 @@ func move_stash_drag(screen_pos: Vector2) -> void:
 	if _ext_drag == null:
 		return
 	var p := get_global_transform_with_canvas().affine_inverse() * screen_pos
-	_ext_drag.position = p + Vector2(0.0, 4.0)
+	_ext_drag.position = p + (Vector2(0.0, -4.0) if _simplify_mode else Vector2(0.0, 4.0))
 	_ext_cell = _drop_anchor(p, int(_ext_drag.get_meta("level")))
 	queue_redraw()
 

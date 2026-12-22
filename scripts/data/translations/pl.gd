@@ -142,6 +142,8 @@ const STRINGS := {
 	"merge.expand_hint": "Dotknij przerywanej działki, aby kupić ją za %s",
 	"merge.land_bought": "Dodano nową ziemię!",
 	"merge.recenter": "Resetuj widok",
+	"merge.simplify": "Uprość",
+	"merge.simplify_hint": "Pokaż płaskie kształty, aby budynki były łatwe do zobaczenia i przesuwania",
 	"store.title": "Sklep",
 	"store.subtitle": "Wydawaj pieniądze z rozgrywek na przedmioty na wyspę Łączenia.",
 	"store.level": "Poziom %d",

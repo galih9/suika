@@ -191,10 +191,20 @@ var _board: MergeBoard
 var _customers: Array[Dictionary] = []
 var _spawn_timer := 2.0
 var _carry := 0.0  # Fractions of cash from juice bonuses, paid once they add up to 1.
+var _simplified := false
 
 
 func setup(board: MergeBoard) -> void:
 	_board = board
+
+
+## Hides or shows customer sprites (and bush rustles) while keeping income running.
+func set_simplified(on: bool) -> void:
+	_simplified = on
+	for c in _customers:
+		var sprite: Variant = c.get("sprite")
+		if is_instance_valid(sprite) and not (sprite as Node).is_queued_for_deletion():
+			(sprite as Sprite2D).visible = (not _simplified) and (String(c["state"]) != "inside")
 
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
@@ -301,6 +311,7 @@ func try_spawn() -> bool:
 	sprite.position = from
 	sprite.scale = Vector2(0.5, 0.5)
 	sprite.flip_h = to.x < from.x
+	sprite.visible = not _simplified
 	_board.get_items_layer().add_child(sprite)
 	_customers.append({
 		"sprite": sprite, "item": item, "seat": spot[1], "variant": variant,
@@ -347,7 +358,7 @@ func _nearest(bushes: Array[Sprite2D], to: Vector2) -> Sprite2D:
 
 ## Shakes a bush and throws a few leaves, as if someone just jumped through it.
 func _rustle(bush: Sprite2D) -> void:
-	if not is_instance_valid(bush) or bush.z_index > 0:  # Leave a dragged bush alone.
+	if _simplified or not is_instance_valid(bush) or bush.z_index > 0:  # Leave a dragged bush alone.
 		return
 	var tw := bush.create_tween()
 	tw.tween_property(bush, "scale", Vector2(1.12, 0.88), 0.06)
@@ -516,7 +527,7 @@ func _update(c: Dictionary, delta: float) -> void:
 				var amount := pay_for(int(dojo.get_meta("level")))
 				SaveManager.add_cash(amount)
 				paid.emit(amount, door - Vector2(0.0, 18.0))
-			s.visible = true
+			s.visible = not _simplified
 			s.modulate.a = 0.0
 			s.create_tween().tween_property(s, "modulate:a", 1.0, 0.3)
 			_leave(c, door)

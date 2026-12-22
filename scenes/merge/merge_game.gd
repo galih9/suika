@@ -34,6 +34,12 @@ const STASH_DRAG_SLOP := 14.0
 var _store_button: Button
 var _recenter_button: Button
 var _expand_button: Button
+var _simplify_button: Button
+var _simplify_icon: TextureRect
+var _simplify_label: Label
+var _simplify_track: Panel
+var _simplify_knob: Panel
+var _simplify_tween: Tween
 var _plot_buttons := {}  # Vector2i plot -> Button
 var _cash_chip: CashChip
 var _store_modal: StoreModal
@@ -121,10 +127,15 @@ func _exit_tree() -> void:
 
 
 func _build_hud() -> void:
+	var top_col := VBoxContainer.new()
+	top_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_col.add_theme_constant_override("separation", 10)
+	_top_margin.add_child(top_col)
+
 	var top_row := HBoxContainer.new()
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_theme_constant_override("separation", 12)
-	_top_margin.add_child(top_row)
+	top_col.add_child(top_row)
 
 	_settings_button = UITheme.make_icon_button("gear", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 84.0, 40.0)
 	_settings_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -166,6 +177,50 @@ func _build_hud() -> void:
 	_cash_chip.pressed.connect(_on_store_pressed)
 	top_row.add_child(_cash_chip)
 
+	var simplify_row := HBoxContainer.new()
+	simplify_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	simplify_row.alignment = BoxContainer.ALIGNMENT_END
+	top_col.add_child(simplify_row)
+
+	_simplify_button = Button.new()
+	_simplify_button.custom_minimum_size = Vector2(0.0, 56.0)
+	_simplify_button.focus_mode = Control.FOCUS_NONE
+	_simplify_button.pressed.connect(_on_simplify_pressed)
+	simplify_row.add_child(_simplify_button)
+
+	var sbox := HBoxContainer.new()
+	sbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	sbox.add_theme_constant_override("separation", 10)
+	sbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sbox.offset_bottom = -6.0
+	_simplify_button.add_child(sbox)
+
+	_simplify_icon = PixelIcons.make_rect("flat", 26.0, UITheme.TEXT_MUTED)
+	_simplify_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sbox.add_child(_simplify_icon)
+
+	_simplify_label = UITheme.make_label("", 21, UITheme.TEXT_DARK, true)
+	_simplify_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sbox.add_child(_simplify_label)
+
+	_simplify_track = Panel.new()
+	_simplify_track.custom_minimum_size = Vector2(46.0, 26.0)
+	_simplify_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_simplify_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sbox.add_child(_simplify_track)
+
+	_simplify_knob = Panel.new()
+	_simplify_knob.size = Vector2(20.0, 20.0)
+	_simplify_knob.position = Vector2(3.0, 3.0)
+	_simplify_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var knob_style := StyleBoxFlat.new()
+	knob_style.bg_color = Color.WHITE
+	knob_style.set_corner_radius_all(10)
+	knob_style.anti_aliasing = true
+	_simplify_knob.add_theme_stylebox_override("panel", knob_style)
+	_simplify_track.add_child(_simplify_knob)
+
 	var bottom_row := HBoxContainer.new()
 	bottom_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_row.add_theme_constant_override("separation", 14)
@@ -205,6 +260,7 @@ func _refresh_texts() -> void:
 	_quick_button.tooltip_text = Loc.t("quick.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
+	_refresh_simplify_button(false)
 	_refresh_expand_texts()
 	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
 
@@ -674,6 +730,43 @@ func _on_recenter_pressed() -> void:
 	AudioManager.play_click()
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void: _board.set_view_lerp(t), 0.0, 1.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _on_simplify_pressed() -> void:
+	AudioManager.play_click()
+	_board.set_simplify_mode(not _board.is_simplify_mode())
+	_refresh_simplify_button(true)
+
+
+func _refresh_simplify_button(animate: bool = false) -> void:
+	if _simplify_button == null:
+		return
+	var on := _board != null and _board.is_simplify_mode()
+	_simplify_label.text = Loc.t("merge.simplify")
+	_simplify_button.tooltip_text = Loc.t("merge.simplify_hint")
+	if on:
+		UITheme.style_chunky_button(_simplify_button, UITheme.BLUE, UITheme.BLUE_SHADOW, Color.WHITE, 21, 22)
+		_simplify_icon.modulate = Color.WHITE
+		UITheme.style_label(_simplify_label, 21, Color.WHITE, true, 6, UITheme.BLUE_SHADOW.darkened(0.2))
+	else:
+		UITheme.style_chunky_button(_simplify_button, UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 21, 22, false)
+		_simplify_icon.modulate = UITheme.TEXT_MUTED
+		UITheme.style_label(_simplify_label, 21, UITheme.TEXT_DARK, true)
+		_simplify_label.add_theme_constant_override("outline_size", 0)
+	var track_style := StyleBoxFlat.new()
+	track_style.bg_color = UITheme.GREEN if on else Color("#C8D6E2")
+	track_style.set_corner_radius_all(13)
+	track_style.anti_aliasing = true
+	_simplify_track.add_theme_stylebox_override("panel", track_style)
+	var target_x := 23.0 if on else 3.0
+	if is_instance_valid(_simplify_tween):
+		_simplify_tween.kill()
+	if animate and is_inside_tree():
+		_simplify_tween = create_tween()
+		_simplify_tween.tween_property(_simplify_knob, "position:x", target_x, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_simplify_knob.position = Vector2(target_x, 3.0)
+	_simplify_button.custom_minimum_size.x = ceilf(_simplify_label.get_combined_minimum_size().x) + 126.0
 
 
 func _on_store_pressed() -> void:

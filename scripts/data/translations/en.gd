@@ -142,6 +142,8 @@ const STRINGS := {
 	"merge.expand_hint": "Tap a dashed plot to buy it for %s",
 	"merge.land_bought": "New land added!",
 	"merge.recenter": "Reset view",
+	"merge.simplify": "Simplify",
+	"merge.simplify_hint": "Show flat shapes so buildings are easy to see and move",
 	"store.title": "Store",
 	"store.subtitle": "Spend cash from your runs on items for the Merge island.",
 	"store.level": "Level %d",
