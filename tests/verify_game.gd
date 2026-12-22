@@ -3143,13 +3143,33 @@ func _test_cat_sitting() -> void:
 				var t := float(i) / 60.0
 				var pose := MergeCustomers.seated_pose(t, idle, groom)
 				seen[pose[0]] = true
-				_assert(int(pose[0]) >= 0 and int(pose[0]) < MergeCustomers.COLUMNS and int(pose[1]) < MergeCustomers.PROP_COLUMNS, "Seated poses must be on the sheets")
+				_assert(int(pose[0]) >= 0 and int(pose[0]) < MergeCustomers.COLUMNS and int(pose[1]) < MergeCustomers.CUP_FRAMES, "Seated poses must be on the sheets")
 				if int(pose[1]) >= 0:
 					_assert(int(pose[1]) >= cup, "The cup must only get emptier")
 					cup = int(pose[1])
-			_assert(cup == MergeCustomers.PROP_COLUMNS - 1, "The cup must end up nearly empty")
+			_assert(cup == MergeCustomers.CUP_FRAMES - 1, "The cup must end up nearly empty")
 			_assert(seen.has(MergeCustomers.CROUCH) and seen.has(MergeCustomers.SIP) and seen.has(MergeCustomers.TAIL_UP), "A seated cat sits down, sips and swishes its tail")
 			_assert(seen.has(MergeCustomers.LICK_2) == groom, "Only some cats lick a paw before leaving")
+	# Grill Stall and Fruit Shop cats eat their own food, a bite at a time.
+	_assert(MergeCustomers.MEALS.get_size() == sheet.get_size(), "cat_meals.png must have the same layout as cat_actions.png")
+	_assert(MergeCustomers.FRUIT == MergeCustomers.SKEWER + MergeCustomers.SKEWER_KINDS * MergeCustomers.SKEWER_FRAMES and MergeCustomers.PROP_COLUMNS == MergeCustomers.FRUIT + MergeCustomers.FRUIT_KINDS * MergeCustomers.FRUIT_FRAMES, "cat_props.png's columns must add up")
+	for grill in [true, false]:
+		var frames: int = MergeCustomers.SKEWER_FRAMES if grill else MergeCustomers.FRUIT_FRAMES
+		for idle in range(MergeCustomers.IDLE_POSES.size()):
+			var seen := {}
+			var bites := 0
+			for i in range(int(MergeCustomers.DRINK_TIME * 60.0)):
+				var t := float(i) / 60.0
+				var pose: Array = MergeCustomers.grill_pose(t, idle, true) if grill else MergeCustomers.fruit_pose(t, idle, true)
+				_assert(int(pose[1]) >= 0 and int(pose[1]) < MergeCustomers.COLUMNS and int(pose[2]) < frames, "Eating poses must be on the sheets")
+				if pose[0] == MergeCustomers.MEALS:
+					seen[pose[1]] = true
+				if int(pose[2]) >= 0:
+					_assert(int(pose[2]) >= bites, "Food must only get smaller")
+					bites = int(pose[2])
+			_assert(bites == frames - 1, "The food must get eaten up")
+			_assert(seen.has(MergeCustomers.BITE) and seen.has(MergeCustomers.CHEW_1), "Cats must bite and chew their food")
+			_assert(seen.has(MergeCustomers.SNIFF_1) != grill and seen.has(MergeCustomers.REACH_1) != grill, "Only Fruit Shop cats sniff and pick a fruit")
 
 
 ## Decorating: stash items drag onto a chosen tile, decorations near a Juice Stand add garden

@@ -20,7 +20,17 @@ const SHEET := preload("res://assets/merge/cats.png")
 ## have in front of them. Same frame size and layout; see tools/generate_merge_assets.gd.
 const ACTIONS := preload("res://assets/merge/cat_actions.png")
 const PROPS := preload("res://assets/merge/cat_props.png")
-const PROP_COLUMNS := 3
+const MEALS := preload("res://assets/merge/cat_meals.png")
+const PROP_COLUMNS := 23
+## Columns of cat_props.png: a cup (3 frames), the skewers (4 each) and the fruits (3 each).
+const CUP := 0
+const CUP_FRAMES := 3
+const SKEWER := 3
+const SKEWER_KINDS := 2
+const SKEWER_FRAMES := 4
+const FRUIT := 11
+const FRUIT_KINDS := 4
+const FRUIT_FRAMES := 3
 const COLUMNS := 14  # Of both cat sheets.
 const VARIANTS := 5
 const WALK_FRONT := 0  # 4 frames, walking down the screen.
@@ -46,6 +56,18 @@ const LICK_2 := 10
 const LOOK_DOWN := 11
 const YAWN := 12
 const SMILE := 13
+# Columns of cat_meals.png.
+const HOLD := 0
+const HOLD_TAIL_OUT := 1
+const HOLD_TAIL_UP := 2
+const HOLD_BLINK := 3
+const BITE := 4
+const CHEW_1 := 5
+const CHEW_2 := 6
+const SNIFF_1 := 7
+const SNIFF_2 := 8
+const REACH_1 := 9
+const REACH_2 := 10
 ## Places to rest on the way home: [u, v, z, ground u, ground v] in iso units from the item's
 ## footprint centre (z > 0: up on the seat, asleep; 0: standing at the water, drinking).
 const REST_SPOTS := {
@@ -70,6 +92,15 @@ const IDLE_POSES := [
 	[SITTING, SITTING, EAR_FLICK, SITTING, EAR_FLICK, SITTING],
 	[SITTING, BLINK, SITTING, TAIL_OUT, TAIL_UP, TAIL_OUT],
 ]
+## Holding food between bites, IDLE_STEP seconds a pose.
+const HOLD_POSES := [
+	[HOLD, HOLD_BLINK, HOLD],
+	[HOLD_TAIL_OUT, HOLD_TAIL_UP, HOLD_TAIL_OUT],
+]
+const BITE_TIME := 0.3
+const SERVE_TIME := 1.4  # When a Grill Stall cat gets its skewer.
+const SNIFF_TIME := 1.2  # A Fruit Shop cat sniffs the display, then reaches up until PICK_TIME.
+const PICK_TIME := 2.0
 const LICKS := [PAW_UP, LICK_1, LICK_2, LICK_1, LICK_2, LICK_1, LICK_2, PAW_UP]
 const CONTENT := [SMILE, SMILE, SITTING, TAIL_OUT, YAWN, YAWN, BLINK, SITTING]
 const SPAWN_EVERY := 8.0  # Seconds between customers for one bush; more bushes, more customers.
@@ -551,12 +582,14 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	c["prop"] = prop
 	c["groom"] = randf() < GROOM_CHANCE
 	c["idle"] = randi() % IDLE_POSES.size()  # So cats side by side don't move in step.
+	c["food"] = randi()  # Which skewer or fruit it gets.
 	c["state"] = "drink"
 	c["t"] = 0.0
 	_animate_seated(c, s, 0.0)
 
 
-## Shows a seated cat t seconds into its visit: getting onto the seat, drinking, cleaning up.
+## Shows a seated cat t seconds into its visit: getting onto the seat, having its juice,
+## skewer or fruit, cleaning up.
 func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 	var seat := _seat(c)
 	var to := seat_offset(seat)
@@ -566,22 +599,91 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 	else:
 		var hop := SEAT_HOP if float(seat[2]) > 4.0 else 0.0
 		s.position = (seat_ground(seat).lerp(to, k) - Vector2(0.0, sin(k * PI) * hop)).round() if k < 1.0 else to
-	var pose := seated_pose(t, int(c["idle"]), bool(c["groom"]))
-	s.texture = ACTIONS
-	s.frame = int(c["variant"]) * COLUMNS + int(pose[0])
+	var id := int((c["item"] as Sprite2D).get_meta("level"))
+	var idle := int(c["idle"])
+	var groom := bool(c["groom"])
+	var food := int(c["food"])
 	var prop: Sprite2D = c["prop"]
-	prop.visible = int(pose[1]) >= 0
+	prop.offset = -FRAME_ANCHOR
+	var pose: Array
+	var first := CUP  # Column of the untouched food.
+	if MergeBoard.is_grill(id):
+		pose = grill_pose(t, idle, groom)
+		first = SKEWER + (food % SKEWER_KINDS) * SKEWER_FRAMES
+		if pose[0] == MEALS and int(pose[1]) == BITE:
+			prop.offset.y += 5.0 - 3.0 * float(pose[2])  # The next piece goes to the mouth.
+	elif MergeBoard.is_fruit_shop(id):
+		pose = fruit_pose(t, idle, groom)
+		first = FRUIT + (food % FRUIT_KINDS) * FRUIT_FRAMES
+		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
+	else:
+		pose = [ACTIONS] + seated_pose(t, idle, groom)
+	s.texture = pose[0]
+	s.frame = int(c["variant"]) * COLUMNS + int(pose[1])
+	prop.visible = int(pose[2]) >= 0
 	if prop.visible:
-		prop.frame = int(pose[1])
+		prop.frame = first + int(pose[2])
+
+
+## The end of every visit: licking a paw or looking pleased, then getting up.
+static func _finish_pose(t: float, groom: bool) -> int:
+	if t > DRINK_TIME - SIT_TIME:
+		return CROUCH
+	var clean: Array = LICKS if groom else CONTENT
+	return clean[mini(int((t - CUP_TIME) / 0.2), clean.size() - 1)]
+
+
+## Three bites between `from` and CUP_TIME, each one holding, biting, then chewing.
+## Returns [MEALS, column, bites taken].
+static func _eating_pose(t: float, from: float, idle: int) -> Array:
+	var round_time := (CUP_TIME - from) / 3.0
+	var turn := clampi(int((t - from) / round_time), 0, 2)
+	var into := t - from - float(turn) * round_time
+	var hold: Array = HOLD_POSES[(idle + turn) % HOLD_POSES.size()]
+	var hold_time := float(hold.size()) * IDLE_STEP
+	if into < hold_time:
+		return [MEALS, hold[mini(int(into / IDLE_STEP), hold.size() - 1)], turn]
+	if into < hold_time + BITE_TIME:
+		return [MEALS, BITE, turn]
+	return [MEALS, CHEW_1 if fmod(into - hold_time - BITE_TIME, 0.36) < 0.18 else CHEW_2, turn + 1]
+
+
+## [sheet, column, bites taken or -1 for no food] for a Grill Stall cat: it watches the grill,
+## gets a skewer and eats it a piece at a time, down to the bare stick.
+static func grill_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SIT_TIME:
+		return [ACTIONS, CROUCH, -1]
+	if t >= CUP_TIME:
+		return [ACTIONS, _finish_pose(t, groom), -1]
+	if t < SERVE_TIME:
+		var poses: Array = IDLE_POSES[idle % IDLE_POSES.size()]
+		return [ACTIONS, poses[mini(int((t - SIT_TIME) / IDLE_STEP), poses.size() - 1)], -1]
+	return _eating_pose(t, SERVE_TIME, idle)
+
+
+## The same for a Fruit Shop cat: it sniffs the display, stretches up to pick a fruit, then sits
+## down and eats it.
+static func fruit_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SNIFF_TIME:
+		return [MEALS, SNIFF_1 if fmod(t, 0.5) < 0.25 else SNIFF_2, -1]
+	if t < PICK_TIME:
+		return [MEALS, REACH_1 if fmod(t - SNIFF_TIME, 0.4) < 0.2 else REACH_2, -1]
+	if t < PICK_TIME + SIT_TIME:
+		return [ACTIONS, CROUCH, -1]
+	if t >= CUP_TIME:
+		return [ACTIONS, _finish_pose(t, groom), -1]
+	var pose := _eating_pose(t, PICK_TIME + SIT_TIME, idle)
+	if int(pose[2]) >= FRUIT_FRAMES:
+		pose[2] = -1  # Nothing is left after the last bite.
+	return pose
 
 
 ## [cat_actions column, cup column or -1 for no cup] for a cat t seconds into its visit.
 static func seated_pose(t: float, idle: int, groom: bool) -> Array:
-	if t < SIT_TIME or t > DRINK_TIME - SIT_TIME:
+	if t < SIT_TIME:
 		return [CROUCH, -1]
 	if t >= CUP_TIME:
-		var clean: Array = LICKS if groom else CONTENT
-		return [clean[mini(int((t - CUP_TIME) / 0.2), clean.size() - 1)], -1]
+		return [_finish_pose(t, groom), -1]
 	# Three rounds of looking about and then taking a sip; the cup empties as they go.
 	var drinking := t - SIT_TIME
 	var round_time := (CUP_TIME - SIT_TIME) / 3.0
