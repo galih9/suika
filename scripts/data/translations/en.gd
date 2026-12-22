@@ -282,6 +282,7 @@ const STRINGS := {
 	"skewer.new_gimmick": "New skewer!",
 	"skewer.new_named": "New: %s!",
 	"skewer.boom": "Boom!",
+	"skewer.lighter": "Lighter now!",
 	"skewer.g_jump": "Jumping skewer",
 	"skewer.g_jump_desc": "When its ring runs out it hops into a free slot on another grill. Later on, some jump more than once!",
 	"skewer.g_shy": "Shy skewer",

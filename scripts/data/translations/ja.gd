@@ -282,6 +282,7 @@ const STRINGS := {
 	"skewer.new_gimmick": "新しい串！",
 	"skewer.new_named": "新登場：%s！",
 	"skewer.boom": "ドカン！",
+	"skewer.lighter": "軽くなった！",
 	"skewer.g_jump": "ジャンプ串",
 	"skewer.g_jump_desc": "リングがなくなると、ほかのグリルの空いている所へジャンプするよ。あとで何回もジャンプする串も出てくる！",
 	"skewer.g_shy": "はずかしがり串",

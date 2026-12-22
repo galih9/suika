@@ -153,8 +153,7 @@ func _test_skewer_sizzle() -> void:
 					in_pot += 1
 					per_food[hp.food_at(p, s)] = int(per_food.get(hp.food_at(p, s), 0)) + 1
 			_assert(in_pot <= 1, "A pot may hold one heavy skewer at most")
-		for f in per_food:
-			_assert(int(per_food[f]) <= hp.count_food(f) / 3, "No more heavies of a food than it has triples")
+		_assert(hp.heavies_servable(), "Every heavy skewer in a deal must be servable (seed %d)" % sd)
 
 	# Serving, refilling from the tray, combos and clearing.
 	pz.pots = [[0, 0, E], [0, 1, 1], [2, 2, E], [1, E, E]]
@@ -229,6 +228,30 @@ func _test_skewer_sizzle() -> void:
 	gz.move(3, 0, 0)
 	var srv := gz.move(3, 1, 0)
 	_assert((srv["served"] as Array).has(0) and gz.food_at(0, 0) == E, "Bringing two partners serves a heavy skewer")
+	# The dead end from kiki's level 5: a heavy squid whose third squid waits on the plate under
+	# its own pot can never be served, so it must never be dealt.
+	gz.pots = [[E, E, E], [7, 7, E], [E, E, E], [E, E, E]]
+	gz.plates = [[], [[7, 1, 3]], [], []]
+	gz.clear_gimmicks()
+	_assert(not gz.set_gimmick(1, 1, SkewerPuzzle.HEAVY), "A heavy skewer whose partner is shut under it must not be dealt")
+	gz.plates = [[[7, 1, 3]], [], [], []]
+	_assert(gz.set_gimmick(1, 1, SkewerPuzzle.HEAVY), "With its partner on another plate it's fine")
+	# Two heavies each waiting on a partner shut under the other: neither can go first.
+	gz.pots = [[7, 1, E], [3, 3, E], [E, E, E], [E, E, E]]
+	gz.plates = [[[3]], [[7, 7]], [], []]
+	gz.clear_gimmicks()
+	_assert(gz.set_gimmick(0, 0, SkewerPuzzle.HEAVY) and not gz.set_gimmick(1, 0, SkewerPuzzle.HEAVY), "Heavies may not lock each other's partners away")
+	# The safety net: a board that dead-ends anyway gets its heavy lightened on the next settle.
+	gz.tags[1][0] = {"kind": SkewerPuzzle.HEAVY, "t": 0.0, "t_max": 0.0, "hops": 0}
+	_assert(not gz.heavies_servable(), "That board is a dead end")
+	var fixed := gz.move(0, 1, 2)
+	_assert(gz.heavies_servable() and (fixed.get("lightened", []) as Array).size() >= 1, "A dead end must be undone by lightening a heavy")
+	# A jumping skewer won't hop out if the round coming up would fill the grill.
+	gz.pots = [[1, 2, 3], [4, E, 5], [6, 7, 1], [5, E, E]]
+	gz.plates = [[], [], [], [[2, 3, 4]]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(3, 0, SkewerPuzzle.JUMP)
+	_assert(gz.tick_gimmicks(60.0).is_empty() and gz.food_at(3, 0) == 5, "A gimmick must not jam the grill")
 
 	# The scene: drawing, moving a skewer, and paying out at the end.
 	var tut_was_seen := SaveManager.is_skewer_tutorial_seen()

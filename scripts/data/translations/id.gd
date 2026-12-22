@@ -282,6 +282,7 @@ const STRINGS := {
 	"skewer.new_gimmick": "Sate baru!",
 	"skewer.new_named": "Baru: %s!",
 	"skewer.boom": "Duar!",
+	"skewer.lighter": "Jadi ringan!",
 	"skewer.g_jump": "Sate Lompat",
 	"skewer.g_jump_desc": "Saat lingkarannya habis, sate ini melompat ke slot kosong di panggangan lain. Nanti ada yang melompat lebih dari sekali!",
 	"skewer.g_shy": "Sate Pemalu",

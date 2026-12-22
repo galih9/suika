@@ -23,8 +23,10 @@ extends RefCounted
 ## - Bomb: when its countdown ends every other skewer in its pot is thrown into random free slots
 ##   of other pots.
 ## - Heavy: can't be moved (by the player or by other gimmicks) until it's served, so its match has
-##   to be built in its own pot. Deals keep that possible: one heavy per pot at most, and never
-##   more heavies of a food than that food has triples left.
+##   to be built in its own pot. Its pot can't empty while it's there, so the plate under it stays
+##   shut until it's served. A skewer only turns heavy when every heavy on the grill can still get
+##   two partners from outside the shut plates (heavies_servable), one heavy per pot at most; if a
+##   board ever fails that anyway, heavies are lightened until it holds, so no level dead-ends.
 ## A gimmick stays on its skewer when the player moves it; the countdown keeps running.
 
 ## Food ids: index into these (same order as the art in assets/skewer/).
@@ -126,6 +128,7 @@ func start_level(new_level: int, seed_value: int = 0) -> void:
 			if food_at(p, s) != EMPTY:
 				_maybe_tag(p, s)
 	_show_new_gimmick()
+	_unjam()
 	time_total = time_for(level)
 	time_left = time_total
 	combo = 0
@@ -283,6 +286,9 @@ func _settle(touched: Array, out: Dictionary) -> void:
 	for p in touched:
 		if not (out["refilled"] as Array).has(p) and _refill(p):
 			(out["refilled"] as Array).append(p)
+	var lightened := _unjam()
+	if not lightened.is_empty():
+		out["lightened"] = lightened
 	if not _clear_paid and is_cleared():
 		_clear_paid = true
 		var bonus := CLEAR_BONUS + int(ceil(time_left)) * TIME_BONUS_PER_SECOND
@@ -310,8 +316,14 @@ func _refill(pot: int) -> bool:
 	pots[pot] = row
 	tags[pot] = [{}, {}, {}]
 	if _is_triple(pot):
-		# Very rare: a round that is already a triple. Mix one into a neighbour's plate instead.
-		var q := (pot + 1) % pots.size()
+		# Very rare: a round that is already a triple. Mix one into a neighbour's plate instead,
+		# one that isn't shut under a heavy skewer (else back onto this pot's own plate).
+		var q := pot
+		for i in range(1, pots.size()):
+			var c := (pot + i) % pots.size()
+			if not _has_heavy(c):
+				q = c
+				break
 		var t: int = row[2]
 		row[2] = EMPTY
 		(plates[q] as Array).append([t])
@@ -322,6 +334,13 @@ func _refill(pot: int) -> bool:
 
 
 # --- Gimmicks ----------------------------------------------------------------------------------
+
+func _has_heavy(pot: int) -> bool:
+	for s in range(POT_SLOTS):
+		if gimmick_at(pot, s) == HEAVY:
+			return true
+	return false
+
 
 ## A skewer landing on the grill may get a gimmick: more likely on higher levels, and the level's
 ## new gimmick turns up more often than the older ones.
@@ -367,17 +386,76 @@ func _allowed(kind: int, pot: int, slot: int) -> bool:
 		SHY:
 			return pot + GRID_COLUMNS < pots.size()
 		HEAVY:
-			var food := food_at(pot, slot)
-			var heavies := 0
-			for p in range(pots.size()):
-				for s in range(POT_SLOTS):
-					if gimmick_at(p, s) == HEAVY and not (p == pot and s == slot):
-						if p == pot:
-							return false
-						if food_at(p, s) == food:
-							heavies += 1
-			return heavies + 1 <= count_food(food) / 3
+			for s in range(POT_SLOTS):
+				if s != slot and gimmick_at(pot, s) == HEAVY:
+					return false
+			# Try it: every heavy (this one too) must still be servable.
+			var before: Dictionary = tags[pot][slot]
+			tags[pot][slot] = {"kind": HEAVY}
+			var ok := heavies_servable()
+			tags[pot][slot] = before
+			return ok
 	return true
+
+
+## Whether every heavy skewer on the grill can still be served. A heavy needs two more of its food
+## brought to its pot: from the grill (any that isn't heavy) or from a plate that will come up. The
+## plate under a heavy's pot only comes up once that heavy is served, so heavies are settled one at
+## a time, each freeing its plate for the next, until none are left (true) or none can be (false).
+func heavies_servable() -> bool:
+	var pending: Array = []
+	var heavy_food := {}
+	var spare := {}
+	for p in range(pots.size()):
+		for s in range(POT_SLOTS):
+			var f := food_at(p, s)
+			if f == EMPTY:
+				continue
+			if gimmick_at(p, s) == HEAVY:
+				pending.append(p)
+				heavy_food[p] = f
+			else:
+				spare[f] = int(spare.get(f, 0)) + 1
+	if pending.is_empty():
+		return true
+	for p in range(pots.size()):
+		if not pending.has(p):
+			_count_plate(p, spare)
+	var progress := true
+	while progress and not pending.is_empty():
+		progress = false
+		for p in pending.duplicate():
+			var f: int = heavy_food[p]
+			if int(spare.get(f, 0)) >= 2:
+				spare[f] = int(spare[f]) - 2
+				pending.erase(p)
+				_count_plate(p, spare)
+				progress = true
+	return pending.is_empty()
+
+
+func _count_plate(pot: int, into: Dictionary) -> void:
+	for round in plates[pot]:
+		for f in round:
+			if int(f) != EMPTY:
+				into[int(f)] = int(into.get(int(f), 0)) + 1
+
+
+## Safety net: while some heavy can't be served, lighten one (it becomes a normal skewer). Returns
+## the slots lightened.
+func _unjam() -> Array:
+	var lightened: Array = []
+	while not heavies_servable():
+		var found := false
+		for p in range(pots.size() - 1, -1, -1):
+			for s in range(POT_SLOTS):
+				if not found and gimmick_at(p, s) == HEAVY:
+					tags[p][s] = {}
+					lightened.append(Vector2i(p, s))
+					found = true
+		if not found:
+			break
+	return lightened
 
 
 func _make_tag(kind: int) -> Dictionary:
@@ -455,6 +533,9 @@ func _fire_jump(at: Vector2i) -> Dictionary:
 		tag["t"] = tag["t_max"]  # Nowhere to go: count down again.
 		return {}
 	var to: Vector2i = spots[_rng.randi_range(0, spots.size() - 1)]
+	if _would_jam(at, to):
+		tag["t"] = tag["t_max"]  # Leaving would bring a round up and fill the grill: stay put.
+		return {}
 	_shift(at, to)
 	tag["hops"] = int(tag["hops"]) - 1
 	if int(tag["hops"]) <= 0:
@@ -481,7 +562,7 @@ func _fire_shy(at: Vector2i) -> Dictionary:
 		calm["moves"] = []
 		return calm
 	var to := Vector2i(below, at.y)
-	if food_at(to.x, to.y) != EMPTY:
+	if food_at(to.x, to.y) != EMPTY or _would_jam(at, to):
 		tag["t"] = tag["t_max"]  # The slot below is taken: wait another round.
 		return {}
 	_shift(at, to)
@@ -495,6 +576,42 @@ func _fire_shy(at: Vector2i) -> Dictionary:
 	ev["moves"] = [[at, to]]
 	_settle([to.x, at.x], ev)
 	return ev
+
+
+## Whether a gimmick moving the skewer at `from` to the free slot `to` would jam the grill: it's the
+## last skewer in its pot, so the plate's next round comes up, and that would leave no free slot
+## (with no serve to make room). The player may make that move; a gimmick never does it for them.
+func _would_jam(from: Vector2i, to: Vector2i) -> bool:
+	for s in range(POT_SLOTS):
+		if s != from.y and food_at(from.x, s) != EMPTY:
+			return false
+	var plate: Array = plates[from.x]
+	if plate.is_empty():
+		return false
+	var f := food_at(from.x, from.y)
+	var alike := 0
+	for s in range(POT_SLOTS):
+		if food_at(to.x, s) == f:
+			alike += 1
+	if alike == 2:
+		return false  # It lands as a triple and gets served.
+	var holes := 0
+	for p in range(pots.size()):
+		holes += POT_SLOTS - _filled(p)
+	# The jump itself keeps the count; the round coming up takes its size off it.
+	var round_size := 0
+	for x in plate[0]:
+		if int(x) != EMPTY:
+			round_size += 1
+	return holes - round_size <= 0
+
+
+func _filled(pot: int) -> int:
+	var n := 0
+	for s in range(POT_SLOTS):
+		if food_at(pot, s) != EMPTY:
+			n += 1
+	return n
 
 
 func _fire_bomb(at: Vector2i, frozen: Vector2i) -> Dictionary:

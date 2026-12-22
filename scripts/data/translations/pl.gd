@@ -282,6 +282,7 @@ const STRINGS := {
 	"skewer.new_gimmick": "Nowy szaszłyk!",
 	"skewer.new_named": "Nowość: %s!",
 	"skewer.boom": "Bum!",
+	"skewer.lighter": "Już lekki!",
 	"skewer.g_jump": "Skaczący szaszłyk",
 	"skewer.g_jump_desc": "Gdy skończy mu się kółko, skacze na wolne miejsce na innym grillu. Później niektóre skaczą więcej niż raz!",
 	"skewer.g_shy": "Nieśmiały szaszłyk",

@@ -282,6 +282,7 @@ const STRINGS := {
 	"skewer.new_gimmick": "Nový špíz!",
 	"skewer.new_named": "Novinka: %s!",
 	"skewer.boom": "Bum!",
+	"skewer.lighter": "Už je lehký!",
 	"skewer.g_jump": "Skákací špíz",
 	"skewer.g_jump_desc": "Když mu dojde kroužek, skočí na volné místo na jiném grilu. Později některé skáčou i víckrát!",
 	"skewer.g_shy": "Stydlivý špíz",

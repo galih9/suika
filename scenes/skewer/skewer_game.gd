@@ -877,8 +877,18 @@ func try_move(from_pot: int, from_slot: int, to_pot: int, to_slot: int) -> Dicti
 			node.create_tween().tween_property(node, "position", landed_at, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	for p in res["refilled"]:
 		_refill_effect(int(p))
+	_lightened_effect(res)
 	_check_board()
 	return res
+
+
+## A heavy skewer whose partners ran out (say, served elsewhere) turns light, so the level can
+## still be won: say so over its pot.
+func _lightened_effect(report: Dictionary) -> void:
+	for at in report.get("lightened", []):
+		var pot := int((at as Vector2i).x)
+		var mid := _board.position + _cell_origin[pot] + POT_SIZE * _px * 0.5
+		_float_text(Loc.t("skewer.lighter"), mid, 34, UITheme.GREEN, 0.2, 1.2)
 
 
 ## After any change: the level is cleared, or the grill is jammed.
@@ -944,6 +954,7 @@ func _play_gimmick_events(events: Array) -> void:
 			_serve_effect(int(served[i]), int(ev["foods"][i]), int(ev["points"]) if i == 0 else 0)
 		for p in ev["refilled"]:
 			_refill_effect(int(p))
+		_lightened_effect(ev)
 	_check_board()
 
 
