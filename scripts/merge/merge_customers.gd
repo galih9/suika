@@ -28,6 +28,8 @@ const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
 const BAKERY_PROPS := preload("res://assets/merge/bakery_props.png")
 const BAKERY_PROP_COLUMNS := 9  # 3 kinds of cake, 3 frames each.
+const CAFE_PROPS := preload("res://assets/merge/cafe_props.png")
+const CAFE_PROP_COLUMNS := 6  # A mug of coffee and a glass of strawberry milk, 3 frames each.
 const CAKE_KINDS := 3
 const CAKE_FRAMES := 3
 const PROP_COLUMNS := 39
@@ -192,6 +194,9 @@ const FRUIT_SPOTS := [
 const ORCHARD_SPOTS := [[-5.5, 8.5, 0.0], [8.5, -5.5, 0.0], [2.5, 8.5, 0.0], [8.5, 2.5, 0.0]]
 ## Bakery: its three cushions, by the window, by the door and in the front corner.
 const BAKERY_SEATS := [[-5.5, 5.5, 4.0], [5.5, -5.5, 4.0], [5.5, 5.5, 4.0]]
+## Cat Café: a pouf on either side of its two tables. The back table comes first: its cats are drawn
+## behind the ones at the front.
+const CAFE_SEATS := [[-8.25, 7.25, 5.0], [-2.75, 1.75, 5.0], [4.5, 4.5, 5.0], [10.0, -1.0, 5.0]]
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -221,6 +226,8 @@ static func pay_for(item_id: int) -> int:
 		return Economy.ORCHARD_PAY
 	if MergeBoard.is_bakery(item_id):
 		return Economy.BAKERY_PAY
+	if MergeBoard.is_cafe(item_id):
+		return Economy.CAFE_PAY
 	if MergeBoard.is_fruit_shop(item_id):
 		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
@@ -237,6 +244,8 @@ static func seats_for(item_id: int) -> Array:
 		return ORCHARD_SPOTS
 	if MergeBoard.is_bakery(item_id):
 		return BAKERY_SEATS
+	if MergeBoard.is_cafe(item_id):
+		return CAFE_SEATS
 	if MergeBoard.is_fruit_shop(item_id):
 		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
 	if not MergeBoard.is_juice_stand(item_id):
@@ -659,10 +668,13 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	var item: Sprite2D = c["item"]
 	s.get_parent().remove_child(s)
 	item.add_child(s)
-	if MergeBoard.is_orchard(int(item.get_meta("level"))) and int(c["seat"]) < 2:
+	var id := int(item.get_meta("level"))
+	if (MergeBoard.is_orchard(id) or MergeBoard.is_cafe(id)) and int(c["seat"]) < 2:
 		item.move_child(s, 0)
 	s.offset = -FRAME_ANCHOR
 	s.flip_h = seat_offset(_seat(c)).x > 0.0  # Face in towards the table.
+	if MergeBoard.is_cafe(id):
+		s.flip_h = int(c["seat"]) % 2 == 1  # Across the table from each other.
 	_add_prop(c, s)
 	c["groom"] = randf() < GROOM_CHANCE
 	c["idle"] = randi() % IDLE_POSES.size()  # So cats side by side don't move in step.
@@ -716,8 +728,19 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		prop.texture = BAKERY_PROPS
 		prop.hframes = BAKERY_PROP_COLUMNS
 		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
+	elif MergeBoard.is_cafe(id) and food % 3 == 2:
+		# A slice of the Bakery's cake.
+		pose = bakery_pose(t, idle, groom)
+		first = (food / 3 % CAKE_KINDS) * CAKE_FRAMES
+		prop.texture = BAKERY_PROPS
+		prop.hframes = BAKERY_PROP_COLUMNS
+		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)
 	else:
 		pose = [ACTIONS] + seated_pose(t, idle, groom)
+		if MergeBoard.is_cafe(id):
+			first = (food % 3) * 3
+			prop.texture = CAFE_PROPS
+			prop.hframes = CAFE_PROP_COLUMNS
 	s.texture = pose[0]
 	s.frame = int(c["variant"]) * COLUMNS + int(pose[1])
 	prop.visible = int(pose[2]) >= 0

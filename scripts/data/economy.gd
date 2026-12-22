@@ -32,7 +32,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -41,6 +41,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	5: [600, 150, 2500],  # Juice Jumble (soaking the 4x4 and 5x5 boards is worth about 600)
 	6: [300, 75, 1200],  # Fruit Basket (10 to 20 points a fruit)
 	7: [250, 50, 900],  # Cake Stack (20 points a layer, up to 70 for perfect drops in a row)
+	8: [300, 75, 1200],  # Café Rush (10 to 40 points a cat)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice
@@ -66,7 +67,7 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 420}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[int] = [3, 5]
 ## Cash a customer pays for a skewer at the Grill Stall.
@@ -77,11 +78,13 @@ const FRUIT_PAY: Array[int] = [2, 2, 3]
 const ORCHARD_PAY := 2
 ## Cash a customer pays for a slice of cake at the Bakery.
 const BAKERY_PAY := 3
+## Cash a customer pays for a drink or a slice of cake at the Cat Café.
+const CAFE_PAY := 4
 
 ## The Store's tabs, left to right: a name (translation key) and the item ids it sells, top to
 ## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Bush (boxes are rewards only)
+	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13]},  # Toilet, Cherry Blossom, Trash Can
 	# Decorations come in groups, chosen with a second row of chips under the tabs.
 	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18], "groups": [
@@ -92,7 +95,7 @@ const STORE_TABS: Array[Dictionary] = [
 	]},
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 9, 11, 12, 13, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 9, 11, 12, 13, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18]
 
 
 ## Index of the Store tab selling this item (-1 if none).

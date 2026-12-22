@@ -84,6 +84,9 @@ func _init() -> void:
 	# The Bakery: also drawn only when missing.
 	_save_if_missing(_make_bakery(), "bakery.png")
 	_save_if_missing(_make_bakery_props(), "bakery_props.png")
+	# The Cat Café: the same.
+	_save_if_missing(_make_cafe(), "cafe.png")
+	_save_if_missing(_make_cafe_props(), "cafe_props.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
@@ -2935,5 +2938,157 @@ func _make_bakery_props() -> Image:
 		_rect(img, 20, 6, 21, 7, kinds[col / 3][1])
 		_put(img, 20, 6, Color(kinds[col / 3][1]).lightened(0.5))
 		_outline_outside(img, Color("#2A1F1A"))
+		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
+	return sheet
+
+
+# --- Cat Café (3x3) ------------------------------------------------------------------------------
+
+const CAFE_WALL := [Color("#FFF6E6"), Color("#CDEFE2"), Color("#A5D8C8")]  # top, left, right
+const CAFE_WOOD := [Color("#C98E58"), Color("#A66F40"), Color("#8A5A36")]
+const CAFE_LINE := Color("#4A3028")
+const CAFE_POUF := [Color("#FFB84D"), Color("#F2952E"), Color("#D67A1C")]
+const CAFE_SIGN := Color("#3F7F76")
+
+
+## A room open at the front: two back walls, a coffee counter with a sign over it, a cat tree in the
+## right corner, and two tables with a pouf on either side (MergeCustomers.CAFE_SEATS). The table
+## tops are just high enough for a cat's cup to stand on them.
+func _make_cafe() -> Image:
+	var img := _footprint_canvas(3, 3, 92)
+	_box(img, 0.0, 0.0, 0.0, 23.0, 23.0, 1, Color("#E9C08C"), CAFE_WOOD[1], CAFE_WOOD[2], func(_u: float, v: float) -> Color:
+		return Color("#DCAE76") if posmod(floori(v + 11.5), 4) == 0 else Color("#E9C08C")
+	)
+	# The two back walls: wood panels below, mint above, a cream top.
+	_box(img, 0.0, -11.0, 1.0, 23.0, 1.0, 29, CAFE_WALL[0], CAFE_WALL[1], CAFE_WALL[2])
+	_box(img, -11.0, 0.5, 1.0, 1.0, 22.0, 29, CAFE_WALL[0], CAFE_WALL[1], CAFE_WALL[2])
+	_face(img, true, -10.5, -10.5, 11.25, 1, 10, CAFE_WOOD[0])
+	_face(img, true, -10.5, -10.5, 11.25, 11, 11, CAFE_WALL[0])
+	_face(img, false, -10.5, -10.5, 11.25, 1, 10, CAFE_WOOD[1])
+	_face(img, false, -10.5, -10.5, 11.25, 11, 11, Color("#E8DCC6"))
+	for k in range(5):
+		_face(img, true, -10.5, -8.5 + 4.0 * float(k), -8.5 + 4.0 * float(k), 1, 10, CAFE_WOOD[1])
+		_face(img, false, -10.5, -8.5 + 4.0 * float(k), -8.5 + 4.0 * float(k), 1, 10, CAFE_WOOD[2])
+	# A window in the left wall: a cream frame, sky, and a pane bar.
+	_face(img, false, -10.5, -5.5, 5.5, 14, 27, CAFE_WALL[0])
+	_face(img, false, -10.5, -4.75, 4.75, 16, 26, GLASS)
+	_face(img, false, -10.5, -4.75, 4.75, 16, 18, Color("#8DDB69"))
+	_face(img, false, -10.5, -0.25, 0.25, 16, 26, CAFE_WALL[0])
+	# A shelf of cups on the right wall.
+	_face(img, true, -10.5, -8.0, 7.0, 19, 20, CAFE_WOOD[1])
+	for k in range(4):
+		var at := _p(-6.5 + 3.0 * float(k), -10.5, 21.0)
+		var col: Color = [CAKE_PINK[0], Color("#FFFFFF"), Color("#FFD84A"), Color("#FFFFFF")][k]
+		_rect(img, floori(at.x) - 1, floori(at.y) - 3, floori(at.x) + 1, floori(at.y), col)
+		_rect(img, floori(at.x) + 1, floori(at.y) - 2, floori(at.x) + 1, floori(at.y), col.darkened(0.18))
+	# The counter, with a coffee machine and a cake under a glass dome.
+	_box(img, -1.0, -7.5, 1.0, 13.0, 4.0, 10, CAFE_WOOD[0], CAFE_WOOD[1], CAFE_WOOD[2])
+	_face(img, true, -5.5, -7.0, 5.0, 3, 8, CAFE_WOOD[0])
+	for k in range(3):
+		_face(img, true, -5.5, -3.75 + 4.0 * float(k), -3.75 + 4.0 * float(k), 3, 8, CAFE_WOOD[1])
+	_box(img, -1.0, -7.5, 11.0, 14.0, 5.0, 2, CLOTH, CLOTH_L, CLOTH_R)
+	_box(img, -4.0, -7.5, 13.0, 5.0, 3.0, 9, Color("#F2545B"), Color("#D8433C"), Color("#A72F38"))
+	_face(img, true, -6.0, -6.0, -2.25, 13, 17, Color("#3A3E46"))
+	var mug := _p(-4.1, -6.0, 15.0)
+	_rect(img, floori(mug.x) - 1, floori(mug.y) - 1, floori(mug.x) + 1, floori(mug.y) + 1, Color("#FFFFFF"))
+	_face(img, true, -6.0, -6.0, -2.25, 19, 19, Color("#FFE3DC"))
+	var cake := _p(3.0, -7.5, 13.0)
+	var cx := floori(cake.x)
+	var cy := floori(cake.y)
+	_rect(img, cx - 5, cy, cx + 4, cy + 1, Color("#FFFFFF"))
+	_rect(img, cx - 4, cy - 6, cx + 3, cy - 1, Color("#D8F1FB"))
+	_rect(img, cx - 3, cy - 7, cx + 2, cy - 7, Color("#D8F1FB"))
+	_rect(img, cx - 3, cy - 2, cx + 2, cy - 1, CAKE_SPONGE[1])
+	_rect(img, cx - 3, cy - 4, cx + 2, cy - 3, CAKE_PINK[1])
+	_rect(img, cx - 1, cy - 6, cx, cy - 5, APPLE)
+	_rect(img, cx - 1, cy - 9, cx, cy - 8, Color("#FFD84A"))
+	# The sign on top of the right wall: a board with two cat ears and a cup with a cat's face.
+	_box(img, 0.0, -11.0, 30.0, 11.0, 1.0, 13, CAFE_WALL[0], CAFE_SIGN, CAFE_SIGN.darkened(0.25))
+	for side in [-3.75, 3.75]:
+		var ear := _p(side, -10.5, 42.0)
+		for k in range(6):
+			var half := (5 - k) / 2 + 2
+			_rect(img, floori(ear.x) - half, floori(ear.y) - k, floori(ear.x) + half - 1, floori(ear.y) - k, CAFE_SIGN)
+		_rect(img, floori(ear.x) - 2, floori(ear.y) - 1, floori(ear.x) + 1, floori(ear.y) - 1, Color("#FF9DB5"))
+		_rect(img, floori(ear.x) - 1, floori(ear.y) - 3, floori(ear.x), floori(ear.y) - 2, Color("#FF9DB5"))
+	_face(img, true, -10.5, -5.5, 5.5, 30, 30, CAFE_LINE)
+	_cup_cat(img, _p(0.0, -10.5, 36.0))
+	# The cat tree: two posts wrapped in rope, a low and a high platform.
+	_box(img, 9.0, -7.5, 1.0, 4.5, 5.0, 2, Color("#8FE0C8"), Color("#5FC2A6"), Color("#45A58A"))
+	_post(img, 8.5, -8.5, 3.0, 22.0, Color("#EBD3A6"), Color("#CDAF7C"))
+	_post(img, 9.5, -6.5, 3.0, 11.0, Color("#EBD3A6"), Color("#CDAF7C"))
+	_box(img, 9.5, -6.5, 11.0, 3.5, 3.5, 2, Color("#8FE0C8"), Color("#5FC2A6"), Color("#45A58A"))
+	_box(img, 8.5, -8.5, 22.0, 5.0, 4.5, 2, Color("#8FE0C8"), Color("#5FC2A6"), Color("#45A58A"))
+	# The tables and their poufs, back to front.
+	for t in [[-5.5, 4.5], [7.25, 1.75]]:
+		var u: float = t[0]
+		var v: float = t[1]
+		_box(img, u - 2.75, v + 2.75, 1.0, 3.2, 3.2, 4, CAFE_POUF[0], CAFE_POUF[1], CAFE_POUF[2])
+		_box(img, u + 2.75, v - 2.75, 1.0, 3.2, 3.2, 4, CAFE_POUF[0], CAFE_POUF[1], CAFE_POUF[2])
+		_post(img, u, v, 1.0, 4.0, CAFE_WOOD[1], CAFE_WOOD[2])
+		_box(img, u, v, 4.0, 4.4, 4.4, 2, CLOTH, CLOTH_L, CLOTH_R)
+	# A potted plant by the front edge.
+	_box(img, 3.5, 10.0, 1.0, 3.0, 3.0, 4, Color("#7A4A2A"), Color("#D9764A"), Color("#B3582F"))
+	var plant := _p(3.5, 10.0, 5.0)
+	_round_leaves(img, floori(plant.x), floori(plant.y))
+	_outline(img, CAFE_LINE)
+	return img
+
+
+## A white cup with a cat's ears, eyes and nose, centred on pt.
+func _cup_cat(img: Image, pt: Vector2) -> void:
+	var x := floori(pt.x)
+	var y := floori(pt.y)
+	var white := Color("#FFFFFF")
+	_rect(img, x - 4, y - 2, x + 3, y + 2, white)
+	_rect(img, x - 3, y + 3, x + 2, y + 3, white)
+	_rect(img, x - 4, y - 4, x - 3, y - 3, white)
+	_rect(img, x + 2, y - 4, x + 3, y - 3, white)
+	_rect(img, x + 4, y - 1, x + 5, y - 1, white)  # The handle.
+	_rect(img, x + 5, y, x + 5, y, white)
+	_rect(img, x + 4, y + 1, x + 5, y + 1, white)
+	_rect(img, x - 3, y - 1, x - 3, y, CAFE_LINE)
+	_rect(img, x + 2, y - 1, x + 2, y, CAFE_LINE)
+	_rect(img, x - 1, y + 1, x, y + 1, Color("#FF7FA0"))
+
+
+## Three round clumps of leaves standing in a pot at (x, y).
+func _round_leaves(img: Image, x: int, y: int) -> void:
+	for c in [[-3, -4], [3, -4], [0, -8]]:
+		var px: int = x + int(c[0])
+		var py: int = y + int(c[1])
+		_rect(img, px - 3, py - 1, px + 2, py + 2, CANOPY)
+		_rect(img, px - 2, py - 2, px + 1, py + 3, CANOPY)
+		_rect(img, px, py + 2, px + 1, py + 3, CANOPY_DARK)
+		_rect(img, px + 2, py, px + 2, py + 2, CANOPY_DARK)
+		_rect(img, px - 2, py - 1, px - 1, py - 1, CANOPY_LIGHT)
+
+
+# cafe_props.png: a mug of coffee and a glass of strawberry milk standing in front of a cat, 3
+# frames each (full, half empty, nearly gone). Same frames as cat_props.png.
+
+func _make_cafe_props() -> Image:
+	var sheet := Image.create(CAT_W * 6, CAT_H, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for col in range(6):
+		var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var sips := col % 3
+		if col < 3:
+			_rect(img, 18, 12, 21, 16, Color("#FFFFFF"))
+			_rect(img, 21, 13, 21, 16, Color("#D3DDE5"))
+			_rect(img, 18, 12, 21, 12, [Color("#8A5038"), Color("#8A5038"), Color("#E4D3C4")][sips])
+			_rect(img, 22, 13, 22, 15, Color("#FFFFFF"))
+			_outline_outside(img, Color("#2A1F1A"))
+			if sips == 0:  # Steam.
+				_rect(img, 19, 8, 19, 9, Color.WHITE)
+				_rect(img, 20, 6, 20, 7, Color.WHITE)
+		else:
+			_rect(img, 19, 11, 21, 16, Color("#E8F6FF"))
+			_rect(img, 19, 11 + sips * 2, 21, 16, Color("#FF9DBE"))
+			_rect(img, 19, 11 + sips * 2, 21, 11 + sips * 2, Color("#FFF8EC"))
+			_outline_outside(img, Color("#2A1F1A"))
+			if sips == 0:
+				_rect(img, 20, 9, 21, 10, APPLE)
 		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
 	return sheet

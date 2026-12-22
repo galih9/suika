@@ -79,6 +79,7 @@ func _run_all() -> void:
 	await _test_juice_jumble()
 	await _test_fruit_basket()
 	await _test_cake_stack()
+	await _test_cafe_rush()
 	await _test_quick_play()
 	await _test_simplify_mode()
 	await _test_reset_progress()
@@ -862,6 +863,209 @@ func _test_cake_stack() -> void:
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
 	SaveManager.set_cake_tutorial_seen(seen)
+
+
+## Café Rush (scripts/cafe, scenes/cafe) and the Cat Café that opens it.
+func _cafe_scene() -> Control:
+	var scene: Control = (load("res://scenes/cafe/cafe_game.tscn") as PackedScene).instantiate()
+	scene.set_meta("instant", true)
+	get_tree().root.add_child(scene)
+	return scene
+
+
+## An empty counter that nobody comes to by themselves.
+func _quiet_cafe() -> CafeRush:
+	var game := CafeRush.new(4)
+	game._wait = 9999.0
+	return game
+
+
+func _test_cafe_rush() -> void:
+	# The menu: every ingredient is used, nothing twice in a dish, and no two dishes are alike.
+	var used := {}
+	var recipes := {}
+	for dish in CafeRush.MENU:
+		var parts := dish.duplicate()
+		parts.sort()
+		recipes[str(parts)] = true
+		for i in dish:
+			_assert(dish.count(i) == 1 and int(i) < CafeRush.INGREDIENTS, "A dish must list each ingredient once")
+			used[i] = true
+	_assert(used.size() == CafeRush.INGREDIENTS and recipes.size() == CafeRush.MENU.size(), "Every ingredient must be used, and every dish must be different")
+	# Rules: ingredients in any order, tips for speed, streaks.
+	var game := _quiet_cafe()
+	_assert(game.add(CafeRush.MILK).is_empty() and not game.choose(1), "Nothing can be served to an empty counter")
+	game.seat_guest(1, 0)
+	_assert(game.chosen == 1, "The first cat must be chosen by itself")
+	_assert(game.add(CafeRush.MILK)["type"] == "add" and game.served == 0, "An order needs all of its ingredients")
+	var e := game.add(CafeRush.COFFEE)
+	_assert(e["type"] == "serve" and int(e["points"]) == 2 * CafeRush.POINTS + CafeRush.TIP and game.score == int(e["points"]), "Serving at once must pay for the dish and the full tip")
+	_assert(game.seats[1].is_empty() and game.chosen == -1 and game.streak == 1, "A served cat must leave its place")
+	game.seat_guest(1, 4)
+	game.tick(game.patience_for(4) * 0.5)
+	for i in CafeRush.MENU[4]:
+		e = game.add(i)
+	_assert(int(e["points"]) == 3 * CafeRush.POINTS + CafeRush.TIP / 2 + CafeRush.STREAK_POINTS, "The tip must shrink with the wait, and a streak must pay extra")
+	# A wrong ingredient, or the same one twice, costs patience and the streak but never a heart.
+	game.seat_guest(0, 1)
+	var before := game.patience_left(0)
+	_assert(game.add(CafeRush.TEA)["type"] == "wrong" and game.streak == 0 and is_equal_approx(game.patience_left(0), before - CafeRush.WRONG_COST), "A wrong ingredient must cost patience and the streak")
+	game.add(CafeRush.MILK)
+	_assert(game.add(CafeRush.MILK)["type"] == "wrong" and game.hearts == CafeRush.HEARTS, "An ingredient that's already in must count as wrong")
+	# Choosing who goes first; the most impatient cat is next once the chosen one has gone.
+	game = _quiet_cafe()
+	for i in range(3):
+		game.seat_guest(i, i)
+	game.seats[2]["patience"] = 2.0
+	_assert(game.chosen == 0 and game.choose(1) and game.chosen == 1, "Tapping a cat must choose it")
+	for i in CafeRush.MENU[1]:
+		game.add(i)
+	_assert(game.chosen == 2, "The cat with the least time left must be next")
+	var events := game.tick(2.1)
+	_assert(events.size() == 1 and events[0]["type"] == "leave" and int(events[0]["seat"]) == 2 and game.hearts == 2 and game.chosen == 0, "A cat that waited too long must leave and cost a heart")
+	game.tick(100.0)
+	game.seat_guest(0, 0)
+	game.tick(100.0)
+	_assert(game.is_over() and game.tick(1.0).is_empty() and game.add(0).is_empty(), "The run must end with the last heart")
+	# More cats, longer orders and less patience as it goes on; never two of the same order at once.
+	var long := CafeRush.new(9)
+	_assert(long.open_seats() == 1 and long.dishes_on_offer() == 4, "The first cat must come alone, with an easy order")
+	var first_wait := long.patience_for(0)
+	var most := 0
+	var dishes := {}
+	for i in range(4000):
+		long.tick(0.05)
+		most = maxi(most, long.count())
+		var now := {}
+		for c in long.seats:
+			if not c.is_empty():
+				now[c["dish"]] = true
+				dishes[c["dish"]] = true
+				_assert((CafeRush.MENU[int(c["dish"])] as Array).size() == 2 or long.served >= 4, "Longer orders must wait until a few cats were served")
+		_assert(now.size() == long.count(), "Two cats must not want the same thing at once")
+		if i % 8 == 0 and long.chosen >= 0:
+			long.add(int((long.seats[long.chosen]["need"] as Array)[0]))
+	_assert(most == 3 and dishes.size() == CafeRush.MENU.size() and long.patience_for(0) < first_wait * 0.6, "The café must fill up, serve its whole menu and get faster")
+
+	# The scene: how-to card, orders in bubbles, serving, the summary.
+	var seen := SaveManager.is_cafe_tutorial_seen()
+	SaveManager.set_cafe_tutorial_seen(false)
+	var scene := _cafe_scene()
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "The how-to card must open the first time Café Rush is played")
+	for i in range(40):
+		scene._process(0.1)
+	_assert(scene.game.count() == 0, "No cat may come while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_cafe_tutorial_seen(), "Closing the how-to card must remember it was seen")
+	scene.start_run(5)
+	scene.set_process(false)
+	_assert(not scene.is_tutorial_open() and scene._tiles.size() == CafeRush.INGREDIENTS, "The how-to card must not open by itself once seen")
+	for i in range(20):
+		scene._process(0.1)
+	_assert(scene.game.count() == 1 and not scene._views[1].is_empty(), "A cat must come to the counter")
+	var need: Array = (scene.game.seats[1]["need"] as Array).duplicate()
+	_assert(scene._views[1]["slots"].size() == need.size(), "The bubble must show every ingredient of the order")
+	var wrong := 0
+	while need.has(wrong):
+		wrong += 1
+	scene._tiles[wrong].pressed.emit()
+	scene._process(0.01)
+	_assert(scene._views[1]["sprite"].frame % scene.GUEST_COLUMNS == scene.ANGRY, "A cat must look cross about a wrong ingredient")
+	for i in need:
+		scene._tiles[int(i)].pressed.emit()
+	_assert(scene.game.served == 1 and scene._views[1].is_empty(), "Tapping the ingredients must serve the cat")
+	# A full counter: everything stays on the screen, above the ingredients and below the score.
+	scene.game._wait = 9999.0
+	for i in range(3):
+		scene._show_guest(i, scene.game.seat_guest(i, 8 - i)["guest"])
+	await get_tree().process_frame
+	var cats := {}
+	for i in range(3):
+		var bubble: Control = scene._views[i]["bubble"]
+		cats[scene._views[i]["cat"]] = true
+		_assert(bubble.position.x >= 0.0 and bubble.position.x + bubble.size.x <= scene.size.x and bubble.position.y > scene._streak_label.position.y + 40.0, "Order bubbles must fit on the screen (%s %s)" % [bubble.position, bubble.size])
+		if i > 0:
+			var left: Control = scene._views[i - 1]["bubble"]
+			_assert(left.position.x + left.size.x <= bubble.position.x, "Order bubbles must not overlap")
+	_assert(cats.size() == 3, "Three different cats must be at the counter")
+	scene.choose(2)
+	_assert(scene.game.chosen == 2 and int(scene._views[2]["chosen"]) == 1 and int(scene._views[0]["chosen"]) == 0, "Tapping a cat must light up its order")
+	var cash := SaveManager.get_cash()
+	var score: int = scene.game.score
+	scene._process(100.0)
+	_assert(scene.is_over() and scene._over_layer.visible, "Losing the last heart must end the run and show the summary")
+	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score), "A Café Rush run must pay cash")
+	_assert(SaveManager.get_high_score(GameMode.Mode.CAFE) >= score, "The run must count for the Café Rush best")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.game.hearts == CafeRush.HEARTS and scene.game.score == 0, "Play Again must start a fresh run")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(GameMode.Mode.CAFE) and Economy.FOREST_CHALLENGE_TARGETS.has(GameMode.Mode.CAFE) and MergeBoard.challenge_scene(GameMode.Mode.CAFE) == SceneManager.CAFE_SCENE, "Forests must sometimes ask for Café Rush")
+	_assert(GameMode.get_minigame_name(GameMode.Mode.CAFE) == Loc.t("minigame.8"), "Café Rush needs its mini-game name")
+	var island := SaveManager.get_merge_items()
+	var forest_cell := Vector2i(40, 40)
+	var with_forest := island.duplicate()
+	with_forest[forest_cell] = MergeBoard.FOREST
+	SaveManager.set_merge_items(with_forest)
+	SceneManager.forest_challenge = {"cell": forest_cell, "target": 50, "mode": GameMode.Mode.CAFE}
+	var ch := _cafe_scene()
+	await get_tree().process_frame
+	_assert(ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.game.score = 60
+	ch.game.hearts = 1
+	ch._show_guest(0, ch.game.seat_guest(0, 0)["guest"])
+	ch._process(100.0)
+	_assert(not SaveManager.get_merge_items().has(forest_cell) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Beating the target in Café Rush must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The Cat Café: 3x3, one tier, sold in the Store, opens Café Rush and its missions.
+	var id := MergeBoard.CAFE
+	_assert(MergeBoard.item_size(id) == 3 and MergeBoard.is_max_tier(id), "The Cat Café must be 3x3 with a single tier")
+	_assert(Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0, "The Store must sell the Cat Café")
+	for owned in [true, false]:
+		SaveManager.set_merge_items({Vector2i(0, 0): id if owned else MergeBoard.BOX, Vector2i(4, 4): MergeBoard.BUSH})
+		_assert(QuickPlayModal.is_unlocked(GameMode.Mode.CAFE) == owned, "Café Rush must be in Quick Play only with a Cat Café")
+		var saw := false
+		for d in range(80):
+			for m in DailyMissions.generate("2027-03-%02d" % (d % 28 + 1) + str(d)):
+				if int(m["mode"]) == GameMode.Mode.CAFE:
+					saw = true
+		_assert(saw == owned, "Café Rush missions must only come up with a Cat Café")
+	SaveManager.set_merge_items({Vector2i(2, 2): id, Vector2i(0, 7): MergeBoard.BUSH})
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	var crowd: MergeCustomers = home._board.get_customers()
+	crowd.set_process(false)
+	var guests := 0
+	for i in range(8):
+		if crowd.try_spawn():
+			guests += 1
+	_assert(guests == 4, "A Cat Café must take 4 cats at a time (got %d)" % guests)
+	var purse := SaveManager.get_cash()
+	var foods := {}
+	for i in range(900):
+		crowd.step(0.05)
+		for c in crowd._customers:
+			if String(c["state"]) == "drink":
+				var s: Sprite2D = c["sprite"]
+				_assert(s.flip_h == (int(c["seat"]) % 2 == 1), "Café cats must face each other across the table")
+				if (c["prop"] as Sprite2D).visible:
+					foods[(c["prop"] as Sprite2D).texture] = true
+	_assert(foods.has(MergeCustomers.CAFE_PROPS), "Café cats must have drinks")
+	_assert(SaveManager.get_cash() >= purse + 4 * Economy.CAFE_PAY, "Café cats must pay")
+	home._on_item_tapped(id, Vector2.ZERO, Vector2i(2, 2))
+	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping a Cat Café must open the play popup")
+	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("cafe.prompt"), "The Cat Café popup must offer Café Rush only")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager.set_merge_items(island)
+	SaveManager.set_cafe_tutorial_seen(seen)
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
@@ -2977,7 +3181,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 37, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard and a Bakery")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 38, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery and a Cat Café")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)

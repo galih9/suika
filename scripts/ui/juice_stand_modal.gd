@@ -4,7 +4,8 @@ extends Control
 ## Opens when the player taps a production item in Merge Mode and asks whether to go play its
 ## mini-game: a Juice Stand offers the falling-fruit game (Play, or Frenzy with power-up fruits),
 ## a Dojo offers Fruit Slash, a Grill Stall offers Skewer Sizzle, a Fruit Shop offers Juice Jumble, an
-## Apple Orchard offers Fruit Basket, a Bakery offers Cake Stack. Confirming emits play_confirmed / frenzy_confirmed; the scene
+## Apple Orchard offers Fruit Basket, a Bakery offers Cake Stack, a Cat
+## Café offers Café Rush. Confirming emits play_confirmed / frenzy_confirmed; the scene
 ## starts the game.
 
 signal play_confirmed
@@ -130,6 +131,8 @@ func refresh_language() -> void:
 		prompt = "orchard.prompt"
 	elif MergeBoard.is_bakery(_item_id):
 		prompt = "bakery.prompt"
+	elif MergeBoard.is_cafe(_item_id):
+		prompt = "cafe.prompt"
 	_body_label.text = Loc.t(prompt)
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
