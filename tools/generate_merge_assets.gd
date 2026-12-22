@@ -85,6 +85,7 @@ func _init() -> void:
 	_save_if_missing(_make_cats(), "cats.png")
 	_save_if_missing(_make_cat_actions(), "cat_actions.png")
 	_save_if_missing(_make_cat_meals(), "cat_meals.png")
+	_save_if_missing(_make_cat_play(), "cat_play.png")
 	_save_if_missing(_make_cat_props(), "cat_props.png")
 	print("Merge assets written to ", OUT_DIR)
 	quit()
@@ -1569,7 +1570,7 @@ func _cat_sit(img: Image, p: Dictionary, lapping: bool) -> void:
 
 
 ## Curled up asleep: a round loaf with the tail wrapped round, eyes shut, and a little "z".
-func _cat_loaf(img: Image, p: Dictionary) -> void:
+func _cat_loaf(img: Image, p: Dictionary, zz := true) -> void:
 	var fur: Color = p["fur"]
 	var dark: Color = p["dark"]
 	for y in range(10, 17):
@@ -1593,6 +1594,8 @@ func _cat_loaf(img: Image, p: Dictionary) -> void:
 	_rect(img, 15, 11, 15, 11, Color("#2B2B33"))
 	_rect(img, 17, 11, 17, 11, Color("#2B2B33"))
 	_put(img, 16, 12, p["pink"])
+	if not zz:
+		return
 	# z z
 	_rect(img, 19, 3, 21, 3, Color("#FFFFFF"))
 	_put(img, 20, 4, Color("#FFFFFF"))
@@ -1617,11 +1620,18 @@ func _cup(img: Image, x: int, y: int) -> void:
 # cat_meals.png: the same layout again, for eating. Columns: 0-2 sitting and holding food (tail
 # round, out, up), 3 blinking, 4 biting, 5 and 6 chewing, 7 and 8 sniffing on all fours,
 # 9 and 10 up on the hind legs reaching for something, 11 pleased, 12 and 13 spare (sitting).
+# cat_play.png: the same layout, for stops on the way home. Columns: 0 and 1 asleep (breathing),
+# 2 and 3 stretching, 4 and 5 stalking, 6 leaping, 7 and 8 batting at the water, 9 and 10 lapping,
+# 11 licking its lips, 12 looking up, 13 rolling on its back.
 # cat_props.png: what a cat has in front of it, as frames drawn over the cat's own 24x20 frame.
 # Columns: 0-2 a juice cup, full to nearly empty; then two skewers of 4 frames each (3 pieces
-# down to a bare stick); then four fruits of 3 frames each (whole, bitten, nearly gone).
+# down to a bare stick); then four fruits of 3 frames each (whole, bitten, nearly gone);
+# then 2 frames each of three cans (held, tipped up), three butterflies (wings open, shut), the
+# "z" of a sleeping cat and a splash.
 
-const PROP_COLUMNS := 23
+const PROP_COLUMNS := 39
+const CAN_COLORS := ["#E84C5C", "#4B96E8", "#F2C94C"]  # As the vending machines.
+const BUTTERFLY_COLORS := ["#FFFFFF", "#FFD84A", "#8CC8FF"]
 const SKEWER_FOODS := [
 	["#B5532F", "#5CBF4A", "#B5532F"],  # Sausage and green pepper.
 	["#FF8A6B", "#F2C94C", "#FF8A6B"],  # Shrimp and corn.
@@ -1656,8 +1666,16 @@ func _make_cat_props() -> Image:
 			_prop_cup(img, col)
 		elif col < 11:
 			_prop_skewer(img, SKEWER_FOODS[(col - 3) / 4], (col - 3) % 4)
-		else:
+		elif col < 23:
 			_prop_fruit(img, PROP_FRUITS[(col - 11) / 3], (col - 11) % 3)
+		elif col < 29:
+			_prop_can(img, Color(CAN_COLORS[(col - 23) / 2]), col % 2 == 0)
+		elif col < 35:
+			_prop_butterfly(img, Color(BUTTERFLY_COLORS[(col - 29) / 2]), col % 2 == 0)
+		elif col < 37:
+			_prop_zz(img, col - 35)
+		else:
+			_prop_splash(img, col - 37)
 		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
 	return sheet
 
@@ -1704,6 +1722,159 @@ func _prop_fruit(img: Image, f: Dictionary, bites: int) -> void:
 	_outline_outside(img, Color("#2A1F1A"))
 	_put(img, 21, 7, Color("#7A4E22"))
 	_put(img, 22, 6, Color("#5CBF4A"))
+
+
+func _prop_can(img: Image, color: Color, tipped: bool) -> void:
+	if tipped:
+		_rect(img, 19, 7, 22, 9, color)
+		_rect(img, 19, 7, 19, 9, Color("#DDE3EA"))
+		_rect(img, 20, 7, 22, 7, color.lightened(0.4))
+	else:
+		_rect(img, 19, 9, 21, 12, color)
+		_rect(img, 19, 9, 21, 9, Color("#DDE3EA"))
+		_rect(img, 19, 10, 19, 12, color.lightened(0.4))
+	_outline_outside(img, Color("#2A1F1A"))
+
+
+## In the middle of the frame; the game moves it about.
+func _prop_butterfly(img: Image, color: Color, wings_shut: bool) -> void:
+	if wings_shut:
+		_rect(img, 11, 7, 11, 9, color)
+		_rect(img, 13, 7, 13, 9, color)
+	else:
+		_rect(img, 9, 7, 11, 8, color)
+		_rect(img, 13, 7, 15, 8, color)
+		_rect(img, 10, 9, 11, 10, color.darkened(0.15))
+		_rect(img, 13, 9, 14, 10, color.darkened(0.15))
+	_rect(img, 12, 7, 12, 10, Color("#2A1F1A"))
+	_outline_outside(img, Color("#2A1F1A"))
+
+
+func _prop_zz(img: Image, step: int) -> void:
+	var x := 12 + step * 2
+	var y := 4 - step * 2
+	_rect(img, x, y, x + 2, y, Color.WHITE)
+	_put(img, x + 2, y + 1, Color.WHITE)
+	_put(img, x + 1, y + 2, Color.WHITE)
+	_rect(img, x, y + 3, x + 2, y + 3, Color.WHITE)
+	_outline_outside(img, Color("#2A1F1A"))
+
+
+func _prop_splash(img: Image, step: int) -> void:
+	var drops := [Vector2i(19, 13), Vector2i(21, 12), Vector2i(23, 13)]
+	if step == 1:
+		drops = [Vector2i(18, 11), Vector2i(20, 9), Vector2i(22, 10), Vector2i(23, 12)]
+	for d in drops:
+		_put(img, d.x, d.y, Color("#E8F8FF"))
+		_put(img, d.x, d.y + 1, Color("#8FD8F5"))
+	_rect(img, 18 - step, 16, 22 + step, 16, Color("#D6F2FF"))
+
+
+func _make_cat_play() -> Image:
+	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CATS.size()):
+		for col in range(CAT_COLUMNS):
+			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0, 0, 0, 0))
+			_cat_play(img, _cat_palette(CATS[row]), col)
+			sheet.blit_rect(_cat_finish(img), Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
+	return sheet
+
+
+func _cat_play(img: Image, p: Dictionary, col: int) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var pad: Color = Color(p["belly"]).lightened(0.25)
+	match col:
+		0, 1:
+			if col == 1:
+				_rect(img, 8, 9, 13, 9, fur)  # Breathing in.
+			_cat_loaf(img, p, false)
+		2, 3:
+			# Front end down, rump up, claws out in front.
+			_cat_tail_up(img, p, 7, 8, col - 2)
+			_rect(img, 7, 11, 7, 16, dark)
+			_rect(img, 9, 11, 9, 16, fur)
+			for x in range(6, 16):
+				var y := 8 + (x - 6) * 5 / 9
+				_rect(img, x, y, x, mini(y + 4, 15), fur)
+			_cat_marks(img, p, 8, 10)
+			_rect(img, 13, 16, 20 + (col - 2), 16, fur)
+			_rect(img, 20, 16, 20 + (col - 2), 16, pad)
+			_cat_head(img, p, 13, 8, "shut" if col == 2 else "smile")
+		4, 5:
+			# Flat to the ground, rump wiggling.
+			var w := col - 4
+			_cat_tail_up(img, p, 6, 9, w)
+			_rect(img, 6, 10 + w, 10, 15, fur)
+			_rect(img, 9, 12, 16, 15, fur)
+			_rect(img, 7, 16, 9, 16, dark)
+			_rect(img, 14, 16, 18, 16, fur)
+			_rect(img, 17, 16, 18, 16, pad)
+			_cat_marks(img, p, 7, 12)
+			_cat_head(img, p, 14, 7, "open")
+		6:
+			for pt in [Vector2i(6, 9), Vector2i(5, 8), Vector2i(4, 8), Vector2i(3, 7)]:
+				_put(img, pt.x, pt.y, fur)
+			_rect(img, 7, 9, 15, 13, fur)
+			_rect(img, 9, 13, 15, 13, p["belly"])
+			_rect(img, 5, 13, 8, 14, fur)
+			_rect(img, 4, 15, 5, 15, dark)
+			_rect(img, 15, 11, 20, 12, fur)
+			_rect(img, 20, 11, 20, 12, pad)
+			_cat_marks(img, p, 9, 10)
+			_cat_head(img, p, 13, 3, "open")
+		7, 8:
+			_cat_sit_body(img, p, 1 if col == 7 else 2, true, false)
+			_cat_head(img, p, 13, 5, "open")
+			if col == 7:
+				_rect(img, 17, 12, 20, 12, fur)
+				_rect(img, 20, 11, 20, 12, pad)
+			else:
+				_rect(img, 17, 13, 19, 14, fur)
+				_rect(img, 19, 15, 20, 15, pad)
+		9, 10:
+			_cat_walk(img, p, -1, false, 4 if col == 9 else 5, false)
+			if col == 10:
+				_rect(img, 17, 14, 17, 15, Color("#FF6F8E"))  # Tongue.
+		11:
+			_cat_walk(img, p, -1, false, 0, false)
+			_put(img, 18, 8, Color("#FF6F8E"))
+		12:
+			_cat_sit_body(img, p, 2, false, false)
+			_cat_head(img, p, 13, 3, "open")
+		13:
+			# Belly up, paws in the air.
+			_rect(img, 5, 12, 16, 15, fur)
+			_rect(img, 6, 11, 15, 16, fur)
+			_rect(img, 7, 11, 14, 12, p["belly"])
+			for x in [7, 9, 12, 14]:
+				_rect(img, x, 9, x, 10, fur)
+				_put(img, x, 8, pad)
+			_put(img, 4, 14, fur)
+			_put(img, 3, 15, fur)
+			_put(img, 2, 15, p["mark"] if p["style"] != "plain" else fur)
+			_cat_marks(img, p, 7, 14)
+			_cat_head(img, p, 15, 9, "smile")
+
+
+## A tail standing up from (x, y), its tip swaying by sway px.
+func _cat_tail_up(img: Image, p: Dictionary, x: int, y: int, sway: int) -> void:
+	_rect(img, x - 1, y - 1, x, y, p["fur"])
+	_rect(img, x - 2, y - 4, x - 2, y - 1, p["fur"])
+	_put(img, x - 2 - sway, y - 5, p["mark"] if p["style"] != "plain" else p["fur"])
+
+
+## This cat's stripes or patches, from (x, y) on its back.
+func _cat_marks(img: Image, p: Dictionary, x: int, y: int) -> void:
+	match String(p["style"]):
+		"tabby":
+			for i in range(3):
+				_rect(img, x + i * 2, y + i / 2, x + i * 2, y + 1 + i / 2, p["mark"])
+		"calico":
+			_rect(img, x, y, x + 2, y + 1, p["mark"])
+			_rect(img, x + 5, y + 1, x + 6, y + 2, Color("#3A3A48"))
 
 
 func _make_cat_meals() -> Image:

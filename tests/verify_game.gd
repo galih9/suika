@@ -72,6 +72,7 @@ func _run_all() -> void:
 	await _test_stash_and_box_rewards()
 	_test_cat_walk_frames()
 	_test_cat_sitting()
+	_test_cat_stops()
 	await _test_decorating_and_beauty()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
@@ -3152,7 +3153,7 @@ func _test_cat_sitting() -> void:
 			_assert(seen.has(MergeCustomers.LICK_2) == groom, "Only some cats lick a paw before leaving")
 	# Grill Stall and Fruit Shop cats eat their own food, a bite at a time.
 	_assert(MergeCustomers.MEALS.get_size() == sheet.get_size(), "cat_meals.png must have the same layout as cat_actions.png")
-	_assert(MergeCustomers.FRUIT == MergeCustomers.SKEWER + MergeCustomers.SKEWER_KINDS * MergeCustomers.SKEWER_FRAMES and MergeCustomers.PROP_COLUMNS == MergeCustomers.FRUIT + MergeCustomers.FRUIT_KINDS * MergeCustomers.FRUIT_FRAMES, "cat_props.png's columns must add up")
+	_assert(MergeCustomers.FRUIT == MergeCustomers.SKEWER + MergeCustomers.SKEWER_KINDS * MergeCustomers.SKEWER_FRAMES, "cat_props.png's columns must add up")
 	for grill in [true, false]:
 		var frames: int = MergeCustomers.SKEWER_FRAMES if grill else MergeCustomers.FRUIT_FRAMES
 		for idle in range(MergeCustomers.IDLE_POSES.size()):
@@ -3170,6 +3171,32 @@ func _test_cat_sitting() -> void:
 			_assert(bites == frames - 1, "The food must get eaten up")
 			_assert(seen.has(MergeCustomers.BITE) and seen.has(MergeCustomers.CHEW_1), "Cats must bite and chew their food")
 			_assert(seen.has(MergeCustomers.SNIFF_1) != grill and seen.has(MergeCustomers.REACH_1) != grill, "Only Fruit Shop cats sniff and pick a fruit")
+
+
+## Stops on the way home: every kind of item has its own poses, all of them on the sheets.
+func _test_cat_stops() -> void:
+	_assert(MergeCustomers.PLAY.get_size() == MergeCustomers.ACTIONS.get_size(), "cat_play.png must have the same layout as cat_actions.png")
+	_assert(MergeCustomers.CAN == MergeCustomers.FRUIT + MergeCustomers.FRUIT_KINDS * MergeCustomers.FRUIT_FRAMES and MergeCustomers.SPLASH + 2 == MergeCustomers.PROP_COLUMNS, "cat_props.png's columns must add up")
+	var must_show := {
+		MergeBoard.BENCH: [MergeCustomers.PLAY, MergeCustomers.SLEEP_2],
+		MergeBoard.CHERRY: [MergeCustomers.PLAY, MergeCustomers.SLEEP_2],
+		MergeBoard.FOUNTAIN: [MergeCustomers.PLAY, MergeCustomers.LAP_2],
+		MergeBoard.POND: [MergeCustomers.PLAY, MergeCustomers.BAT_2],
+		MergeBoard.FLOWERBED: [MergeCustomers.PLAY, MergeCustomers.LEAP],
+		MergeBoard.VENDING: [MergeCustomers.MEALS, MergeCustomers.BITE],
+		MergeBoard.VENDING + 1: [MergeCustomers.MEALS, MergeCustomers.BITE],
+		MergeBoard.VENDING + 2: [MergeCustomers.MEALS, MergeCustomers.BITE],
+	}
+	_assert(must_show.size() == MergeCustomers.REST_SPOTS.size(), "Every stop must be tested")
+	for id in MergeCustomers.REST_SPOTS.keys():
+		for idle in range(6):
+			for length in [MergeCustomers.REST_TIME * 0.8, MergeCustomers.REST_TIME * 1.3]:
+				var shown := false
+				for i in range(int(float(length) * 60.0)):
+					var pose := MergeCustomers.rest_pose(id, float(i) / 60.0, length, idle)
+					_assert(int(pose[1]) >= 0 and int(pose[1]) < MergeCustomers.COLUMNS and int(pose[2]) < MergeCustomers.PROP_COLUMNS, "Stop poses must be on the sheets")
+					shown = shown or [pose[0], pose[1]] == must_show[id]
+				_assert(shown, "A cat must do its thing at item %d" % id)
 
 
 ## Decorating: stash items drag onto a chosen tile, decorations near a Juice Stand add garden
@@ -3226,8 +3253,14 @@ func _test_decorating_and_beauty() -> void:
 		if String(c["state"]) == "rest":
 			break
 	_assert(String(c["state"]) == "rest", "The cat must reach its resting spot")
-	var col := (c["sprite"] as Sprite2D).frame % MergeCustomers.COLUMNS
-	_assert(col == MergeCustomers.SLEEP or col == MergeCustomers.DRINK_WATER or col == MergeCustomers.STAND, "A resting cat naps or drinks")
+	_assert((c["sprite"] as Sprite2D).texture != MergeCustomers.SHEET, "A resting cat must be doing something")
+	var rest_cash := SaveManager.get_cash()
+	for i in range(400):
+		cust._update(c, 0.05)
+		if String(c["state"]) != "rest":
+			break
+	_assert(String(c["state"]) == "leave" and not c.has("prop") and (c["sprite"] as Sprite2D).texture == MergeCustomers.SHEET, "A cat must head home after its stop")
+	_assert(SaveManager.get_cash() == rest_cash, "Stops on the way home must not pay")
 
 	# Store groups.
 	var deco_tab := Economy.store_tab_of(MergeBoard.FOUNTAIN)

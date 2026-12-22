@@ -8,8 +8,9 @@ extends Node
 ## 24x20 frames (see tools/generate_merge_assets.gd): a 4-step walk towards the viewer, a 4-step
 ## walk away, stand, stand + drink, sit, sit + drink. Frames face right and are mirrored for left.
 ## (The earlier human sheet, customers.png, has a different layout and isn't used any more.)
-## After paying, a cat may stop at a free Bench for a nap or at a Fountain for a drink before
-## going home (columns 12 asleep and 13 drinking water).
+## After paying, a cat may stop on its way home: a nap on a Bench or under a Cherry Tree, a drink
+## at a Fountain or from a Vending Machine, a go at the fish in a Pond, or a butterfly to chase at
+## a Flowerbed (see REST_SPOTS and rest_pose).
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
@@ -21,7 +22,8 @@ const SHEET := preload("res://assets/merge/cats.png")
 const ACTIONS := preload("res://assets/merge/cat_actions.png")
 const PROPS := preload("res://assets/merge/cat_props.png")
 const MEALS := preload("res://assets/merge/cat_meals.png")
-const PROP_COLUMNS := 23
+const PLAY := preload("res://assets/merge/cat_play.png")
+const PROP_COLUMNS := 39
 ## Columns of cat_props.png: a cup (3 frames), the skewers (4 each) and the fruits (3 each).
 const CUP := 0
 const CUP_FRAMES := 3
@@ -31,6 +33,11 @@ const SKEWER_FRAMES := 4
 const FRUIT := 11
 const FRUIT_KINDS := 4
 const FRUIT_FRAMES := 3
+const CAN := 23  # 2 frames each (held, tipped up) for the 3 vending machines.
+const BUTTERFLY := 29  # 2 frames each (wings open, shut) in 3 colours.
+const BUTTERFLY_KINDS := 3
+const ZZ := 35  # 2 frames.
+const SPLASH := 37  # 2 frames.
 const COLUMNS := 14  # Of both cat sheets.
 const VARIANTS := 5
 const WALK_FRONT := 0  # 4 frames, walking down the screen.
@@ -39,7 +46,7 @@ const STAND := 8
 const STAND_DRINK := 9
 const SIT := 10  # 9-11 are the older drinking poses; cat_actions.png has the ones used now.
 const SIT_DRINK := 11
-const SLEEP := 12
+const SLEEP := 12  # 12 and 13: older too, cat_play.png has the ones used now.
 const DRINK_WATER := 13
 # Columns of cat_actions.png.
 const CROUCH := 0
@@ -68,12 +75,36 @@ const SNIFF_1 := 7
 const SNIFF_2 := 8
 const REACH_1 := 9
 const REACH_2 := 10
-## Places to rest on the way home: [u, v, z, ground u, ground v] in iso units from the item's
-## footprint centre (z > 0: up on the seat, asleep; 0: standing at the water, drinking).
+# Columns of cat_play.png.
+const SLEEP_1 := 0
+const SLEEP_2 := 1
+const STRETCH_1 := 2
+const STRETCH_2 := 3
+const STALK_1 := 4
+const STALK_2 := 5
+const LEAP := 6
+const BAT_1 := 7
+const BAT_2 := 8
+const LAP_1 := 9
+const LAP_2 := 10
+const LIP_LICK := 11
+const LOOK_UP := 12
+const ROLL := 13
+## Places to stop on the way home: [u, v, z, ground u, ground v] in iso units from the item's
+## footprint centre (z > 0: up on the seat; 0: on the ground next to the item). None of them pay.
 const REST_SPOTS := {
 	MergeBoard.BENCH: [[0.0, -0.3, 5.0, 0.0, 3.5]],
 	MergeBoard.FOUNTAIN: [[8.0, 1.0, 0.0, 8.0, 1.0], [1.0, 8.0, 0.0, 1.0, 8.0]],
+	MergeBoard.POND: [[-4.0, 12.5, 0.0, -4.0, 12.5], [12.5, -2.0, 0.0, 12.5, -2.0]],
+	MergeBoard.VENDING: [[-2.0, 6.5, 0.0, -2.0, 6.5]],
+	MergeBoard.VENDING + 1: [[-2.0, 6.5, 0.0, -2.0, 6.5]],
+	MergeBoard.VENDING + 2: [[-2.0, 6.5, 0.0, -2.0, 6.5]],
+	MergeBoard.FLOWERBED: [[0.5, 6.0, 0.0, 0.5, 6.0]],
+	MergeBoard.CHERRY: [[-1.0, 5.0, 0.0, -1.0, 5.0], [5.0, -1.0, 0.0, 5.0, -1.0]],
 }
+## A cat picks at random among the kinds of stop it can reach within this many board pixels more
+## than the nearest one.
+const REST_DETOUR := 96.0
 const REST_CHANCE := 0.6
 const REST_TIME := 7.0
 const WALK_FPS := 8.0
@@ -341,23 +372,28 @@ func _rest_taken(item: Sprite2D, spot: int) -> bool:
 	return false
 
 
-## A free bench seat or fountain spot near `from` (board-local), as [item, spot], or [].
+## Somewhere free to stop near `from` (board-local), as [item, spot], or []: the nearest spot of
+## each kind of item, then one of the closer kinds at random so cats don't all do the same thing.
 func _free_rest_spot(from: Vector2) -> Array:
-	var best: Array = []
-	var best_d := INF
+	var best := {}  # Item id -> [distance, item, spot].
+	var nearest := INF
 	for item in _board.get_item_sprites():
 		var id := int(item.get_meta("level"))
 		if not REST_SPOTS.has(id) or item.z_index > 0:
 			continue
-		var spots: Array = REST_SPOTS[id]
-		for i in range(spots.size()):
-			if _rest_taken(item, i):
-				continue
-			var d: float = (item as Sprite2D).position.distance_squared_to(from)
-			if d < best_d:
-				best_d = d
-				best = [item, i]
-	return best
+		var d: float = (item as Sprite2D).position.distance_to(from)
+		if best.has(id) and d >= float(best[id][0]):
+			continue
+		for i in range((REST_SPOTS[id] as Array).size()):
+			if not _rest_taken(item, i):
+				best[id] = [d, item, i]
+				nearest = minf(nearest, d)
+				break
+	var near := best.values().filter(func(b: Array) -> bool: return float(b[0]) <= nearest + REST_DETOUR)
+	if near.is_empty():
+		return []
+	var pick: Array = near[randi() % near.size()]
+	return [pick[1], pick[2]]
 
 
 func _rest_ok(c: Dictionary) -> bool:
@@ -373,7 +409,7 @@ static func _iso(u: float, v: float, z: float = 0.0) -> Vector2:
 	return Vector2(2.0 * u - 2.0 * v, u + v - z)
 
 
-## How many cats are napping on a bench or drinking at a fountain right now.
+## How many cats are at a stop on their way home (napping, drinking, playing) right now.
 func resting_count() -> int:
 	var n := 0
 	for c in _customers:
@@ -485,21 +521,13 @@ func _update(c: Dictionary, delta: float) -> void:
 		"rest":
 			var t := float(c["t"])
 			if not _rest_ok(c) or t >= float(c.get("rest_time", REST_TIME)):
-				var back: Vector2 = s.global_position
-				var ground := s.position
-				if _rest_ok(c):
+				var ground := _board.get_items_layer().to_local(s.global_position)
+				if _rest_ok(c) and float(_rest_spot(c)[2]) > 0.0:
 					var spot := _rest_spot(c)
 					ground = (c["rest_item"] as Sprite2D).position + _iso(spot[3], spot[4])
-				else:
-					ground = _board.get_items_layer().to_local(back)
 				_leave(c, ground)
 				return
-			if float(_rest_spot(c)[2]) > 0.0:
-				# Napping: breathe in and out.
-				s.scale = Vector2(1.0 + 0.04 * sin(t * 2.5), 1.0 - 0.04 * sin(t * 2.5))
-			else:
-				var lapping := fmod(t, 1.6) > 0.5
-				s.frame = int(c["variant"]) * COLUMNS + (DRINK_WATER if lapping else STAND)
+			_animate_rest(c, s, t)
 		"leave":
 			# Walk to just in front of the nearest bush, then jump into it.
 			var bushes := _bushes()
@@ -563,14 +591,8 @@ func _go_inside(c: Dictionary, s: Sprite2D) -> void:
 	tw.chain().tween_callback(func() -> void: s.visible = false)
 
 
-## Takes the seat, on a stool or on the ground: the customer becomes a child of the stand's sprite,
-## so it moves (and disappears) with the stand. _animate_seated does the rest.
-func _sit_down(c: Dictionary, s: Sprite2D) -> void:
-	var item: Sprite2D = c["item"]
-	s.get_parent().remove_child(s)
-	item.add_child(s)
-	s.offset = -FRAME_ANCHOR
-	s.flip_h = seat_offset(_seat(c)).x > 0.0  # Face in towards the table.
+## The sprite for whatever this cat holds or has in front of it (see cat_props.png), drawn over it.
+func _add_prop(c: Dictionary, s: Sprite2D) -> void:
 	var prop := Sprite2D.new()
 	prop.texture = PROPS
 	prop.hframes = PROP_COLUMNS
@@ -580,6 +602,17 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	prop.visible = false
 	s.add_child(prop)
 	c["prop"] = prop
+
+
+## Takes the seat, on a stool or on the ground: the customer becomes a child of the stand's sprite,
+## so it moves (and disappears) with the stand. _animate_seated does the rest.
+func _sit_down(c: Dictionary, s: Sprite2D) -> void:
+	var item: Sprite2D = c["item"]
+	s.get_parent().remove_child(s)
+	item.add_child(s)
+	s.offset = -FRAME_ANCHOR
+	s.flip_h = seat_offset(_seat(c)).x > 0.0  # Face in towards the table.
+	_add_prop(c, s)
 	c["groom"] = randf() < GROOM_CHANCE
 	c["idle"] = randi() % IDLE_POSES.size()  # So cats side by side don't move in step.
 	c["food"] = randi()  # Which skewer or fruit it gets.
@@ -699,7 +732,7 @@ static func seated_pose(t: float, idle: int, groom: bool) -> Array:
 	return [SIP if fmod(into - look, 0.5) < 0.34 else LEAN_IN, turn]
 
 
-## Sometimes a cat heading home stops at a free bench or fountain first.
+## Sometimes a cat heading home stops somewhere first (see REST_SPOTS).
 func _maybe_rest(c: Dictionary, chance: float = REST_CHANCE) -> void:
 	if randf() >= chance:
 		return
@@ -714,23 +747,132 @@ func _maybe_rest(c: Dictionary, chance: float = REST_CHANCE) -> void:
 	c["t"] = 0.0
 
 
-## Arrives at a bench (hops up and curls up, moving with the bench) or a fountain (stands at the
-## water's edge facing in, and laps).
+## Arrives at a stop: hops up on a bench (and moves with it), or settles on the ground next to
+## the item, facing it. _animate_rest does the rest.
 func _settle_rest(c: Dictionary, s: Sprite2D) -> void:
 	var item: Sprite2D = c["rest_item"]
 	var spot := _rest_spot(c)
 	c["state"] = "rest"
 	c["t"] = 0.0
 	s.offset = -FRAME_ANCHOR
+	s.scale = Vector2.ONE
 	if float(spot[2]) > 0.0:
 		s.get_parent().remove_child(s)
 		item.add_child(s)
-		s.position = _iso(spot[0], spot[1], spot[2]) + Vector2(0.0, 2.0)
+		c["rest_at"] = _iso(spot[0], spot[1], spot[2]) + Vector2(0.0, 2.0)
 		s.flip_h = randf() < 0.5
-		s.frame = int(c["variant"]) * COLUMNS + SLEEP
 	else:
-		s.flip_h = _iso(spot[0], spot[1]).x > 0.0  # Face in towards the water.
-		s.frame = int(c["variant"]) * COLUMNS + DRINK_WATER
+		c["rest_at"] = s.position
+		s.flip_h = _iso(spot[0], spot[1]).x > 0.0
+	c["idle"] = randi() % 6  # Which of the ways to spend the time, and the butterfly's colour.
+	_add_prop(c, s)
+	_animate_rest(c, s, 0.0)
+
+
+## Shows a cat t seconds into its stop on the way home.
+func _animate_rest(c: Dictionary, s: Sprite2D, t: float) -> void:
+	var id := int((c["rest_item"] as Sprite2D).get_meta("level"))
+	var pose := rest_pose(id, t, float(c.get("rest_time", REST_TIME)), int(c["idle"]))
+	var side := -1.0 if s.flip_h else 1.0
+	var at: Vector2 = pose[3]
+	var prop_at: Vector2 = pose[4]
+	s.position = (c["rest_at"] as Vector2) + Vector2(roundf(at.x * side), 0.0)
+	s.offset = -FRAME_ANCHOR + Vector2(0.0, roundf(at.y))
+	s.texture = pose[0]
+	s.frame = int(c["variant"]) * COLUMNS + int(pose[1])
+	var prop: Sprite2D = c["prop"]
+	prop.flip_h = s.flip_h
+	prop.visible = int(pose[2]) >= 0
+	if prop.visible:
+		prop.frame = int(pose[2])
+		prop.offset = -FRAME_ANCHOR + Vector2(roundf(prop_at.x * side), roundf(prop_at.y))
+
+
+## What a cat does t seconds into a stop of `length` seconds at this item:
+## [sheet, column, cat_props column or -1, the cat's offset, the prop's offset]. Offsets are for a
+## cat facing right.
+static func rest_pose(id: int, t: float, length: float, idle: int) -> Array:
+	var left := length - t
+	var none := Vector2.ZERO
+	match id:
+		MergeBoard.BENCH:
+			return _nap_pose(t, left, idle)
+		MergeBoard.CHERRY:
+			# Half of them have a stretch and a roll before their nap.
+			if idle % 2 == 0:
+				return _nap_pose(t, left, idle)
+			if t < 0.8:
+				return [PLAY, STRETCH_1 if t < 0.4 else STRETCH_2, -1, none, none]
+			if t < 2.6:
+				return [PLAY, ROLL, -1, Vector2(1.0 if fmod(t, 0.6) < 0.3 else 0.0, 0.0), none]
+			return _nap_pose(t - 2.6, left, idle)
+		MergeBoard.FOUNTAIN:
+			# Laps for a while, then looks up and licks its lips.
+			var lap := fmod(t, 2.4)
+			if left < 0.4 or lap > 1.8:
+				return [PLAY, LIP_LICK if fmod(t, 0.4) < 0.2 else LAP_1, -1, none, none] if left >= 0.4 else [SHEET, STAND, -1, none, none]
+			return [PLAY, LAP_1 if fmod(lap, 0.3) < 0.15 else LAP_2, -1, none, none]
+		MergeBoard.POND:
+			# Watches the fish, then has a go at one.
+			if t < SIT_TIME or left < SIT_TIME:
+				return [ACTIONS, CROUCH, -1, none, none]
+			var go := fmod(t - SIT_TIME, 2.4)
+			if go < 1.3:
+				var watch: Array = [LOOK_DOWN, LOOK_DOWN, TAIL_OUT, TAIL_UP, TAIL_OUT, LOOK_DOWN]
+				return [ACTIONS, watch[mini(int(go / 0.22), watch.size() - 1)], -1, none, none]
+			var bat := fmod(go - 1.3, 0.36) >= 0.18
+			return [PLAY, BAT_2 if bat else BAT_1, SPLASH + (0 if bat else 1), none, none]
+		MergeBoard.FLOWERBED:
+			return _butterfly_pose(t, left, BUTTERFLY + (idle % BUTTERFLY_KINDS) * 2)
+	# Vending machine: press the button, take the can, sit down and drink it.
+	var can := CAN + clampi(id - MergeBoard.VENDING, 0, 2) * 2
+	if t < 0.9:
+		return [MEALS, REACH_1 if fmod(t, 0.45) < 0.25 else REACH_2, -1, none, none]
+	if t < 0.9 + SIT_TIME or left < SIT_TIME:
+		return [ACTIONS, CROUCH, -1, none, none]
+	if left < 1.2:
+		return [ACTIONS, SMILE, -1, none, none]
+	var sip := fmod(t - 0.9 - SIT_TIME, 1.5)
+	if sip < 0.8:
+		var hold: Array = HOLD_POSES[int(t / 1.5) % HOLD_POSES.size()]
+		return [MEALS, hold[int(sip / 0.27) % hold.size()], can, none, none]
+	return [MEALS, BITE, can + 1, none, none]
+
+
+## Curls up, breathes slowly with a "z" floating by, and stretches before getting up.
+static func _nap_pose(t: float, left: float, idle: int) -> Array:
+	var none := Vector2.ZERO
+	if t < 0.3:
+		return [ACTIONS, CROUCH, -1, none, none]
+	if left < 0.9:
+		return [PLAY, STRETCH_1 if left > 0.5 else STRETCH_2, -1, none, none]
+	t += float(idle) * 0.7  # So cats napping side by side don't breathe in step.
+	var z := fmod(t, 2.4)
+	return [PLAY, SLEEP_1 if fmod(t, 1.6) < 0.8 else SLEEP_2, -1 if z < 0.8 else ZZ + (0 if z < 1.6 else 1), none, none]
+
+
+## Stalks a butterfly along the flowerbed, leaps at it, and it always gets away.
+static func _butterfly_pose(t: float, left: float, butterfly: int) -> Array:
+	const ROUND := 2.6
+	const REACH := 7.0  # How far a leap carries the cat, in board pixels.
+	var turn := int(t / ROUND)
+	var into := fmod(t, ROUND)
+	var flap := butterfly + (0 if fmod(t, 0.24) < 0.12 else 1)
+	var hover := Vector2(sin(t * 4.0) * 1.5, sin(t * 7.0) * 1.5)
+	var fly := Vector2(9.0, -5.0) + hover
+	if left < 0.7:
+		# Gives up and watches it fly off.
+		return [PLAY, LOOK_UP, flap, Vector2(REACH * 0.5, 0.0) if turn > 0 else Vector2.ZERO, fly + Vector2(8.0, -14.0) * (0.7 - left)]
+	var from := 0.0 if turn == 0 else REACH * 0.5
+	if into < 1.1:
+		return [PLAY, STALK_1 if fmod(into, 0.3) < 0.15 else STALK_2, flap, Vector2(from, 0.0), fly]
+	if into < 1.6:
+		var k := (into - 1.1) / 0.5
+		return [PLAY, LEAP, flap, Vector2(lerpf(from, REACH, k), -sin(k * PI) * 6.0), fly + Vector2(0.0, -6.0 * k)]
+	if into < 2.1:
+		return [MEALS, REACH_2 if fmod(into, 0.25) < 0.125 else REACH_1, flap, Vector2(REACH, 0.0), fly + Vector2(0.0, -6.0)]
+	var back := (into - 2.1) / (ROUND - 2.1)
+	return [ACTIONS, SITTING, flap, Vector2(lerpf(REACH, REACH * 0.5, back), 0.0), fly + Vector2(0.0, -6.0 * (1.0 - back))]
 
 
 func _leave(c: Dictionary, from_local: Vector2) -> void:
@@ -743,6 +885,7 @@ func _leave(c: Dictionary, from_local: Vector2) -> void:
 		(prop as Node).queue_free()
 	c.erase("prop")
 	s.position = from_local
+	s.offset = -FRAME_ANCHOR
 	s.scale = Vector2.ONE
 	s.texture = SHEET
 	s.frame = int(c["variant"]) * COLUMNS + STAND
