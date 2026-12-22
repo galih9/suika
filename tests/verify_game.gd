@@ -77,6 +77,7 @@ func _run_all() -> void:
 	_test_cat_fun_poses()
 	await _test_cat_furniture()
 	await _test_decorating_and_beauty()
+	await _test_land_potions()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
 	await _test_fruit_basket()
@@ -3206,7 +3207,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 51, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items and 8 pieces of cat furniture and festive decorations")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 61, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations and 10 potions")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4167,6 +4168,89 @@ func _test_decorating_and_beauty() -> void:
 	SaveManager.set_merge_items(prev_items, true)
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
+	await get_tree().process_frame
+
+
+## Potions: dragged onto a land plot they change its look (saved), nothing can stand on water, and
+## cats walk round it.
+func _test_land_potions() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_lands := SaveManager.get_land_looks()
+	var prev_stash := SaveManager.get_stash()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, MergeBoard.Land.SPRING)
+	for id in range(MergeBoard.POTION, MergeBoard.POTION + 10):
+		_assert(MergeBoard.is_potion(id) and Economy.STORE_ITEMS.has(id) and int(Economy.ITEM_PRICES.get(id, 0)) > 0, "Potion %d must be sold in the Store" % id)
+		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Potion %d must have a name" % id)
+		var look := MergeBoard.potion_land(id)
+		_assert(look == MergeBoard.Land.SPRING or MergeBoard.LAND_SHEETS.has(look), "Look %d must have tiles" % look)
+	_assert(not MergeBoard.is_potion(MergeBoard.FAIRY_LIGHTS) and MergeBoard.is_potion(MergeBoard.ITEM_TEXTURES.size() - 1), "Only the potions count as potions")
+
+	# Three plots in a row; a shop on the first, the other two empty.
+	var plots: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]
+	SaveManager.set_merge_plots(plots)
+	var shop := Vector2i(6, 6)
+	SaveManager.set_merge_items({shop: MergeBoard.JUICE_STAND}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	var fall := MergeBoard.POTION + MergeBoard.Land.FALL
+	var water := MergeBoard.POTION + MergeBoard.Land.WATER
+	var at := func(cell: Vector2i) -> Vector2: return board.get_global_transform_with_canvas() * board.cell_to_local(cell)
+	SaveManager.add_to_stash(fall, 2)
+	SaveManager.add_to_stash(water, 2)
+	_assert(not scene.place_from_stash(fall) and not MergeBoard.add_box_to_save(fall) and SaveManager.get_stash().count(fall) == 2, "Tapping a potion must not use it up or put it on the island")
+	board.begin_stash_drag(fall, at.call(Vector2i(10, 2)))
+	_assert(scene.drop_stash_item(fall, at.call(Vector2i(10, 2))), "A potion must pour onto a land")
+	_assert(SaveManager.get_land_looks() == {Vector2i(1, 0): MergeBoard.Land.FALL} and SaveManager.get_stash().count(fall) == 1, "Pouring changes only that land and uses up one potion")
+	board.begin_stash_drag(fall, at.call(Vector2i(15, 7)))
+	_assert(not scene.drop_stash_item(fall, at.call(Vector2i(15, 7))) and SaveManager.get_stash().count(fall) == 1, "A land that already looks like that must refuse the potion")
+	board.begin_stash_drag(fall, at.call(Vector2i(-6, 2)))
+	_assert(not scene.drop_stash_item(fall, at.call(Vector2i(-6, 2))) and SaveManager.get_stash().count(fall) == 1, "A potion let go off the island must be kept")
+
+	# Water: only on an empty land, and nothing goes on it afterwards.
+	board.begin_stash_drag(water, at.call(Vector2i(2, 2)))
+	_assert(not scene.drop_stash_item(water, at.call(Vector2i(2, 2))) and SaveManager.get_merge_items().has(shop), "A land with something on it must refuse to become water")
+	board.begin_stash_drag(water, at.call(Vector2i(10, 2)))
+	_assert(scene.drop_stash_item(water, at.call(Vector2i(10, 2))) and board.is_water(Vector2i(8, 0)) and not board.is_water(Vector2i(7, 0)), "An empty land must become water")
+	_assert(not board._fits(Vector2i(10, 2), MergeBoard.PINE, []) and not board._fits(Vector2i(7, 2), MergeBoard.FOUNTAIN, []) and board._fits(Vector2i(7, 2), MergeBoard.PINE, []), "Nothing may stand on water, not even partly")
+	_assert(not MergeBoard.saved_empty_cells().has(Vector2i(10, 2)) and not board.get_empty_cells().has(Vector2i(10, 2)), "Water tiles must not count as free")
+	SaveManager.add_to_stash(MergeBoard.PINE)
+	board.begin_stash_drag(MergeBoard.PINE, at.call(Vector2i(10, 2)))
+	_assert(not scene.drop_stash_item(MergeBoard.PINE, at.call(Vector2i(10, 2))) and SaveManager.get_stash().has(MergeBoard.PINE), "An item dropped on water must stay in the stash")
+
+	# Cats go round the water when they can, and through it when there's no other way.
+	var dry := true
+	for p in board.walk_route(board.cell_to_local(Vector2i(6, 1)), board.cell_to_local(Vector2i(17, 1))):
+		dry = dry and not board.is_water(board.local_to_cell(p))
+	_assert(dry, "Cats must walk round water")
+	SaveManager.set_land_look(Vector2i(1, 1), MergeBoard.Land.WATER)
+	_assert(board.walk_route(board.cell_to_local(Vector2i(6, 1)), board.cell_to_local(Vector2i(17, 1))).size() > 5, "Cats must still get across when water is the only way")
+
+	# The looks survive a reload, and a spring potion brings the grass back.
+	SaveManager._load()
+	_assert(int(SaveManager.get_land_looks().get(Vector2i(1, 0), 0)) == MergeBoard.Land.WATER, "Land looks must be saved")
+	var spring := MergeBoard.POTION + MergeBoard.Land.SPRING
+	SaveManager.add_to_stash(spring)
+	board.begin_stash_drag(spring, at.call(Vector2i(10, 2)))
+	_assert(scene.drop_stash_item(spring, at.call(Vector2i(10, 2))) and not SaveManager.get_land_looks().has(Vector2i(1, 0)) and board._fits(Vector2i(10, 2), MergeBoard.PINE, []), "A spring potion must turn water back into grass")
+
+	scene.queue_free()
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	for plot in SaveManager.get_land_looks().keys():
+		SaveManager.set_land_look(plot, MergeBoard.Land.SPRING)
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, prev_lands[plot])
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 	await get_tree().process_frame
 
 

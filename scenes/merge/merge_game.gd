@@ -27,7 +27,7 @@ var _quick_modal: QuickPlayModal
 ## Items bought in the Store or won from missions wait here; tap one to put it on the island.
 var _stash_bar: PanelContainer
 var _stash_title: Label
-var _stash_row: HBoxContainer
+var _stash_row: GridContainer
 var _stash_buttons := {}  # item id -> Button
 var _stash_press := {}  # The stash button being pressed: {"id", "at", "dragging"}
 const STASH_DRAG_SLOP := 14.0
@@ -333,7 +333,8 @@ func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
 
 # --- Stash -------------------------------------------------------------------------------------
 
-const STASH_MAX_KINDS := 6
+const STASH_COLUMNS := 6
+const STASH_MAX_KINDS := 18  # Three rows.
 
 
 func _build_stash_bar() -> void:
@@ -347,8 +348,10 @@ func _build_stash_bar() -> void:
 	_stash_title = UITheme.make_label("", 18, UITheme.TEXT_MUTED, true)
 	_stash_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_stash_title)
-	_stash_row = HBoxContainer.new()
-	_stash_row.add_theme_constant_override("separation", 8)
+	_stash_row = GridContainer.new()
+	_stash_row.columns = STASH_COLUMNS
+	_stash_row.add_theme_constant_override("h_separation", 8)
+	_stash_row.add_theme_constant_override("v_separation", 10)
 	row.add_child(_stash_row)
 
 
@@ -357,6 +360,7 @@ func _refresh_stash() -> void:
 	if _stash_row == null:
 		return
 	for child in _stash_row.get_children():
+		(child as Control).visible = false  # Out of the bar's size at once; it's only freed later.
 		child.queue_free()
 	_stash_buttons.clear()
 	var counts := {}
@@ -442,12 +446,16 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 		_board.end_stash_drag()
 		return false
 	var over_bar := _stash_bar.get_global_rect().has_point(screen_pos)
+	if MergeBoard.is_potion(item_id):
+		return _pour_potion(item_id, screen_pos, over_bar)
+	_board.move_stash_drag(screen_pos)
+	var on_water := _board.stash_drag_on_water()
 	var at := MergeBoard.NO_CELL if over_bar else _board.drop_stash_drag(screen_pos)
 	_board.end_stash_drag()
 	if at == MergeBoard.NO_CELL:
 		if not over_bar:
 			AudioManager.play_pop(0.6)
-			_toasts.show_toast(Loc.t("merge.no_room_here"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.4, false)
+			_toasts.show_toast(Loc.t("land.no_building" if on_water else "merge.no_room_here"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.4, false)
 		return false
 	SaveManager.take_from_stash(item_id)
 	AudioManager.play_unlock()
@@ -459,6 +467,31 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	return true
 
 
+## Lets go of a potion: the land under it gets its look and the potion is used up. Returns false (and
+## says why) if it can't be poured there.
+func _pour_potion(item_id: int, screen_pos: Vector2, over_bar: bool) -> bool:
+	if over_bar:
+		_board.end_stash_drag()
+		return false
+	var problem := _board.pour_stash_drag(screen_pos)
+	if not problem.is_empty():
+		_refuse_potion(item_id, problem)
+		return false
+	SaveManager.take_from_stash(item_id)
+	AudioManager.play_unlock()
+	var burst := PixelBurst.new()
+	burst.color = MergeBoard.LAND_COLORS[MergeBoard.potion_land(item_id)]
+	burst.count = 26
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
+	return true
+
+
+func _refuse_potion(item_id: int, why: String) -> void:
+	AudioManager.play_pop(0.6)
+	_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t(why), MergeBoard.item_texture(item_id), UITheme.ORANGE, 2.2, false)
+
+
 func get_stash_button(item_id: int) -> Button:
 	return _stash_buttons.get(item_id)
 
@@ -466,6 +499,9 @@ func get_stash_button(item_id: int) -> Button:
 ## Puts one stashed item on a free spot of the island. Returns false if there was no room.
 func place_from_stash(item_id: int) -> bool:
 	if not SaveManager.get_stash().has(item_id):
+		return false
+	if MergeBoard.is_potion(item_id):  # Which land is the player's choice.
+		_refuse_potion(item_id, "land.drag_hint")
 		return false
 	if not MergeBoard.add_box_to_save(item_id):
 		AudioManager.play_pop(0.6)

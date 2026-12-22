@@ -10,6 +10,8 @@ extends Node2D
 ## View: pinch or mouse wheel zooms, dragging empty space (or two fingers) pans around.
 ## Land: the island is made of 8x8 plots. Plot (0, 0) is free; more are bought in expand mode,
 ## one plot to the north (-y), south (+y), east (+x) or west (-x) of land already owned.
+## Each plot has a look (see LAND_SHEETS), saved in SaveManager. Potions change it: dragged out of the
+## stash and let go over a plot, they're used up. Nothing can stand on a plot of water.
 
 ## new_level is the merged item's id (see ITEM_TEXTURES); tier_of() gives its level in its line.
 signal merged(new_level: int, screen_pos: Vector2)
@@ -30,6 +32,29 @@ const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/grass_a.png"),
 	preload("res://assets/merge/grass_b.png"),
 ]
+## The looks a land plot can have. They are saved by number, and the potion that gives look n is item
+## POTION + n, so only ever add new ones at the end.
+enum Land { SPRING, FALL, WINTER, SUMMER, DESERT, ORIENTAL, BLOSSOM, GRAVE, ANCIENT, WATER }
+## Tile sheets of every look but spring, which is the grass above (see tools/generate_land_assets.gd).
+const LAND_SHEETS := {
+	Land.FALL: preload("res://assets/merge/land_fall.png"),
+	Land.WINTER: preload("res://assets/merge/land_winter.png"),
+	Land.SUMMER: preload("res://assets/merge/land_summer.png"),
+	Land.DESERT: preload("res://assets/merge/land_desert.png"),
+	Land.ORIENTAL: preload("res://assets/merge/land_oriental.png"),
+	Land.BLOSSOM: preload("res://assets/merge/land_blossom.png"),
+	Land.GRAVE: preload("res://assets/merge/land_grave.png"),
+	Land.ANCIENT: preload("res://assets/merge/land_ancient.png"),
+	Land.WATER: preload("res://assets/merge/land_water.png"),
+}
+const WATER_FOAM := preload("res://assets/merge/water_foam.png")
+## Main colour of each look, for the splash when a potion is poured.
+const LAND_COLORS: Array[Color] = [Color("#7FD65E"), Color("#F08A2C"), Color("#FFFFFF"), Color("#FFDC4A"), Color("#EBCB84"), Color("#4F9F4A"), Color("#FF9FC2"), Color("#7F848E"), Color("#6680B4"), Color("#48B4EA")]
+const TILE_SIZE := Vector2(32.0, 28.0)
+const LAND_DETAIL_EVERY := 7  # About one tile in this many has a small detail on it.
+const WATER_STEPS := 3
+const WATER_STEP_TIME := 0.5
+const POUR_SPEED := 14.0  # Tiles a second a new look spreads from where the potion landed.
 const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/box_1.png"),
 	preload("res://assets/merge/box_2.png"),
@@ -82,6 +107,16 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/swing.png"),
 	preload("res://assets/merge/snowman.png"),
 	preload("res://assets/merge/fairy_lights.png"),
+	preload("res://assets/merge/potion_spring.png"),
+	preload("res://assets/merge/potion_fall.png"),
+	preload("res://assets/merge/potion_winter.png"),
+	preload("res://assets/merge/potion_summer.png"),
+	preload("res://assets/merge/potion_desert.png"),
+	preload("res://assets/merge/potion_oriental.png"),
+	preload("res://assets/merge/potion_blossom.png"),
+	preload("res://assets/merge/potion_grave.png"),
+	preload("res://assets/merge/potion_ancient.png"),
+	preload("res://assets/merge/potion_poseidon.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -110,7 +145,8 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Then cat furniture: five support items that help every kind of shop in range (Cat Tree, Lucky
 ## Cat, Speaker, Signpost, Tip Jar), decorations cats play with on their way home (Campfire,
 ## Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing) and the festive Snowman and Fairy Lights.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50]]
+## Last, the potions: never on the island themselves, they give a land plot another look.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -150,6 +186,7 @@ const PICNIC := 47  # 2x2
 const SWING := 48  # 2x1
 const SNOWMAN := 49
 const FAIRY_LIGHTS := 50  # Joins up like the Fence, with a second set of pieces for blinking.
+const POTION := 51  # 51 to 60: one for each Land look, in the same order.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2}
 ## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
@@ -167,7 +204,7 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS]
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
@@ -203,6 +240,9 @@ var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragg
 ## An item being dragged in from the stash (not on the island yet), and where it would land.
 var _ext_drag: Sprite2D
 var _ext_cell := NO_CELL
+var _lands := {}  # Plot -> its Land look (spring ones left out).
+var _pour := {}  # The look spreading over a plot: {"plot", "from" (old look), "at" (cell), "t"}.
+var _water_step := 0
 var _drag_offset := Vector2.ZERO
 var _press_screen := Vector2.ZERO
 var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) pressed: tap, no drag.
@@ -220,6 +260,7 @@ const AREA_SHOW_TIME := 2.5
 const WALK_COST_PATH := 1.0
 const WALK_COST_GRASS := 3.0
 const WALK_COST_ITEM := 8.0
+const WALK_COST_WATER := 60.0  # Far round rather than through, but never stuck.
 var _walk_grid: AStarGrid2D
 var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
 var _loop_steps := {}  # Item id -> the step of its loop that is showing (see ITEM_LOOPS).
@@ -269,9 +310,12 @@ func _ready() -> void:
 	add_child(_customers)
 	SaveManager.merge_items_changed.connect(_on_save_changed)
 	SaveManager.merge_land_changed.connect(_on_land_changed)
+	SaveManager.land_looks_changed.connect(_on_land_looks_changed)
 
 
 func _exit_tree() -> void:
+	if SaveManager.land_looks_changed.is_connected(_on_land_looks_changed):
+		SaveManager.land_looks_changed.disconnect(_on_land_looks_changed)
 	if SaveManager.merge_land_changed.is_connected(_on_land_changed):
 		SaveManager.merge_land_changed.disconnect(_on_land_changed)
 	if SaveManager.merge_items_changed.is_connected(_on_save_changed):
@@ -281,6 +325,7 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_animate_items()
+	_animate_land(delta)
 	if _area_time > 0.0:
 		_area_time -= delta
 		queue_redraw()
@@ -626,6 +671,13 @@ const SIMPLE_GLYPHS := {
 		".XXX.",
 		"X...X",
 	],
+	"flask": [
+		".XXX.",
+		"..X..",
+		".XYX.",
+		"XYYYX",
+		".XXX.",
+	],
 	"hedge": [
 		".....",
 		".XXX.",
@@ -698,6 +750,9 @@ static func _simple_style(item_id: int) -> Dictionary:
 		48: return {"fill": Color("#D13E48"), "border": Color("#6E1F28"), "glyph": "swing"}
 		49: return {"fill": Color("#8FB8D8"), "border": Color("#3F6080"), "glyph": "snow"}
 		50: return {"fill": Color("#3F7F5A"), "border": Color("#1D4530"), "glyph": "star"}
+	if is_potion(item_id):
+		var col := LAND_COLORS[potion_land(item_id)]
+		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}
 	return {"fill": Color("#CCCCCC"), "border": Color("#666666")}
 
 
@@ -841,6 +896,15 @@ static func is_bush(item_id: int) -> bool:
 ## The look of a bush that has none saved yet: set by its tile, so neighbours differ.
 static func default_bush_look(cell: Vector2i) -> int:
 	return posmod(cell.x + cell.y * 2, BUSH_LOOKS)
+
+
+static func is_potion(item_id: int) -> bool:
+	return item_id >= POTION and item_id < POTION + LAND_COLORS.size()
+
+
+## The Land look a potion gives.
+static func potion_land(item_id: int) -> int:
+	return item_id - POTION
 
 
 static func is_grill(item_id: int) -> bool:
@@ -1131,6 +1195,8 @@ func _get_walk_grid() -> AStarGrid2D:
 			var c := Vector2i(x, y)
 			if not _cell_set.has(c):
 				_walk_grid.set_point_solid(c, true)
+			elif is_water(c):
+				_walk_grid.set_point_weight_scale(c, WALK_COST_WATER)
 			elif _occ.has(c):
 				var id := int(_items[_occ[c]].get_meta("level"))
 				_walk_grid.set_point_weight_scale(c, WALK_COST_PATH if id == PATH else WALK_COST_ITEM)
@@ -1300,12 +1366,13 @@ static func buy_plot(plot: Vector2i) -> bool:
 	return true
 
 
-## Free tiles on the saved island.
+## Free tiles on the saved island (water doesn't count).
 static func saved_empty_cells() -> Array[Vector2i]:
 	var occ := occupied_cells(SaveManager.get_merge_items())
+	var looks := SaveManager.get_land_looks()
 	var out: Array[Vector2i] = []
 	for c in island_cells():
-		if not occ.has(c):
+		if not occ.has(c) and int(looks.get(plot_of(c), Land.SPRING)) != Land.WATER:
 			out.append(c)
 	return out
 
@@ -1317,6 +1384,8 @@ static var last_added_cell := Vector2i(-1048576, -1048576)
 
 
 static func add_box_to_save(level: int) -> bool:
+	if is_potion(level):  # Poured on a plot, never put on the island.
+		return false
 	ensure_island_started()
 	var empty := saved_empty_cells()
 	if empty.is_empty():
@@ -1344,6 +1413,7 @@ func _on_land_changed() -> void:
 
 
 func _build_island() -> void:
+	_lands = SaveManager.get_land_looks()
 	_cells = island_cells()
 	_cell_set.clear()
 	for c in _cells:
@@ -1412,7 +1482,7 @@ func _sync_from_save(animate: bool) -> void:
 	for cell in saved.keys():
 		var c: Vector2i = cell
 		var id := clamp_item(int(saved[cell]))
-		if _items.has(c) or not _fits(c, id, []):
+		if _items.has(c) or not _is_free(c, id, []):
 			continue
 		var item := _make_item(id, c)
 		if animate:
@@ -1497,7 +1567,7 @@ func get_customers() -> MergeCustomers:
 func get_empty_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for c in _cells:
-		if not _occ.has(c):
+		if not _occ.has(c) and not is_water(c):
 			out.append(c)
 	return out
 
@@ -1509,14 +1579,23 @@ func _rebuild_occ() -> void:
 			_occ[c] = a
 
 
-## True if an item fits at `anchor`: every cell on the island and free (or held by `ignore`).
+## True if an item can go at `anchor`: free tiles, and none of them water.
 func _fits(anchor: Vector2i, item_id: int, ignore: Array) -> bool:
+	return _is_free(anchor, item_id, ignore) and not touches_water(anchor, item_id)
+
+
+## True if every tile the item covers at `anchor` is on the island and free (or held by `ignore`).
+func _is_free(anchor: Vector2i, item_id: int, ignore: Array) -> bool:
 	for c in footprint(anchor, item_id):
 		if not has_cell(c):
 			return false
 		if _occ.has(c) and not ignore.has(_occ[c]):
 			return false
 	return true
+
+
+func touches_water(anchor: Vector2i, item_id: int) -> bool:
+	return footprint(anchor, item_id).any(is_water)
 
 
 ## Board-local centre of an item's footprint.
@@ -1747,19 +1826,140 @@ func plot_screen_center(plot: Vector2i) -> Vector2:
 
 ## The plot a board-local point falls on.
 func local_to_plot(p: Vector2) -> Vector2i:
-	var cell := local_to_cell(p)
+	return plot_of(local_to_cell(p))
+
+
+## The plot a tile belongs to.
+static func plot_of(cell: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(cell.x) / float(GRID_SIZE)), floori(float(cell.y) / float(GRID_SIZE)))
 
 
-func _draw_plot_for_sale(plot: Vector2i, pulse: float) -> void:
+# --- Land looks and potions --------------------------------------------------------------------
+
+## A plot's look (see Land).
+func land_of(plot: Vector2i) -> int:
+	return int(_lands.get(plot, Land.SPRING))
+
+
+func is_water(cell: Vector2i) -> bool:
+	return land_of(plot_of(cell)) == Land.WATER
+
+
+func _on_land_looks_changed() -> void:
+	_lands = SaveManager.get_land_looks()
+	_walk_grid = null
+	if _customers != null:
+		_customers.forget_routes()
+	queue_redraw()
+
+
+## Why a potion can't be poured on a plot (a translation key), or "" if it can.
+func pour_problem(potion: int, plot: Vector2i) -> String:
+	if not _cell_set.has(plot * GRID_SIZE):
+		return "land.drag_hint"
+	if land_of(plot) == potion_land(potion):
+		return "land.same"
+	if potion_land(potion) == Land.WATER and plot_cells(plot).any(func(c: Vector2i) -> bool: return _occ.has(c)):
+		return "land.not_empty"
+	return ""
+
+
+## Lets go of the potion being dragged from the stash. Gives the plot under it its look and returns
+## "", or returns what's wrong (see pour_problem).
+func pour_stash_drag(screen_pos: Vector2) -> String:
+	if _ext_drag == null:
+		return "land.drag_hint"
+	move_stash_drag(screen_pos)
+	var potion := int(_ext_drag.get_meta("level"))
+	var cell := _ext_cell
+	end_stash_drag()
+	var plot := plot_of(cell)
+	var problem := pour_problem(potion, plot)
+	if problem.is_empty():
+		_pour = {"plot": plot, "from": land_of(plot), "at": cell, "t": 0.0}
+		SaveManager.set_land_look(plot, potion_land(potion))
+	return problem
+
+
+## The look a tile shows right now: a potion's spreads out from where it landed, and one still being
+## dragged shows what it would do.
+func _shown_land(cell: Vector2i, preview_plot: Vector2i) -> int:
+	var plot := plot_of(cell)
+	if plot == preview_plot:
+		return potion_land(int(_ext_drag.get_meta("level")))
+	if not _pour.is_empty() and _pour["plot"] == plot and Vector2(cell - (_pour["at"] as Vector2i)).length() > float(_pour["t"]) * POUR_SPEED:
+		return int(_pour["from"])
+	return land_of(plot)
+
+
+## The plot that shows what the dragged potion would do to it, or NO_CELL.
+func _preview_plot() -> Vector2i:
+	if _ext_drag == null or not is_potion(int(_ext_drag.get_meta("level"))):
+		return NO_CELL
+	var plot := plot_of(_ext_cell)
+	return plot if pour_problem(int(_ext_drag.get_meta("level")), plot).is_empty() else NO_CELL
+
+
+func _animate_land(delta: float) -> void:
+	if not _pour.is_empty():
+		_pour["t"] = float(_pour["t"]) + delta
+		if float(_pour["t"]) * POUR_SPEED > GRID_SIZE * 1.5:
+			_pour = {}
+		queue_redraw()
+	var step := int(_time / WATER_STEP_TIME) % WATER_STEPS
+	if step != _water_step:
+		_water_step = step
+		if _lands.values().has(Land.WATER):
+			queue_redraw()
+
+
+func _draw_tile(c: Vector2i, look: int, preview_plot: Vector2i) -> void:
+	var at := cell_to_local(c) - TILE_ANCHOR
+	var odd := posmod(c.x + c.y, 2)
+	if look == Land.SPRING:
+		draw_texture(TILE_TEXTURES[odd], at)
+		return
+	var sheet: Texture2D = LAND_SHEETS[look]
+	var frame := odd
+	if look == Land.WATER:
+		frame = odd * WATER_STEPS + _water_step
+	elif sheet.get_width() > TILE_SIZE.x * 2.0 and posmod(hash(c), LAND_DETAIL_EVERY) == 0:
+		frame += 2
+	draw_texture_rect_region(sheet, Rect2(at, TILE_SIZE), Rect2(Vector2(frame * TILE_SIZE.x, 0.0), TILE_SIZE))
+	if look != Land.WATER:
+		return
+	# Foam where the water meets dry land.
+	var sides: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	for i in range(sides.size()):
+		var n := c + sides[i]
+		if _cell_set.has(n) and _shown_land(n, preview_plot) != Land.WATER:
+			draw_texture_rect_region(WATER_FOAM, Rect2(at, TILE_SIZE), Rect2(Vector2(i * TILE_SIZE.x, 0.0), TILE_SIZE))
+
+
+## Outlines the plot under the dragged potion: white if it can be poured there, red if not.
+func _draw_pour_target(plot: Vector2i, ok: bool) -> void:
+	var col := Color(1.0, 1.0, 1.0, 0.95) if ok else Color(1.0, 0.3, 0.3, 0.95)
+	var pts := _plot_corners(plot)
+	if not ok:
+		draw_colored_polygon(pts, Color(1.0, 0.35, 0.35, 0.3))
+	pts.append(pts[0])
+	draw_polyline(pts, col, 1.5)
+
+
+## The four corners of a plot: back, right, front, left.
+func _plot_corners(plot: Vector2i) -> PackedVector2Array:
 	var o := plot * GRID_SIZE
 	var last := GRID_SIZE - 1
-	var pts := PackedVector2Array([
+	return PackedVector2Array([
 		cell_to_local(o) + Vector2(0.0, -TILE_HALF.y),
 		cell_to_local(o + Vector2i(last, 0)) + Vector2(TILE_HALF.x, 0.0),
 		cell_to_local(o + Vector2i(last, last)) + Vector2(0.0, TILE_HALF.y),
 		cell_to_local(o + Vector2i(0, last)) + Vector2(-TILE_HALF.x, 0.0),
 	])
+
+
+func _draw_plot_for_sale(plot: Vector2i, pulse: float) -> void:
+	var pts := _plot_corners(plot)
 	draw_colored_polygon(pts, Color(1.0, 1.0, 1.0, 0.18 + 0.1 * pulse))
 	# Dashed border so it reads as "not yours yet".
 	for i in range(4):
@@ -1784,9 +1984,9 @@ func _draw() -> void:
 		for plot in candidate_plots():
 			_draw_plot_for_sale(plot, sale_pulse)
 
+	var preview_plot := _preview_plot()
 	for c in _cells:
-		var tex := TILE_TEXTURES[posmod(c.x + c.y, 2)]
-		draw_texture(tex, cell_to_local(c) - TILE_ANCHOR)
+		_draw_tile(c, _shown_land(c, preview_plot), preview_plot)
 
 	# A support item's area: while it's dragged (where it would land), or for a moment after a tap.
 	if _drag_item != null and is_support(int(_drag_item.get_meta("level"))):
@@ -1796,7 +1996,10 @@ func _draw() -> void:
 	elif _area_time > 0.0 and _items.has(_area_anchor):
 		_draw_support_area(_area_anchor, int(_items[_area_anchor].get_meta("level")), clampf(_area_time / 0.5, 0.0, 1.0))
 
-	if _ext_drag != null:
+	if _ext_drag != null and is_potion(int(_ext_drag.get_meta("level"))):
+		if _cell_set.has(_ext_cell):
+			_draw_pour_target(plot_of(_ext_cell), preview_plot != NO_CELL)
+	elif _ext_drag != null:
 		var eid := int(_ext_drag.get_meta("level"))
 		var ok := _fits(_ext_cell, eid, [])
 		var epulse := 0.5 + 0.5 * sin(_time * 8.0)
@@ -2152,6 +2355,11 @@ func move_stash_drag(screen_pos: Vector2) -> void:
 	queue_redraw()
 
 
+## Whether the stash item being dragged is over water.
+func stash_drag_on_water() -> bool:
+	return _ext_drag != null and touches_water(_ext_cell, int(_ext_drag.get_meta("level")))
+
+
 ## Whether the stash item being dragged would fit where it is now.
 func stash_drag_fits() -> bool:
 	return _ext_drag != null and _fits(_ext_cell, int(_ext_drag.get_meta("level")), [])
@@ -2160,7 +2368,7 @@ func stash_drag_fits() -> bool:
 ## Drops the stash item: puts it on the island where it is if it fits. Returns the anchor it was
 ## placed at, or NO_CELL (then it stays in the stash).
 func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
-	if _ext_drag == null:
+	if _ext_drag == null or is_potion(int(_ext_drag.get_meta("level"))):
 		return NO_CELL
 	move_stash_drag(screen_pos)
 	var id := int(_ext_drag.get_meta("level"))

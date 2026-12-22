@@ -671,6 +671,12 @@ func _pay(shop: Sprite2D, amount: int, at: Vector2) -> void:
 		_tips = tip - floorf(tip)
 
 
+## Makes every walking cat work its way out again (the land under its route changed).
+func forget_routes() -> void:
+	for c in _customers:
+		c.erase("route")
+
+
 ## Walks along the board's route to target (pathways first, see MergeBoard.walk_route), working it
 ## out again whenever the target changes. Returns true on arrival.
 func _follow(c: Dictionary, s: Sprite2D, target: Vector2, delta: float) -> bool:

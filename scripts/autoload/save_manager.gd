@@ -9,6 +9,8 @@ signal skin_unlocked(skin_id: String)
 signal cash_changed(cash: int)
 signal merge_items_changed
 signal merge_land_changed
+## A land plot got another look (a potion was poured on it).
+signal land_looks_changed
 signal progress_reset
 ## Daily missions changed (progress, claims, or a new day's set). See DailyMissions.
 signal missions_changed
@@ -61,6 +63,8 @@ const KEY_TIP_JARS := "tip_jars"
 const KEY_MERGE_STARTED := "started"
 ## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
 const KEY_MERGE_PLOTS := "plots"
+## Flat [x, y, look, ...] list of the plots that aren't spring (see MergeBoard.Land).
+const KEY_LAND_LOOKS := "land_looks"
 ## How many forests the player has cleared (prices and challenge targets grow with it).
 const KEY_FORESTS_CLEARED := "forests_cleared"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
@@ -98,6 +102,7 @@ var _bush_looks := {}  # Vector2i -> which variation the bush there is (see Merg
 var _tip_jars := {}  # Vector2i -> coins waiting in the Tip Jar there
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
+var _land_looks := {}  # Vector2i plot -> look; plots still in spring are left out
 var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
 var _missions := {}
@@ -143,6 +148,7 @@ func _load() -> void:
 		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
 		_tip_jars = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_TIP_JARS, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
+		_land_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_LAND_LOOKS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
 		_stash.clear()
@@ -182,6 +188,7 @@ func _load() -> void:
 		_tip_jars = {}
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
+		_land_looks = {}
 		_forests_cleared = 0
 		_merge_tutorial_done = false
 		_missions = {}
@@ -230,6 +237,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
 	_config.set_value(SECTION_MERGE, KEY_TIP_JARS, _pack_merge_items(_tip_jars))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
+	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(_land_looks))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
@@ -288,6 +296,7 @@ func reset_progress() -> void:
 	_tip_jars = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
+	_land_looks = {}
 	_forests_cleared = 0
 	_merge_tutorial_done = false
 	_missions = {}
@@ -691,6 +700,7 @@ func clear_merge_island() -> void:
 	_tip_jars = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
+	_land_looks = {}
 	_forests_cleared = 0
 	_save()
 	merge_land_changed.emit()
@@ -789,6 +799,20 @@ func set_merge_plots(plots: Array[Vector2i]) -> void:
 			_merge_plots.append(plot)
 	_save()
 	merge_land_changed.emit()
+
+
+## Looks of the plots a potion was poured on: Vector2i plot -> look (see MergeBoard.Land).
+func get_land_looks() -> Dictionary:
+	return _land_looks.duplicate()
+
+
+func set_land_look(plot: Vector2i, look: int) -> void:
+	if look == MergeBoard.Land.SPRING:
+		_land_looks.erase(plot)
+	else:
+		_land_looks[plot] = look
+	_save()
+	land_looks_changed.emit()
 
 
 func _load_merge_plots(raw_value: Variant) -> void:
