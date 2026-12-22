@@ -20,6 +20,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.SKEWER, "item": MergeBoard.GRILL, "hint": "load.grill"},
 	{"mode": GameMode.Mode.JUMBLE, "item": MergeBoard.FRUIT_SHOP, "hint": "load.squeeze"},
 	{"mode": GameMode.Mode.BASKET, "item": MergeBoard.ORCHARD, "hint": "load.basket"},
+	{"mode": GameMode.Mode.CAKE, "item": MergeBoard.BAKERY, "hint": "load.cake"},
 ]
 
 var _dim: ColorRect
@@ -27,6 +28,7 @@ var _card: PanelContainer
 var _title_label: Label
 var _subtitle_label: Label
 var _list: VBoxContainer
+var _scroll: TouchScroll
 var _done_button: Button
 var _is_open := false
 ## Mode -> its row's Play (or Get it) button, for tests.
@@ -66,6 +68,8 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.JUMBLE_SCENE
 		GameMode.Mode.BASKET:
 			return SceneManager.BASKET_SCENE
+		GameMode.Mode.CAKE:
+			return SceneManager.CAKE_SCENE
 	return SceneManager.GAME_SCENE
 
 
@@ -126,7 +130,11 @@ func _build() -> void:
 
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 10)
-	col.add_child(_list)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll = TouchScroll.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.add_child(_list)
+	col.add_child(_scroll)
 
 	_done_button = Button.new()
 	_done_button.custom_minimum_size = Vector2(0, 80)
@@ -152,6 +160,16 @@ func _refresh() -> void:
 	_row_buttons.clear()
 	for g in GAMES:
 		_list.add_child(_make_row(g))
+
+
+## The whole list when it fits between the ad and the bottom of the screen; it scrolls when not.
+func _fit_list() -> void:
+	var vp := get_viewport()
+	var edge := UITheme.get_safe_top(vp) + AdManager.get_banner_height_in_viewport(vp) + 16.0
+	var rest := _card.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
+	var room := get_viewport_rect().size.y - 2.0 * edge - rest
+	_scroll.custom_minimum_size.y = clampf(room, 200.0, maxf(_list.get_combined_minimum_size().y, 200.0))
+	_card.reset_size()
 
 
 func _make_row(g: Dictionary) -> Control:
@@ -251,6 +269,8 @@ func open() -> void:
 	_is_open = true
 	_refresh()
 	visible = true
+	_fit_list()
+	_scroll.scroll_vertical = 0
 	AudioManager.play_click()
 	_dim.modulate.a = 0.0
 	_card.pivot_offset = _card.size * 0.5
@@ -261,6 +281,7 @@ func open() -> void:
 	tw.tween_property(_card, "modulate:a", 1.0, 0.14)
 	tw.tween_property(_card, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await get_tree().process_frame
+	_fit_list()  # Again now that the texts have wrapped.
 	_card.pivot_offset = _card.size * 0.5
 
 

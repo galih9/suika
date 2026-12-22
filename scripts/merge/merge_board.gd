@@ -65,6 +65,7 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/bush_2.png"),
 	preload("res://assets/merge/bush_3.png"),
 	preload("res://assets/merge/orchard.png"),
+	preload("res://assets/merge/bakery.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -88,7 +89,8 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Last line: the Fruit Shop: a fruit crate (1x1), a glass fruit counter (2x1) and a fruit stall
 ## (2x2), serving 1, 2 and 3 customers at a time.
 ## And the Apple Orchard (2x2, 1 tier): four apple trees; up to 4 cats catch apples in front of it.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35]]
+## And the Bakery (2x2, 1 tier): up to 3 cats eat cake on the cushions round it.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -113,6 +115,7 @@ const BAMBOO := 28
 const GRILL := 29  # 2x2 production item, one tier
 const FRUIT_SHOP := 30  # 30, 31, 32: Fruit Crate (1x1), Fruit Counter (2x1), Fruit Stall (2x2)
 const ORCHARD := 35  # 2x2 production item, one tier
+const BAKERY := 36  # 2x2 production item, one tier
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
 const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE]
@@ -120,11 +123,11 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE]
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -391,6 +394,13 @@ const SIMPLE_GLYPHS := {
 		"XXXXX",
 		".XXX.",
 	],
+	"cake": [
+		"..X..",
+		".XXX.",
+		".....",
+		"XXXXX",
+		"XXXXX",
+	],
 	"bush": [
 		".XXX.",
 		"XXXXX",
@@ -539,6 +549,7 @@ static func _simple_style(item_id: int) -> Dictionary:
 		33: return {"fill": Color("#27804D"), "border": Color("#14452A"), "glyph": "bush", "tier": "2"}
 		34: return {"fill": Color("#207244"), "border": Color("#103C24"), "glyph": "bush", "tier": "3"}
 		35: return {"fill": Color("#D8433C"), "border": Color("#7A1C1C"), "glyph": "fruit"}
+		36: return {"fill": Color("#FF8FB8"), "border": Color("#8E3560"), "glyph": "cake"}
 	return {"fill": Color("#CCCCCC"), "border": Color("#666666")}
 
 
@@ -687,6 +698,10 @@ static func is_fruit_shop(item_id: int) -> bool:
 
 static func is_orchard(item_id: int) -> bool:
 	return item_id == ORCHARD
+
+
+static func is_bakery(item_id: int) -> bool:
+	return item_id == BAKERY
 
 
 static func is_support(item_id: int) -> bool:
@@ -886,6 +901,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.JUMBLE_SCENE
 		GameMode.Mode.BASKET:
 			return SceneManager.BASKET_SCENE
+		GameMode.Mode.CAKE:
+			return SceneManager.CAKE_SCENE
 	return SceneManager.GAME_SCENE
 
 

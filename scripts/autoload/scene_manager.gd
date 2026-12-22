@@ -10,6 +10,7 @@ const MERGE_SCENE := "res://scenes/merge/merge_game.tscn"
 const SKEWER_SCENE := "res://scenes/skewer/skewer_game.tscn"
 const JUMBLE_SCENE := "res://scenes/jumble/jumble_game.tscn"
 const BASKET_SCENE := "res://scenes/basket/basket_game.tscn"
+const CAKE_SCENE := "res://scenes/cake/cake_game.tscn"
 ## The game revolves around Merge Mode: the island is home, and the falling-fruit and Slash
 ## games are mini-games opened from production items on it. "Home" always means the island.
 const HOME_SCENE := MERGE_SCENE

@@ -78,6 +78,7 @@ func _run_all() -> void:
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
 	await _test_fruit_basket()
+	await _test_cake_stack()
 	await _test_quick_play()
 	await _test_simplify_mode()
 	await _test_reset_progress()
@@ -693,6 +694,174 @@ func _test_fruit_basket() -> void:
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
 	SaveManager.set_basket_tutorial_seen(seen)
+
+
+## Cake Stack (scripts/cake, scenes/cake) and the Bakery that opens it.
+func _cake_scene() -> Control:
+	var scene: Control = (load("res://scenes/cake/cake_game.tscn") as PackedScene).instantiate()
+	scene.set_meta("instant", true)
+	get_tree().root.add_child(scene)
+	return scene
+
+
+## Drops the sliding layer this far off the one below.
+func _cake_drop(game: CakeStack, off: int) -> Dictionary:
+	game.moving["x"] = float(int(game.top()["x"]) + off)
+	return game.drop()
+
+
+func _test_cake_stack() -> void:
+	# Rules: the overhang is cut off, a perfect drop loses nothing, a miss ends the run.
+	var game := CakeStack.new(3)
+	var full := CakeStack.BASE_W
+	_assert(game.layers.size() == 1 and int(game.top()["w"]) == full and game.height == 0, "Cake Stack must start with one full layer on the stand")
+	var e := _cake_drop(game, 10)
+	_assert(e["type"] == "cut" and int(e["layer"]["w"]) == full - 10 and int(e["scrap"]["w"]) == 10 and int(e["side"]) == 1, "What hangs over on the right must be cut off")
+	_assert(int(e["layer"]["x"]) == -full / 2 + 10 and int(e["scrap"]["x"]) == full / 2 and int(e["scrap"]["from"]) == full - 10, "The cut must be at the edge of the layer below")
+	_assert(int(game.moving["w"]) == full - 10 and game.score == CakeStack.POINTS, "The next layer must be as wide as what was left")
+	e = _cake_drop(game, -12)
+	_assert(e["type"] == "cut" and int(e["layer"]["w"]) == full - 22 and int(e["layer"]["x"]) == -full / 2 + 10 and int(e["side"]) == -1, "What hangs over on the left must be cut off")
+	_assert(int(e["scrap"]["from"]) + int(e["scrap"]["w"]) == int(e["layer"]["from"]), "Both pieces must come from the same layer")
+	var before := game.score
+	for i in range(2):
+		e = _cake_drop(game, CakeStack.PERFECT * (1 if i == 0 else -1))
+		_assert(e["type"] == "perfect" and int(game.top()["w"]) == full - 22 and (e["scrap"] as Dictionary).is_empty(), "A near-exact drop must be perfect and lose nothing")
+	_assert(game.streak == 2 and game.score == before + 2 * CakeStack.POINTS + 3 * CakeStack.PERFECT_POINTS, "Perfect drops in a row must be worth more and more")
+	e = _cake_drop(game, 0)
+	_assert(bool(e["grew"]) and int(game.top()["w"]) == full - 22 + CakeStack.GROW, "A few perfect drops in a row must widen the cake")
+	for i in range(40):
+		e = _cake_drop(game, 0)
+		var x := int(game.top()["x"])
+		_assert(x >= -full / 2 and x + int(game.top()["w"]) <= full / 2, "The cake must never grow past its first layer")
+	_assert(int(game.top()["w"]) == full and not bool(e["grew"]) and game.speed() > CakeStack.SPEED_FROM * 1.4, "The cake must stop growing at full width, and layers must speed up")
+	var tall := game.height
+	e = _cake_drop(game, full - CakeStack.MIN_W + 1)
+	_assert(e["type"] == "miss" and game.over and game.height == tall and game.drop().is_empty(), "A layer that misses the cake must end the run")
+	# Layers slide all the way across and back, whatever the frame rate.
+	var slide := CakeStack.new(5)
+	var lowest := 999.0
+	var highest := -999.0
+	for i in range(400):
+		slide.tick(0.03)
+		var mid := float(slide.moving["x"]) + float(slide.moving["w"]) * 0.5
+		lowest = minf(lowest, mid)
+		highest = maxf(highest, mid)
+	_assert(lowest >= -CakeStack.SWING and highest <= CakeStack.SWING and lowest < -CakeStack.SWING + 4.0 and highest > CakeStack.SWING - 4.0, "Layers must slide from end to end")
+	# A thin cake can still be hit perfectly.
+	var thin := CakeStack.new(5)
+	_cake_drop(thin, full - CakeStack.MIN_W)
+	_assert(not thin.over and int(thin.top()["w"]) == CakeStack.MIN_W and _cake_drop(thin, 2)["type"] == "perfect", "The thinnest cake must still take a perfect drop")
+
+	# The scene: how-to card, dropping, the summary.
+	var seen := SaveManager.is_cake_tutorial_seen()
+	SaveManager.set_cake_tutorial_seen(false)
+	var scene := _cake_scene()
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "The how-to card must open the first time Cake Stack is played")
+	var x_before := float(scene.game.moving["x"])
+	scene._process(0.3)
+	scene.drop()
+	_assert(float(scene.game.moving["x"]) == x_before and scene.game.height == 0, "Nothing may slide or drop while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_cake_tutorial_seen(), "Closing the how-to card must remember it was seen")
+	scene.start_run(5)
+	scene.set_process(false)
+	_assert(not scene.is_tutorial_open() and scene._cake.get_child_count() >= 1, "The how-to card must not open by itself once seen")
+	scene.game.moving["x"] = float(int(scene.game.top()["x"]) + 14)
+	scene.drop()
+	_assert(scene.game.height == 1 and scene._scraps.size() == 1, "A drop off to one side must throw a piece off the cake")
+	_assert(scene._moving.texture.get_width() == full - 14, "The sliding layer must be drawn as wide as it is")
+	scene.drop()
+	_assert(scene.game.height == 1, "A double tap must not drop two layers")
+	for i in range(100):
+		scene._process(0.02)
+	_assert(scene._scraps.is_empty() and scene._cat_mood[0].is_empty(), "The piece must land on the table on its own side")
+	for i in range(30):
+		scene._since_drop = 1.0
+		scene.game.moving["x"] = float(scene.game.top()["x"])
+		scene.drop()
+	for i in range(100):
+		scene._process(0.02)
+	var y: float = scene._to_screen(scene._moving.position).y
+	_assert(y > scene.size.y * 0.3 and y < scene.size.y * 0.6, "The view must climb with the cake (layer at %d)" % int(y))
+	var cash := SaveManager.get_cash()
+	var score: int = scene.game.score
+	scene._since_drop = 1.0
+	scene.game.moving["x"] = 500.0
+	scene.drop()
+	_assert(scene.is_over() and scene._over_layer.visible, "Missing the cake must end the run and show the summary")
+	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score), "A Cake Stack run must pay cash")
+	_assert(SaveManager.get_high_score(GameMode.Mode.CAKE) >= score, "The run must count for the Cake Stack best")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.game.height == 0 and scene.game.score == 0, "Play Again must start a fresh cake")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(GameMode.Mode.CAKE) and Economy.FOREST_CHALLENGE_TARGETS.has(GameMode.Mode.CAKE) and MergeBoard.challenge_scene(GameMode.Mode.CAKE) == SceneManager.CAKE_SCENE, "Forests must sometimes ask for Cake Stack")
+	_assert(GameMode.get_minigame_name(GameMode.Mode.CAKE) == Loc.t("minigame.7"), "Cake Stack needs its mini-game name")
+	var island := SaveManager.get_merge_items()
+	var forest_cell := Vector2i(40, 40)
+	var with_forest := island.duplicate()
+	with_forest[forest_cell] = MergeBoard.FOREST
+	SaveManager.set_merge_items(with_forest)
+	SceneManager.forest_challenge = {"cell": forest_cell, "target": 50, "mode": GameMode.Mode.CAKE}
+	var ch := _cake_scene()
+	await get_tree().process_frame
+	_assert(ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.game.score = 60
+	ch._since_drop = 1.0
+	ch.game.moving["x"] = 500.0
+	ch.drop()
+	_assert(not SaveManager.get_merge_items().has(forest_cell) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Beating the target in Cake Stack must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The Bakery: 2x2, one tier, sold in the Store, opens Cake Stack and its missions.
+	var id := MergeBoard.BAKERY
+	_assert(MergeBoard.item_size(id) == 2 and MergeBoard.is_max_tier(id), "The Bakery must be 2x2 with a single tier")
+	_assert(Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0, "The Store must sell the Bakery")
+	_assert(MergeCustomers.seats_for(id).size() == 3, "A Bakery must have room for 3 cats")
+	for owned in [true, false]:
+		SaveManager.set_merge_items({Vector2i(0, 0): id if owned else MergeBoard.BOX, Vector2i(3, 3): MergeBoard.BUSH})
+		_assert(QuickPlayModal.is_unlocked(GameMode.Mode.CAKE) == owned, "Cake Stack must be in Quick Play only with a Bakery")
+		var saw := false
+		for d in range(80):
+			for m in DailyMissions.generate("2027-02-%02d" % (d % 28 + 1) + str(d)):
+				if int(m["mode"]) == GameMode.Mode.CAKE:
+					saw = true
+		_assert(saw == owned, "Cake Stack missions must only come up with a Bakery")
+	# Three cats at once, each with a slice that gets smaller and is gone at the end.
+	var bites := {}
+	for i in range(160):
+		var pose := MergeCustomers.bakery_pose(0.05 * float(i), 0, false)
+		bites[int(pose[2])] = true
+		_assert(int(pose[2]) < MergeCustomers.CAKE_FRAMES, "Every bite of cake must exist in its sheet")
+	_assert(bites.size() == MergeCustomers.CAKE_FRAMES + 1, "A slice of cake must go bite by bite")
+	_assert(MergeCustomers.BAKERY_PROPS.get_width() == 24 * MergeCustomers.CAKE_KINDS * MergeCustomers.CAKE_FRAMES, "The cake sheet must hold every slice")
+	SaveManager.set_merge_items({Vector2i(3, 3): id, Vector2i(0, 7): MergeBoard.BUSH})
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	var crowd: MergeCustomers = home._board.get_customers()
+	crowd.set_process(false)
+	var guests := 0
+	for i in range(8):
+		if crowd.try_spawn():
+			guests += 1
+	_assert(guests == 3, "A Bakery must take 3 cats at a time (got %d)" % guests)
+	var purse := SaveManager.get_cash()
+	for i in range(900):
+		crowd.step(0.05)
+	_assert(SaveManager.get_cash() >= purse + 3 * Economy.BAKERY_PAY, "Bakery cats must pay for their cake")
+	home._on_item_tapped(id, Vector2.ZERO, Vector2i(3, 3))
+	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping a Bakery must open the play popup")
+	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("bakery.prompt"), "The Bakery popup must offer Cake Stack only")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager.set_merge_items(island)
+	SaveManager.set_cake_tutorial_seen(seen)
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
@@ -2808,7 +2977,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 36, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers and an Apple Orchard")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 37, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard and a Bakery")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)

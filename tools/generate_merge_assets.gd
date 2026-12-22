@@ -81,6 +81,9 @@ func _init() -> void:
 	_save(_make_fruit_3(), "fruit_3.png")
 	# The Apple Orchard and its cats: drawn only when missing, so hand touch-ups stay.
 	_save_if_missing(_make_orchard(), "orchard.png")
+	# The Bakery: also drawn only when missing.
+	_save_if_missing(_make_bakery(), "bakery.png")
+	_save_if_missing(_make_bakery_props(), "bakery_props.png")
 	# Customer spritesheet: meant to be touched up by hand, so it's only drawn when missing.
 	_save_if_missing(_make_customers(), "customers.png")
 	# Cat customers (what the game uses now): same layout as customers.png, also meant to be
@@ -2810,5 +2813,127 @@ func _make_orchard_props() -> Image:
 				var y: int = int(l[1]) + (2 if col == 3 else 0)
 				_rect(img, x, y, x + 1, y, CANOPY_LIGHT)
 				_put(img, x + 1, y + 1, CANOPY_DARK)
+		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
+	return sheet
+
+
+# --- Bakery (2x2) ------------------------------------------------------------------------------
+
+const CAKE_PINK := [Color("#FFA9C6"), Color("#F683AB"), Color("#D9648F")]  # top, left, right
+const CAKE_CREAM := [Color("#FFF8EC"), Color("#F6E6CE"), Color("#DDC7A8")]
+const CAKE_SPONGE := [Color("#F7CE86"), Color("#EDB566"), Color("#CC9149")]
+const BAKERY_WALL := [Color("#FFF1DA"), Color("#FFE6C4"), Color("#E8C598")]
+const BAKERY_LINE := Color("#6B3A3F")
+const BAKERY_WOOD := Color("#9C6440")
+const BAKERY_WOOD_D := Color("#74462B")
+
+
+## A little house in the back corner with a two-tier strawberry cake for a roof, cakes in the
+## window, a striped awning round the corner, and three cushions for the cats on the tiled patio.
+func _make_bakery() -> Image:
+	var img := _footprint_canvas(2, 2, 92)
+	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 1, Color("#FFE9DC"), Color("#D9B8A8"), Color("#BC9788"), func(u: float, v: float) -> Color:
+		return Color("#FFF7EF") if posmod(floori((u + 7.5) / 2.5) + floori((v + 7.5) / 2.5), 2) == 0 else Color("#FFD0DA")
+	)
+	_box(img, -2.5, -2.5, 1.0, 10.0, 10.0, 27, BAKERY_WALL[0], BAKERY_WALL[1], BAKERY_WALL[2])
+	_face(img, true, 2.5, -7.5, 2.5, 1, 3, CAKE_PINK[1])
+	_face(img, false, 2.5, -7.5, 2.5, 1, 3, CAKE_PINK[2])
+	# The window on the left wall: a wooden frame and two cakes behind the glass.
+	_face(img, true, 2.5, -7.0, 1.5, 6, 19, BAKERY_WOOD)
+	_face(img, true, 2.5, -6.5, 1.0, 8, 19, GLASS)
+	for k in range(2):
+		var a := -6.0 + float(k) * 3.75
+		_face(img, true, 2.5, a, a + 2.75, 8, 10, CAKE_SPONGE[1])
+		_face(img, true, 2.5, a, a + 2.75, 11, 12, [CAKE_PINK[1], Color("#A98BEF")][k])
+		_face(img, true, 2.5, a, a + 2.75, 9, 9, CAKE_CREAM[0])
+		_face(img, true, 2.5, a + 1.0, a + 1.5, 13, 14, APPLE)
+	# The door and a small window on the right wall.
+	_face(img, false, 2.5, -1.75, 1.5, 1, 16, BAKERY_WOOD_D)
+	_face(img, false, 2.5, -1.25, 1.0, 1, 15, BAKERY_WOOD)
+	_face(img, false, 2.5, -0.75, 0.5, 9, 14, GLASS_DARK)
+	_face(img, false, 2.5, 0.5, 0.5, 6, 7, Color("#FFD84A"))
+	_face(img, false, 2.5, -6.75, -3.5, 7, 17, BAKERY_WOOD_D)
+	_face(img, false, 2.5, -6.25, -4.0, 9, 16, GLASS_DARK)
+	_face(img, false, 2.5, -6.25, -5.75, 9, 16, GLASS)
+	# A striped awning over each wall, meeting at the corner.
+	var stripes := func(a: float) -> bool: return posmod(floori(a + 7.5), 4) < 2
+	_box(img, 3.25, -2.0, 21.0, 1.5, 11.0, 3, CLOTH, CLOTH_L, CLOTH_R, func(_u: float, v: float) -> Color:
+		return CAKE_PINK[1] if stripes.call(v) else CLOTH
+	)
+	_box(img, -2.0, 3.25, 21.0, 11.0, 1.5, 3, CLOTH, CLOTH_L, CLOTH_R, func(u: float, _v: float) -> Color:
+		return CAKE_PINK[1] if stripes.call(u) else CLOTH
+	)
+	var at_edge := -7.5
+	while at_edge < 3.5:
+		if stripes.call(at_edge):
+			_face(img, true, 3.99, at_edge, at_edge + 0.2, 21, 23, CAKE_PINK[1])
+			_face(img, false, 3.99, at_edge, at_edge + 0.2, 21, 23, CAKE_PINK[2])
+		at_edge += 0.25
+	# The roof: two tiers of cake, then a strawberry.
+	_cake_tier(img, -2.5, -2.5, 28.0, 11.5, 9, CAKE_PINK)
+	for o in [[-5.5, 1.75], [-2.0, 1.75], [1.75, 1.75], [1.75, -2.0], [1.75, -5.5]]:
+		_fruit_dot(img, _p(o[0], o[1], 38.0), APPLE)
+	_cake_tier(img, -2.5, -2.5, 37.0, 6.0, 8, CAKE_CREAM)
+	_strawberry(img, _p(-2.5, -2.5, 45.0))
+	# Cushions for the cats: one by the window, one by the door, one in the front corner.
+	for at in [Vector2(-5.5, 5.5), Vector2(5.5, -5.5), Vector2(5.5, 5.5)]:
+		_box(img, at.x, at.y, 1.0, 4.0, 4.0, 3, Color("#8FE0C8"), Color("#5FC2A6"), Color("#45A58A"))
+	_outline(img, BAKERY_LINE)
+	return img
+
+
+## A square tier of cake: sponge with a line of cream, and icing running down its sides.
+func _cake_tier(img: Image, u: float, v: float, z: float, e: float, h: int, icing: Array) -> void:
+	_box(img, u, v, z, e, e, h, icing[0], CAKE_SPONGE[1], CAKE_SPONGE[2])
+	var half := e * 0.5
+	var zi := int(z)
+	_face(img, true, v + half, u - half + 0.5, u + half, zi + 2, zi + 2, CAKE_CREAM[0])
+	_face(img, false, u + half, v - half + 0.5, v + half, zi + 2, zi + 2, CAKE_CREAM[2])
+	_face(img, true, v + half, u - half, u + half, zi + h - 3, zi + h, icing[1])
+	_face(img, false, u + half, v - half, v + half, zi + h - 3, zi + h, icing[2])
+	var a := -half + 0.5
+	while a < half - 0.5:
+		_face(img, true, v + half, u + a, u + a + 0.75, zi + h - 4, zi + h - 4, icing[1])
+		_face(img, false, u + half, v + a, v + a + 0.75, zi + h - 4, zi + h - 4, icing[2])
+		a += 2.0
+
+
+## A big strawberry sitting on pt.
+func _strawberry(img: Image, pt: Vector2) -> void:
+	var x := floori(pt.x)
+	var y := floori(pt.y)
+	_rect(img, x - 4, y - 7, x + 3, y - 4, APPLE)
+	_rect(img, x - 3, y - 3, x + 2, y - 2, APPLE)
+	_rect(img, x - 2, y - 1, x + 1, y - 1, APPLE)
+	_rect(img, x - 1, y, x, y, APPLE_DARK)
+	_rect(img, x + 3, y - 6, x + 3, y - 4, APPLE_DARK)
+	_rect(img, x + 2, y - 3, x + 2, y - 2, APPLE_DARK)
+	_rect(img, x - 3, y - 6, x - 3, y - 5, APPLE_SHINE)
+	for s in [Vector2i(-1, -5), Vector2i(1, -4), Vector2i(-1, -3)]:
+		_put(img, x + s.x, y + s.y, Color("#FFE9A8"))
+	_rect(img, x - 3, y - 8, x + 2, y - 8, LEAF)
+	_rect(img, x - 1, y - 9, x, y - 9, LEAF)
+
+
+# bakery_props.png: a slice of cake held up to the mouth, 3 frames each (whole, bitten, nearly
+# gone) of strawberry, blueberry and lemon cake. Same frames as cat_props.png.
+
+func _make_bakery_props() -> Image:
+	var kinds := [[Color("#FF8DB5"), APPLE], [Color("#B79BF0"), Color("#4B66D8")], [Color("#FFE36B"), Color("#FF9A2E")]]
+	var sheet := Image.create(CAT_W * 9, CAT_H, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for col in range(9):
+		var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var from := 18 + col % 3
+		var icing: Color = kinds[col / 3][0]
+		_rect(img, from, 8, 22, 8, icing)
+		_rect(img, from, 9, 22, 9, CAKE_SPONGE[0])
+		_rect(img, from, 10, 22, 10, CAKE_CREAM[0])
+		_rect(img, from, 11, 22, 12, CAKE_SPONGE[1])
+		_put(img, 22, 9, icing)
+		_rect(img, 20, 6, 21, 7, kinds[col / 3][1])
+		_put(img, 20, 6, Color(kinds[col / 3][1]).lightened(0.5))
+		_outline_outside(img, Color("#2A1F1A"))
 		sheet.blit_rect(img, Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, 0))
 	return sheet

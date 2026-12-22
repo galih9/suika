@@ -26,6 +26,10 @@ const PLAY := preload("res://assets/merge/cat_play.png")
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
 const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
+const BAKERY_PROPS := preload("res://assets/merge/bakery_props.png")
+const BAKERY_PROP_COLUMNS := 9  # 3 kinds of cake, 3 frames each.
+const CAKE_KINDS := 3
+const CAKE_FRAMES := 3
 const PROP_COLUMNS := 39
 ## Columns of cat_props.png: a cup (3 frames), the skewers (4 each) and the fruits (3 each).
 const CUP := 0
@@ -186,6 +190,8 @@ const FRUIT_SPOTS := [
 ## Apple Orchard: four cats along its two open front edges, their baskets under the leaves. The
 ## two at the side corners come first: they stand further back, so they are drawn first.
 const ORCHARD_SPOTS := [[-5.5, 8.5, 0.0], [8.5, -5.5, 0.0], [2.5, 8.5, 0.0], [8.5, 2.5, 0.0]]
+## Bakery: its three cushions, by the window, by the door and in the front corner.
+const BAKERY_SEATS := [[-5.5, 5.5, 4.0], [5.5, -5.5, 4.0], [5.5, 5.5, 4.0]]
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -213,6 +219,8 @@ static func pay_for(item_id: int) -> int:
 		return Economy.GRILL_PAY
 	if MergeBoard.is_orchard(item_id):
 		return Economy.ORCHARD_PAY
+	if MergeBoard.is_bakery(item_id):
+		return Economy.BAKERY_PAY
 	if MergeBoard.is_fruit_shop(item_id):
 		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
@@ -227,6 +235,8 @@ static func seats_for(item_id: int) -> Array:
 		return GRILL_SEATS
 	if MergeBoard.is_orchard(item_id):
 		return ORCHARD_SPOTS
+	if MergeBoard.is_bakery(item_id):
+		return BAKERY_SEATS
 	if MergeBoard.is_fruit_shop(item_id):
 		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
 	if not MergeBoard.is_juice_stand(item_id):
@@ -700,6 +710,12 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		s.position.x += roundf(float(pose[3]) * side)
 		var at: Vector2 = pose[4]
 		prop.offset += Vector2(roundf(at.x * side), roundf(at.y))
+	elif MergeBoard.is_bakery(id):
+		pose = bakery_pose(t, idle, groom)
+		first = (food % CAKE_KINDS) * CAKE_FRAMES
+		prop.texture = BAKERY_PROPS
+		prop.hframes = BAKERY_PROP_COLUMNS
+		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
 	else:
 		pose = [ACTIONS] + seated_pose(t, idle, groom)
 	s.texture = pose[0]
@@ -743,6 +759,14 @@ static func grill_pose(t: float, idle: int, groom: bool) -> Array:
 		var poses: Array = IDLE_POSES[idle % IDLE_POSES.size()]
 		return [ACTIONS, poses[mini(int((t - SIT_TIME) / IDLE_STEP), poses.size() - 1)], -1]
 	return _eating_pose(t, SERVE_TIME, idle)
+
+
+## The same for a Bakery cat: it waits on its cushion, then eats a slice of cake to the last crumb.
+static func bakery_pose(t: float, idle: int, groom: bool) -> Array:
+	var pose := grill_pose(t, idle, groom)
+	if int(pose[2]) >= CAKE_FRAMES:
+		pose[2] = -1
+	return pose
 
 
 ## The same for a Fruit Shop cat: it sniffs the display, stretches up to pick a fruit, then sits

@@ -27,6 +27,7 @@ const KEY_SLASH_HIGH_SCORE := "slash_high_score"
 const KEY_SKEWER_HIGH_SCORE := "skewer_high_score"
 const KEY_JUMBLE_HIGH_SCORE := "jumble_high_score"
 const KEY_BASKET_HIGH_SCORE := "basket_high_score"
+const KEY_CAKE_HIGH_SCORE := "cake_high_score"
 const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
@@ -40,6 +41,7 @@ const KEY_SKEWER_TUTORIAL_SEEN := "skewer_tutorial_seen"
 const KEY_SKEWER_GIMMICKS_SEEN := "skewer_gimmicks_seen"
 const KEY_JUMBLE_TUTORIAL_SEEN := "jumble_tutorial_seen"
 const KEY_BASKET_TUTORIAL_SEEN := "basket_tutorial_seen"
+const KEY_CAKE_TUTORIAL_SEEN := "cake_tutorial_seen"
 const SECTION_COLLECTION := "collection"
 const KEY_DISCOVERED := "discovered_mask"
 const KEY_SEEN_POWERUPS := "seen_powerups_mask"
@@ -69,6 +71,7 @@ var _slash_high_score: int = 0
 var _skewer_high_score: int = 0
 var _jumble_high_score: int = 0
 var _basket_high_score: int = 0
+var _cake_high_score: int = 0
 var _sfx_enabled: bool = true
 var _discovered_mask: int = 1
 var _seen_powerups_mask: int = 0
@@ -83,6 +86,7 @@ var _skewer_tutorial_seen: bool = false
 var _skewer_gimmicks_seen: int = 0  # Bit per SkewerPuzzle gimmick whose card was shown.
 var _jumble_tutorial_seen: bool = false
 var _basket_tutorial_seen: bool = false
+var _cake_tutorial_seen: bool = false
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
@@ -109,6 +113,7 @@ func _load() -> void:
 		_skewer_high_score = int(_config.get_value(SECTION_STATS, KEY_SKEWER_HIGH_SCORE, 0))
 		_jumble_high_score = int(_config.get_value(SECTION_STATS, KEY_JUMBLE_HIGH_SCORE, 0))
 		_basket_high_score = int(_config.get_value(SECTION_STATS, KEY_BASKET_HIGH_SCORE, 0))
+		_cake_high_score = int(_config.get_value(SECTION_STATS, KEY_CAKE_HIGH_SCORE, 0))
 		_total_merges = int(_config.get_value(SECTION_STATS, KEY_TOTAL_MERGES, 0))
 		_games_played = int(_config.get_value(SECTION_STATS, KEY_GAMES_PLAYED, 0))
 		_sfx_enabled = bool(_config.get_value(SECTION_AUDIO, KEY_SFX_ENABLED, true))
@@ -122,6 +127,7 @@ func _load() -> void:
 		_skewer_gimmicks_seen = int(_config.get_value(SECTION_SETTINGS, KEY_SKEWER_GIMMICKS_SEEN, 0))
 		_jumble_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_JUMBLE_TUTORIAL_SEEN, false))
 		_basket_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_BASKET_TUTORIAL_SEEN, false))
+		_cake_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_CAKE_TUTORIAL_SEEN, false))
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
 		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
@@ -144,6 +150,7 @@ func _load() -> void:
 		_skewer_high_score = 0
 		_jumble_high_score = 0
 		_basket_high_score = 0
+		_cake_high_score = 0
 		_total_merges = 0
 		_games_played = 0
 		_sfx_enabled = true
@@ -157,6 +164,7 @@ func _load() -> void:
 		_skewer_gimmicks_seen = 0
 		_jumble_tutorial_seen = false
 		_basket_tutorial_seen = false
+		_cake_tutorial_seen = false
 		_cash = 0
 		_merge_items = {}
 		_bush_looks = {}
@@ -186,6 +194,7 @@ func _save() -> void:
 	_config.set_value(SECTION_STATS, KEY_SKEWER_HIGH_SCORE, _skewer_high_score)
 	_config.set_value(SECTION_STATS, KEY_JUMBLE_HIGH_SCORE, _jumble_high_score)
 	_config.set_value(SECTION_STATS, KEY_BASKET_HIGH_SCORE, _basket_high_score)
+	_config.set_value(SECTION_STATS, KEY_CAKE_HIGH_SCORE, _cake_high_score)
 	_config.set_value(SECTION_STATS, KEY_TOTAL_MERGES, _total_merges)
 	_config.set_value(SECTION_STATS, KEY_GAMES_PLAYED, _games_played)
 	_config.set_value(SECTION_AUDIO, KEY_SFX_ENABLED, _sfx_enabled)
@@ -200,6 +209,7 @@ func _save() -> void:
 	_config.set_value(SECTION_SETTINGS, KEY_SKEWER_GIMMICKS_SEEN, _skewer_gimmicks_seen)
 	_config.set_value(SECTION_SETTINGS, KEY_JUMBLE_TUTORIAL_SEEN, _jumble_tutorial_seen)
 	_config.set_value(SECTION_SETTINGS, KEY_BASKET_TUTORIAL_SEEN, _basket_tutorial_seen)
+	_config.set_value(SECTION_SETTINGS, KEY_CAKE_TUTORIAL_SEEN, _cake_tutorial_seen)
 	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
@@ -241,6 +251,7 @@ func reset_progress() -> void:
 	_skewer_high_score = 0
 	_jumble_high_score = 0
 	_basket_high_score = 0
+	_cake_high_score = 0
 	_total_merges = 0
 	_games_played = 0
 	_discovered_mask = 1
@@ -253,6 +264,7 @@ func reset_progress() -> void:
 	_skewer_gimmicks_seen = 0
 	_jumble_tutorial_seen = false
 	_basket_tutorial_seen = false
+	_cake_tutorial_seen = false
 	_cash = 0
 	_merge_items = {}
 	_bush_looks = {}
@@ -329,6 +341,17 @@ func set_basket_tutorial_seen(seen: bool) -> void:
 	if _basket_tutorial_seen == seen:
 		return
 	_basket_tutorial_seen = seen
+	_save()
+
+
+func is_cake_tutorial_seen() -> bool:
+	return _cake_tutorial_seen
+
+
+func set_cake_tutorial_seen(seen: bool) -> void:
+	if _cake_tutorial_seen == seen:
+		return
+	_cake_tutorial_seen = seen
 	_save()
 
 
@@ -413,6 +436,8 @@ func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
 			return _jumble_high_score
 		GameMode.Mode.BASKET:
 			return _basket_high_score
+		GameMode.Mode.CAKE:
+			return _cake_high_score
 		_:
 			return _high_score
 
@@ -450,6 +475,12 @@ func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMA
 		GameMode.Mode.BASKET:
 			if score > _basket_high_score:
 				_basket_high_score = score
+				_save()
+				return true
+			return false
+		GameMode.Mode.CAKE:
+			if score > _cake_high_score:
+				_cake_high_score = score
 				_save()
 				return true
 			return false
