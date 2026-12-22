@@ -194,9 +194,8 @@ const FRUIT_SPOTS := [
 const ORCHARD_SPOTS := [[-5.5, 8.5, 0.0], [8.5, -5.5, 0.0], [2.5, 8.5, 0.0], [8.5, 2.5, 0.0]]
 ## Bakery: its three cushions, by the window, by the door and in the front corner.
 const BAKERY_SEATS := [[-5.5, 5.5, 4.0], [5.5, -5.5, 4.0], [5.5, 5.5, 4.0]]
-## Cat Café: a pouf on either side of its two tables. The back table comes first: its cats are drawn
-## behind the ones at the front.
-const CAFE_SEATS := [[-8.25, 7.25, 5.0], [-2.75, 1.75, 5.0], [4.5, 4.5, 5.0], [10.0, -1.0, 5.0]]
+## Cat Café: a pouf on either side of its two tables, the left table first.
+const CAFE_SEATS := [[-8.5, 8.5, 5.0], [-3.0, 3.0, 5.0], [3.0, -3.0, 5.0], [8.5, -8.5, 5.0]]
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
