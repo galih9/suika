@@ -117,6 +117,30 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/potion_grave.png"),
 	preload("res://assets/merge/potion_ancient.png"),
 	preload("res://assets/merge/potion_poseidon.png"),
+	preload("res://assets/merge/decor_maple.png"),
+	preload("res://assets/merge/decor_pumpkins.png"),
+	preload("res://assets/merge/decor_scarecrow.png"),
+	preload("res://assets/merge/decor_igloo.png"),
+	preload("res://assets/merge/decor_snowy_pine.png"),
+	preload("res://assets/merge/decor_ice_cat.png"),
+	preload("res://assets/merge/decor_beach.png"),
+	preload("res://assets/merge/decor_palm.png"),
+	preload("res://assets/merge/decor_sandcastle.png"),
+	preload("res://assets/merge/decor_pyramid.png"),
+	preload("res://assets/merge/decor_cactus.png"),
+	preload("res://assets/merge/decor_pots.png"),
+	preload("res://assets/merge/decor_torii.png"),
+	preload("res://assets/merge/decor_bonsai.png"),
+	preload("res://assets/merge/decor_lanterns.png"),
+	preload("res://assets/merge/decor_flower_arch.png"),
+	preload("res://assets/merge/decor_heart.png"),
+	preload("res://assets/merge/decor_tulips.png"),
+	preload("res://assets/merge/decor_crypt.png"),
+	preload("res://assets/merge/decor_tombstone.png"),
+	preload("res://assets/merge/decor_dead_tree.png"),
+	preload("res://assets/merge/decor_portal.png"),
+	preload("res://assets/merge/decor_obelisk.png"),
+	preload("res://assets/merge/decor_columns.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -145,8 +169,9 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Then cat furniture: five support items that help every kind of shop in range (Cat Tree, Lucky
 ## Cat, Speaker, Signpost, Tip Jar), decorations cats play with on their way home (Campfire,
 ## Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing) and the festive Snowman and Fairy Lights.
-## Last, the potions: never on the island themselves, they give a land plot another look.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60]]
+## Then the potions: never on the island themselves, they give a land plot another look.
+## Last, decorations made to go with each land look, three for each (they can stand on any land).
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -187,8 +212,12 @@ const SWING := 48  # 2x1
 const SNOWMAN := 49
 const FAIRY_LIGHTS := 50  # Joins up like the Fence, with a second set of pieces for blinking.
 const POTION := 51  # 51 to 60: one for each Land look, in the same order.
+## 61 to 84: three for each Land look from FALL to ANCIENT, in the same order (spring and water have
+## none). Their pictures come from tools/generate_land_decor.gd.
+const LAND_DECOR := 61
+const PORTAL := 82  # 2x1
 ## Frames in the image of each item that moves.
-const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2}
+const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4}
 ## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
 ## move when a cat plays with them, or as a Tip Jar fills up.)
 const ITEM_LOOPS := {
@@ -196,6 +225,7 @@ const ITEM_LOOPS := {
 	SPEAKER: [0.25, [0, 1, 0, 2]],
 	CAMPFIRE: [0.14, [0, 1, 2, 3]],
 	FAIRY_LIGHTS: [0.7, [0, 1]],
+	PORTAL: [0.16, [0, 1, 2, 3]],
 }
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
@@ -204,13 +234,13 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS]
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
-const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1)}
+const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
@@ -750,6 +780,30 @@ static func _simple_style(item_id: int) -> Dictionary:
 		48: return {"fill": Color("#D13E48"), "border": Color("#6E1F28"), "glyph": "swing"}
 		49: return {"fill": Color("#8FB8D8"), "border": Color("#3F6080"), "glyph": "snow"}
 		50: return {"fill": Color("#3F7F5A"), "border": Color("#1D4530"), "glyph": "star"}
+		61: return {"fill": Color("#D63A24"), "border": Color("#661B11"), "glyph": "pine"}
+		62: return {"fill": Color("#F07A18"), "border": Color("#733A0B"), "glyph": "fruit"}
+		63: return {"fill": Color("#3F74C4"), "border": Color("#1E375E"), "glyph": "star"}
+		64: return {"fill": Color("#6FA8D8"), "border": Color("#355067"), "glyph": "box"}
+		65: return {"fill": Color("#2F9270"), "border": Color("#164635"), "glyph": "pine"}
+		66: return {"fill": Color("#5CAEE0"), "border": Color("#2C536B"), "glyph": "cat"}
+		67: return {"fill": Color("#E8443F"), "border": Color("#6F201E"), "glyph": "swing"}
+		68: return {"fill": Color("#3FA540"), "border": Color("#1E4F1E"), "glyph": "cherry"}
+		69: return {"fill": Color("#DE9F58"), "border": Color("#6A4C2A"), "glyph": "box"}
+		70: return {"fill": Color("#D89A48"), "border": Color("#674922"), "glyph": "forest"}
+		71: return {"fill": Color("#3F9A4E"), "border": Color("#1E4925"), "glyph": "bamboo"}
+		72: return {"fill": Color("#D06E3E"), "border": Color("#63341D"), "glyph": "trash"}
+		73: return {"fill": Color("#E2412C"), "border": Color("#6C1F15"), "glyph": "fence"}
+		74: return {"fill": Color("#84BE3E"), "border": Color("#3F5B1D"), "glyph": "bush"}
+		75: return {"fill": Color("#EE3E33"), "border": Color("#721D18"), "glyph": "lantern"}
+		76: return {"fill": Color("#52A548"), "border": Color("#274F22"), "glyph": "flower"}
+		77: return {"fill": Color("#EC3B78"), "border": Color("#711C39"), "glyph": "cherry"}
+		78: return {"fill": Color("#E5303C"), "border": Color("#6D171C"), "glyph": "flower"}
+		79: return {"fill": Color("#6D5C98"), "border": Color("#342C48"), "glyph": "box"}
+		80: return {"fill": Color("#868BA0"), "border": Color("#40424C"), "glyph": "star"}
+		81: return {"fill": Color("#8E7A98"), "border": Color("#443A48"), "glyph": "forest"}
+		82: return {"fill": Color("#3FA6E0"), "border": Color("#1E4F6B"), "glyph": "ball"}
+		83: return {"fill": Color("#7285B4"), "border": Color("#363F56"), "glyph": "lantern"}
+		84: return {"fill": Color("#9499AE"), "border": Color("#474953"), "glyph": "bamboo"}
 	if is_potion(item_id):
 		var col := LAND_COLORS[potion_land(item_id)]
 		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}

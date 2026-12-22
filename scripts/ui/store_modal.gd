@@ -8,6 +8,11 @@ extends Control
 signal closed
 signal purchased(level: int)
 
+const CARD_WIDTH := 620.0
+const CARD_PADDING := 26.0
+const TAB_GAP := 8.0
+const TAB_PADDING := 8.0
+
 var _dim: ColorRect
 var _card: PanelContainer
 var _title_label: Label
@@ -63,8 +68,8 @@ func _build() -> void:
 	add_child(center)
 
 	_card = PanelContainer.new()
-	_card.custom_minimum_size = Vector2(620, 0)
-	_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, 26, 24, 9))
+	_card.custom_minimum_size = Vector2(CARD_WIDTH, 0)
+	_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 34, int(CARD_PADDING), 24, 9))
 	center.add_child(_card)
 
 	var col := VBoxContainer.new()
@@ -94,7 +99,7 @@ func _build() -> void:
 
 	# Tabs (see Economy.STORE_TABS), then the selected tab's rows, which scroll.
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", int(TAB_GAP))
 	col.add_child(tabs)
 	_tab_buttons.clear()
 	for i in range(Economy.STORE_TABS.size()):
@@ -238,15 +243,35 @@ func select_tab(index: int, group: int = 0) -> void:
 	_build_group_chips(groups)
 	for item_id in _row_of.keys():
 		(_row_of[item_id]["panel"] as Control).visible = shown.has(item_id)
+	var font_size := _tab_font_size()
 	for i in range(_tab_buttons.size()):
 		var tb := _tab_buttons[i]
+		tb.remove_theme_constant_override("outline_size")  # Left over from when it was selected.
 		if i == _tab:
-			UITheme.style_blue_button(tb, 22, 22)
+			UITheme.style_blue_button(tb, 22, font_size)
 		else:
-			UITheme.style_secondary_button(tb, 22, 22)
+			UITheme.style_secondary_button(tb, 22, font_size)
+		for state in ["normal", "hover", "pressed"]:
+			var box := tb.get_theme_stylebox(state)
+			box.content_margin_left = TAB_PADDING
+			box.content_margin_right = TAB_PADDING
 		tb.text = Loc.t(Economy.STORE_TABS[i]["key"])
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
+
+
+## The biggest size at which every tab's name fits on its button, in the current language.
+func _tab_font_size() -> int:
+	var count := Economy.STORE_TABS.size()
+	var room := (CARD_WIDTH - 2.0 * CARD_PADDING - TAB_GAP * float(count - 1)) / float(count) - 2.0 * TAB_PADDING
+	var font := UITheme.get_font(true)
+	for font_size in range(22, 13, -1):
+		var fits := true
+		for tab in Economy.STORE_TABS:
+			fits = fits and font.get_string_size(Loc.t(tab["key"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= room
+		if fits:
+			return font_size
+	return 13
 
 
 func get_tab() -> int:

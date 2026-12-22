@@ -1,0 +1,1100 @@
+extends SceneTree
+
+## Generates the decorations made for each land look of the Merge island (three per look).
+## Run from the project folder:
+##   godot --headless --path . --script res://tools/generate_land_decor.gd
+## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
+## touched up by hand; to draw some again: ... -- --only=decor_igloo.png,decor_cactus.png
+##
+## Same canvases as tools/generate_merge_assets.gd: 16 px wide per tile of the footprint's two sides
+## together, with the footprint's front corner on the bottom edge. Positions are in iso units: one
+## tile is 8 units along u (down-right, +x cell) and v (down-left, +y cell); z is height in px.
+## Every part is drawn on a layer of its own, outlined, then laid over the ones behind it.
+
+const DIR := "res://assets/merge/"
+
+const WOOD := [Color("#C98E58"), Color("#A66F40"), Color("#7F5230")]  # Top, left, right.
+const WOOD_LINE := Color("#40261A")
+const CYAN := Color("#7DF0FF")
+
+var _only: PackedStringArray = []
+var _c := Vector2.ZERO  # Footprint centre of the canvas being drawn.
+
+
+func _init() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			_only = arg.substr(7).split(",", false)
+	_save(_make_maple, "decor_maple.png")
+	_save(_make_pumpkins, "decor_pumpkins.png")
+	_save(_make_scarecrow, "decor_scarecrow.png")
+	_save(_make_igloo, "decor_igloo.png")
+	_save(_make_snowy_pine, "decor_snowy_pine.png")
+	_save(_make_ice_cat, "decor_ice_cat.png")
+	_save(_make_beach, "decor_beach.png")
+	_save(_make_palm, "decor_palm.png")
+	_save(_make_sandcastle, "decor_sandcastle.png")
+	_save(_make_pyramid, "decor_pyramid.png")
+	_save(_make_cactus, "decor_cactus.png")
+	_save(_make_pots, "decor_pots.png")
+	_save(_make_torii, "decor_torii.png")
+	_save(_make_bonsai, "decor_bonsai.png")
+	_save(_make_lanterns, "decor_lanterns.png")
+	_save(_make_flower_arch, "decor_flower_arch.png")
+	_save(_make_heart, "decor_heart.png")
+	_save(_make_tulips, "decor_tulips.png")
+	_save(_make_crypt, "decor_crypt.png")
+	_save(_make_tombstone, "decor_tombstone.png")
+	_save(_make_dead_tree, "decor_dead_tree.png")
+	_save(_make_portal, "decor_portal.png")
+	_save(_make_obelisk, "decor_obelisk.png")
+	_save(_make_columns, "decor_columns.png")
+	print("Land decorations written to ", DIR)
+	quit()
+
+
+func _save(draw: Callable, file_name: String) -> void:
+	if _only.has(file_name) or (_only.is_empty() and not FileAccess.file_exists(DIR + file_name)):
+		var img: Image = draw.call()
+		var err := img.save_png(ProjectSettings.globalize_path(DIR + file_name))
+		if err != OK:
+			push_error("Could not save %s (%d)" % [file_name, err])
+
+
+# --- Helpers -----------------------------------------------------------------------------------
+
+## A canvas h px tall for a footprint of tw by th tiles.
+func _canvas(tw: int, th: int, h: int) -> Image:
+	var w := 16 * (tw + th)
+	_c = Vector2(float(w) * 0.5, float(h) - float(w) * 0.25)
+	return Image.create(w, h, false, Image.FORMAT_RGBA8)
+
+
+static func _layer(img: Image) -> Image:
+	return Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+
+
+## Outlines a finished layer and lays it over the picture.
+static func _add(img: Image, layer: Image, line: Color) -> void:
+	_outline(layer, line)
+	img.blend_rect(layer, Rect2i(Vector2i.ZERO, layer.get_size()), Vector2i.ZERO)
+
+
+## Draws a line round the outside of everything on the layer.
+static func _outline(img: Image, col: Color) -> void:
+	var src := img.duplicate() as Image
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			if src.get_pixel(x, y).a > 0.5:
+				continue
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n := Vector2i(x, y) + (o as Vector2i)
+				if Rect2i(Vector2i.ZERO, img.get_size()).has_point(n) and src.get_pixel(n.x, n.y).a > 0.5:
+					img.set_pixel(x, y, col)
+					break
+
+
+static func _put(img: Image, x: int, y: int, c: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, c)
+
+
+static func _rect(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			_put(img, x, y, c)
+
+
+static func _stamp(img: Image, pattern: Array, x0: int, y0: int, colors: Dictionary) -> void:
+	for y in range(pattern.size()):
+		var row := String(pattern[y])
+		for x in range(row.length()):
+			if colors.has(row[x]):
+				_put(img, x0 + x, y0 + y, Color(colors[row[x]]))
+
+
+static func _line(img: Image, a: Vector2, b: Vector2, col: Color, thick := 1) -> void:
+	var n := maxi(ceili(maxf(absf(b.x - a.x), absf(b.y - a.y))), 1)
+	for i in range(n + 1):
+		var q := a.lerp(b, float(i) / float(n))
+		_rect(img, floori(q.x), floori(q.y), floori(q.x) + thick - 1, floori(q.y), col)
+
+
+static func _ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, col: Color) -> void:
+	for y in range(floori(cy - ry) - 1, ceili(cy + ry) + 1):
+		for x in range(floori(cx - rx) - 1, ceili(cx + rx) + 1):
+			if Vector2((float(x) + 0.5 - cx) / rx, (float(y) + 0.5 - cy) / ry).length() <= 1.0:
+				_put(img, x, y, col)
+
+
+## A rounded shape lit from the top left. pal: light, main, dark.
+static func _ball(img: Image, cx: float, cy: float, rx: float, ry: float, pal: Array) -> void:
+	for y in range(floori(cy - ry) - 1, ceili(cy + ry) + 1):
+		for x in range(floori(cx - rx) - 1, ceili(cx + rx) + 1):
+			var d := Vector2((float(x) + 0.5 - cx) / rx, (float(y) + 0.5 - cy) / ry)
+			if d.length() > 1.0:
+				continue
+			var shade := d.dot(Vector2(0.65, 0.75))
+			_put(img, x, y, pal[0] if shade < -0.42 else (pal[2] if shade > 0.38 else pal[1]))
+
+
+## A clump of leaves lit from the top left, with scalloped shades and a dark rim that keeps it apart
+## from the clumps behind it. pal: highlight, light, main, dark, deep.
+static func _clump(img: Image, cx: float, cy: float, rx: float, ry: float, pal: Array) -> void:
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var px := float(x) + 0.5 - cx
+			var py := float(y) + 0.5 - cy
+			if Vector2(px / (rx + 1.0), py / (ry + 1.0)).length() > 0.97:
+				continue
+			if Vector2(px / rx, py / ry).length() > 0.97:
+				if img.get_pixel(x, y).a > 0.5:
+					img.set_pixel(x, y, pal[4])
+				continue
+			var t := (fposmod(px + 1.5, 4.0) - 2.0) / 2.0
+			var shade := 0.4 * px / rx + 0.85 * py / ry + 0.26 * (t * t - 0.5)
+			var k := 4
+			for step in [[-0.68, 0], [-0.28, 1], [0.22, 2], [0.62, 3]]:
+				if shade < step[0]:
+					k = step[1]
+					break
+			img.set_pixel(x, y, pal[k])
+
+
+## Screen position of iso point (u, v) at height z.
+func _p(u: float, v: float, z: float = 0.0) -> Vector2:
+	return _c + Vector2(2.0 * u - 2.0 * v, u + v - z)
+
+
+## A box standing on ground point (u, v) at height z, ex by ey units across, h px tall. pal: top,
+## left, right. top_fn(u, v) may recolour the top.
+func _box(img: Image, u: float, v: float, z: float, ex: float, ey: float, h: int, pal: Array, top_fn := Callable()) -> void:
+	var c := _p(u, v, z)
+	for x in range(img.get_width()):
+		var ymin := 1 << 20
+		var ymax := -(1 << 20)
+		for y in range(-8, img.get_height() + h + 8):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			if absf((q.x * 0.5 + q.y) * 0.5) <= ex * 0.5 and absf((q.y - q.x * 0.5) * 0.5) <= ey * 0.5:
+				ymin = mini(ymin, y)
+				ymax = maxi(ymax, y)
+		if ymax < ymin:
+			continue
+		var qb := Vector2(float(x) + 0.5, float(ymax) + 0.5) - c
+		var on_right := ex * 0.5 - (qb.x * 0.5 + qb.y) * 0.5 < ey * 0.5 - (qb.y - qb.x * 0.5) * 0.5
+		for y in range(ymax - h + 1, ymax + 1):
+			_put(img, x, y, pal[2] if on_right else pal[1])
+		for y in range(ymin, ymax + 1):
+			var col: Color = pal[0]
+			if top_fn.is_valid():
+				var q := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+				col = top_fn.call((q.x * 0.5 + q.y) * 0.5 + u, (q.y - q.x * 0.5) * 0.5 + v)
+			_put(img, x, y - h, col)
+
+
+## Paints a patch on a box's left face (v = fixed) or right face (u = fixed).
+func _face(img: Image, on_left: bool, fixed: float, a0: float, a1: float, z0: int, z1: int, col: Color) -> void:
+	var a := a0
+	while a <= a1:
+		for z in range(z0, z1 + 1):
+			var pt := _p(a, fixed, float(z)) if on_left else _p(fixed, a, float(z))
+			_put(img, floori(pt.x), floori(pt.y), col)
+		a += 0.25
+
+
+## A slab standing across u from v0 (back) to v1 (front), centred on `u`: an upright shape seen on
+## its left face. height(a) is how tall it is `a` units from its middle, -1 for nothing. pal: top,
+## front, side.
+func _slab(img: Image, u: float, v0: float, v1: float, half: float, z: float, height: Callable, pal: Array) -> void:
+	var v := v0
+	while v <= v1 + 0.001:
+		var front := v > v1 - 0.25
+		var a := -half
+		while a <= half + 0.001:
+			var h: int = height.call(a)
+			var next: int = height.call(a + 0.5) if a + 0.5 <= half else -1
+			var col: Color = pal[1] if front else (pal[2] if next < h - 1 else pal[0])
+			for k in range(h):
+				var pt := _p(u + a, v, z + float(k))
+				_put(img, floori(pt.x), floori(pt.y), col)
+			a += 0.25
+		v += 0.25
+
+
+## An upright trunk in two tones from row y0 down to y1, `half` px to each side, flaring by `flare`
+## into roots at the ground, where its foot is rounded.
+static func _trunk(img: Image, cx: float, y0: int, y1: int, half: float, flare: float, light: Color, dark: Color) -> void:
+	for y in range(y0, y1 + 1):
+		var k := float(y - y0) / float(y1 - y0)
+		var w := half * minf(0.6 + k, 1.0) + flare * pow(k, 5.0)
+		for x in range(floori(cx - w), ceili(cx + w)):
+			var d := (float(x) + 0.5 - cx) / w
+			if float(y) > float(y1) - 3.0 * d * d:
+				continue
+			_put(img, x, y, light if d < 0.12 else dark)
+
+
+## Height of a round-topped shape `half` units to each side with straight sides `side` px tall.
+static func _round_top(a: float, half: float, side: float) -> int:
+	if absf(a) > half:
+		return -1
+	return int(floor(side + 2.0 * sqrt(maxf(half * half - a * a, 0.0))))
+
+
+# --- Fall --------------------------------------------------------------------------------------
+
+const PUMPKIN := [Color("#FFA83A"), Color("#F07A18"), Color("#C2500E")]
+const FALL_LINE := Color("#4E1A12")
+
+
+func _make_maple() -> Image:
+	var img := _canvas(2, 2, 78)
+	# A carpet of fallen leaves.
+	var ground := _layer(img)
+	_ellipse(ground, 32.0, 63.0, 23.0, 10.0, Color("#A82A1C"))
+	_ellipse(ground, 31.0, 62.0, 21.0, 8.5, Color("#CC3B22"))
+	for l in [[15, 61], [23, 67], [36, 68], [46, 64], [21, 57], [43, 58]]:
+		_rect(ground, l[0], l[1], l[0] + 2, l[1], Color("#FFC247"))
+		_put(ground, l[0] + 1, l[1] - 1, Color("#FFE07A"))
+	_outline(ground, Color("#7C1D16"))
+	img.blend_rect(ground, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+	var trunk := _layer(img)
+	_trunk(trunk, 32.0, 34, 65, 3.4, 4.5, Color("#8A4E30"), Color("#643420"))
+	_line(trunk, Vector2(30, 46), Vector2(20, 36), Color("#8A4E30"), 3)
+	_line(trunk, Vector2(33, 46), Vector2(44, 35), Color("#643420"), 3)
+	_line(trunk, Vector2(30, 46), Vector2(30, 57), Color("#A9683F"))
+	_add(img, trunk, FALL_LINE)
+	var red := [Color("#FFB347"), Color("#F2622E"), Color("#D63A24"), Color("#A92420"), Color("#7C1822")]
+	var crown := _layer(img)
+	for c in [[32.0, 14.0, 13.0, 10.0], [18.0, 23.0, 12.5, 9.5], [46.0, 23.0, 12.5, 9.5], [13.5, 33.0, 9.5, 7.0], [50.0, 33.0, 9.5, 7.0], [32.0, 30.0, 14.0, 10.5]]:
+		_clump(crown, c[0], c[1], c[2], c[3], red)
+	_add(img, crown, FALL_LINE)
+	return img
+
+
+## One ribbed pumpkin whose bottom is at (cx, by).
+static func _pumpkin(img: Image, cx: float, by: float, rx: float, ry: float, pal: Array) -> void:
+	var one := _layer(img)
+	var cy := by - ry
+	for s in [-1.0, 1.0]:
+		_ball(one, cx + s * rx * 0.55, cy, rx * 0.45, ry * 0.92, [pal[1], pal[1], pal[2]] if s > 0.0 else pal)
+	for s in [-1.0, 1.0]:
+		_ellipse(one, cx + s * rx * 0.28, cy, rx * 0.42, ry, pal[2])
+		_ellipse(one, cx + s * rx * 0.28 - 0.6, cy, rx * 0.34, ry * 0.95, pal[1])
+	_ellipse(one, cx, cy + 0.3, rx * 0.36, ry, pal[2])
+	_ellipse(one, cx - 0.4, cy + 0.3, rx * 0.27, ry * 0.92, pal[1])
+	_rect(one, floori(cx) - 1, floori(cy - ry * 0.6), floori(cx) - 1, floori(cy), pal[0])
+	_rect(one, floori(cx) - 1, floori(cy - ry) - 3, floori(cx), floori(cy - ry), Color("#6E9A34"))
+	_rect(one, floori(cx), floori(cy - ry) - 4, floori(cx) + 2, floori(cy - ry) - 4, Color("#6E9A34"))
+	_add(img, one, FALL_LINE)
+
+
+func _make_pumpkins() -> Image:
+	var img := _canvas(1, 1, 38)
+	_pumpkin(img, 20.0, 29.0, 9.0, 7.0, PUMPKIN)
+	_pumpkin(img, 9.0, 31.0, 6.0, 4.8, [Color("#FFFFFF"), Color("#F4E6C6"), Color("#CDB58A")])
+	_pumpkin(img, 19.0, 35.0, 5.5, 4.2, [Color("#C5E07A"), Color("#8DB24A"), Color("#5E8230")])
+	return img
+
+
+func _make_scarecrow() -> Image:
+	var img := _canvas(1, 1, 54)
+	var post := _layer(img)
+	_rect(post, 15, 30, 15, 46, WOOD[1])
+	_rect(post, 16, 30, 16, 46, WOOD[2])
+	_ellipse(post, 16.0, 46.5, 5.0, 2.4, Color("#8A5A36"))
+	_add(img, post, FALL_LINE)
+	var straw := {"Y": Color("#FFDD66"), "y": Color("#E0A92E")}
+	var body := _layer(img)
+	# Straw poking out of the sleeves and under the shirt.
+	_stamp(body, ["Y.y", "YYy", "YyY", "YYy", "y.Y"], 2, 23, straw)
+	_stamp(body, ["Y.y", "YYy", "YyY", "YYy", "y.Y"], 27, 23, straw)
+	_stamp(body, ["YyYYyYYyYy", "Y.yY.Yy.Yy"], 11, 38, straw)
+	_rect(body, 5, 23, 26, 27, Color("#3F74C4"))
+	_rect(body, 5, 27, 26, 27, Color("#2C559A"))
+	_rect(body, 10, 23, 21, 37, Color("#3F74C4"))
+	_rect(body, 19, 27, 21, 37, Color("#2C559A"))
+	for x in [8, 13, 18, 23]:
+		_rect(body, x, 23, x, 27 if x < 10 or x > 21 else 37, Color("#86B4F0"))
+	_rect(body, 10, 31, 21, 31, Color("#86B4F0"))
+	_rect(body, 14, 33, 17, 36, Color("#E8423F"))  # A patch.
+	_rect(body, 14, 33, 17, 33, Color("#FF8A72"))
+	_add(img, body, Color("#1E2A4E"))
+	var head := _layer(img)
+	_ball(head, 16.0, 17.0, 6.0, 5.5, [Color("#FBE6BC"), Color("#EFCF98"), Color("#CFA468")])
+	_rect(head, 11, 21, 20, 22, Color("#E8423F"))
+	_rect(head, 12, 23, 14, 25, Color("#C22E30"))
+	_add(img, head, FALL_LINE)
+	_rect(img, 13, 16, 13, 17, FALL_LINE)
+	_rect(img, 18, 16, 18, 17, FALL_LINE)
+	_rect(img, 14, 19, 17, 19, FALL_LINE)
+	var hat := _layer(img)
+	_rect(hat, 7, 12, 24, 13, Color("#F2C14A"))
+	_rect(hat, 9, 14, 22, 14, Color("#C98E22"))
+	_rect(hat, 11, 7, 20, 11, Color("#F2C14A"))
+	_rect(hat, 13, 5, 18, 6, Color("#F2C14A"))
+	_rect(hat, 18, 7, 20, 11, Color("#C98E22"))
+	_rect(hat, 12, 7, 13, 9, Color("#FFE690"))
+	_rect(hat, 11, 11, 20, 11, Color("#A83A24"))
+	_add(img, hat, FALL_LINE)
+	return img
+
+
+# --- Winter ------------------------------------------------------------------------------------
+
+const ICE_LINE := Color("#3E6590")
+
+
+func _make_igloo() -> Image:
+	var img := _canvas(2, 2, 54)
+	var light := Color("#FFFFFF")
+	var mid := Color("#DCEBF8")
+	var dark := Color("#AFCBE6")
+	var joint := Color("#7FA6CC")
+	# The dome, then the joints between its blocks: rings, and short lines between them that shift by
+	# half a block from one row to the next.
+	var dome := _layer(img)
+	var cx := 33.0
+	var cy := 35.0
+	var r := 21.0
+	var spot := func(up: float, round_it: float) -> Vector2:
+		return Vector2(cx - r * cos(up) * cos(round_it), cy + r * 0.5 * cos(up) * sin(round_it) - r * 1.15 * sin(up))
+	for y in range(54):
+		for x in range(64):
+			var dx := (float(x) + 0.5 - cx) / r
+			var dy := (float(y) + 0.5 - cy) / r
+			if absf(dx) >= 1.0 or dy > 0.5 * sqrt(1.0 - dx * dx) or dy < -1.15 * sqrt(1.0 - dx * dx):
+				continue
+			var shade := dx * 0.75 + dy * 0.55
+			_put(dome, x, y, light if shade < -0.12 else (mid if shade < 0.42 else dark))
+	var seams := _layer(img)
+	var rows := [0.0, 0.3, 0.62, 0.96]
+	var blocks := [7, 6, 5]
+	for i in range(3):
+		var top: float = rows[i + 1]
+		for k in range(48):
+			_line(seams, spot.call(top, PI * float(k) / 48.0), spot.call(top, PI * float(k + 1) / 48.0), joint)
+		for k in range(blocks[i] + 1):
+			var at := PI * (float(k) + (0.5 if i % 2 == 0 else 0.0)) / float(blocks[i])
+			if at > 0.2 and at < PI - 0.2:
+				_line(seams, spot.call(rows[i], at), spot.call(top, at), joint)
+	for y in range(54):
+		for x in range(64):
+			if seams.get_pixel(x, y).a > 0.5 and dome.get_pixel(x, y).a > 0.5:
+				dome.set_pixel(x, y, joint)
+	_add(img, dome, ICE_LINE)
+	# The entrance: a short tunnel towards the front left.
+	var way := _layer(img)
+	_slab(way, 0.0, 1.0, 6.5, 3.0, 0.0, func(a: float) -> int: return _round_top(a, 3.0, 5.0), [light, mid, dark])
+	_add(img, way, ICE_LINE)
+	_slab(img, 0.0, 6.5, 6.5, 2.0, 0.0, func(a: float) -> int: return _round_top(a, 2.0, 4.0), [ICE_LINE, Color("#2B466E"), ICE_LINE])
+	_slab(img, 0.25, 6.5, 6.5, 1.5, 0.0, func(a: float) -> int: return _round_top(a, 1.5, 2.0), [ICE_LINE, Color("#1C2F50"), ICE_LINE])
+	return img
+
+
+func _make_snowy_pine() -> Image:
+	var img := _canvas(1, 1, 58)
+	var foot := _layer(img)
+	_ellipse(foot, 16.0, 51.0, 9.0, 3.6, Color("#C3DAEE"))
+	_rect(foot, 14, 43, 15, 51, Color("#8A5A36"))
+	_rect(foot, 16, 43, 17, 51, Color("#6E4428"))
+	_add(img, foot, Color("#3B5A78"))
+	# Tiers of branches from the bottom up, each with snow lying on it.
+	for t in [[46, 13, 15], [36, 11, 14], [26, 8, 12], [17, 5, 11]]:
+		var tier := _layer(img)
+		var by: int = t[0]
+		var half: int = t[1]
+		var h: int = t[2]
+		for i in range(h):
+			var w := maxi(roundi(float(half) * float(i + 1) / float(h)), 1)
+			var y := by - h + 1 + i
+			for x in range(16 - w, 16 + w):
+				var snow := i < h - 5 - (2 if posmod(x, 4) < 2 else 0)
+				var right := x >= 16 + w / 3
+				_put(tier, x, y, (Color("#C9DDF0") if right else Color.WHITE) if snow else (Color("#1F6B57") if right else Color("#2F9270")))
+		for x in range(16 - half + 1, 16 + half - 1):  # Branch tips.
+			if posmod(x, 4) < 2:
+				_put(tier, x, by + 1, Color("#1F6B57"))
+		_add(img, tier, Color("#123F41"))
+	return img
+
+
+func _make_ice_cat() -> Image:
+	var img := _canvas(1, 1, 50)
+	var ice := [Color("#F4FDFF"), Color("#A9DDF7"), Color("#6DB4E4")]
+	var line := Color("#2C628F")
+	var base := _layer(img)
+	_box(base, 0.0, 0.0, 0.0, 6.0, 6.0, 6, [Color("#E6F6FE"), Color("#9CC9E8"), Color("#6E9FCB")])
+	_face(base, true, 2.99, -2.5, -1.0, 4, 4, Color("#E6F6FE"))
+	_face(base, true, 2.99, 0.5, 1.5, 2, 2, Color("#E6F6FE"))
+	_add(img, base, line)
+	var tail := _layer(img)
+	for i in range(14):
+		var k := float(i) / 13.0
+		_rect(tail, floori(21.0 + 4.5 * sin(k * PI * 0.8)), 35 - i, floori(23.0 + 4.5 * sin(k * PI * 0.8)), 35 - i, ice[2])
+	_add(img, tail, line)
+	var body := _layer(img)
+	_ball(body, 16.0, 30.0, 7.0, 8.0, ice)
+	_rect(body, 11, 33, 20, 37, ice[1])
+	_rect(body, 18, 33, 20, 37, ice[2])
+	_rect(body, 11, 33, 12, 36, ice[0])
+	_add(img, body, line)
+	_rect(img, 15, 33, 15, 37, line)
+	var head := _layer(img)
+	_stamp(head, ["L.........M", "LL.......MM", "LML.....MMD", "LMML...MMDD"], 11, 9, {"L": ice[0], "M": ice[1], "D": ice[2]})
+	_ball(head, 16.5, 17.5, 7.0, 5.5, ice)
+	_add(img, head, line)
+	_rect(img, 13, 17, 13, 18, line)
+	_rect(img, 19, 17, 19, 18, line)
+	_rect(img, 16, 19, 16, 19, line)
+	_line(img, Vector2(12, 26), Vector2(12, 31), Color.WHITE)
+	# A sparkle.
+	_stamp(img, ["..W..", "..W..", "WWWWW", "..W..", "..W.."], 24, 6, {"W": Color("#5CB2E8")})
+	return img
+
+
+# --- Summer ------------------------------------------------------------------------------------
+
+func _make_beach() -> Image:
+	var img := _canvas(2, 2, 66)
+	# A striped towel with a pillow.
+	var towel := _layer(img)
+	_box(towel, 2.2, 1.0, 0.0, 6.0, 12.0, 1, [Color.WHITE, Color("#2FA5B8"), Color("#23869A")], func(_u: float, v: float) -> Color:
+		return Color("#3CC4D4") if posmod(floori(v + 6.0), 4) < 2 else Color.WHITE
+	)
+	_add(img, towel, Color("#1C5A70"))
+	var pillow := _layer(img)
+	_box(pillow, 2.2, -3.4, 1.0, 4.6, 2.2, 3, [Color("#FFB26B"), Color("#F28A45"), Color("#CF6A2C")])
+	_add(img, pillow, Color("#6E2F1C"))
+	# The parasol, its foot in a little heap of sand.
+	var pole := _layer(img)
+	_ellipse(pole, 23.5, 47.0, 6.0, 3.0, Color("#EBC27A"))
+	_rect(pole, 23, 20, 23, 46, Color.WHITE)
+	_rect(pole, 24, 20, 24, 46, Color("#B9C6D2"))
+	_add(img, pole, Color("#6B5A4E"))
+	var shade := _layer(img)
+	var red := [Color("#FF6A63"), Color("#E8443F"), Color("#B92C34")]
+	var white := [Color("#FFFFFF"), Color("#FFF3E4"), Color("#DCC8B8")]
+	var cx := 24.0
+	for y in range(4, 32):
+		for x in range(2, 46):
+			var dx := (float(x) + 0.5 - cx) / 20.0
+			if absf(dx) >= 1.0:
+				continue
+			var rim := 21.0 + 8.0 * sqrt(1.0 - dx * dx)
+			var top := 21.0 - 15.0 * sqrt(1.0 - dx * dx)
+			var py := float(y) + 0.5
+			if py < top or py > rim:
+				continue
+			# Panels fan out from the tip: how far out this spot is, set against how low it is.
+			var low := clampf((py - 6.0) / (rim - 6.0), 0.05, 1.0)
+			var across := clampf(dx / sin(low * PI * 0.5), -1.0, 1.0)
+			var panel := clampi(floori((asin(across) / PI + 0.5) * 7.0), 0, 6)
+			var pal: Array = red if panel % 2 == 0 else white
+			var tone := 0 if panel < 2 else (1 if panel < 5 else 2)
+			_put(shade, x, y, pal[2] if py > rim - 2.0 and tone < 2 else pal[tone])
+	_rect(shade, 23, 3, 24, 6, Color("#FFD84A"))
+	_add(img, shade, Color("#5E1C2A"))
+	# A beach ball at the front left.
+	var ball := _layer(img)
+	_ball(ball, 19.0, 53.0, 5.5, 5.5, [Color.WHITE, Color("#FFF6E8"), Color("#D8CDBE")])
+	_stamp(ball, ["..RR.......", ".RRR..BB...", ".RRR..BBB..", "RRRR..BBBB.", "RRR...BBBB.", "RRR..BBBBB.", ".....BBBB..", "..YYYYBB...", "..YYYYYY...", "...YYYY...."], 14, 48, {"R": Color("#FF6A63"), "B": Color("#3F8FE0"), "Y": Color("#FFC93A")})
+	_add(img, ball, Color("#3A2A4E"))
+	return img
+
+
+func _make_palm() -> Image:
+	var img := _canvas(1, 1, 62)
+	var trunk := _layer(img)
+	_ellipse(trunk, 15.5, 55.0, 8.0, 3.4, Color("#E3B566"))
+	_ellipse(trunk, 15.0, 54.4, 7.0, 2.6, Color("#F6D58C"))
+	for y in range(20, 56):
+		var k := float(y - 20) / 35.0
+		var x := floori(17.0 - 4.0 * sin(k * PI * 0.55))
+		var w := 1 if k < 0.6 else 2
+		var ring := y % 4 == 0
+		_rect(trunk, x - w, y, x, y, Color("#8A5630") if ring else Color("#C48A50"))
+		_rect(trunk, x + 1, y, x + w, y, Color("#6E4224") if ring else Color("#99643A"))
+	_add(img, trunk, Color("#472814"))
+	var greens := [Color("#6FD04E"), Color("#3FA540"), Color("#267A3C")]
+	# Fronds: arcs from the top of the trunk, thick in the middle, with a light rib. Back ones first.
+	for f in [[-8.0, -9.0, 2], [9.0, -9.0, 2], [-13.0, 1.0, 1], [13.0, 1.0, 2], [-10.0, 11.0, 0], [10.0, 11.0, 1], [0.0, 10.0, 0]]:
+		var frond := _layer(img)
+		var from := Vector2(17.0, 18.0)
+		var to := from + Vector2(f[0], f[1]) + Vector2(-1.0, 0.0)
+		var bend := (from + to) * 0.5 + Vector2(0.0, -7.0 if absf(f[0]) > 1.0 else 0.0)
+		for i in range(25):
+			var k := float(i) / 24.0
+			var q := from.lerp(bend, k).lerp(bend.lerp(to, k), k)
+			var w := 2.4 * sin(clampf(k * 0.9 + 0.12, 0.0, 1.0) * PI) + 0.4
+			for d in range(floori(-w), ceili(w) + 1):
+				_put(frond, floori(q.x), floori(q.y) + d, greens[f[2]] if d <= 0 else greens[mini(f[2] + 1, 2)])
+		_add(img, frond, Color("#164A2C"))
+	var nuts := _layer(img)
+	_ball(nuts, 14.5, 21.5, 2.3, 2.3, [Color("#B77A4A"), Color("#8E5630"), Color("#5F3519")])
+	_ball(nuts, 19.5, 21.5, 2.3, 2.3, [Color("#B77A4A"), Color("#8E5630"), Color("#5F3519")])
+	_add(img, nuts, Color("#3A1E10"))
+	return img
+
+
+func _make_sandcastle() -> Image:
+	var img := _canvas(1, 1, 48)
+	var sand := [Color("#F7CD8C"), Color("#DE9F58"), Color("#B5753A")]
+	var line := Color("#5E3516")
+	# Two tiers, each with battlements all round; one box's corners and middles, back to front.
+	for tier in [[6.6, 0, 8, 1.4], [3.8, 8, 12, 1.0]]:
+		var t := _layer(img)
+		var e: float = tier[0]
+		var top_z := float(int(tier[1]) + int(tier[2]))
+		var m: float = tier[3]
+		_box(t, 0.0, 0.0, float(tier[1]), e, e, tier[2], sand)
+		var r := (e - m) * 0.5
+		for o in [Vector2(-1, -1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			_box(t, o.x * r, o.y * r, top_z, m, m, 2, sand)
+		_add(img, t, line)
+	# A door in the wall and a window in each side of the keep.
+	_slab(img, 0.0, 3.3, 3.3, 1.0, 0.0, func(a: float) -> int: return _round_top(a, 1.0, 4.0), [line, line, line])
+	_face(img, true, 1.9, -0.5, 0.25, 12, 15, line)
+	_face(img, false, 1.9, -0.25, 0.5, 12, 15, line)
+	_face(img, false, 3.3, -0.25, 0.5, 2, 4, line)
+	# A flag on top.
+	var flag := _layer(img)
+	var top := _p(0.0, 0.0, 20.0)
+	_rect(flag, floori(top.x), floori(top.y) - 10, floori(top.x), floori(top.y), Color("#8A5A36"))
+	_stamp(flag, ["RR....", "RRRR..", "RRRRRR", "RRRR..", "RR...."], floori(top.x) + 1, floori(top.y) - 10, {"R": Color("#F2454F")})
+	_add(img, flag, Color("#6E1F28"))
+	return img
+
+
+# --- Desert ------------------------------------------------------------------------------------
+
+func _make_pyramid() -> Image:
+	var img := _canvas(2, 2, 62)
+	var left := Color("#F0B75E")
+	var right := Color("#B9773A")
+	var line := Color("#5E3418")
+	var p := _layer(img)
+	var tall := 40
+	for z in range(tall):
+		var e := 14.4 * (1.0 - float(z) / float(tall))
+		var seam := z % 5 == 4 and z < 31
+		var cols := [left, Color("#CF9040") if seam else left, Color("#935A2A") if seam else right]
+		if z >= 31:
+			cols = [Color("#FFE27A"), Color("#FFE27A"), Color("#E0A428")]
+		_box(p, 0.0, 0.0, float(z), e, e, 1, cols, func(u: float, v: float) -> Color: return cols[1] if v > u else cols[2])
+	# Joints between the blocks, shifted from one course to the next.
+	for course in range(6):
+		var z0 := course * 5
+		var half := 7.2 * (1.0 - float(z0 + 2) / float(tall))
+		var a := -half + (1.5 if course % 2 == 0 else 3.0)
+		while a < half - 0.8:
+			for z in range(z0, z0 + 4):
+				var h := 7.2 * (1.0 - float(z + 1) / float(tall))
+				_face(p, true, h, a, a, z, z, Color("#CF9040"))
+				_face(p, false, h, a, a, z, z, Color("#935A2A"))
+			a += 3.0
+	_add(img, p, line)
+	# The way in, with a stone frame.
+	var door := _layer(img)
+	_slab(door, 0.0, 5.6, 7.0, 2.2, 0.0, func(_a: float) -> int: return 11, [Color("#FFD88E"), Color("#F7CB7C"), right])
+	_add(img, door, line)
+	_slab(img, 0.0, 7.0, 7.0, 1.25, 0.0, func(_a: float) -> int: return 8, [line, Color("#3E2010"), line])
+	return img
+
+
+func _make_cactus() -> Image:
+	var img := _canvas(1, 1, 52)
+	var green := [Color("#7FCB62"), Color("#3F9A4E"), Color("#2A713F")]
+	var line := Color("#143F2A")
+	var foot := _layer(img)
+	_ellipse(foot, 16.0, 44.5, 8.5, 3.4, Color("#C08E4E"))
+	_add(img, foot, Color("#7A5228"))
+	# One stem, x0..x1, rounded at the top, with ribs.
+	var stem := func(on: Image, x0: int, x1: int, y0: int, y1: int) -> void:
+		for y in range(y0, y1 + 1):
+			var cut := 2 if y == y0 else (1 if y == y0 + 1 else 0)
+			for x in range(x0 + cut, x1 - cut + 1):
+				var k := float(x - x0) / float(x1 - x0)
+				_put(on, x, y, green[0] if k < 0.25 else (green[2] if k > 0.72 else green[1]))
+	var arms := _layer(img)
+	stem.call(arms, 3, 7, 20, 32)
+	_rect(arms, 4, 30, 12, 33, green[1])
+	_rect(arms, 5, 33, 12, 33, green[2])
+	stem.call(arms, 24, 28, 14, 27)
+	_rect(arms, 19, 25, 27, 28, green[1])
+	_rect(arms, 19, 28, 26, 28, green[2])
+	_add(img, arms, line)
+	var body := _layer(img)
+	stem.call(body, 11, 20, 9, 44)
+	_add(img, body, line)
+	for y in range(13, 43, 5):  # Spines, in neat rows.
+		_put(img, 14, y, Color("#E9F7C8"))
+		_put(img, 18, y + 2, Color("#E9F7C8"))
+	for at in [Vector2i(5, 24), Vector2i(5, 28), Vector2i(26, 18), Vector2i(26, 22)]:
+		_put(img, at.x, at.y, Color("#E9F7C8"))
+	for at in [Vector2i(13, 4), Vector2i(23, 10)]:
+		var bloom := _layer(img)
+		_stamp(bloom, [".P.P.", "PPYPP", "PYYYP", ".PPP."], at.x, at.y, {"P": Color("#FF6FA0"), "Y": Color("#FFE07A")})
+		_add(img, bloom, Color("#7A2450"))
+	return img
+
+
+## A pot turned on a wheel: half-widths from the top row down.
+static func _pot(img: Image, cx: int, y0: int, halves: Array, pal: Array, bands: Dictionary, line: Color) -> void:
+	var one := _layer(img)
+	for i in range(halves.size()):
+		var w: int = halves[i]
+		for x in range(cx - w, cx + w):
+			var k := float(x - cx + w) / float(2 * w)
+			var c: Color = pal[0] if k < 0.22 else (pal[2] if k > 0.68 else pal[1])
+			if bands.has(i):
+				c = Color(bands[i]).darkened(0.22) if k > 0.68 else Color(bands[i])
+			_put(one, x, y0 + i, c)
+	_ellipse(one, float(cx), float(y0), float(halves[0]), 1.6, pal[1])
+	_add(img, one, line)
+	_ellipse(img, float(cx), float(y0) + 0.1, float(halves[0]) - 1.0, 1.0, Color("#4A2216"))
+
+
+func _make_pots() -> Image:
+	var img := _canvas(1, 1, 44)
+	var clay := [Color("#F09A66"), Color("#D06E3E"), Color("#9C4826")]
+	var line := Color("#4A2014")
+	var teal := Color("#3FC1B4")
+	# The tall jar has two handles, behind its neck.
+	var ears := _layer(img)
+	for s in [-1, 1]:
+		for a in [[5, 10], [6, 11], [7, 12], [7, 13], [7, 14], [6, 15]]:
+			_rect(ears, 19 + s * a[0] - 1, a[1] - 1, 19 + s * a[0], a[1] - 1, clay[1] if s < 0 else clay[2])
+	_add(img, ears, line)
+	_pot(img, 19, 7, [5, 5, 4, 3, 3, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 7, 7, 6, 6, 5, 4, 4], clay, {11: teal, 12: Color("#FFE9C4"), 13: Color("#FFE9C4"), 14: teal}, line)
+	_pot(img, 9, 25, [4, 3, 4, 5, 6, 6, 6, 6, 5, 4], [Color("#FFF1D6"), Color("#EBCFA0"), Color("#BC9560")], {4: Color("#D8563A"), 6: Color("#D8563A")}, line)
+	_pot(img, 20, 31, [4, 4, 5, 5, 5, 4, 4, 3], [Color("#6FDCCB"), Color("#35AFA5"), Color("#1F7E7C")], {3: Color("#FFE9C4")}, line)
+	return img
+
+
+# --- Oriental ----------------------------------------------------------------------------------
+
+func _make_torii() -> Image:
+	var img := _canvas(2, 1, 70)
+	var red := [Color("#FF7A55"), Color("#E2412C"), Color("#A8261F")]
+	var black := [Color("#565C70"), Color("#363B4C"), Color("#242835")]
+	var stone := [Color("#D5DAE0"), Color("#A7AEB9"), Color("#7F8793")]
+	var line := Color("#3E1018")
+	for u in [-5.2, 5.2]:
+		var post := _layer(img)
+		_box(post, u, 0.0, 0.0, 3.2, 3.2, 3, stone)
+		_box(post, u, 0.0, 3.0, 2.2, 2.2, 4, black)
+		_box(post, u, 0.0, 7.0, 1.8, 1.8, 31, red)
+		_add(img, post, line)
+	var low := _layer(img)
+	_box(low, 0.0, 0.0, 26.0, 13.0, 1.2, 4, red)
+	_add(img, low, line)
+	var sign := _layer(img)
+	_box(sign, 0.0, 0.6, 27.0, 2.4, 0.8, 11, [Color("#FFE27A"), Color("#F2B632"), Color("#B97F18")])
+	_add(img, sign, line)
+	_face(img, true, 1.0, -0.5, 0.5, 29, 35, Color("#5A2A10"))
+	var top := _layer(img)
+	_box(top, 0.0, 0.0, 37.0, 13.8, 1.6, 4, red)
+	# The black cap, its ends swept up.
+	var u := -7.0
+	while u <= 7.01:
+		var lift := roundi(pow(absf(u) / 7.0, 3.0) * 3.0)
+		_box(top, u, 0.0, 41.0 + float(lift), 1.5, 2.4, 3, black)
+		u += 0.25
+	_add(img, top, line)
+	return img
+
+
+func _make_bonsai() -> Image:
+	var img := _canvas(1, 1, 50)
+	var line := Color("#1C2A1E")
+	var stand := _layer(img)
+	for o in [Vector2(-2.6, 2.0), Vector2(2.6, -2.0), Vector2(2.6, 2.0)]:
+		_box(stand, o.x, o.y, 0.0, 1.0, 1.0, 5, WOOD)
+	_box(stand, 0.0, 0.0, 5.0, 6.8, 5.6, 2, WOOD)
+	_add(img, stand, WOOD_LINE)
+	var tray := _layer(img)
+	_box(tray, 0.0, 0.0, 7.0, 4.8, 3.8, 5, [Color("#8FC4F0"), Color("#3F7FCB"), Color("#2A5A9C")], func(tu: float, tv: float) -> Color:
+		return Color("#6E4A2E") if absf(tu) < 1.8 and absf(tv) < 1.3 else Color("#8FC4F0")
+	)
+	_face(tray, true, 1.89, -1.75, 1.75, 9, 9, Color("#E6F2FC"))
+	_face(tray, false, 2.39, -1.25, 1.25, 9, 9, Color("#A9C8E6"))
+	_add(img, tray, Color("#142C54"))
+	var trunk := _layer(img)
+	var pts := [Vector2(15, 30), Vector2(18, 26), Vector2(13, 21), Vector2(16, 15)]
+	for i in range(pts.size() - 1):
+		_line(trunk, pts[i], pts[i + 1], Color("#A06A42"), 3 if i < 2 else 2)
+		_line(trunk, (pts[i] as Vector2) + Vector2(2, 0), (pts[i + 1] as Vector2) + Vector2(2, 0), Color("#74472A"))
+	_line(trunk, Vector2(17, 25), Vector2(24, 21), Color("#A06A42"), 2)
+	_add(img, trunk, line)
+	var leaf := [Color("#E4F58A"), Color("#B5DE58"), Color("#84BE3E"), Color("#5A9634"), Color("#356626")]
+	for c in [[24.0, 19.0, 6.0, 4.2], [8.5, 19.5, 6.5, 4.4], [16.5, 10.5, 9.0, 6.0]]:
+		var pad := _layer(img)
+		_clump(pad, c[0], c[1], c[2], c[3], leaf)
+		_add(img, pad, line)
+	return img
+
+
+## A paper lantern hanging from (x, y).
+static func _paper_lantern(img: Image, x: int, y: int) -> void:
+	var one := _layer(img)
+	var gold := Color("#FFD04A")
+	_rect(one, x, y, x + 1, y + 1, gold)
+	_ball(one, float(x) + 1.0, float(y) + 8.5, 5.0, 5.5, [Color("#FF8A62"), Color("#EE3E33"), Color("#B3222C")])
+	for d in [6, 10]:
+		for k in range(-5, 5):
+			if one.get_pixel(clampi(x + 1 + k, 0, one.get_width() - 1), y + d).a > 0.5:
+				_put(one, x + 1 + k, y + d, Color("#C42A2C"))
+	_rect(one, x - 1, y + 2, x + 2, y + 3, gold)
+	_rect(one, x - 1, y + 13, x + 2, y + 14, gold)
+	_rect(one, x, y + 15, x + 1, y + 18, Color("#EE3E33"))
+	_add(img, one, Color("#4A0F1A"))
+	_rect(img, x, y + 7, x + 1, y + 9, Color("#FFE98A"))
+
+
+func _make_lanterns() -> Image:
+	var img := _canvas(1, 1, 60)
+	var dark := [Color("#A8653C"), Color("#7E4527"), Color("#57301C")]
+	var post := _layer(img)
+	_box(post, 0.0, 0.0, 0.0, 4.0, 4.0, 3, [Color("#D5DAE0"), Color("#A7AEB9"), Color("#7F8793")])
+	_box(post, 0.0, 0.0, 3.0, 1.6, 1.6, 43, dark)
+	_add(img, post, Color("#2A1410"))
+	var bar := _layer(img)
+	_box(bar, 0.0, 0.0, 41.0, 11.0, 1.4, 3, dark)
+	_add(img, bar, Color("#2A1410"))
+	_paper_lantern(img, 6, 8)
+	_paper_lantern(img, 23, 17)
+	return img
+
+
+# --- Blossom -----------------------------------------------------------------------------------
+
+const LEAVES := [Color("#C6EE86"), Color("#86CE5A"), Color("#52A548"), Color("#35803F"), Color("#1F5A34")]
+
+
+## A round bloom with a bright middle, centred on (x, y).
+static func _bloom(img: Image, x: int, y: int, light: Color, dark: Color) -> void:
+	_stamp(img, [".LL.", "LYYL", "DYYD", ".DD."], x - 2, y - 2, {"L": light, "D": dark, "Y": Color("#FFE07A")})
+
+
+func _make_flower_arch() -> Image:
+	var img := _canvas(2, 1, 66)
+	var white := [Color("#FFFFFF"), Color("#F0E6EE"), Color("#C9B4C8")]
+	for u in [-5.4, 5.4]:
+		var post := _layer(img)
+		_box(post, u, 0.0, 0.0, 2.6, 2.6, 3, white)
+		_box(post, u, 0.0, 3.0, 1.6, 1.6, 28, white)
+		_add(img, post, Color("#5E3A5C"))
+	# Leaves up both posts and over the top, then the flowers on them.
+	var path: Array[Vector2] = []
+	for z in [16.0, 23.0]:
+		path.append(_p(-5.4, 0.0, z))
+	for i in range(9):
+		var ang := PI - PI * float(i) / 8.0
+		path.append(_p(cos(ang) * 5.4, 0.0, 30.0 + sin(ang) * 14.0))
+	for z in [23.0, 16.0]:
+		path.append(_p(5.4, 0.0, z))
+	var green := _layer(img)
+	for at in path:
+		_clump(green, at.x, at.y, 4.6, 4.2, LEAVES)
+	_add(img, green, Color("#163E2A"))
+	for i in range(path.size()):
+		var at := path[i]
+		if i == 3:  # Too close to its neighbours there.
+			continue
+		if i % 2 == 0:
+			_bloom(img, floori(at.x) - 1, floori(at.y), Color("#FF5C93"), Color("#CB2C68"))
+		else:
+			_bloom(img, floori(at.x) + 1, floori(at.y) - 1, Color("#FFFFFF"), Color("#F0BBD2"))
+	return img
+
+
+func _make_heart() -> Image:
+	var img := _canvas(1, 1, 50)
+	var pot := _layer(img)
+	_box(pot, 0.0, 0.0, 0.0, 4.4, 4.4, 7, [Color("#7A5238"), Color("#F6F1F8"), Color("#C8BBD6")])
+	_box(pot, 0.0, 0.0, 7.0, 5.4, 5.4, 2, [Color("#FFFFFF"), Color("#F6F1F8"), Color("#C8BBD6")], func(u: float, v: float) -> Color:
+		return Color("#7A5238") if maxf(absf(u), absf(v)) < 1.9 else Color.WHITE
+	)
+	_add(img, pot, Color("#54406A"))
+	var stem := _layer(img)
+	_rect(stem, 15, 26, 15, 33, Color("#A06A42"))
+	_rect(stem, 16, 26, 16, 33, Color("#74472A"))
+	_add(img, stem, Color("#3E2016"))
+	var pal := [Color("#FFB0CB"), Color("#FF6A9C"), Color("#EC3B78"), Color("#BE2260"), Color("#8E164A")]
+	var heart := _layer(img)
+	for y in range(3, 31):
+		for x in range(2, 30):
+			var hx := (float(x) + 0.5 - 16.0) / 11.0
+			var hy := (18.0 - float(y) - 0.5) / 11.0 + 0.12
+			var f := pow(hx * hx + hy * hy - 1.0, 3.0) - hx * hx * hy * hy * hy
+			if f > 0.0:
+				continue
+			var t := (fposmod(float(x) + 0.5, 4.0) - 2.0) / 2.0
+			var shade := 0.45 * hx - 0.75 * hy + 0.22 * (t * t - 0.5)
+			var k := 0 if shade < -0.72 else (1 if shade < -0.3 else (2 if shade < 0.25 else (3 if shade < 0.62 else 4)))
+			_put(heart, x, y, pal[k])
+	_add(img, heart, Color("#5E0E38"))
+	for at in [Vector2i(9, 12), Vector2i(21, 11), Vector2i(15, 18), Vector2i(23, 18), Vector2i(11, 20), Vector2i(17, 25)]:
+		_stamp(img, [".W.", "WYW", ".W."], at.x - 1, at.y - 1, {"W": Color.WHITE, "Y": Color("#FFD84A")})
+	return img
+
+
+func _make_tulips() -> Image:
+	var img := _canvas(1, 1, 46)
+	# Tulips, back row first: x, height of the head, colours.
+	var kinds := [
+		[Color("#FF7A6E"), Color("#E5303C"), Color("#A81A34")], [Color("#FFF08A"), Color("#FFC92E"), Color("#D8921A")],
+		[Color("#FFFFFF"), Color("#F3EAF6"), Color("#C4B2D6")], [Color("#C79AF2"), Color("#8E55D0"), Color("#5E349A")],
+	]
+	var stems := _layer(img)
+	for s in [[8, 13], [16, 9], [24, 13], [11, 19], [20, 19]]:
+		_rect(stems, s[0], s[1], s[0] + 1, 29, Color("#3F9A4E"))
+	for l in [[6, 25, -1], [13, 24, 1], [18, 24, -1], [26, 25, 1], [16, 26, 1]]:
+		for k in range(6):
+			_rect(stems, l[0] + l[2] * (k / 3), 30 - k - 3, l[0] + l[2] * (k / 3) + 1, 30 - k, Color("#5FBF58"))
+	_add(img, stems, Color("#1F5A34"))
+	for f in [[8, 8, 0], [16, 4, 1], [24, 8, 3], [11, 14, 2], [20, 14, 0]]:
+		var pal: Array = kinds[f[2]]
+		var head := _layer(img)
+		_stamp(head, ["L.MM.D", "LLMMDD", "LLMMDD", "LMMMDD", "LMMMDD", ".MMDD."], f[0] - 2, f[1], {"L": pal[0], "M": pal[1], "D": pal[2]})
+		_add(img, head, (pal[2] as Color).darkened(0.5))
+	# The half barrel.
+	var tub := _layer(img)
+	for y in range(28, 43):
+		var k := float(y - 28) / 14.0
+		var w := 10.0 - 1.6 * k
+		for x in range(floori(16.0 - w), ceili(16.0 + w)):
+			var d := (float(x) + 0.5 - 16.0) / w
+			if float(y) + 0.5 > 39.5 + 3.4 * sqrt(maxf(1.0 - d * d, 0.0)):
+				continue
+			var bow := y - floori(3.0 * sqrt(maxf(1.0 - d * d, 0.0)))
+			var plank := posmod(floori(asin(clampf(d, -1.0, 1.0)) / PI * 10.0 + 5.0), 2) == 0
+			var c: Color = Color("#D9A066") if d < -0.3 else (Color("#96603A") if d > 0.45 else Color("#BC8250"))
+			if plank:
+				c = c.darkened(0.1)
+			if bow == 28 or bow == 29 or bow == 35 or bow == 36:
+				c = Color("#8D97A6") if d < 0.45 else Color("#626B7B")
+			_put(tub, x, y, c)
+	_ellipse(tub, 16.0, 28.0, 10.0, 3.0, Color("#E7B983"))
+	_ellipse(tub, 16.0, 28.0, 8.5, 2.0, Color("#6A4630"))
+	_add(img, tub, WOOD_LINE)
+	# The leaves of the front row hang over the rim.
+	for l in [[10, 24], [15, 25], [20, 24]]:
+		var leaf := _layer(img)
+		_stamp(leaf, ["GG.", "GGg", "GGg", ".Gg", ".gg"], l[0], l[1], {"G": Color("#5FBF58"), "g": Color("#3F9A4E")})
+		_add(img, leaf, Color("#1F5A34"))
+	return img
+
+
+# --- Grave -------------------------------------------------------------------------------------
+
+const PALE := [Color("#E4E6EE"), Color("#B9BDCC"), Color("#868BA0")]
+const GRAVE_LINE := Color("#17161E")
+const GHOST := Color("#A8FF7A")
+
+
+func _make_crypt() -> Image:
+	var img := _canvas(2, 2, 70)
+	var roof := [Color("#8C7BB4"), Color("#6D5C98"), Color("#4B3E70")]
+	var steps := _layer(img)
+	_box(steps, 0.0, 0.0, 0.0, 14.4, 14.4, 2, PALE)
+	_box(steps, 0.0, 0.0, 2.0, 12.6, 12.6, 2, PALE)
+	_add(img, steps, GRAVE_LINE)
+	var walls := _layer(img)
+	_box(walls, 0.0, 0.0, 4.0, 10.4, 10.4, 21, PALE)
+	# Courses of stone.
+	for z in [9, 14, 19]:
+		_face(walls, true, 5.19, -5.0, 5.0, z, z, Color("#9DA2B4"))
+		_face(walls, false, 5.19, -5.0, 5.0, z, z, Color("#70758A"))
+	_add(img, walls, GRAVE_LINE)
+	# A square pillar at each corner that shows.
+	for o in [Vector2(-4.9, 4.9), Vector2(4.9, -4.9), Vector2(4.9, 4.9)]:
+		var pillar := _layer(img)
+		_box(pillar, o.x, o.y, 4.0, 1.8, 1.8, 21, PALE)
+		_add(img, pillar, GRAVE_LINE)
+	var top := _layer(img)
+	_box(top, 0.0, 0.0, 25.0, 13.0, 13.0, 3, PALE)
+	_add(img, top, GRAVE_LINE)
+	var tiles := _layer(img)
+	for z in range(15):
+		var e := 12.0 * (1.0 - float(z) / 17.0)
+		var cols := [roof[1], roof[1] if z % 4 != 3 else roof[2], roof[2] if z % 4 != 3 else Color("#3A3058")]
+		_box(tiles, 0.0, 0.0, 28.0 + float(z), e, e, 1, cols, func(u: float, v: float) -> Color: return cols[1] if v > u else cols[2])
+	_add(img, tiles, GRAVE_LINE)
+	var orb := _layer(img)
+	_rect(orb, 31, 9, 32, 13, PALE[1])
+	_ball(orb, 32.0, 7.0, 3.0, 3.0, [Color("#F2FFE2"), GHOST, Color("#5CC45A")])
+	_add(img, orb, GRAVE_LINE)
+	# The door on the left, ajar with a glow behind it, and a barred window on the right.
+	var arch := _layer(img)
+	_slab(arch, 0.0, 5.2, 5.8, 2.9, 4.0, func(a: float) -> int: return _round_top(a, 2.9, 9.0), PALE)
+	_add(img, arch, GRAVE_LINE)
+	_slab(img, 0.0, 5.8, 5.8, 2.0, 4.0, func(a: float) -> int: return _round_top(a, 2.0, 8.0), [GHOST, Color("#4A3A5C"), GHOST])
+	_slab(img, 1.4, 5.8, 5.8, 0.5, 4.0, func(_a: float) -> int: return 9, [GHOST, GHOST, GHOST])
+	_face(img, true, 5.8, -1.25, -1.0, 9, 10, Color("#FFD04A"))
+	_face(img, false, 5.2, -2.0, 1.75, 11, 19, GRAVE_LINE)
+	_face(img, false, 5.2, -1.5, 1.25, 12, 18, GHOST)
+	_face(img, false, 5.2, -0.25, 0.0, 12, 18, GRAVE_LINE)
+	_face(img, false, 5.2, -1.5, 1.25, 15, 15, GRAVE_LINE)
+	return img
+
+
+func _make_tombstone() -> Image:
+	var img := _canvas(1, 1, 42)
+	# The mound of earth in front, and the base.
+	var mound := _layer(img)
+	_box(mound, 0.6, 1.6, 0.0, 4.2, 4.4, 2, [Color("#8A6A58"), Color("#6A4E42"), Color("#4F3932")])
+	_add(img, mound, GRAVE_LINE)
+	var stone := _layer(img)
+	_box(stone, 0.0, -1.8, 0.0, 6.8, 2.8, 3, PALE)
+	_add(img, stone, GRAVE_LINE)
+	var slab := _layer(img)
+	_slab(slab, 0.0, -2.6, -1.0, 2.7, 3.0, func(a: float) -> int: return _round_top(a, 2.7, 14.0), PALE)
+	_add(img, slab, GRAVE_LINE)
+	# Lines of writing carved on the front.
+	for row in [[-1.5, 1.25, 14], [-1.5, 1.25, 11], [-1.5, 0.0, 8]]:
+		_face(img, true, -1.0, row[0], row[1], row[2], row[2], Color("#5C6076"))
+	# A flower on the mound.
+	var flower := _layer(img)
+	var at := _p(0.6, 2.0, 2.0)
+	_rect(flower, floori(at.x), floori(at.y) - 3, floori(at.x), floori(at.y), Color("#6FB04E"))
+	_stamp(flower, [".W.W.", "WWYWW", ".WWW."], floori(at.x) - 2, floori(at.y) - 6, {"W": Color("#FFFFFF"), "Y": Color("#FFD84A")})
+	_add(img, flower, GRAVE_LINE)
+	return img
+
+
+func _make_dead_tree() -> Image:
+	var img := _canvas(1, 1, 60)
+	var light := Color("#B7A3B8")
+	var dark := Color("#7C6A86")
+	var tree := _layer(img)
+	# Branches: from, elbow, tip, thickness.
+	for b in [
+		[Vector2(15, 32), Vector2(8, 27), Vector2(5, 17), 3], [Vector2(8, 27), Vector2(4, 25), Vector2(2, 21), 1],
+		[Vector2(17, 27), Vector2(23, 22), Vector2(26, 13), 3], [Vector2(23, 22), Vector2(27, 21), Vector2(29, 19), 1],
+		[Vector2(15, 22), Vector2(14, 14), Vector2(17, 5), 3], [Vector2(14, 15), Vector2(10, 11), Vector2(9, 6), 2], [Vector2(6, 21), Vector2(9, 18), Vector2(10, 15), 1],
+	]:
+		_line(tree, b[0], b[1], light, b[3])
+		_line(tree, b[1], b[2], light, maxi(int(b[3]) - 1, 1))
+		if int(b[3]) == 3:
+			_line(tree, (b[0] as Vector2) + Vector2(2, 0), (b[1] as Vector2) + Vector2(2, 0), dark)
+	_trunk(tree, 16.5, 20, 56, 2.6, 4.0, light, dark)
+	_add(img, tree, GRAVE_LINE)
+	# A hollow with two eyes looking out.
+	_ellipse(img, 16.5, 37.0, 2.6, 3.6, GRAVE_LINE)
+	_rect(img, 15, 36, 15, 37, GHOST)
+	_rect(img, 17, 36, 17, 37, GHOST)
+	# A lantern hanging from the right branch.
+	_rect(img, 25, 22, 25, 25, GRAVE_LINE)
+	var lamp := _layer(img)
+	_rect(lamp, 23, 26, 27, 26, Color("#8A90A6"))
+	_rect(lamp, 23, 27, 27, 31, Color("#FFC94A"))
+	_rect(lamp, 24, 28, 25, 30, Color("#FFF3B8"))
+	_rect(lamp, 23, 32, 27, 32, Color("#8A90A6"))
+	_add(img, lamp, GRAVE_LINE)
+	return img
+
+
+# --- Ancient -----------------------------------------------------------------------------------
+
+const RUIN := [Color("#D6DEF2"), Color("#9FAFD6"), Color("#7285B4")]
+const RUIN_LINE := Color("#0E1630")
+
+
+## Four steps of the portal's glow turning round, side by side.
+func _make_portal() -> Image:
+	var sheet: Image = null
+	for step in range(4):
+		var img := _canvas(2, 1, 64)
+		var base := _layer(img)
+		_box(base, 0.0, 0.0, 0.0, 15.2, 7.0, 3, RUIN)
+		_box(base, 0.0, 0.0, 3.0, 13.6, 5.0, 2, RUIN)
+		_add(img, base, RUIN_LINE)
+		var ring := _layer(img)
+		_slab(ring, 0.0, -1.4, 1.4, 6.0, 5.0, func(a: float) -> int: return _round_top(a, 6.0, 20.0), RUIN)
+		_add(img, ring, RUIN_LINE)
+		# Joints between its stones, and a rune on each side.
+		for z in [10, 17, 24]:
+			_face(img, true, 1.4, -5.75, -4.5, z, z, RUIN[2])
+			_face(img, true, 1.4, 4.5, 5.75, z, z, RUIN[2])
+		for a in [-5.5, 4.75]:
+			_face(img, true, 1.4, a, a + 0.5, 12, 15, CYAN)
+			_face(img, true, 1.4, a, a + 0.5, 19, 22, CYAN)
+		# The dark rim of the opening, then the light swirling inside it.
+		_slab(img, 0.0, 1.4, 1.4, 4.25, 5.0, func(a: float) -> int: return _round_top(a, 4.25, 20.0), [RUIN_LINE, RUIN_LINE, RUIN_LINE])
+		var a := -3.75
+		while a <= 3.76:
+			var tall := _round_top(a, 3.75, 20.0)
+			for z in range(1, tall):
+				var d := Vector2(a * 2.0, (float(z) - 14.0) * 0.62)
+				var turn := fposmod(d.angle() / TAU * 2.0 + d.length() * 0.17 + float(step) * 0.25, 1.0)
+				var col := Color("#2E6FD0") if turn < 0.4 else (Color("#3FB6EE") if turn < 0.75 else CYAN)
+				if d.length() < 1.8:
+					col = Color("#F0FFFF")
+				var pt := _p(a, 1.4, 5.0 + float(z))
+				_put(img, floori(pt.x), floori(pt.y), col)
+			a += 0.25
+		if sheet == null:
+			sheet = Image.create(img.get_width() * 4, img.get_height(), false, Image.FORMAT_RGBA8)
+		sheet.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(step * img.get_width(), 0))
+	return sheet
+
+
+func _make_obelisk() -> Image:
+	var img := _canvas(1, 1, 62)
+	var base := _layer(img)
+	_box(base, 0.0, 0.0, 0.0, 6.6, 6.6, 3, RUIN)
+	_box(base, 0.0, 0.0, 3.0, 5.0, 5.0, 2, RUIN)
+	_add(img, base, RUIN_LINE)
+	var shaft := _layer(img)
+	for z in range(36):
+		var e := 3.8 - 1.2 * float(z) / 36.0
+		_box(shaft, 0.0, 0.0, 5.0 + float(z), e, e, 1, RUIN, func(u: float, v: float) -> Color: return RUIN[1] if v > u else RUIN[2])
+	for z in range(8):
+		var e := 2.6 * (1.0 - float(z) / 8.0)
+		_box(shaft, 0.0, 0.0, 41.0 + float(z), e, e, 1, [Color("#FFE27A"), Color("#FFD04A"), Color("#C98A1C")], func(u: float, v: float) -> Color: return Color("#FFD04A") if v > u else Color("#C98A1C"))
+	_add(img, shaft, RUIN_LINE)
+	# Glowing strokes down both faces.
+	for side in [true, false]:
+		for r in [[9, 15], [18, 19], [22, 28], [31, 32], [35, 37]]:
+			var half := (3.8 - 1.2 * float(int(r[0]) - 5) / 36.0) * 0.5
+			_face(img, side, half, -0.5, 0.25, r[0], r[1], CYAN if side else Color("#4FC4E6"))
+	return img
+
+
+## An upright fluted column standing on (cx, by), broken off at the top.
+static func _column(img: Image, cx: int, by: int, half: int, h: int) -> void:
+	var one := _layer(img)
+	for x in range(cx - half, cx + half):
+		var d := (float(x) + 0.5 - float(cx)) / float(half)
+		var bow := roundi(float(half) * 0.45 * sqrt(1.0 - d * d))
+		var jag: int = [0, 1, 3, 2, 4, 2, 1, 3, 5, 4, 2, 3, 1, 0][posmod(x - cx + half, 14)]
+		var c: Color = PALE[0] if d < -0.3 else (PALE[2] if d > 0.45 else PALE[1])
+		if posmod(x - cx + half, 3) == 2:
+			c = c.darkened(0.18)
+		for y in range(by - h + jag, by + bow):
+			_put(one, x, y, c)
+	_add(img, one, RUIN_LINE)
+
+
+func _make_columns() -> Image:
+	var img := _canvas(1, 1, 52)
+	var base := _layer(img)
+	_box(base, -0.2, -1.6, 0.0, 4.8, 4.8, 3, PALE)
+	_add(img, base, RUIN_LINE)
+	_column(img, 19, 37, 6, 31)
+	# A vine winding up it.
+	var vine := _layer(img)
+	for i in range(23):
+		var x := floori(19.0 + 5.0 * sin(float(i) * 0.42))
+		if cos(float(i) * 0.42) > -0.2:
+			_rect(vine, x, 35 - i, x + 1, 35 - i, Color("#4FD0A8"))
+	_add(img, vine, Color("#14574E"))
+	# The stump of another in front.
+	_column(img, 9, 43, 5, 9)
+	var cut := _layer(img)
+	_ellipse(cut, 9.0, 36.0, 5.0, 2.4, PALE[0])
+	_add(img, cut, RUIN_LINE)
+	_ellipse(img, 9.0, 36.2, 3.0, 1.2, PALE[1])
+	return img

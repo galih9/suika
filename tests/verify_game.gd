@@ -78,6 +78,7 @@ func _run_all() -> void:
 	await _test_cat_furniture()
 	await _test_decorating_and_beauty()
 	await _test_land_potions()
+	_test_land_decorations()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
 	await _test_fruit_basket()
@@ -3207,7 +3208,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 61, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations and 10 potions")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 85, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions and 24 land decorations")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4188,7 +4189,7 @@ func _test_land_potions() -> void:
 		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Potion %d must have a name" % id)
 		var look := MergeBoard.potion_land(id)
 		_assert(look == MergeBoard.Land.SPRING or MergeBoard.LAND_SHEETS.has(look), "Look %d must have tiles" % look)
-	_assert(not MergeBoard.is_potion(MergeBoard.FAIRY_LIGHTS) and MergeBoard.is_potion(MergeBoard.ITEM_TEXTURES.size() - 1), "Only the potions count as potions")
+	_assert(not MergeBoard.is_potion(MergeBoard.FAIRY_LIGHTS) and MergeBoard.is_potion(MergeBoard.LAND_DECOR - 1) and not MergeBoard.is_potion(MergeBoard.LAND_DECOR), "Only the potions count as potions")
 
 	# Three plots in a row; a shop on the first, the other two empty.
 	var plots: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]
@@ -4252,6 +4253,37 @@ func _test_land_potions() -> void:
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 	await get_tree().process_frame
+
+
+## Every land look but spring and water has three decorations: sold in a Store group of their own,
+## drawn inside their footprint, and at home on any land.
+func _test_land_decorations() -> void:
+	var tab := Economy.store_tab_of(MergeBoard.LAND_DECOR)
+	var groups: Array = Economy.STORE_TABS[tab]["groups"]
+	_assert(groups.size() == MergeBoard.Land.WATER - MergeBoard.Land.FALL, "Every land look but spring and water must have a group in the Store")
+	var listed: Array = []
+	for g in groups:
+		_assert((g["items"] as Array).size() == 3 and Loc.t(g["key"]) != g["key"], "Each land must have three decorations and a name")
+		listed.append_array(g["items"])
+	_assert(listed == Economy.STORE_TABS[tab]["items"] and listed.size() == 24, "The groups must hold every land decoration")
+	for id in listed:
+		_assert(Economy.STORE_ITEMS.has(id) and int(Economy.ITEM_PRICES.get(id, 0)) > 0 and int(Economy.DECOR_BEAUTY.get(id, 0)) > 0, "Land decoration %d must have a price and beauty" % id)
+		_assert(MergeBoard.is_max_tier(id) and MergeBoard.tier_of(id) == 0 and not MergeBoard.is_potion(id), "Land decoration %d must not merge" % id)
+		for key in [MergeBoard.item_name_key(id), "store.desc_%d" % id]:
+			_assert(Loc.t(key) != key, "%s must be translated" % key)
+		var d := MergeBoard.item_dims(id)
+		for frame in range(int(MergeBoard.ITEM_FRAMES.get(id, 1))):
+			var img := MergeBoard.item_texture(id, 0, frame).get_image()
+			_assert(img.get_width() == (d.x + d.y) * 16, "Land decoration %d must be as wide as its footprint" % id)
+			var used := img.get_used_rect()
+			_assert(used.position.x > 0 and used.position.y > 0 and used.end.x < img.get_width(), "Land decoration %d must not be cut off" % id)
+			var spill := 0
+			for y in range(img.get_height()):
+				for x in range(img.get_width()):
+					var q := Vector2(float(x) + 0.5 - float(img.get_width()) * 0.5, float(y) + 0.5 - float(img.get_height()) + float(img.get_width()) * 0.25)
+					if img.get_pixel(x, y).a > 0.0 and (q.y + q.x * 0.5 > float(d.x) * 8.0 + 1.0 or q.y - q.x * 0.5 > float(d.y) * 8.0 + 1.0):
+						spill += 1
+			_assert(spill == 0, "Land decoration %d must stay on its tiles" % id)
 
 
 ## Simplify Mode: flat isometric shapes on the island, exact footprint picking, hidden customers,
