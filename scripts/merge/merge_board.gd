@@ -38,7 +38,7 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/juice_4.png"),
 	preload("res://assets/merge/juice_5.png"),
 	preload("res://assets/merge/juice_6.png"),
-	preload("res://assets/merge/bush.png"),
+	preload("res://assets/merge/bush_1.png"),  # Bushes: a row of variations, see item_texture().
 	preload("res://assets/merge/forest.png"),
 	preload("res://assets/merge/toilet.png"),
 	preload("res://assets/merge/cherry.png"),
@@ -62,6 +62,8 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/fruit_1.png"),
 	preload("res://assets/merge/fruit_2.png"),
 	preload("res://assets/merge/fruit_3.png"),
+	preload("res://assets/merge/bush_2.png"),
+	preload("res://assets/merge/bush_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -75,7 +77,8 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Line 0: cardboard box, blue crate, gift box.
 ## Line 1: juice table, cart, stand (1x1), then juice corner, bar and store (2x2).
 ## Tapping any Juice Stand tier offers the falling-fruit game.
-## Line 2: the Bush (doesn't merge). Juice Stand customers walk out of bushes.
+## Line 2: the Bush (3 tiers). Customers walk out of bushes; bigger ones send more of them. Every
+## bush has one of BUSH_LOOKS looks, which doesn't matter for merging.
 ## Line 3: the Forest, a 2x2 obstacle that can't be moved, merged or bought. Tap it to clear it.
 ## Lines 4-6: support items (Toilet, Cherry Blossom, Trash Can) that boost Juice Stands in range.
 ## Lines 7-8: decorations (Pathway, Hedge) that join up with their neighbours.
@@ -83,11 +86,12 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Then the Grill Stall (2x2, 1 tier): two customers at a time sit on its stools for skewers.
 ## Last line: the Fruit Shop: a fruit crate (1x1), a glass fruit counter (2x1) and a fruit stall
 ## (2x2), serving 1, 2 and 3 customers at a time.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32]]
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
-const BUSH := 9
+const BUSH := 9  # 9, 33, 34: Bush, Lush Bush, Grand Bush
+const BUSH_LOOKS := 4  # Variations in each bush sheet: berries, camellias, hydrangeas, daisies.
 const FOREST := 10
 const TOILET := 11
 const CHERRY := 12
@@ -113,7 +117,7 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE]
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A")}
-const NAME_KEYS := {9: "merge.bush", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
@@ -285,6 +289,12 @@ static func is_max_tier(item_id: int) -> bool:
 	return line.find(item_id) >= line.size() - 1
 
 
+## The id two of these merge into: the next one in their line (ids in a line may have gaps).
+static func next_tier(item_id: int) -> int:
+	var line: Array = LINES[line_of(item_id)]
+	return int(line[mini(line.find(item_id) + 1, line.size() - 1)])
+
+
 ## Tiles per side the item covers (its longer side, for items that aren't square).
 static func item_size(item_id: int) -> int:
 	var d := item_dims(item_id)
@@ -342,17 +352,18 @@ static var _atlas_cache := {}
 
 
 ## The image for an item. Decorations take the frame for their connections (see AUTOTILE_ITEMS);
-## mask 0 is the lone piece, used for icons.
+## mask 0 is the lone piece, used for icons. For bushes `mask` is the look (0..BUSH_LOOKS - 1).
 static func item_texture(item_id: int, mask: int = 0) -> Texture2D:
 	var sheet := ITEM_TEXTURES[clamp_item(item_id)]
-	if not AUTOTILE_ITEMS.has(item_id):
+	var bush := is_bush(item_id)
+	if not bush and not AUTOTILE_ITEMS.has(item_id):
 		return sheet
 	var key := item_id * 16 + mask
 	if not _atlas_cache.has(key):
 		var at := AtlasTexture.new()
 		at.atlas = sheet
 		var fw := sheet.get_width() / 4
-		var fh := sheet.get_height() / 4
+		var fh := sheet.get_height() if bush else sheet.get_height() / 4
 		at.region = Rect2((mask % 4) * fw, (mask / 4) * fh, fw, fh)
 		_atlas_cache[key] = at
 	return _atlas_cache[key]
@@ -360,6 +371,15 @@ static func item_texture(item_id: int, mask: int = 0) -> Texture2D:
 
 static func is_dojo(item_id: int) -> bool:
 	return line_of(item_id) == line_of(DOJO)
+
+
+static func is_bush(item_id: int) -> bool:
+	return line_of(item_id) == line_of(BUSH)
+
+
+## The look of a bush that has none saved yet: set by its tile, so neighbours differ.
+static func default_bush_look(cell: Vector2i) -> int:
+	return posmod(cell.x + cell.y * 2, BUSH_LOOKS)
 
 
 static func is_grill(item_id: int) -> bool:
@@ -797,9 +817,13 @@ func _on_save_changed() -> void:
 ## Writes the current island to the save without echoing back into _on_save_changed.
 func _save_board() -> void:
 	var out := {}
+	var looks := {}
 	for cell in _items.keys():
-		out[cell] = int(_items[cell].get_meta("level"))
-	SaveManager.set_merge_items(out, false)
+		var id := int(_items[cell].get_meta("level"))
+		out[cell] = id
+		if is_bush(id):
+			looks[cell] = int(_items[cell].get_meta("look", 0))
+	SaveManager.set_merge_items(out, false, looks)
 	_refresh_autotiles()
 
 
@@ -885,9 +909,15 @@ static func footprint_offset(item_id: int) -> Vector2:
 	return Vector2(float(d.x - d.y) * TILE_HALF.x * 0.5, float(d.x + d.y) * TILE_HALF.y * 0.5)
 
 
-func _make_item(level: int, cell: Vector2i) -> Sprite2D:
+## `look` picks a bush's variation; -1 takes the saved one.
+func _make_item(level: int, cell: Vector2i, look: int = -1) -> Sprite2D:
 	var item := Sprite2D.new()
 	item.texture = item_texture(level)
+	if is_bush(level):
+		if look < 0:
+			look = int(SaveManager.get_bush_looks().get(cell, default_bush_look(cell)))
+		item.set_meta("look", posmod(look, BUSH_LOOKS))
+		item.texture = item_texture(level, int(item.get_meta("look")))
 	item.centered = false
 	item.offset = -item_anchor(item.texture)
 	item.position = footprint_center(cell, level)
@@ -1383,7 +1413,7 @@ func _can_merge(a: Sprite2D, b: Sprite2D) -> bool:
 	if la != int(b.get_meta("level")) or is_max_tier(la):
 		return false
 	# A merge that grows the item needs free space around the target.
-	return _merge_anchor(_anchor_of(a), _anchor_of(b), la + 1) != NO_CELL
+	return _merge_anchor(_anchor_of(a), _anchor_of(b), next_tier(la)) != NO_CELL
 
 
 func _anchor_of(item: Sprite2D) -> Vector2i:
@@ -1409,7 +1439,7 @@ func _merge_anchor(from: Vector2i, to: Vector2i, new_id: int) -> Vector2i:
 
 
 func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> void:
-	var new_level := int(item.get_meta("level")) + 1
+	var new_level := next_tier(int(item.get_meta("level")))
 	var at := _merge_anchor(from, to, new_level)
 	if at == NO_CELL:
 		at = to
@@ -1418,7 +1448,8 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 	item.queue_free()
 	target.queue_free()
 	_rebuild_occ()
-	var merged_item := _make_item(new_level, at)
+	# A merged bush keeps the look of the one it was dropped on.
+	var merged_item := _make_item(new_level, at, int(target.get_meta("look", -1)))
 	merged_item.scale = Vector2(1.4, 0.7)
 	var tw := merged_item.create_tween()
 	tw.tween_property(merged_item, "scale", Vector2(0.85, 1.2), 0.08)
@@ -1446,6 +1477,9 @@ func begin_stash_drag(item_id: int, screen_pos: Vector2) -> void:
 	_ext_drag.centered = false
 	_ext_drag.offset = -item_anchor(_ext_drag.texture)
 	_ext_drag.set_meta("level", item_id)
+	if is_bush(item_id):
+		_ext_drag.set_meta("look", randi() % BUSH_LOOKS)
+		_ext_drag.texture = item_texture(item_id, int(_ext_drag.get_meta("look")))
 	_ext_drag.z_index = 10
 	_ext_drag.scale = Vector2(1.15, 1.15)
 	_ext_drag.modulate = Color(1, 1, 1, 0.9)
@@ -1475,12 +1509,16 @@ func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
 		return NO_CELL
 	move_stash_drag(screen_pos)
 	var id := int(_ext_drag.get_meta("level"))
+	var look := int(_ext_drag.get_meta("look", 0))
 	var at := _ext_cell if _fits(_ext_cell, id, []) else NO_CELL
 	end_stash_drag()
 	if at != NO_CELL:
 		var items := SaveManager.get_merge_items()
 		items[at] = id
-		SaveManager.set_merge_items(items)
+		var looks := SaveManager.get_bush_looks()
+		if is_bush(id):
+			looks[at] = look
+		SaveManager.set_merge_items(items, true, looks)
 	return at
 
 

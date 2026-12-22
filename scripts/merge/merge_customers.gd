@@ -134,7 +134,7 @@ const SNIFF_TIME := 1.2  # A Fruit Shop cat sniffs the display, then reaches up 
 const PICK_TIME := 2.0
 const LICKS := [PAW_UP, LICK_1, LICK_2, LICK_1, LICK_2, LICK_1, LICK_2, PAW_UP]
 const CONTENT := [SMILE, SMILE, SITTING, TAIL_OUT, YAWN, YAWN, BLINK, SITTING]
-const SPAWN_EVERY := 8.0  # Seconds between customers for one bush; more bushes, more customers.
+const SPAWN_EVERY := 8.0  # Seconds between customers for one level-1 bush; more or bigger bushes, more customers.
 const MIN_SPAWN_GAP := 1.5
 const MAX_CUSTOMERS := 16
 ## Jumping out of / into a bush.
@@ -232,8 +232,7 @@ func step(delta: float) -> void:
 		return
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
-		var bushes: int = _bushes().size()
-		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / float(maxi(bushes, 1)) / _toilet_boost()) * randf_range(0.8, 1.2)
+		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost()) * randf_range(0.8, 1.2)
 		try_spawn()
 	for c in _customers.duplicate():
 		_update(c, delta)
@@ -304,9 +303,17 @@ func _toilet_boost() -> float:
 func _bushes() -> Array[Sprite2D]:
 	var out: Array[Sprite2D] = []
 	for item in _board.get_item_sprites():
-		if int(item.get_meta("level")) == MergeBoard.BUSH:
+		if MergeBoard.is_bush(int(item.get_meta("level"))):
 			out.append(item)
 	return out
+
+
+## How many level-1 bushes all the bushes on the island are worth (see Economy.BUSH_CUSTOMERS).
+func bush_power() -> float:
+	var sum := 0.0
+	for bush in _bushes():
+		sum += Economy.BUSH_CUSTOMERS[MergeBoard.tier_of(int(bush.get_meta("level")))]
+	return sum
 
 
 func _nearest(bushes: Array[Sprite2D], to: Vector2) -> Sprite2D:

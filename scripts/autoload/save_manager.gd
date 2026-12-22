@@ -50,6 +50,7 @@ const SECTION_MISSIONS := "missions"
 const KEY_MISSIONS := "daily"
 ## Flat [x, y, level, x, y, level, ...] list of the boxes on the Merge Mode island.
 const KEY_MERGE_ITEMS := "items"
+const KEY_BUSH_LOOKS := "bush_looks"
 const KEY_MERGE_STARTED := "started"
 ## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
 const KEY_MERGE_PLOTS := "plots"
@@ -80,6 +81,7 @@ var _skewer_gimmicks_seen: int = 0  # Bit per SkewerPuzzle gimmick whose card wa
 var _jumble_tutorial_seen: bool = false
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
+var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _forests_cleared: int = 0
@@ -117,7 +119,8 @@ func _load() -> void:
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
 		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
-		_load_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
+		_merge_items = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
+		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
@@ -148,6 +151,7 @@ func _load() -> void:
 		_jumble_tutorial_seen = false
 		_cash = 0
 		_merge_items = {}
+		_bush_looks = {}
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
 		_forests_cleared = 0
@@ -189,6 +193,7 @@ func _save() -> void:
 	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
+	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
@@ -238,6 +243,7 @@ func reset_progress() -> void:
 	_jumble_tutorial_seen = false
 	_cash = 0
 	_merge_items = {}
+	_bush_looks = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_forests_cleared = 0
@@ -538,7 +544,20 @@ func get_merge_items() -> Dictionary:
 	return _merge_items.duplicate()
 
 
-func set_merge_items(items: Dictionary, notify: bool = true) -> void:
+## Saved variation of each bush: Vector2i cell -> look. A bush without one hasn't been saved by the
+## board yet (see MergeBoard.default_bush_look).
+func get_bush_looks() -> Dictionary:
+	return _bush_looks.duplicate()
+
+
+## `bush_looks` replaces the saved looks; without it, those of bushes that stay put are kept.
+func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null) -> void:
+	if bush_looks is Dictionary:
+		_bush_looks = (bush_looks as Dictionary).duplicate()
+	else:
+		for cell in _bush_looks.keys():
+			if items.get(cell, -1) != _merge_items.get(cell, -1):
+				_bush_looks.erase(cell)
 	_merge_items = items.duplicate()
 	_merge_started = true
 	_save()
@@ -549,6 +568,7 @@ func set_merge_items(items: Dictionary, notify: bool = true) -> void:
 ## Forgets the island entirely, so the next visit starts again with the free starter boxes.
 func clear_merge_island() -> void:
 	_merge_items = {}
+	_bush_looks = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_forests_cleared = 0
@@ -557,13 +577,14 @@ func clear_merge_island() -> void:
 	merge_items_changed.emit()
 
 
-func _load_merge_items(raw_value: Variant) -> void:
-	_merge_items = {}
+static func _unpack_merge_items(raw_value: Variant) -> Dictionary:
+	var out := {}
 	if not (raw_value is PackedInt32Array or raw_value is Array):
-		return
+		return out
 	var flat: Array = Array(raw_value)
 	for i in range(0, flat.size() - 2, 3):
-		_merge_items[Vector2i(int(flat[i]), int(flat[i + 1]))] = int(flat[i + 2])
+		out[Vector2i(int(flat[i]), int(flat[i + 1]))] = int(flat[i + 2])
+	return out
 
 
 static func _pack_merge_items(items: Dictionary) -> PackedInt32Array:

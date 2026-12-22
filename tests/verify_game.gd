@@ -70,6 +70,7 @@ func _run_all() -> void:
 	await _test_daily_missions_and_random_challenges()
 	await _test_new_decorations_and_tester_tools()
 	await _test_stash_and_box_rewards()
+	await _test_bush_levels_and_looks()
 	_test_cat_walk_frames()
 	_test_cat_sitting()
 	_test_cat_stops()
@@ -2635,7 +2636,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 33, "Merge Mode must have boxes, Juice Stands, a Bush, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall and 3 Fruit Shop tiers")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 35, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall and 3 Fruit Shop tiers")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -2717,7 +2718,7 @@ func _test_cash_store_and_merge_island() -> void:
 	await get_tree().process_frame
 	_assert(not crowd.try_spawn(), "Customers must only come out of bushes")
 	_assert(Economy.STORE_ITEMS.has(MergeBoard.BUSH), "The Store must sell bushes")
-	_assert(not MergeBoard.is_juice_stand(MergeBoard.BUSH) and MergeBoard.is_max_tier(MergeBoard.BUSH), "A bush is not a juice stand and doesn't merge")
+	_assert(not MergeBoard.is_juice_stand(MergeBoard.BUSH) and not MergeBoard.is_max_tier(MergeBoard.BUSH), "A bush is not a juice stand, and it merges")
 	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.BUSH, Vector2i(3, 3): js + 3}, true)
 	await get_tree().process_frame
 	var spawned := 0
@@ -3256,6 +3257,57 @@ func _test_stash_and_box_rewards() -> void:
 	SaveManager.add_cash(prev_cash)
 	await get_tree().process_frame
 
+
+
+## Bushes merge up to level 3 whatever they look like, keep their look when moved or reloaded, and
+## bigger ones bring more customers.
+func _test_bush_levels_and_looks() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var bush := MergeBoard.BUSH
+	var lush := bush
+	for tier in range(3):
+		var id: int = MergeBoard.LINES[MergeBoard.line_of(bush)][tier]
+		var sheet := MergeBoard.ITEM_TEXTURES[id]
+		_assert(MergeBoard.is_bush(id) and MergeBoard.item_size(id) == 1, "Bush level %d must be a one-tile bush" % (tier + 1))
+		_assert(sheet.get_width() == 32 * MergeBoard.BUSH_LOOKS, "Bush level %d must have a frame for every look" % (tier + 1))
+		if tier == 1:
+			lush = id
+		if tier > 0:
+			_assert(Economy.BUSH_CUSTOMERS[tier] > 2.0 * Economy.BUSH_CUSTOMERS[tier - 1], "A merged bush must bring more customers than the two it came from")
+	SaveManager.set_merge_items({Vector2i(0, 0): bush, Vector2i(1, 0): bush, Vector2i(2, 0): lush, Vector2i(3, 0): lush, Vector2i(5, 5): bush}, false, {Vector2i(0, 0): 1, Vector2i(1, 0): 2, Vector2i(2, 0): 0, Vector2i(3, 0): 3})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	_assert(int(board._items[Vector2i(5, 5)].get_meta("look")) == MergeBoard.default_bush_look(Vector2i(5, 5)), "A bush from an older save must get a look")
+	_assert(is_equal_approx(board.get_customers().bush_power(), 3.0 + 2.0 * Economy.BUSH_CUSTOMERS[1]), "Bigger bushes must count for more customers")
+	var a: Sprite2D = board._items[Vector2i(0, 0)]
+	var b: Sprite2D = board._items[Vector2i(1, 0)]
+	_assert(a.texture != b.texture and board._can_merge(a, b), "Bushes with different looks must merge")
+	_assert(not board._can_merge(b, board._items[Vector2i(2, 0)]), "Bushes of different levels must not merge")
+	board._merge(a, Vector2i(0, 0), b, Vector2i(1, 0))
+	board._merge(board._items[Vector2i(2, 0)], Vector2i(2, 0), board._items[Vector2i(3, 0)], Vector2i(3, 0))
+	board._save_board()
+	var items := SaveManager.get_merge_items()
+	_assert(int(items.get(Vector2i(1, 0), -1)) == lush and MergeBoard.tier_of(int(items.get(Vector2i(3, 0), -1))) == 2, "Bushes must merge to level 2 and then level 3")
+	_assert(MergeBoard.is_max_tier(int(items.get(Vector2i(3, 0), -1))), "Level 3 must be the last bush level")
+	_assert(int(SaveManager.get_bush_looks().get(Vector2i(1, 0), -1)) == 2 and int(SaveManager.get_bush_looks().get(Vector2i(3, 0), -1)) == 3, "A merged bush must keep the look of the one it was dropped on")
+	# Moving a bush carries its look along.
+	board._try_pick(board.cell_to_local(Vector2i(1, 0)) - Vector2(0, 6))
+	board._drop(board.cell_to_local(Vector2i(6, 2)))
+	_assert(int(SaveManager.get_merge_items().get(Vector2i(6, 2), -1)) == lush and int(SaveManager.get_bush_looks().get(Vector2i(6, 2), -1)) == 2, "A moved bush must keep its look")
+	_assert(not SaveManager.get_bush_looks().has(Vector2i(1, 0)), "The tile a bush left must forget its look")
+	# A bush dragged in from the stash lands with the look it was dragged with.
+	board.begin_stash_drag(bush, Vector2.ZERO)
+	board._ext_drag.set_meta("look", 1)
+	var dropped := board.drop_stash_drag(board.get_global_transform_with_canvas() * board.cell_to_local(Vector2i(2, 6)))
+	_assert(dropped == Vector2i(2, 6) and int(board._items[dropped].get_meta("look")) == 1, "A bush from the stash must keep the look it was dragged with")
+	scene._on_item_tapped(lush, Vector2.ZERO, Vector2i(6, 2))
+	_assert(SaveManager.get_merge_items().has(Vector2i(6, 2)), "Tapping a bush must leave it where it is")
+	scene.queue_free()
+	SaveManager.set_merge_items(prev_items, true, prev_looks)
+	await get_tree().process_frame
 
 
 ## Cats walk on four legs: the sheet has a walk cycle towards the viewer and one away, and a

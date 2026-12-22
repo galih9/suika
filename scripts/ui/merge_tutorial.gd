@@ -167,7 +167,7 @@ func _skips(step: int) -> bool:
 		Step.STAND:
 			return _has_stand()
 		Step.BUSH:
-			return _count(MergeBoard.BUSH) > 0
+			return _has_bush()
 	return false
 
 
@@ -200,7 +200,7 @@ func _process(delta: float) -> void:
 			if _has_stand():
 				_advance()
 		Step.BUSH:
-			if _count(MergeBoard.BUSH) > 0:
+			if _has_bush():
 				_advance()
 		Step.EXPAND:
 			if _board.is_expand_mode():
@@ -331,6 +331,10 @@ func _in_stash() -> bool:
 
 func _count(item_id: int) -> int:
 	return SaveManager.get_merge_items().values().count(item_id)
+
+
+func _has_bush() -> bool:
+	return SaveManager.get_merge_items().values().any(func(id: Variant) -> bool: return MergeBoard.is_bush(int(id)))
 
 
 func _has_stand() -> bool:

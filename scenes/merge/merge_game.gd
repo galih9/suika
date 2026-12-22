@@ -255,7 +255,7 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if MergeBoard.is_dojo(new_level):
+	if MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level):
 		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
 	elif juice and tier >= 2:
@@ -479,6 +479,11 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_juice_modal.open(item_id, _board.beauty_of(cell))
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
+	elif MergeBoard.is_bush(item_id):
+		var level_line := Loc.t("store.level", [MergeBoard.tier_of(item_id) + 1])
+		if not MergeBoard.is_max_tier(item_id):
+			level_line += "\n" + Loc.t("store.desc_%d" % MergeBoard.BUSH)
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), level_line, PixelIcons.get_icon("sparkle"), UITheme.GREEN, 2.2)
 	elif MergeBoard.is_support(item_id):
 		# Show what it reaches, and how many stands it's helping.
 		_board.show_support_area(cell)

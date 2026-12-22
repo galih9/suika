@@ -54,7 +54,8 @@ func _init() -> void:
 	_save(_make_juice_4(), "juice_4.png")
 	_save(_make_juice_5(), "juice_5.png")
 	_save(_make_juice_6(), "juice_6.png")
-	_save(_make_bush(), "bush.png")
+	for i in range(3):  # Drawn only when missing, so hand touch-ups stay.
+		_save_if_missing(_make_bush_sheet(i), "bush_%d.png" % (i + 1))
 	_save(_make_forest(), "forest.png")
 	_save(_make_toilet(), "toilet.png")
 	_save(_make_cherry(), "cherry.png")
@@ -710,36 +711,142 @@ func _make_juice_6() -> Image:
 	return img
 
 
-# --- Bush --------------------------------------------------------------------------------------
+# --- Bushes ------------------------------------------------------------------------------------
+# bush_1..3.png: one sheet per merge level, BUSH_VARIANTS frames side by side (32x40, level 3 is
+# 32x48). Column = variation: red berries, pink camellias, blue hydrangeas, golden daisies.
+# Every bush is a stack of leaf clumps drawn back to front, so each variation has its own shape.
+# Customers walk out of them; the level 3 bush has a little hollow at the front.
 
-## Bush item (32x40, like the boxes): a round leafy clump with berries. Customers walk out of it.
-func _make_bush() -> Image:
-	var img := Image.create(ITEM_W, ITEM_H, false, Image.FORMAT_RGBA8)
+const BUSH_VARIANTS := 4
+const BUSH_PALS := [
+	{"line": Color("#1F5130"), "deep": Color("#2B7440"), "dark": Color("#3B9648"), "mid": Color("#57B94F"), "light": Color("#85D85F"), "hi": Color("#B9F07F")},
+	{"line": Color("#1B4A3A"), "deep": Color("#22664A"), "dark": Color("#2F8656"), "mid": Color("#46A764"), "light": Color("#6FC878"), "hi": Color("#A3E59A")},
+	{"line": Color("#1A4650"), "deep": Color("#22636A"), "dark": Color("#2E847B"), "mid": Color("#45A78C"), "light": Color("#72CBA0"), "hi": Color("#A9E8BD")},
+	{"line": Color("#48581C"), "deep": Color("#5F7A24"), "dark": Color("#7C9E2E"), "mid": Color("#A0C23C"), "light": Color("#C6DE58"), "hi": Color("#E9F48C")},
+]
+## Clumps [centre x, centre y, half width, half height] per level and variation, back to front.
+const BUSH_CLUMPS := [
+	[
+		[[12.5, 28.0, 4.5, 4.0], [20.0, 28.5, 4.5, 4.0], [16.0, 29.5, 6.0, 5.5]],
+		[[16.0, 25.5, 5.0, 4.5], [12.0, 30.0, 4.5, 4.0], [20.0, 30.0, 4.5, 4.0]],
+		[[10.5, 30.0, 4.0, 3.5], [21.5, 30.0, 4.0, 3.5], [16.0, 29.0, 6.0, 5.5]],
+		[[19.0, 26.0, 4.5, 4.5], [12.5, 29.0, 5.0, 5.0], [20.0, 31.0, 4.5, 3.5]],
+	],
+	[
+		[[16.0, 19.5, 6.5, 5.5], [9.5, 24.0, 5.5, 5.0], [22.5, 24.0, 5.5, 5.0], [11.5, 29.5, 6.0, 5.0], [20.5, 29.5, 6.0, 5.0]],
+		[[11.0, 21.0, 5.5, 5.0], [20.5, 20.0, 6.0, 5.5], [8.5, 27.5, 5.0, 5.0], [23.5, 27.5, 5.0, 5.0], [16.0, 28.5, 7.5, 6.0]],
+		[[16.0, 20.0, 8.0, 6.0], [8.5, 27.0, 5.5, 5.0], [23.5, 27.0, 5.5, 5.0], [16.0, 29.5, 6.5, 5.0]],
+		[[20.0, 18.5, 5.5, 5.0], [12.0, 22.0, 6.5, 5.5], [23.0, 26.0, 5.5, 5.0], [9.5, 29.0, 5.5, 4.5], [18.0, 30.0, 6.0, 4.5]],
+	],
+	[
+		[[16.0, 18.5, 7.0, 6.0], [9.0, 25.0, 6.0, 5.5], [23.0, 25.0, 6.0, 5.5], [16.0, 27.5, 7.5, 6.0], [7.5, 35.0, 5.5, 6.0], [24.5, 35.0, 5.5, 6.0]],
+		[[11.5, 20.0, 6.0, 5.5], [21.0, 18.5, 6.5, 6.0], [7.5, 28.0, 5.5, 5.5], [24.5, 27.5, 5.5, 5.5], [16.0, 27.5, 7.5, 6.0], [8.0, 36.0, 5.5, 5.5], [24.0, 36.0, 5.5, 5.5]],
+		[[16.0, 20.0, 9.5, 7.5], [7.5, 28.0, 5.5, 5.5], [24.5, 28.0, 5.5, 5.5], [16.0, 29.0, 7.0, 5.0], [7.5, 36.0, 5.5, 5.5], [24.5, 36.0, 5.5, 5.5]],
+		[[20.5, 17.0, 5.5, 5.0], [13.0, 21.5, 6.5, 5.5], [24.0, 25.0, 5.5, 5.5], [8.0, 28.5, 5.5, 5.5], [17.0, 29.0, 7.0, 5.0], [7.5, 36.5, 5.5, 5.0], [24.5, 35.5, 5.5, 6.0]],
+	],
+]
+## Where the berries or blossoms sit (their middle pixel).
+const BUSH_BLOOMS := [
+	[
+		[[14, 27], [19, 29], [15, 32]],
+		[[16, 24], [11, 29], [21, 30]],
+		[[15, 27], [10, 30], [19, 31]],
+		[[19, 25], [12, 28], [20, 31]],
+	],
+	[
+		[[13, 18], [19, 20], [8, 23], [24, 24], [11, 29], [21, 28], [17, 32]],
+		[[10, 20], [21, 18], [7, 27], [24, 27], [15, 27], [19, 31]],
+		[[13, 18], [20, 19], [8, 26], [24, 26], [15, 29]],
+		[[20, 17], [12, 21], [24, 25], [8, 29], [17, 29]],
+	],
+	[
+		[[13, 17], [19, 19], [7, 24], [24, 24], [13, 26], [19, 28], [6, 33], [9, 37], [24, 33], [26, 37]],
+		[[10, 19], [21, 16], [6, 27], [25, 26], [13, 26], [19, 28], [7, 36], [25, 36]],
+		[[11, 17], [19, 16], [16, 22], [7, 27], [25, 27], [15, 29], [7, 36], [25, 36]],
+		[[20, 16], [12, 20], [25, 24], [7, 27], [16, 28], [7, 36], [25, 35]],
+	],
+]
+
+
+func _make_bush_sheet(level: int) -> Image:
+	var h := 48 if level == 2 else ITEM_H
+	var sheet := Image.create(ITEM_W * BUSH_VARIANTS, h, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for v in range(BUSH_VARIANTS):
+		sheet.blit_rect(_bush_frame(level, v, h), Rect2i(0, 0, ITEM_W, h), Vector2i(v * ITEM_W, 0))
+	return sheet
+
+
+func _bush_frame(level: int, v: int, h: int) -> Image:
+	var img := Image.create(ITEM_W, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var dark := Color("#3E9A3A")
-	var mid := Color("#5CBF4A")
-	var light := Color("#8DDB69")
-	# Three overlapping leaf blobs, back to front, each shaded darker towards the bottom right.
-	var blobs := [[Vector2(12, 21), 7.0], [Vector2(21, 20), 7.5], [Vector2(16, 25), 8.0]]
-	for b in blobs:
-		var c: Vector2 = b[0]
-		var r: float = b[1]
-		for y in range(img.get_height()):
-			for x in range(img.get_width()):
-				var d := Vector2(float(x) + 0.5, (float(y) + 0.5 - c.y) * 1.25 + c.y) - c
-				if d.length() <= r:
-					var shade := d.dot(Vector2(0.6, 0.8)) / r
-					img.set_pixel(x, y, light if shade < -0.45 else (dark if shade > 0.35 else mid))
-	# Leaf ticks and berries.
-	for t in [Vector2i(10, 18), Vector2i(19, 16), Vector2i(23, 22), Vector2i(14, 27), Vector2i(18, 24)]:
-		_put(img, t.x, t.y, dark)
-		_put(img, t.x + 1, t.y - 1, light)
-	for b in [Vector2i(13, 22), Vector2i(20, 19), Vector2i(18, 28), Vector2i(23, 25)]:
-		_put(img, b.x, b.y, Color("#E8423F"))
-		_put(img, b.x + 1, b.y, Color("#E8423F"))
-		_put(img, b.x, b.y - 1, Color("#FF8A80"))
-	_outline(img, Color("#245B2A"))
+	var pal: Dictionary = BUSH_PALS[v]
+	if level == 2:
+		# The hollow customers come out of: a dark arch, framed by the clumps drawn over it.
+		_rect(img, 9, 30, 22, 39, pal["line"])
+		_rect(img, 13, 33, 18, 40, (pal["line"] as Color).darkened(0.45))
+		_rect(img, 12, 35, 19, 40, (pal["line"] as Color).darkened(0.45))
+	for c in BUSH_CLUMPS[level][v]:
+		_leaf_clump(img, float(c[0]), float(c[1]), float(c[2]), float(c[3]), pal)
+	for b in BUSH_BLOOMS[level][v]:
+		_bush_bloom(img, int(b[0]), int(b[1]), v, level)
+	_outline_outside(img, pal["line"])
 	return img
+
+
+## A rounded clump of leaves lit from the top left. The edges between its shades are scalloped,
+## which reads as leaves, and a dark rim keeps it apart from the clumps behind it.
+func _leaf_clump(img: Image, cx: float, cy: float, rx: float, ry: float, pal: Dictionary) -> void:
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var px := float(x) + 0.5 - cx
+			var py := float(y) + 0.5 - cy
+			var rim := Vector2(px / (rx + 1.0), py / (ry + 1.0)).length()
+			if rim > 0.97:
+				continue
+			if Vector2(px / rx, py / ry).length() > 0.97:
+				if img.get_pixel(x, y).a > 0.5:
+					img.set_pixel(x, y, pal["line"] if py > 0.0 else pal["deep"])
+				continue
+			var t := (fposmod(px + 1.5, 4.0) - 2.0) / 2.0
+			var shade := 0.4 * px / rx + 0.85 * py / ry + 0.26 * (t * t - 0.5)
+			var key := "deep"
+			if shade < -0.68:
+				key = "hi"
+			elif shade < -0.28:
+				key = "light"
+			elif shade < 0.22:
+				key = "mid"
+			elif shade < 0.6:
+				key = "dark"
+			img.set_pixel(x, y, pal[key])
+
+
+## One berry or blossom centred on (x, y).
+func _bush_bloom(img: Image, x: int, y: int, v: int, level: int) -> void:
+	match v:
+		0:  # A pair of red berries.
+			_rect(img, x, y, x + 1, y + 1, Color("#E23B45"))
+			_put(img, x, y, Color("#FF9C94"))
+			_put(img, x + 1, y + 1, Color("#A3213A"))
+		1:  # A pink camellia: four petals around a yellow middle.
+			for o in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				_put(img, x + o.x, y + o.y, Color("#FF8DB5") if o.x + o.y < 0 else Color("#E85A94"))
+			_put(img, x, y, Color("#FFE27A"))
+		2:  # A round blue hydrangea head.
+			_rect(img, x - 1, y - 1, x + 1, y + 1, Color("#6E8BF0"))
+			_rect(img, x - 1, y - 1, x, y - 1, Color("#C3D2FF"))
+			_put(img, x - 1, y, Color("#9DB4FF"))
+			_put(img, x + 1, y + 1, Color("#4A5CC4"))
+			if level > 0:
+				_put(img, x, y - 2, Color("#9DB4FF"))
+				_put(img, x + 2, y, Color("#4A5CC4"))
+				_put(img, x - 2, y, Color("#9DB4FF"))
+				_put(img, x, y + 2, Color("#4A5CC4"))
+		_:  # A white daisy with a golden middle.
+			for o in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				_put(img, x + o.x, y + o.y, Color("#FFFFFF") if o.x + o.y < 0 else Color("#E6E3D3"))
+			_put(img, x, y, Color("#FF9F2E"))
 
 
 # --- Customers ---------------------------------------------------------------------------------

@@ -22,6 +22,10 @@ const JUICE_TABLE_PRICE := 100
 ## Cash a customer pays after drinking at each Juice Stand tier (table ... store).
 const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
 
+## How many customers each bush level sends, counted in level-1 bushes. Two merged bushes send a bit
+## more than they did apart, and free a tile.
+const BUSH_CUSTOMERS: Array[float] = [1.0, 2.2, 5.0]
+
 ## Forests (Merge Mode obstacles): the cash price to clear one, and the Slash score that clears
 ## one for free plus a bonus. Both grow with every forest already cleared.
 const FOREST_BASE_PRICE := 60

@@ -85,7 +85,7 @@ static func generate(day: String) -> Array:
 	for id in items:
 		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)) or MergeBoard.is_grill(int(id)) or MergeBoard.is_fruit_shop(int(id)):
 			has_venue = true
-	if has_venue and items.has(MergeBoard.BUSH):
+	if has_venue and items.any(func(id: Variant) -> bool: return MergeBoard.is_bush(int(id))):
 		kinds.append(CUSTOMER_CASH)
 	# Shuffle with the day's RNG so the set is stable for the day.
 	for i in range(kinds.size() - 1, 0, -1):
