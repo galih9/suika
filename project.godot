@@ -15,9 +15,9 @@ general/android/enable_r8_optimization=true
 [application]
 
 config/name="Fruityzer - Fruit Merge"
-config/version="1.0.9"
+config/version="1.0.12"
 run/main_scene="res://scenes/boot/boot.tscn"
-config/features=PackedStringArray("4.7", "Mobile")
+config/features=PackedStringArray("4.8", "Mobile")
 config/icon="uid://dwn0ael6u0kjp"
 
 [autoload]
