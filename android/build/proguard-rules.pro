@@ -1,12 +1,15 @@
-# Godot Engine Core (JNI & reflection entry points)
--keep class org.godotengine.** { *; }
--keepclassmembers class org.godotengine.** { *; }
+# Protect Godot Engine Core
 -keep class com.godot.** { *; }
--keepclassmembers class com.godot.** { *; }
--keep class * extends org.godotengine.godot.plugin.GodotPlugin { *; }
--keepclassmembers class * extends org.godotengine.godot.plugin.GodotPlugin {
-    @org.godotengine.godot.plugin.UsedByGodot <methods>;
+-keep class org.godotengine.** { *; }
+-keep class ** extends org.godotengine.godot.plugin.GodotPlugin { *; }
+
+# Protect methods exposed to Godot via @UsedByGodot
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @org.godotengine.godot.plugin.UsedByGodot *;
 }
+
+# Protect JNI bindings
 -keepclasseswithmembernames class * {
     native <methods>;
 }
