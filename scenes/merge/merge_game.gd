@@ -94,6 +94,7 @@ func _ready() -> void:
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
 	get_viewport().size_changed.connect(_layout)
 	AdManager.show_banner()
+	AudioManager.play_island_music()
 	await get_tree().process_frame
 	_layout()
 	if MergeTutorial.should_run():
@@ -111,6 +112,7 @@ func start_tutorial() -> void:
 
 
 func _exit_tree() -> void:
+	AudioManager.stop_island_music()
 	if SaveManager.cash_changed.is_connected(_on_cash_changed):
 		SaveManager.cash_changed.disconnect(_on_cash_changed)
 	if Loc.language_changed.is_connected(_on_language_changed):

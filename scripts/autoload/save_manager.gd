@@ -6,6 +6,8 @@ extends Node
 
 signal fruit_discovered(level: int)
 signal skin_unlocked(skin_id: String)
+## The player switched the game's sound on or off.
+signal sfx_enabled_changed(enabled: bool)
 signal cash_changed(cash: int)
 signal merge_items_changed
 signal merge_land_changed
@@ -549,6 +551,7 @@ func set_sfx_enabled(enabled: bool) -> void:
 		return
 	_sfx_enabled = enabled
 	_save()
+	sfx_enabled_changed.emit(enabled)
 
 
 # --- Fruit collection -----------------------------------------------------------------------

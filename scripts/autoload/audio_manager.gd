@@ -28,6 +28,13 @@ const TOAST_VOLUME_DB := -3.0
 ## Several normal toasts appearing together only chime once.
 const TOAST_MIN_INTERVAL := 0.35
 
+## The island's theme: an 80 s loop (its loop points are inside the WAV).
+const ISLAND_MUSIC_PATH := "res://assets/audio/sunny_nap_loop.wav"
+const ISLAND_MUSIC_VOLUME_DB := 0.0
+const MUSIC_SILENT_DB := -50.0
+const MUSIC_FADE_IN := 0.8
+const MUSIC_FADE_OUT := 0.4
+
 var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
 
@@ -62,6 +69,10 @@ var _stream_important_toast: AudioStream
 var _toast_player: AudioStreamPlayer
 var _important_toast_player: AudioStreamPlayer
 var _last_toast_ms: int = -100000
+var _music_player: AudioStreamPlayer
+var _music_tween: Tween
+## True while the island is on screen, also when the sound is switched off.
+var _island_music_wanted: bool = false
 
 
 func _ready() -> void:
@@ -76,9 +87,15 @@ func _ready() -> void:
 	_splash_player.volume_db = SPLASH_VOLUME_DB
 	add_child(_splash_player)
 	_build_asset_sounds()
+	_music_player = _make_player(MUSIC_SILENT_DB)
+	_music_player.stream = _load_audio(ISLAND_MUSIC_PATH)
+	SaveManager.sfx_enabled_changed.connect(func(_enabled: bool) -> void: _refresh_music())
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_music_player):
+		_music_player.stop()
+		_music_player.stream = null
 	for player in _players:
 		if is_instance_valid(player):
 			player.stop()
@@ -404,3 +421,36 @@ func play_toast(important: bool = false) -> void:
 	_last_toast_ms = now
 	_toast_player.stream = _stream_toast
 	_toast_player.play()
+
+
+# --- Music ------------------------------------------------------------------------------------
+
+## Fades the island theme in. It carries on from where it was when the player last left.
+func play_island_music() -> void:
+	_island_music_wanted = true
+	_refresh_music()
+
+
+## Fades the island theme out and pauses it.
+func stop_island_music() -> void:
+	_island_music_wanted = false
+	_refresh_music()
+
+
+## The Sound button switches the music too.
+func _refresh_music() -> void:
+	if _music_player == null or _music_player.stream == null:
+		return
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	if _island_music_wanted and SaveManager.is_sfx_enabled():
+		_music_player.stream_paused = false
+		if not _music_player.playing:
+			_music_player.play()
+		_music_tween = create_tween()
+		_music_tween.tween_property(_music_player, "volume_db", ISLAND_MUSIC_VOLUME_DB, MUSIC_FADE_IN) \
+				.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	elif _music_player.playing:
+		_music_tween = create_tween()
+		_music_tween.tween_property(_music_player, "volume_db", MUSIC_SILENT_DB, MUSIC_FADE_OUT)
+		_music_tween.tween_callback(func() -> void: _music_player.stream_paused = true)

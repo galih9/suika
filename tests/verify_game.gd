@@ -46,6 +46,7 @@ func _run_all() -> void:
 	await _test_no_stale_contact_teleport()
 	_test_danger_detector_rules()
 	_test_combo_splash_chance()
+	await _test_island_music()
 	await _test_edge_splatter_layout_and_edges()
 	await _test_modes_and_save_manager()
 	await _test_frenzy_sticky_property()
@@ -1685,6 +1686,44 @@ func _test_combo_splash_chance() -> void:
 		_assert(c > 0.0 and c < 1.0, "Combo x%d splash chance must be a real chance, got %f" % [combo, c])
 		_assert(c >= prev, "Splash chance must not drop as the combo grows")
 		prev = c
+
+
+## The theme plays on the island only, loops, follows the Sound button and resumes where it was.
+func _test_island_music() -> void:
+	var sfx_before := SaveManager.is_sfx_enabled()
+	SaveManager.set_sfx_enabled(true)
+	var player: AudioStreamPlayer = AudioManager._music_player
+	var wav := player.stream as AudioStreamWAV
+	_assert(wav != null, "The island theme must be imported")
+	if wav == null:
+		return
+	_assert(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "The island theme must loop")
+	_assert(wav.loop_begin == 0 and absi(wav.loop_end - 80 * wav.mix_rate) <= 1, "The loop must span the whole 80 s song, got %d-%d" % [wav.loop_begin, wav.loop_end])
+	_assert(not player.playing or player.stream_paused, "No island theme outside the island")
+
+	var island := (load("res://scenes/merge/merge_game.tscn") as PackedScene).instantiate()
+	add_child(island)
+	await get_tree().create_timer(1.0).timeout
+	_assert(player.playing and not player.stream_paused, "The island must play its theme")
+	_assert(is_equal_approx(player.volume_db, AudioManager.ISLAND_MUSIC_VOLUME_DB), "The theme must fade in fully")
+
+	SaveManager.set_sfx_enabled(false)
+	await get_tree().create_timer(0.6).timeout
+	_assert(player.stream_paused, "Sound off must silence the theme")
+	SaveManager.set_sfx_enabled(true)
+	await get_tree().create_timer(0.3).timeout
+	_assert(player.playing and not player.stream_paused, "Sound on must bring the theme back")
+
+	island.queue_free()
+	await get_tree().create_timer(0.6).timeout
+	_assert(player.stream_paused, "Leaving the island must pause the theme")
+	var left_at := player.get_playback_position()
+	AudioManager.play_island_music()
+	await get_tree().create_timer(0.3).timeout
+	_assert(not player.stream_paused and player.get_playback_position() >= left_at and left_at > 0.5, "The theme must resume where it was (left at %f, now %f)" % [left_at, player.get_playback_position()])
+	AudioManager.stop_island_music()
+	await get_tree().create_timer(0.6).timeout
+	SaveManager.set_sfx_enabled(sfx_before)
 
 
 func _test_edge_splatter_layout_and_edges() -> void:
