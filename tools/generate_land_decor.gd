@@ -247,29 +247,77 @@ const PUMPKIN := [Color("#FFA83A"), Color("#F07A18"), Color("#C2500E")]
 const FALL_LINE := Color("#4E1A12")
 
 
+## A maple with a curving trunk rooted in a dirt mound, under layered bunches of fall leaves.
+## A maple with a curving trunk rooted in a dirt mound, under layered bunches of fall leaves.
+## A maple with a curving trunk rooted in a dirt mound, under layered bunches of fall leaves.
+## A maple with a curving trunk rooted in a dirt mound, under layered bunches of fall leaves.
 func _make_maple() -> Image:
 	var img := _canvas(2, 2, 78)
-	# A carpet of fallen leaves.
-	var ground := _layer(img)
-	_ellipse(ground, 32.0, 63.0, 23.0, 10.0, Color("#A82A1C"))
-	_ellipse(ground, 31.0, 62.0, 21.0, 8.5, Color("#CC3B22"))
-	for l in [[15, 61], [23, 67], [36, 68], [46, 64], [21, 57], [43, 58]]:
-		_rect(ground, l[0], l[1], l[0] + 2, l[1], Color("#FFC247"))
-		_put(ground, l[0] + 1, l[1] - 1, Color("#FFE07A"))
-	_outline(ground, Color("#7C1D16"))
-	img.blend_rect(ground, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
-	var trunk := _layer(img)
-	_trunk(trunk, 32.0, 34, 65, 3.4, 4.5, Color("#8A4E30"), Color("#643420"))
-	_line(trunk, Vector2(30, 46), Vector2(20, 36), Color("#8A4E30"), 3)
-	_line(trunk, Vector2(33, 46), Vector2(44, 35), Color("#643420"), 3)
-	_line(trunk, Vector2(30, 46), Vector2(30, 57), Color("#A9683F"))
-	_add(img, trunk, FALL_LINE)
-	var red := [Color("#FFB347"), Color("#F2622E"), Color("#D63A24"), Color("#A92420"), Color("#7C1822")]
+	var bark := [Color("#B5784A"), Color("#875032"), Color("#5C3322")]
+	var mound := _layer(img)
+	_ellipse(mound, 32.0, 64.5, 16.0, 6.5, Color("#6B4226"))
+	_ellipse(mound, 32.0, 63.5, 15.5, 5.6, Color("#8A5A34"))
+	_ellipse(mound, 30.0, 62.0, 11.0, 3.4, Color("#A3713F"))
+	_add(img, mound, FALL_LINE)
+	var wood := _layer(img)
+	# Roots gripping the mound: thick at the trunk, thin at the tip.
+	for root in [[Vector2(28, 60), Vector2(19, 64), 0], [Vector2(36, 60), Vector2(45, 63), 2], [Vector2(30, 61), Vector2(26, 68), 1], [Vector2(35, 61), Vector2(39, 68), 2]]:
+		for k in range(13):
+			var q := (root[0] as Vector2).lerp(root[1], float(k) / 12.0)
+			var w := roundi(lerpf(2.0, 0.0, float(k) / 12.0))
+			_rect(wood, floori(q.x) - w, floori(q.y) - 1, floori(q.x) + w, floori(q.y), bark[root[2]])
+	# Boughs, then the trunk: it leans right and bends back to the left.
+	for b in [[Vector2(35, 43), Vector2(46, 33), 2], [Vector2(32, 42), Vector2(17, 32), 1], [Vector2(32, 34), Vector2(33, 22), 1]]:
+		_line(wood, b[0], b[1], bark[b[2]], 3)
+		_line(wood, (b[0] as Vector2) + Vector2(0, 1), (b[1] as Vector2) + Vector2(0, 1), bark[2], 3)
+	for y in range(30, 63):
+		var t := float(62 - y) / 32.0
+		var cx := 32.0 + 7.5 * sin(t * PI * 0.9) - 5.0 * t
+		var w := 2.8 + 1.5 * (1.0 - t) + 3.0 * pow(1.0 - t, 6.0)
+		for x in range(floori(cx - w), ceili(cx + w)):
+			var f := (float(x) + 0.5 - cx + w) / (2.0 * w)
+			_put(wood, x, y, bark[0] if f < 0.3 else (bark[2] if f > 0.68 else bark[1]))
+	# Two grooves in the bark that follow the bend.
+	for g in [[38, 47, -0.5], [48, 58, 1.0]]:
+		for y in range(g[0], g[1]):
+			var t := float(62 - y) / 32.0
+			_put(wood, floori(32.0 + 7.5 * sin(t * PI * 0.9) - 5.0 * t + float(g[2])), y, bark[2])
+	_add(img, wood, FALL_LINE)
+	# The crown, back to front. Each bunch: centre, size, and which of the leaf colours it has.
+	var red := [Color("#FF8A4A"), Color("#EE5130"), Color("#CF3327"), Color("#A32025"), Color("#741523")]
+	var orange := [Color("#FFD061"), Color("#FF9C35"), Color("#F0701F"), Color("#C64A1B"), Color("#7E2218")]
+	var deep := [Color("#A32025"), Color("#A32025"), Color("#8A1B25"), Color("#741523"), Color("#741523")]  # In the shade.
 	var crown := _layer(img)
-	for c in [[32.0, 14.0, 13.0, 10.0], [18.0, 23.0, 12.5, 9.5], [46.0, 23.0, 12.5, 9.5], [13.5, 33.0, 9.5, 7.0], [50.0, 33.0, 9.5, 7.0], [32.0, 30.0, 14.0, 10.5]]:
-		_clump(crown, c[0], c[1], c[2], c[3], red)
+	for c in [
+		[24.0, 32.0, 6.0, deep], [42.0, 32.0, 6.0, deep], [33.0, 12.0, 8.5, red], [22.0, 15.5, 7.5, orange], [43.5, 16.5, 7.5, red], [12.5, 23.0, 6.5, red], [53.0, 25.0, 6.0, red],
+		[33.0, 21.5, 8.5, red], [22.5, 26.0, 7.0, red], [44.5, 26.5, 7.0, orange], [9.5, 31.5, 5.0, red], [54.5, 33.0, 4.5, red], [16.5, 33.0, 5.5, orange], [33.0, 31.0, 6.5, red], [46.0, 35.0, 5.0, red],
+	]:
+		_leaf_bunch(crown, Vector2(c[0], c[1]), c[2], c[3])
 	_add(img, crown, FALL_LINE)
+	# Fallen leaves, on the mound and round it.
+	for l in [[11, 60, 0], [49, 61, 1], [21, 66, 1], [38, 68, 0], [51, 54, 0], [27, 70, 1]]:
+		_stamp(img, ["..LL", ".LLD", "LLD.", "S..."], l[0], l[1], {"L": Color("#C8391F") if l[2] == 0 else Color("#FFDB4D"), "D": Color("#8E2018") if l[2] == 0 else Color("#F28B1E"), "S": bark[2]})
 	return img
+
+
+## A bunch of leaves with a pointed, leafy edge, lit from the top left. pal: highlight, light, main,
+## dark, rim.
+static func _leaf_bunch(img: Image, c: Vector2, r: float, pal: Array) -> void:
+	for y in range(floori(c.y - r) - 2, ceili(c.y + r) + 2):
+		for x in range(floori(c.x - r) - 2, ceili(c.x + r) + 2):
+			var d := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			var points := absf(fposmod(d.angle() / TAU * 9.0 + c.x * 0.3, 1.0) - 0.5) * 2.0
+			var edge := r - 0.9 + 1.9 * points
+			if d.length() > edge:
+				continue
+			var shade := d.dot(Vector2(0.55, 0.83)) / r
+			# Leaves in staggered rows break up the shades.
+			var row := floori(float(y) / 3.0)
+			shade += 0.16 if posmod(x + row * 2, 4) == 0 or (posmod(x + row * 2, 4) == 1 and posmod(y, 3) == 2) else -0.05
+			var k := 0 if shade < -0.55 else (1 if shade < -0.12 else (2 if shade < 0.38 else 3))
+			if d.length() > edge - 1.0 and shade > 0.1:
+				k = 4
+			_put(img, x, y, pal[k])
 
 
 ## One ribbed pumpkin whose bottom is at (cx, by).
