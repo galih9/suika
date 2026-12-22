@@ -8,32 +8,44 @@ extends RefCounted
 ## cascade worth more points each step.
 ## Lining up 4 or more leaves a Blender on the swapped tile: when a Blender is squeezed it also
 ## squeezes its whole row and column.
-## Each level asks for a number of squeezed fruits before the timer runs out; reaching it moves on
-## to the next level (more kinds of fruit, a bigger goal, a fresh timer). The run ends when time is
-## up. A board with no move left is reshuffled.
+## Every tile of the board starts dry. Squeezing fruit wets the tiles it sat on (cascades and
+## Blender blasts too), and they stay wet for the level. Wetting the whole board before the timer
+## runs out clears the level. Boards grow from 4x4 at level 1 to 9x9 at level 6; after that the
+## board stays 9x9 and the timer gets shorter every level until it can't be done. The run ends
+## when time is up. A board with no move left is reshuffled (wet tiles stay wet).
 
-const COLS := 7
-const ROWS := 8
+const MIN_SIZE := 4
+const MAX_SIZE := 9
 const KINDS_TOTAL := 15
 const EMPTY := -1
 
-const POINTS_PER_FRUIT := 10
+const POINTS_PER_FRUIT := 2
 ## Each cascade step after the first adds this much to the points multiplier.
 const CASCADE_STEP := 0.5
-const BIG_MATCH_BONUS := {4: 20, 5: 50}  # Extra points for a line of 4, of 5 or more.
+const BIG_MATCH_BONUS := {4: 4, 5: 10}  # Extra points for a line of 4, of 5 or more.
 const BLENDER_MIN := 4
-const LEVEL_TIME := 60.0
-const TIME_BONUS_PER_SECOND := 5
+## Points for each tile that turns wet.
+const WET_POINTS := 1
+## Seconds for a level: a base plus this much per tile, then shorter every level past 9x9.
+const TIME_BASE := 35.0
+const TIME_PER_TILE := 1.2
+const TIME_CUT_PER_LEVEL := 12.0
+const TIME_MIN := 15.0
+const TIME_BONUS_PER_SECOND := 2
 
-## grid[y * COLS + x] = fruit kind (0..14) or EMPTY.
+## Board size this level.
+var cols := MIN_SIZE
+var rows := MIN_SIZE
+## grid[y * cols + x] = fruit kind (0..14) or EMPTY.
 var grid: Array[int] = []
+## wet[y * cols + x]: whether that tile has been squeezed this level.
+var wet: Array[bool] = []
+var wet_count := 0
 ## Cells holding a Blender (Vector2i -> true).
 var blenders := {}
 ## Fruit kinds dealt this level.
 var kinds: Array[int] = []
 var level := 1
-var goal := 0
-var progress := 0  # Fruits squeezed this level.
 var squeezed := 0  # Fruits squeezed this run.
 var score := 0
 var best_cascade := 0
@@ -55,20 +67,47 @@ func start_level(new_level: int, seed_value: int = 0) -> void:
 	kinds.clear()
 	for k in all.slice(0, kinds_for(level)):
 		kinds.append(int(k))
-	goal = goal_for(level)
-	progress = 0
-	time_total = LEVEL_TIME
-	time_left = LEVEL_TIME
+	var size := size_for(level)
+	cols = size
+	rows = size
+	wet.clear()
+	wet.resize(cols * rows)
+	wet.fill(false)
+	wet_count = 0
+	grid.clear()
+	time_total = time_for(level)
+	time_left = time_total
 	blenders.clear()
 	_deal()
 
 
+## Board side for a level: 4 at level 1, one more each level up to 9.
+static func size_for(lvl: int) -> int:
+	return clampi(MIN_SIZE + lvl - 1, MIN_SIZE, MAX_SIZE)
+
+
+## Fruit kinds for a level: 4 on small boards, up to 6 on 9x9, 7 once the timer starts shrinking.
 static func kinds_for(lvl: int) -> int:
-	return mini(4 + lvl, 7)
+	var extra := 1 if lvl > MAX_SIZE - MIN_SIZE + 1 else 0
+	return mini(4 + ((size_for(lvl) - MIN_SIZE) >> 1) + extra, 7)
 
 
-static func goal_for(lvl: int) -> int:
-	return 30 + 15 * (lvl - 1)
+## Seconds for a level: bigger boards get more time; past the 9x9 level every level is shorter.
+static func time_for(lvl: int) -> float:
+	var size := size_for(lvl)
+	var t := roundf(TIME_BASE + TIME_PER_TILE * float(size * size))
+	var past := lvl - (MAX_SIZE - MIN_SIZE + 1)
+	if past > 0:
+		t -= TIME_CUT_PER_LEVEL * float(past)
+	return maxf(t, TIME_MIN)
+
+
+func total_tiles() -> int:
+	return cols * rows
+
+
+func is_wet(c: Vector2i) -> bool:
+	return in_bounds(c) and not wet.is_empty() and wet[c.y * cols + c.x]
 
 
 ## Counts the timer down. Returns true once time is up.
@@ -78,7 +117,7 @@ func tick(delta: float) -> bool:
 
 
 func is_level_done() -> bool:
-	return progress >= goal
+	return wet_count >= total_tiles()
 
 
 ## Points for the seconds left, added when a level is done.
@@ -87,16 +126,16 @@ func time_bonus() -> int:
 
 
 func in_bounds(c: Vector2i) -> bool:
-	return c.x >= 0 and c.y >= 0 and c.x < COLS and c.y < ROWS
+	return c.x >= 0 and c.y >= 0 and c.x < cols and c.y < rows
 
 
 func at(c: Vector2i) -> int:
 	# EMPTY before the first deal too (the grid is filled by start_level).
-	return grid[c.y * COLS + c.x] if in_bounds(c) and not grid.is_empty() else EMPTY
+	return grid[c.y * cols + c.x] if in_bounds(c) and not grid.is_empty() else EMPTY
 
 
 func set_at(c: Vector2i, kind: int) -> void:
-	grid[c.y * COLS + c.x] = kind
+	grid[c.y * cols + c.x] = kind
 
 
 static func adjacent(a: Vector2i, b: Vector2i) -> bool:
@@ -112,10 +151,15 @@ static func adjacent(a: Vector2i, b: Vector2i) -> bool:
 ##     "made": [Vector2i],                         new Blenders (stay on the board)
 ##     "falls": [{"from": Vector2i, "to": Vector2i}],
 ##     "spawned": [{"cell": Vector2i, "kind": int, "drop": int}],  drop = rows fallen from above
+##     "wetted": [Vector2i],                       tiles that turned wet this step
 ##     "points": int}]}
 func swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	if not adjacent(a, b) or not in_bounds(a) or not in_bounds(b) or at(a) == EMPTY or at(b) == EMPTY:
 		return {"ok": false}
+	if wet.size() != cols * rows:  # A board set up by hand (tests): all dry.
+		wet.resize(cols * rows)
+		wet.fill(false)
+		wet_count = 0
 	_swap_cells(a, b)
 	if _find_groups().is_empty():
 		_swap_cells(a, b)
@@ -160,12 +204,12 @@ func _swap_cells(a: Vector2i, b: Vector2i) -> void:
 ## column line belongs to both.
 func _find_groups() -> Array:
 	var out: Array = []
-	for y in range(ROWS):
+	for y in range(rows):
 		var x := 0
-		while x < COLS:
+		while x < cols:
 			var k := at(Vector2i(x, y))
 			var n := 1
-			while k != EMPTY and x + n < COLS and at(Vector2i(x + n, y)) == k:
+			while k != EMPTY and x + n < cols and at(Vector2i(x + n, y)) == k:
 				n += 1
 			if k != EMPTY and n >= 3:
 				var cells: Array[Vector2i] = []
@@ -173,12 +217,12 @@ func _find_groups() -> Array:
 					cells.append(Vector2i(x + i, y))
 				out.append({"kind": k, "cells": cells})
 			x += n
-	for x in range(COLS):
+	for x in range(cols):
 		var y := 0
-		while y < ROWS:
+		while y < rows:
 			var k := at(Vector2i(x, y))
 			var n := 1
-			while k != EMPTY and y + n < ROWS and at(Vector2i(x, y + n)) == k:
+			while k != EMPTY and y + n < rows and at(Vector2i(x, y + n)) == k:
 				n += 1
 			if k != EMPTY and n >= 3:
 				var cells: Array[Vector2i] = []
@@ -218,9 +262,9 @@ func _resolve_step(groups: Array, step_i: int, focus: Array[Vector2i]) -> Dictio
 			continue
 		blasts.append(c)
 		var line: Array[Vector2i] = []
-		for x in range(COLS):
+		for x in range(cols):
 			line.append(Vector2i(x, c.y))
-		for y in range(ROWS):
+		for y in range(rows):
 			line.append(Vector2i(c.x, y))
 		for t in line:
 			if at(t) == EMPTY or made.has(t):
@@ -232,8 +276,16 @@ func _resolve_step(groups: Array, step_i: int, focus: Array[Vector2i]) -> Dictio
 	var mult := 1.0 + CASCADE_STEP * float(step_i)
 	var squeezed_now := cleared.size() - made.size()
 	points += roundi(float(POINTS_PER_FRUIT * cleared.size()) * mult)
-	progress += squeezed_now
 	squeezed += squeezed_now
+	# Every squeezed tile turns wet (a new Blender's tile too: its fruit was in the line).
+	var wetted: Array[Vector2i] = []
+	for c in cleared.keys():
+		var i: int = c.y * cols + c.x
+		if not wet[i]:
+			wet[i] = true
+			wetted.append(c)
+	wet_count += wetted.size()
+	points += WET_POINTS * wetted.size()
 	for c in cleared.keys():
 		blenders.erase(c)
 		if not made.has(c):
@@ -243,7 +295,7 @@ func _resolve_step(groups: Array, step_i: int, focus: Array[Vector2i]) -> Dictio
 	var fall := _collapse()
 	return {
 		"groups": groups, "cleared": cleared, "blasts": blasts, "made": made,
-		"falls": fall["falls"], "spawned": fall["spawned"], "points": points,
+		"falls": fall["falls"], "spawned": fall["spawned"], "points": points, "wetted": wetted,
 	}
 
 
@@ -251,9 +303,9 @@ func _resolve_step(groups: Array, step_i: int, focus: Array[Vector2i]) -> Dictio
 func _collapse() -> Dictionary:
 	var falls: Array = []
 	var spawned: Array = []
-	for x in range(COLS):
-		var write := ROWS - 1
-		for y in range(ROWS - 1, -1, -1):
+	for x in range(cols):
+		var write := rows - 1
+		for y in range(rows - 1, -1, -1):
 			var c := Vector2i(x, y)
 			var k := at(c)
 			if k == EMPTY:
@@ -277,8 +329,8 @@ func _collapse() -> Dictionary:
 
 ## A swap that makes a line, as [a, b], or [] if the board has none.
 func find_move() -> Array:
-	for y in range(ROWS):
-		for x in range(COLS):
+	for y in range(rows):
+		for x in range(cols):
 			var a := Vector2i(x, y)
 			for d in [Vector2i(1, 0), Vector2i(0, 1)]:
 				var b: Vector2i = a + d
@@ -313,10 +365,10 @@ func _makes_line(c: Vector2i) -> bool:
 
 ## Fills the board with no lines on it and at least one move.
 func _deal() -> void:
-	grid.resize(COLS * ROWS)
+	grid.resize(cols * rows)
 	for attempt in range(200):
-		for y in range(ROWS):
-			for x in range(COLS):
+		for y in range(rows):
+			for x in range(cols):
 				var options: Array[int] = []
 				for k in kinds:
 					var left := x >= 2 and at(Vector2i(x - 1, y)) == k and at(Vector2i(x - 2, y)) == k

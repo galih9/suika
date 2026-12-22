@@ -3,8 +3,10 @@ extends Control
 ## Juice Jumble: the Fruit Shop's match-3 game (rules in JumbleBoard).
 ## Swap two neighbouring fruits (drag one onto the other, or tap one then the other) to line up 3
 ## or more alike. Most squeezes splash juice in from the screen edges (EdgeSplatter, like the
-## other mini-games), bigger on cascades and Blender blasts. Each level asks for a number of squeezed fruits before the timer runs out;
-## the run ends when time is up and pays cash like the other mini-games.
+## other mini-games), bigger on cascades and Blender blasts. Every tile starts dry (golden straw);
+## squeezing fruit soaks the tiles it sat on in its juice. Soak the whole board before the timer
+## runs out to clear the level; boards grow from 4x4 to 9x9. The run ends when time is up and pays
+## cash like the other mini-games.
 ## The first time it's played a short how-to card opens (timer paused); the "?" button opens it
 ## again any time.
 ## A forest challenge from Merge Mode (SceneManager.forest_challenge with mode JUMBLE) shows its
@@ -22,8 +24,14 @@ const BG := Color("#FFF1DC")
 const BG_STRIPE := Color("#FFE4C2")
 const TRAY := Color("#8A5A36")
 const TRAY_DARK := Color("#5A3420")
-const CELL_A := Color("#F7E6CC")
-const CELL_B := Color("#EED7B5")
+## Dry tiles (not squeezed yet): fresh golden straw.
+const DRY_A := Color("#F6D98E")
+const DRY_B := Color("#EDCB78")
+const DRY_LIGHT := Color("#FFF0C2")
+## Wet tiles: dark damp wood with a juice stain on top.
+const WET_A := Color("#8E5C3A")
+const WET_B := Color("#845335")
+const MAX_PX := 5.0  # Small boards don't blow up past this scale.
 ## Juice colour of each fruit kind (index = Fruit Drop level), for splashes.
 const JUICE: Array[Color] = [
 	Color("#4C6EDC"), Color("#E02838"), Color("#F23A52"), Color("#8E4CCC"), Color("#8CC63F"),
@@ -43,6 +51,9 @@ var _splatter: EdgeSplatter
 var _tiles_layer: Control
 var _fx: Control
 var _tiles := {}  # Vector2i -> TextureRect
+var _cell_nodes := {}  # Vector2i -> Control (the tile's floor: dry or wet)
+var _stain_tex: ImageTexture
+var _wet_colors := {}  # Vector2i -> juice colour of a wet tile (this level)
 var _tile_tex: Array[AtlasTexture] = []
 
 var _selected := Vector2i(-1, -1)
@@ -131,6 +142,7 @@ func start_run(seed_value: int = 0) -> void:
 
 func _start_level(lvl: int, seed_value: int = 0) -> void:
 	puzzle.start_level(lvl, seed_value)
+	_wet_colors.clear()
 	_selected = Vector2i(-1, -1)
 	_playing = true
 	_idle = 0.0
@@ -278,11 +290,21 @@ func _build_tutorial() -> void:
 	swap_pic.add_child(_arrow(0.0))
 	swap_pic.add_child(_pic(_tile_tex[2], pic))
 	col.add_child(_tutorial_row(swap_pic, Loc.t("jumble.tut_1")))
-	# 2. Squeeze: three alike in a row.
-	var line_pic := HBoxContainer.new()
-	line_pic.add_theme_constant_override("separation", 0)
+	# 2. Squeeze: three alike in a row soak their tiles (dry straw, then a wet stained tile).
+	var line_pic := VBoxContainer.new()
+	line_pic.add_theme_constant_override("separation", 6)
+	var apples := HBoxContainer.new()
+	apples.add_theme_constant_override("separation", 0)
 	for i in range(3):
-		line_pic.add_child(_pic(_tile_tex[8], pic))
+		apples.add_child(_pic(_tile_tex[8], Vector2(48.0, 48.0)))
+	line_pic.add_child(apples)
+	var soak := HBoxContainer.new()
+	soak.alignment = BoxContainer.ALIGNMENT_CENTER
+	soak.add_theme_constant_override("separation", 4)
+	soak.add_child(_floor_pic(false))
+	soak.add_child(_arrow(0.0))
+	soak.add_child(_floor_pic(true))
+	line_pic.add_child(soak)
 	col.add_child(_tutorial_row(line_pic, Loc.t("jumble.tut_2")))
 	# 3. Blender: a starred tile.
 	var blender_pic := _pic(_tile_tex[14], Vector2(72.0, 72.0))
@@ -299,6 +321,19 @@ func _build_tutorial() -> void:
 	ok.pressed.connect(close_tutorial)
 	col.add_child(ok)
 	_tutorial_layer.visible = false
+
+
+## A small dry or wet tile floor for the how-to card.
+func _floor_pic(is_wet: bool) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(40.0, 40.0)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var saved_px := _px
+	_px = 40.0 / TILE
+	var cell := _make_cell(Vector2i(1, 0), is_wet, JUICE[8])
+	_px = saved_px
+	holder.add_child(cell)
+	return holder
 
 
 func _tutorial_row(picture: Control, text: String) -> Control:
@@ -446,15 +481,15 @@ func _layout() -> void:
 	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
 
 	# Fit the board at a whole-pixel scale when it fits.
-	var grid := Vector2(JumbleBoard.COLS, JumbleBoard.ROWS) * TILE + Vector2(BOARD_PAD, BOARD_PAD) * 2.0
+	var grid := Vector2(puzzle.cols, puzzle.rows) * TILE + Vector2(BOARD_PAD, BOARD_PAD) * 2.0
 	var avail := Vector2(size_vp.x - 32.0, size_vp.y - _hud_bottom - bottom - 100.0)
-	_px = minf(avail.x / grid.x, avail.y / grid.y)
+	_px = minf(minf(avail.x / grid.x, avail.y / grid.y), MAX_PX)
 	if _px >= 2.0:
 		_px = floorf(_px)
 	_board.size = grid * _px
 	_board.position = Vector2((size_vp.x - _board.size.x) * 0.5, _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
 	_tiles_layer.position = Vector2(BOARD_PAD, BOARD_PAD) * _px
-	_tiles_layer.size = Vector2(JumbleBoard.COLS, JumbleBoard.ROWS) * TILE * _px
+	_tiles_layer.size = Vector2(puzzle.cols, puzzle.rows) * TILE * _px
 	_build_cells()
 	# The ad banner can report its height before the first board is dealt (it was already showing
 	# on the island): only lay out the cells then, the tiles come with start_run.
@@ -471,14 +506,93 @@ func _build_cells() -> void:
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray.size = _board.size
 	_cells_layer.add_child(tray)
-	for y in range(JumbleBoard.ROWS):
-		for x in range(JumbleBoard.COLS):
-			var r := ColorRect.new()
-			r.color = CELL_A if (x + y) % 2 == 0 else CELL_B
-			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r.position = _tiles_layer.position + Vector2(x, y) * TILE * _px
-			r.size = Vector2(TILE, TILE) * _px
-			_cells_layer.add_child(r)
+	_cell_nodes.clear()
+	for y in range(puzzle.rows):
+		for x in range(puzzle.cols):
+			var c := Vector2i(x, y)
+			var cell := _make_cell(c, puzzle.is_wet(c), _wet_colors.get(c, JUICE[6]))
+			cell.position = _tiles_layer.position + Vector2(x, y) * TILE * _px
+			_cells_layer.add_child(cell)
+			_cell_nodes[c] = cell
+
+
+## A tile's floor: golden straw while dry, dark wood with a juice stain once squeezed.
+func _make_cell(c: Vector2i, is_wet: bool, juice: Color) -> Control:
+	var even := (c.x + c.y) % 2 == 0
+	var cell := Control.new()
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.size = Vector2(TILE, TILE) * _px
+	var floor_rect := ColorRect.new()
+	floor_rect.name = "Floor"
+	floor_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	floor_rect.size = cell.size
+	cell.add_child(floor_rect)
+	# A thin light edge along the top of dry straw, so the dry tiles read as raised and fresh.
+	var shine := ColorRect.new()
+	shine.name = "Shine"
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shine.color = DRY_LIGHT
+	shine.position = Vector2(_px, _px)
+	shine.size = Vector2(TILE - 2.0, 1.0) * _px
+	cell.add_child(shine)
+	var stain := TextureRect.new()
+	stain.name = "Stain"
+	stain.texture = _get_stain_texture()
+	stain.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	stain.stretch_mode = TextureRect.STRETCH_SCALE
+	stain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stain.size = cell.size
+	stain.pivot_offset = cell.size * 0.5
+	stain.flip_h = (c.x * 7 + c.y * 3) % 2 == 0
+	stain.flip_v = (c.x * 5 + c.y) % 3 == 0
+	cell.add_child(stain)
+	_paint_cell(cell, even, is_wet, juice)
+	return cell
+
+
+func _paint_cell(cell: Control, even: bool, is_wet: bool, juice: Color) -> void:
+	(cell.get_node("Floor") as ColorRect).color = (WET_A if even else WET_B) if is_wet else (DRY_A if even else DRY_B)
+	(cell.get_node("Shine") as ColorRect).visible = not is_wet
+	var stain := cell.get_node("Stain") as TextureRect
+	stain.visible = is_wet
+	stain.modulate = Color(juice.r, juice.g, juice.b, 0.75)
+
+
+## Soaks a tile in juice: the straw darkens and the stain spreads out from the middle.
+func _wet_cell(c: Vector2i, juice: Color) -> void:
+	_wet_colors[c] = juice
+	var cell: Control = _cell_nodes.get(c)
+	if cell == null:
+		return
+	_paint_cell(cell, (c.x + c.y) % 2 == 0, true, juice)
+	if _is_animated():
+		var stain := cell.get_node("Stain") as TextureRect
+		stain.scale = Vector2(0.2, 0.2)
+		stain.create_tween().tween_property(stain, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var floor_rect := cell.get_node("Floor") as ColorRect
+		var to := floor_rect.color
+		floor_rect.color = juice.lightened(0.3)
+		floor_rect.create_tween().tween_property(floor_rect, "color", to, 0.35)
+
+
+## The juice stain: a ragged blob with a few drips, white so it can take any juice colour.
+func _get_stain_texture() -> ImageTexture:
+	if _stain_tex != null:
+		return _stain_tex
+	var n := int(TILE)
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var blobs := [[12.0, 12.0, 8.2], [8.0, 9.0, 4.5], [16.5, 15.0, 4.8], [15.0, 7.5, 3.6], [8.5, 16.0, 3.4], [4.0, 18.5, 1.6], [20.0, 5.0, 1.5], [19.5, 19.5, 1.4], [3.5, 5.0, 1.2]]
+	for y in range(n):
+		for x in range(n):
+			for b in blobs:
+				var d := Vector2(float(x) + 0.5 - b[0], float(y) + 0.5 - b[1]).length()
+				if d <= b[2]:
+					# A slightly lighter middle, like juice soaking in from where it landed.
+					var a := 1.0 if d > b[2] * 0.55 else 0.8
+					img.set_pixel(x, y, Color(1, 1, 1, maxf(img.get_pixel(x, y).a, a)))
+	_stain_tex = ImageTexture.create_from_image(img)
+	return _stain_tex
 
 
 func cell_position(c: Vector2i) -> Vector2:
@@ -502,8 +616,8 @@ func _build_tiles(drop_in: bool) -> void:
 	for n in _tiles.values():
 		(n as Node).queue_free()
 	_tiles.clear()
-	for y in range(JumbleBoard.ROWS):
-		for x in range(JumbleBoard.COLS):
+	for y in range(puzzle.rows):
+		for x in range(puzzle.cols):
 			var c := Vector2i(x, y)
 			var node := _make_tile(puzzle.at(c))
 			node.position = cell_position(c)
@@ -511,9 +625,9 @@ func _build_tiles(drop_in: bool) -> void:
 			_tiles[c] = node
 			_mark_blender(c)
 			if drop_in:
-				node.position.y -= float(JumbleBoard.ROWS) * TILE * _px
+				node.position.y -= float(puzzle.rows) * TILE * _px
 				var tw := node.create_tween()
-				tw.tween_interval(0.03 * float(x) + 0.015 * float(JumbleBoard.ROWS - y))
+				tw.tween_interval(0.03 * float(x) + 0.015 * float(puzzle.rows - y))
 				tw.tween_property(node, "position", cell_position(c), 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
@@ -551,12 +665,12 @@ func _refresh_timer() -> void:
 func _refresh_goal() -> void:
 	if _goal_back == null:
 		return
-	var frac := clampf(float(puzzle.progress) / float(maxi(puzzle.goal, 1)), 0.0, 1.0)
+	var frac := clampf(float(puzzle.wet_count) / float(maxi(puzzle.total_tiles(), 1)), 0.0, 1.0)
 	var inner := _goal_back.size - Vector2(8.0, 8.0)
 	_goal_fill.position = Vector2(4.0, 4.0)
 	_goal_fill.size = Vector2(maxf(inner.x * frac, 0.0), inner.y)
 	_goal_fill.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.GREEN, UITheme.GREEN, 10, 0, 0, 0))
-	_goal_label.text = Loc.t("jumble.goal", [mini(puzzle.progress, puzzle.goal), puzzle.goal])
+	_goal_label.text = Loc.t("jumble.goal", [puzzle.wet_count, puzzle.total_tiles()])
 
 
 # --- Input -------------------------------------------------------------------------------------
@@ -695,6 +809,8 @@ func _play_step(step: Dictionary, index: int) -> void:
 		drops.speed = 220.0
 		drops.position = origin + mid
 		_fx.add_child(drops)
+	for c in step.get("wetted", []):
+		_wet_cell(c, JUICE[clampi(int(cleared.get(c, 6)), 0, JUICE.size() - 1)])
 	var blasts: Array = step["blasts"]
 	if not blasts.is_empty() or randf() < SPLASH_CHANCE + 0.1 * float(index):
 		_splash(step, index)

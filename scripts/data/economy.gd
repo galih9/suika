@@ -34,7 +34,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	1: [300, 75, 1200],  # Frenzy
 	2: [150, 50, 800],  # Slash
 	4: [400, 120, 2000],  # Skewer Sizzle (clearing level 1 alone is worth about 500)
-	5: [400, 120, 2000],  # Juice Jumble (level 1's 30 fruit plus its time bonus is about 500)
+	5: [600, 150, 2500],  # Juice Jumble (soaking the 4x4 and 5x5 boards is worth about 600)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice

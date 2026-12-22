@@ -30,7 +30,7 @@ const GOALS := {
 	CUSTOMER_CASH: [30, 45, 60],
 }
 ## Score goals per mini-game (GameMode.Mode), on each game's own scale.
-const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450], 4: [300, 500, 800], 5: [300, 500, 800]}
+const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450], 4: [300, 500, 800], 5: [600, 1000, 1500]}
 ## Box tier each kind also gives: the harder ones give a bigger box.
 const BOX_REWARDS := {SCORE_MODE: 1, CLEAR_FOREST: 1, CUSTOMER_CASH: 1}
 const REWARDS := {
