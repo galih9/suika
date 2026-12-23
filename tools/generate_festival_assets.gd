@@ -15,8 +15,8 @@ extends SceneTree
 ## cat_workers.png 24x20 frames laid out like cats.png, one row per cat. Columns: 0-1 hammering,
 ##                 2-3 sawing, 4-5 digging, 6-7 painting, 8-11 walking with a plank, 12-13 sitting
 ##                 idle (no gold left).
-## cat_band.png    32x28 frames, feet at (16, 24), one row per cat, two frames per part: singer,
-##                 guitar, bass, drums, keyboard, saxophone, double bass, DJ.
+## cat_band.png    52x48 frames, standing at (26, 36), one row per cat, two frames per part: singer,
+##                 guitar, bass, drums, keyboard, saxophone, double bass, DJ. The game mirrors them.
 ##
 ## Same canvases as tools/generate_land_decor.gd: the footprint's front corner is on the bottom edge.
 ## Positions are in iso units: one tile is 8 units along u (down-right, +x cell) and v (down-left,
@@ -45,8 +45,9 @@ const DECK_H := 9
 
 const CAT_W := 24
 const CAT_H := 20
-const BAND_W := 32
-const BAND_H := 28
+const BAND_W := 52
+const BAND_H := 48
+const BAND_FEET := Vector2(26.0, 36.0)
 const CATS := [
 	{"fur": "#F2A24A", "mark": "#C8742A", "belly": "#FFE3C2", "collar": "#4FA6E2", "eyes": "#2B2B33", "style": "tabby"},
 	{"fur": "#4A4A5C", "mark": "#35353F", "belly": "#5C5C70", "collar": "#F2545B", "eyes": "#FFD84A", "style": "plain"},
@@ -1467,12 +1468,195 @@ func _make_band() -> Image:
 	var sheet := Image.create(BAND_W * 16, BAND_H * CATS.size(), false, Image.FORMAT_RGBA8)
 	for row in range(CATS.size()):
 		for col in range(16):
-			var img := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
-			_player(img, _cat_palette(CATS[row]), col / 2, col % 2)
-			sheet.blit_rect(_finish(img, Vector2(16, 24)), Rect2i(0, 0, BAND_W, BAND_H), Vector2i(col * BAND_W, row * BAND_H))
+			var frame := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
+			var part := col / 2
+			if part == 3 or part == 4 or part == 7:
+				_big_player(frame, _cat_palette(CATS[row]), part, col % 2)
+			else:
+				# The others only need a small frame, with their feet at (16, 24).
+				var img := Image.create(32, 28, false, Image.FORMAT_RGBA8)
+				_player(img, _cat_palette(CATS[row]), part, col % 2)
+				frame.blit_rect(_finish(img, Vector2(16, 24)), Rect2i(0, 0, 32, 28), Vector2i(10, 12))
+			sheet.blit_rect(frame, Rect2i(0, 0, BAND_W, BAND_H), Vector2i(col * BAND_W, row * BAND_H))
 	return sheet
 
 
+## The cats that play behind something big: drums, keyboard and DJ desk. Those stand square to the
+## stage, their front to the audience, with the cat behind them. They're drawn the way they look in
+## the game, in iso units from the spot on stage, and mirrored at the end (the game mirrors them back).
+func _big_player(img: Image, p: Dictionary, part: int, beat: int) -> void:
+	var stage_centre := _c
+	_c = BAND_FEET
+	var ink := Color("#2A1F1A")
+	var fur: Color = p["fur"]
+	var pad: Color = Color(p["belly"]).lightened(0.25)
+
+	# The cat faces the audience, so it is drawn mirrored too. (x, y): the middle of its feet.
+	var feet := (_p(0.0, -4.0, 3.0) if part == 3 else _p(0.0, -3.5)).round()
+	var cat := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
+	var bob := beat if part == 7 else 0
+	var hx := int(feet.x) - 3
+	var hy := int(feet.y) - 16
+	_rect(cat, hx, hy + 6, hx + 5, hy + 12, fur)
+	_rect(cat, hx + 1, hy + 8, hx + 3, hy + 11, p["belly"])
+	_rect(cat, hx, hy + 13, hx + 1, hy + 14, fur)
+	_rect(cat, hx + 4, hy + 13, hx + 5, hy + 14, fur)
+	_rect(cat, hx + 7, hy + 9, hx + 8, hy + 12, fur)  # Tail.
+	_rect(cat, hx + 6, hy + 12, hx + 7, hy + 12, fur)
+	var head := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
+	var eyes: String = [["smile", "open"], ["shut", "smile"], ["smile", "shut"]][{3: 0, 4: 1, 7: 2}[part]][beat]
+	_cat_head(head, p, BAND_W - 1 - hx - 5, hy + bob, eyes)
+	if part == 7:
+		# Headphones.
+		var x := BAND_W - 1 - hx - 5
+		_rect(head, x - 1, hy + 3 + bob, x, hy + 5 + bob, Color("#FF6FA8"))
+		_rect(head, x + 5, hy + 3 + bob, x + 6, hy + 5 + bob, Color("#FF6FA8"))
+		_rect(head, x + 1, hy - 1 + bob, x + 4, hy - 1 + bob, Color("#4B4560"))
+	head.flip_x()
+	cat.blend_rect(head, Rect2i(0, 0, BAND_W, BAND_H), Vector2i.ZERO)
+
+	_ground_shadow(img, part)
+	match part:
+		3:
+			_drum_stand(img, -6.5, -1.5, 13.0 - beat, ink)
+			var stool := _layer(img)
+			_lathe(stool, 0.0, -4.0, 0.0, 4, func(k: int) -> float: return 4.0 if k > 1 else 1.5, [STEEL[1], Color("#4B4560"), Color("#2F2A42")], Color("#6B6480"))
+			_add(img, stool, ink)
+		4:
+			var legs := _layer(img)
+			for at: Vector2 in [Vector2(-3.8, -1.2), Vector2(3.8, -1.2), Vector2(-3.8, 1.2), Vector2(3.8, 1.2)]:
+				var foot := _p(at.x, at.y).floor()
+				_rect(legs, int(foot.x), int(foot.y) - 9, int(foot.x), int(foot.y), STEEL[1] if at.y > 0.0 else STEEL[2])
+			_add(img, legs, ink)
+	_add(img, cat, ink)
+
+	var right := Vector2(hx + 5, hy + 8)
+	var left := Vector2(hx, hy + 8)
+	match part:
+		3:
+			_drum(img, 4.6, 0.0, 0.0, 9, 4.2, ink)  # Floor tom.
+			_drum_stand(img, 8.0, -0.5, 12.0 + beat, ink)
+			_kick_drum(img, 0.0, 1.5, 3.5, ink)
+			_drum(img, -1.7, 1.4, 11.0, 4, 3.2, ink)
+			_drum(img, 1.7, 1.4, 11.0, 4, 3.2, ink)
+			# Sticks in turn: one up, one down on a drum.
+			var hit := [_p(-1.4, 0.8, 15.5), _p(4.2, -0.5, 10.0)]
+			var up := [left + Vector2(-5.0, -7.0), right + Vector2(4.0, -7.0)]
+			for i in range(2):
+				var arm: Vector2 = (left if i == 0 else right) + Vector2(-1.0 if i == 0 else 1.0, 0.0)
+				var raised := i == beat
+				var hand := arm + Vector2((-1.0 if i == 0 else 1.0), -3.0 if raised else 1.0)
+				var stick := _layer(img)
+				_line(stick, hand, up[i] if raised else hit[i], PLY[0])
+				_add(img, stick, ink)
+				_rect(img, int(hand.x), int(minf(arm.y, hand.y)), int(hand.x) + 1, int(maxf(arm.y, hand.y)), fur)
+				_rect(img, int(hand.x), int(hand.y), int(hand.x) + 1, int(hand.y), pad)
+		4:
+			var keys := func(u: float, v: float) -> Color:
+				if v < -0.6 or absf(u) > 4.6:
+					return Color("#5E5878")
+				return Color("#2A1F1A") if v < 0.9 and posmod(floori(u * 2.0), 3) == 0 else Color("#FFFFFF")
+			_obox(img, 0.0, 0.0, 7.0, 10.0, 4.0, 3, [Color("#FFFFFF"), Color("#4B4560"), Color("#332D48")], ink, keys)
+			_reach(img, left, _p(-2.0, -0.3, 10.0 + beat), fur, pad)
+			_reach(img, right, _p(1.5, -0.3, 11.0 - beat), fur, pad)
+		7:
+			var deck := func(u: float, v: float) -> Color:
+				for at: float in [-2.7, 2.7]:
+					var far := Vector2(u - at, v - 1.5).length()
+					if far < 0.5:
+						return Color("#FF7FE0")
+					if far < 1.75:
+						# A glint going round on each record.
+						var turn := posmod(floori(atan2(v - 1.5, u - at) / (PI / 2.0)) + beat, 4)
+						return Color("#6B6480") if turn == 0 else Color("#1E1828")
+				if absf(u) < 0.5:
+					return Color("#5CF0E0") if posmod(floori(v * 2.0), 2) == beat else Color("#4B4560")
+				return Color("#8A82A4")
+			var lights := func(on_right: bool, along: float, k: int) -> Color:
+				if k == 8:
+					return Color("#A89FC4") if not on_right else Color("#6B6480")
+				if on_right:
+					return Color("#2A2146")
+				var bar := floori(along)
+				var tall: int = [2, 5, 3, 6][(bar + beat * 2) % 4]
+				if fposmod(along, 1.0) < 0.5 or k < 1 or k > tall or along > 9.4:
+					return Color("#3A2F5C")
+				return Color("#5CF0E0") if bar % 2 == 0 else Color("#FF7FE0")
+			_obox(img, 0.0, 1.5, 0.0, 10.0, 4.6, 9, [Color("#8A82A4"), Color("#3A2F5C"), Color("#2A2146")], ink, deck, lights)
+			_reach(img, right, _p(2.4, 0.4, 9.0), fur, pad)
+			if beat == 1:
+				_rect(img, hx - 3, hy - 2, hx - 2, hy + 8, ink)
+				_rect(img, hx - 2, hy, hx - 1, hy + 7, fur)
+				_rect(img, hx - 2, hy - 2, hx - 1, hy - 1, pad)
+				_rect(img, hx - 1, hy + 7, hx, hy + 8, fur)
+			else:
+				_reach(img, left, _p(-2.4, 0.4, 9.0), fur, pad)
+	img.flip_x()
+	_c = stage_centre
+
+
+## An arm from the shoulder to whatever the paw is on.
+static func _reach(img: Image, from: Vector2, to: Vector2, fur: Color, pad: Color) -> void:
+	_line(img, from, to, fur, 2)
+	_rect(img, floori(to.x), floori(to.y), floori(to.x) + 1, floori(to.y) + 1, pad)
+
+
+## A soft shadow with the same slant as the thing standing on it.
+func _ground_shadow(img: Image, part: int) -> void:
+	var half: Vector2 = {3: Vector2(6.6, 4.6), 4: Vector2(5.4, 2.6), 7: Vector2(5.8, 5.0)}[part]
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - _c
+			if absf((q.x * 0.5 + q.y) * 0.5) < half.x and absf((q.y - q.x * 0.5) * 0.5) < half.y:
+				img.set_pixel(x, y, Color(0.16, 0.2, 0.3, 0.28))
+
+
+## A cymbal on its stand, `z` px up.
+func _drum_stand(img: Image, u: float, v: float, z: float, ink: Color) -> void:
+	var one := _layer(img)
+	var foot := _p(u, v)
+	var top := _p(u, v, z)
+	_rect(one, floori(foot.x), floori(top.y), floori(foot.x), floori(foot.y), STEEL[1])
+	_ellipse(one, top.x + 0.5, top.y, 5.0, 2.4, Color("#FFD04A"))
+	_ellipse(one, top.x - 0.5, top.y - 0.5, 2.6, 1.1, Color("#FFF0A0"))
+	_put(one, floori(top.x), floori(top.y) - 1, Color("#C8861C"))
+	_add(img, one, ink)
+
+
+## An upright drum, r px in radius, seen from above like everything on the island.
+func _drum(img: Image, u: float, v: float, z: float, h: int, r: float, ink: Color) -> void:
+	var one := _layer(img)
+	var chrome := [STEEL[0], STEEL[1], STEEL[2]]
+	_lathe(one, u, v, z, h, func(_k: int) -> float: return r, [Color("#F2584E"), Color("#D13A48"), Color("#962436")], Color("#FFF3D8"), {0: chrome, h - 2: chrome})
+	_add(img, one, ink)
+
+
+## The big drum: it lies on its side with its skin, and the band's cat face, to the audience.
+func _kick_drum(img: Image, u: float, from: float, to: float, ink: Color) -> void:
+	const R := 3.3  # Half as wide in iso units...
+	const RZ := 7.0  # ...as this looks high in px.
+	var one := _layer(img)
+	var face := ["K....K", "KK..KK", "KKKKKK", "K.KK.K", "KKKKKK", ".KKKK."]
+	_extrude(one, true, from, to, u - 5.0, u + 5.0, 0, 17, func(at: float, z: float, d: float, front: bool) -> Color:
+		var a := floorf(at + d) + 0.5 - d - u  # In pairs, as in _badge.
+		var up := z + 0.5 - RZ
+		var far := Vector2(a / R, up / RZ).length()
+		if far >= 1.0:
+			return CLEAR
+		if not front:
+			return Color("#D13A48") if up > 0.0 else Color("#962436")
+		if far > 0.8:
+			return Color("#FF8A7A") if up - a > 0.0 else Color("#F2584E")
+		var col := floori((at + d - floorf(u + d)) * 2.0) + 2
+		var row := floori(3.0 - up)
+		if row >= 0 and row < 6 and col >= 0 and col < 6 and face[row][col] == "K":
+			return Color("#8450BC")
+		return Color("#FFF3D8"))
+	_fill_gaps(one)
+	_add(img, one, ink)
+
+
+## The players on their own two feet, in a 32x28 frame.
 func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 	var fur: Color = p["fur"]
 	var pad: Color = Color(p["belly"]).lightened(0.25)
@@ -1498,7 +1682,7 @@ func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			var body: Array = [Color("#FF6A5C"), Color("#C2303E")] if part == 1 else [Color("#5CB8F5"), Color("#2C6DB0")]
 			_upright(img, p, 2, 7 - beat, "shut" if beat == 1 else "smile")
 			var y := 20 - beat
-			var one := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
+			var one := Image.create(32, 28, false, Image.FORMAT_RGBA8)
 			var far := 25 if part == 1 else 27
 			_line(one, Vector2(16, y - 1), Vector2(far, y - 7), WOOD[0], 2)
 			_rect(one, far, y - 9, far + 1, y - 7, body[1])
@@ -1510,47 +1694,9 @@ func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			_rect(img, 13, y - 3 + beat * 2, 14, y - 2 + beat * 2, pad)
 			_rect(img, 20, y - 5, 21, y - 3, fur)
 			_rect(img, 20, y - 6, 21, y - 6, pad)
-		3:  # Drums: the kit in front, sticks in turn.
-			_cat_head(img, p, 13, 8, "smile" if beat == 0 else "open")
-			_rect(img, 13, 15, 18, 18, fur)
-			var kit := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
-			_rect(kit, 6, 15, 6, 23, STEEL[2])
-			_rect(kit, 26, 15, 26, 23, STEEL[2])
-			_ellipse(kit, 6.5, 14.0 + float(beat), 4.0, 1.5, Color("#FFD04A"))
-			_ellipse(kit, 26.5, 15.0 - float(beat), 4.0, 1.5, Color("#FFD04A"))
-			_add(img, kit, ink)
-			var toms := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
-			_rect(toms, 9, 17, 13, 20, Color("#C2303E"))
-			_rect(toms, 9, 16, 13, 17, Color("#FFF3D8"))
-			_rect(toms, 19, 17, 23, 20, Color("#C2303E"))
-			_rect(toms, 19, 16, 23, 17, Color("#FFF3D8"))
-			_add(img, toms, ink)
-			var drum := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
-			_ellipse(drum, 16.5, 21.0, 4.8, 4.6, Color("#F2584E"))
-			_ellipse(drum, 16.5, 21.0, 3.4, 3.4, Color("#FFF3D8"))
-			_stamp(drum, ["K.K", "...", "KKK"], 15, 20, {"K": Color("#8450BC")})
-			_add(img, drum, ink)
-			var l := 9 if beat == 0 else 13
-			var r := 13 if beat == 0 else 9
-			_rect(img, 10, l, 11, l + 2, pad)
-			_line(img, Vector2(10, l), Vector2(7, l - 3), PLY[0])
-			_rect(img, 20, r, 21, r + 2, pad)
-			_line(img, Vector2(21, r), Vector2(24, r - 3), PLY[0])
-		4:  # Keyboard on its stand.
-			_upright(img, p, 2, 6, "shut" if beat == 0 else "smile", beat)
-			var keys := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
-			_line(keys, Vector2(10, 24), Vector2(21, 20), STEEL[2])
-			_line(keys, Vector2(21, 24), Vector2(10, 20), STEEL[2])
-			_rect(keys, 7, 17, 24, 18, Color("#FFFFFF"))
-			for x in range(8, 24, 3):
-				_put(keys, x, 17, ink)
-			_rect(keys, 7, 19, 24, 20, Color("#4B4560"))
-			_add(img, keys, ink)
-			_rect(img, 10, 15 + beat, 11, 16 + beat, pad)
-			_rect(img, 19, 16 - beat, 20, 17 - beat, pad)
 		5:  # Saxophone, swung up on the beat.
 			_upright(img, p, 1, 7, "shut", 0)
-			var sax := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
+			var sax := _layer(img)
 			var up := beat * 2
 			var gold := [Color("#FFE27A"), Color("#F5B82E"), Color("#C8861C")]
 			_rect(sax, 16, 15, 18, 15, gold[1])
@@ -1563,7 +1709,7 @@ func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			_rect(img, 18, 18, 19, 19, pad)
 		6:  # Double bass, taller than the cat.
 			_upright(img, p, -2, 7, "shut" if beat == 0 else "open")
-			var bass := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
+			var bass := _layer(img)
 			_rect(bass, 19, 3, 20, 14, Color("#5A3420"))
 			_rect(bass, 18, 2, 21, 3, Color("#8F5C36"))
 			_ellipse(bass, 20.0, 14.0, 3.6, 3.0, Color("#D98A44"))
@@ -1578,27 +1724,3 @@ func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			_rect(img, 18, 7 + beat, 19, 8 + beat, pad)
 			_rect(img, 13, 17 + beat, 17, 18 + beat, fur)
 			_rect(img, 17, 17 + beat, 18, 18 + beat, pad)
-		7:  # DJ behind the decks, headphones on.
-			_rect(img, 13, 14, 18, 18, fur)
-			_cat_head(img, p, 13, 7 + beat, "smile" if beat == 0 else "shut")
-			_rect(img, 12, 10 + beat, 13, 12 + beat, Color("#FF6FA8"))
-			_rect(img, 18, 10 + beat, 19, 12 + beat, Color("#FF6FA8"))
-			_rect(img, 14, 6 + beat, 17, 6 + beat, Color("#4B4560"))
-			var decks := Image.create(BAND_W, BAND_H, false, Image.FORMAT_RGBA8)
-			_rect(decks, 5, 16, 26, 18, Color("#6B6480"))
-			_rect(decks, 5, 19, 26, 24, Color("#3A2F5C"))
-			for x in range(6, 26, 3):
-				var tall: int = [1, 3, 2, 4][(x / 3 + beat * 2) % 4]
-				_rect(decks, x, 23 - tall, x + 1, 23, Color("#5CF0E0") if x % 2 == 0 else Color("#FF7FE0"))
-			_ellipse(decks, 10.0, 17.0, 3.6, 1.5, Color("#1E1828"))
-			_ellipse(decks, 22.0, 17.0, 3.6, 1.5, Color("#1E1828"))
-			_put(decks, 9 + beat, 16, Color("#FFFFFF"))
-			_put(decks, 21 + beat, 16, Color("#FFFFFF"))
-			_add(img, decks, ink)
-			_rect(img, 11, 15, 12, 16, pad)
-			if beat == 1:
-				_rect(img, 21, 8, 22, 13, fur)
-				_rect(img, 21, 7, 22, 8, pad)
-				_rect(img, 19, 14, 21, 15, fur)
-			else:
-				_rect(img, 19, 15, 20, 16, pad)

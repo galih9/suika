@@ -18,7 +18,7 @@ const WORKERS := preload("res://assets/merge/cat_workers.png")
 const RESTING := 12  # 2 frames in WORKERS: sitting down, waiting to be paid.
 const BAND := preload("res://assets/merge/cat_band.png")
 const BAND_COLUMNS := 16  # 2 frames for each part.
-const BAND_ANCHOR := Vector2(16.0, 24.0)
+const BAND_ANCHOR := Vector2(26.0, 36.0)
 # Parts of the band, in the order of cat_band.png.
 const SINGER := 0
 const GUITAR := 1
@@ -58,8 +58,8 @@ const BUILDINGS := {
 			[8.0, 13.0, 5.0, false], [-17.0, 14.0, 5.0, false], [-27.0, 4.0, 4.0, true], [-26.0, 17.0, 4.0, true],
 		],
 		"shows": [
-			{"key": "grand.show_rock", "band": [[DRUMS, -3.0, -20.0], [GUITAR, -14.0, -14.0], [BASS, 9.0, -14.0], [SINGER, -3.0, -7.0]]},
-			{"key": "grand.show_jazz", "band": [[DOUBLE_BASS, -13.0, -17.0], [KEYS, 7.0, -15.0], [DRUMS, -3.0, -20.0], [SAX, -3.0, -7.0]]},
+			{"key": "grand.show_rock", "band": [[DRUMS, -5.0, -22.0], [GUITAR, -15.0, -14.0], [BASS, 10.0, -13.0], [SINGER, -3.0, -7.0]]},
+			{"key": "grand.show_jazz", "band": [[DOUBLE_BASS, -16.0, -15.5], [KEYS, 9.0, -12.8], [DRUMS, -5.0, -22.0], [SAX, -3.0, -7.0]]},
 			{"key": "grand.show_dj", "band": [[DJ, -3.0, -16.0], [DANCER, -15.0, -14.0], [DANCER, 9.0, -14.0], [DANCER, -3.0, -7.0]]},
 		],
 		"stage_height": 12.0,
