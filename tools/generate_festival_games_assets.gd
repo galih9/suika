@@ -17,9 +17,11 @@ extends SceneTree
 ## Dance floor
 ##   club.png        240x176, two rows of lights: the disco behind the board.
 ##   floor.png       184x188, two columns of blinking bulbs: the frame, its tiles start at (8, 8).
-##   tiles.png       24x24, 3 columns x 6 colours: idle, lit on the beat, coming up out of the white.
-##   tiles_held.png  32x36, one per colour: lifted off the floor.
-##   tiles_fx.png    32x32: white flash, flash with sparks, the gap a held tile leaves (tile at (4, 4)).
+##   tiles.png       24x24, 3 columns x 4 colours: idle, held, coming up out of the white. Plain
+##                   colours, no signs on them (kiki's choice).
+##   tiles_fx.png    32x32, tile at (4, 4): white flash, flash with sparks, and the white outline of
+##                   a held tile. Draw the outlines of all held tiles first, then those tiles: the
+##                   outlines run together into one.
 ## DJ cats
 ##   field.png       240x176, two rows of lights: the festival ground seen from the stage.
 ##   lanes.png       240x24, repeats downwards: the stage floor with the four lanes.
@@ -61,22 +63,12 @@ const CATS := [
 	{"fur": "#F4F1EC", "shade": "#D8D0C8", "light": "#FFFFFF", "mark": "#F2A24A", "belly": "#FFFFFF", "wear": "#FFD04A", "wear_d": "#D89A20", "eyes": "#6FBF5A", "eyes_d": "#3F8A3A", "style": "calico", "outfit": "ribbon"},
 ]
 enum {CALM, BLINK, BORED, ANGRY, JOY, SING, SHOCK, SAD}
-## Tiles of the dance floor: dark, middle, light. Each colour has its own sign, to tell them apart by.
+## Tiles of the dance floor: dark, middle, light.
 const TILES := [
-	[Color("#C2306E"), Color("#FF5C9A"), Color("#FF9CC4")],
-	[Color("#C98312"), Color("#FFC22E"), Color("#FFE27A")],
-	[Color("#2C6FC4"), Color("#48A8F8"), Color("#98D4FF")],
-	[Color("#2C9448"), Color("#52D266"), Color("#A4F09A")],
-	[Color("#6A36B4"), Color("#A066F0"), Color("#CEA6FF")],
-	[Color("#C44A1C"), Color("#FF8440"), Color("#FFB888")],
-]
-const SIGNS := [
-	["..........", ".##....##.", "####..####", "##########", "##########", ".########.", "..######..", "...####...", "....##....", ".........."],
-	["....##....", "....##....", "...####...", "##########", ".########.", "..######..", "..######..", ".###..###.", ".##....##.", ".........."],
-	["...##.....", "...###....", "...####...", "...##.##..", "...##..#..", "...##.....", ".####.....", "#####.....", "#####.....", ".###......"],
-	["...#..#...", "..##..##..", "#.##..##.#", "##......##", "##.####.##", "..######..", ".########.", ".########.", "..##..##..", ".........."],
-	["...####...", "..###.....", ".###......", ".###......", ".###......", ".####.....", "..####..#.", "...######.", "....####..", ".........."],
-	["..........", "...####..#", ".#######.#", "##.#######", "##########", ".#######.#", "...####..#", "..........", "..........", ".........."],
+	[Color("#B8285E"), Color("#FF4F8B"), Color("#FF9CC0")],
+	[Color("#CC8410"), Color("#FFC428"), Color("#FFE684")],
+	[Color("#2464BC"), Color("#3FA2F8"), Color("#98D4FF")],
+	[Color("#24883E"), Color("#48CC5C"), Color("#A4F09A")],
 ]
 const LANES := [
 	[Color("#C2306E"), Color("#FF5C9A"), Color("#FF9CC4")],
@@ -105,8 +97,7 @@ func _init() -> void:
 	_save("shadow.png", _sheet.bind(40, 8, 1, 1, _shadow))
 	_save("club.png", _sheet.bind(240, 176, 1, 2, _club))
 	_save("floor.png", _sheet.bind(184, 188, 2, 1, _floor))
-	_save("tiles.png", _sheet.bind(24, 24, 3, 6, _tile))
-	_save("tiles_held.png", _sheet.bind(32, 36, 6, 1, _tile_held))
+	_save("tiles.png", _sheet.bind(24, 24, 3, 4, _tile))
 	_save("tiles_fx.png", _sheet.bind(32, 32, 3, 1, _tile_fx))
 	_save("field.png", _sheet.bind(240, 176, 1, 2, _field))
 	_save("lanes.png", _sheet.bind(240, 24, 1, 1, _lanes))
@@ -908,46 +899,27 @@ func _floor(blink: int, _row: int) -> void:
 			_bulb(179, at + 8, i, blink)
 
 
-func _tile_body(x: int, y: int, s: int, tones: Array, sign: Array, sign_tone: Color, glow: Color) -> void:
-	_slab(x, y, x + s - 1, y + s - 1, tones[0])
-	_slab(x, y, x + s - 2, y + s - 3, tones[1])
-	_rect(x + 1, y, x + s - 3, y, tones[2])
-	_rect(x, y + 1, x, y + s - 4, tones[2])
-	# The pane inside, brightest in the middle.
-	_slab(x + 3, y + 3, x + s - 5, y + s - 6, glow)
-	var o := (s - 10) / 2 - 1
-	_stamp(sign, x + o + 1, y + o + 1, tones[0])
-	_stamp(sign, x + o, y + o, sign_tone)
-
-
 func _tile(col: int, row: int) -> void:
 	var t: Array = TILES[row]
-	match col:
-		0:
-			_tile_body(1, 1, 22, t, SIGNS[row], t[2].lerp(WHITE, 0.45), t[1].lerp(t[0], 0.22))
-		1:
-			_tile_body(1, 1, 22, [t[1].lerp(t[0], 0.5), t[1].lerp(t[2], 0.45), WHITE], SIGNS[row], WHITE, t[1].lerp(t[2], 0.25))
-		2:  # Its new colour comes up from the middle of the white.
-			_slab(1, 1, 22, 22, t[2])
-			_slab(1, 1, 21, 20, WHITE)
-			_slab(5, 5, 17, 17, t[2])
-			_slab(7, 7, 15, 15, t[1])
-
-
-func _tile_held(col: int, _row: int) -> void:
-	_ellipse(16.0, 31.0, 14.0, 4.5, Color(0.08, 0.02, 0.16, 0.5))
-	var t: Array = TILES[col]
-	_slab(1, 1, 30, 32, DARK)
-	_slab(2, 26, 29, 31, t[0].darkened(0.25))
-	_tile_body(2, 2, 28, [t[0], t[1].lerp(t[2], 0.35), WHITE], [], WHITE, t[1])
-	_stamp(SIGNS[col], 11, 11, t[0])
-	_stamp(SIGNS[col], 10, 10, WHITE)
+	if col == 2:  # Its new colour comes up from the middle of the white.
+		_slab(1, 1, 22, 22, t[2])
+		_slab(1, 1, 21, 20, WHITE)
+		_slab(5, 5, 17, 17, t[2])
+		_slab(7, 7, 15, 15, t[1])
+		return
+	var face: Color = t[1] if col == 0 else t[1].lerp(t[2], 0.5)
+	_slab(1, 1, 22, 22, t[0] if col == 0 else t[1])
+	_slab(1, 1, 21, 20, face)
+	_rect(2, 1, 20, 1, t[2] if col == 0 else WHITE)
+	_rect(1, 2, 1, 19, t[2] if col == 0 else WHITE)
+	# The light on its glass: one clean corner.
+	_rect(4, 4, 10, 5, t[2] if col == 0 else WHITE)
+	_rect(4, 4, 5, 10, t[2] if col == 0 else WHITE)
 
 
 func _tile_fx(col: int, _row: int) -> void:
 	if col == 2:
-		_slab(5, 5, 26, 26, Color("#160A28"))
-		_slab(6, 6, 26, 26, Color("#33205A"))
+		_slab(2, 2, 29, 29, WHITE)
 		return
 	_slab(0, 0, 31, 31, Color(1.0, 1.0, 1.0, 0.25))
 	_slab(2, 2, 29, 29, Color(1.0, 1.0, 1.0, 0.45))
@@ -1362,7 +1334,7 @@ func _menu(_col: int, row: int) -> void:
 			for i in [0, 2, 1]:
 				_blit("cats.png", Rect2i(64 * [0, 2, 4][i], 72 * [0, 4, 3][i], 64, 60), Vector2i([-8, 38, 82][i], [0, -4, 0][i]))
 			for x in range(6):
-				_blit("tiles.png", Rect2i(24 * (x % 2), 24 * (x * 5 % 6), 24, 24), Vector2i(-2 + x * 24, 41))
+				_blit("tiles.png", Rect2i(0, 24 * [0, 2, 1, 3, 0, 2][x], 24, 24), Vector2i(-2 + x * 24, 41))
 		1:
 			_blit("field.png", Rect2i(50, 48, 140, 56), Vector2i(0, 0))
 			for i in range(4):
