@@ -1,0 +1,604 @@
+class_name MergeGrand
+extends RefCounted
+
+## Grand buildings: big projects that go up in phases and then open for business. The first one is
+## the Cat Music Festival. While one is being built, the player picks how many cats work on it (up to
+## Economy.MAX_WORKERS). They come out of the bushes, each at a post of its own, and are paid from the
+## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
+## Once every phase is done the cats go home and the building earns: visitors come for the show.
+##
+## To add a grand building, give it an id in MergeBoard (texture, name, size), a price and its
+## phases' work in Economy, and an entry in BUILDINGS below.
+##
+## How far a building is lives on its sprite, as the meta "grand": {"phase", "work", "hired"} (phase
+## counts from 0; equal to the number of phases = open). It's saved with the island, see
+## SaveManager.get_grand. Like customers, the cats only work while Merge Mode is open.
+
+const WORKERS := preload("res://assets/merge/cat_workers.png")
+const RESTING := 12  # 2 frames in WORKERS: sitting down, waiting to be paid.
+const BAND := preload("res://assets/merge/cat_band.png")
+const BAND_COLUMNS := 16  # 2 frames for each part.
+const BAND_ANCHOR := Vector2(16.0, 24.0)
+# Parts of the band, in the order of cat_band.png.
+const SINGER := 0
+const GUITAR := 1
+const BASS := 2
+const DRUMS := 3
+const KEYS := 4
+const SAX := 5
+const DOUBLE_BASS := 6
+const DJ := 7
+const DANCER := -1  # On stage, but dancing (cat_fun.png).
+
+## Places are in the art's iso units (8 a tile) from the footprint centre: u, v and height.
+## "phases": what the site looks like in each, and its posts: [first column in cat_workers.png, u, v,
+## height, facing left]. "gate": where cats come in, just outside the footprint. "inside": where the
+## way from the gate splits up. "spots": where visitors go: [u, v, height, sits down]. "shows": who
+## is on stage in each: [part, u, v]. The open building's sheet has a column per show and a row per
+## blink of its lights; "front" is what stands nearer than the visitors, with the same rows.
+const BUILDINGS := {
+	MergeBoard.FESTIVAL: {
+		"phases": [
+			{"texture": preload("res://assets/merge/festival_1.png"), "posts": [
+				[4, -14.0, -8.0, 0.0, false], [4, 2.5, 8.5, 0.0, false], [2, -6.0, 7.5, 0.0, false], [0, 4.0, 30.5, 0.0, true],
+				[0, 20.0, 25.0, 0.0, true], [4, -14.0, -19.0, 0.0, false], [2, 12.0, -6.0, 0.0, false], [0, -13.0, 14.5, 11.0, false],
+			]},
+			{"texture": preload("res://assets/merge/festival_2.png"), "posts": [
+				[6, -25.0, -17.0, 38.0, false], [0, -14.0, -13.0, 9.0, false], [2, 4.0, -13.0, 9.0, false], [6, -25.0, -17.0, 20.0, false],
+				[0, -8.0, 4.0, 2.0, true], [0, -14.0, 15.0, 2.0, true], [4, -0.5, 24.5, 0.0, false], [6, 18.5, 30.0, 0.0, false],
+			]},
+		],
+		"open": preload("res://assets/merge/festival_3.png"),
+		"front": preload("res://assets/merge/festival_3_front.png"),
+		"gate": Vector2(6.0, 34.0),
+		"inside": Vector2(6.0, 23.0),
+		"spots": [
+			[-5.0, 8.0, 5.0, false], [2.0, 2.0, 5.0, false], [-13.0, 8.0, 5.0, false], [5.0, 7.0, 5.0, false],
+			[-9.0, 1.0, 5.0, false], [-1.0, 14.0, 5.0, false], [9.0, 1.0, 5.0, false], [-17.0, 2.0, 5.0, false],
+			[8.0, 13.0, 5.0, false], [-17.0, 14.0, 5.0, false], [-27.0, 4.0, 4.0, true], [-26.0, 17.0, 4.0, true],
+		],
+		"shows": [
+			{"key": "grand.show_rock", "band": [[DRUMS, -3.0, -20.0], [GUITAR, -14.0, -14.0], [BASS, 9.0, -14.0], [SINGER, -3.0, -7.0]]},
+			{"key": "grand.show_jazz", "band": [[DOUBLE_BASS, -13.0, -17.0], [KEYS, 7.0, -15.0], [DRUMS, -3.0, -20.0], [SAX, -3.0, -7.0]]},
+			{"key": "grand.show_dj", "band": [[DJ, -3.0, -16.0], [DANCER, -15.0, -14.0], [DANCER, 9.0, -14.0], [DANCER, -3.0, -7.0]]},
+		],
+		"stage_height": 12.0,
+	},
+}
+const BLINKS := 2
+
+const FADE := 0.3  # Seconds to step out of or into sight.
+const HIRE_GAP := 0.6  # Between two cats setting off for work.
+const WORK_BEAT := 0.32  # Seconds a frame.
+const REST_BEAT := 0.9
+const SHOW_BEAT := 0.34
+const DANCE_BEAT := 0.17
+const FRONT_DEPTH := 1000.0  # In front of every cat (see _sort).
+## The little board at the front corner of a site: how far the phase is, and a light for each place.
+const BAR_AT := Vector2(0.0, 72.0)
+const BAR_SIZE := Vector2(66.0, 15.0)
+
+static var _textures := {}
+
+var _board: MergeBoard
+var _cats: MergeCustomers
+var _sites := {}  # Building Sprite2D -> what belongs to it right now (see _site).
+
+
+func _init(board: MergeBoard, cats: MergeCustomers) -> void:
+	_board = board
+	_cats = cats
+
+
+static func phase_count(item_id: int) -> int:
+	return (BUILDINGS[item_id]["phases"] as Array).size()
+
+
+static func new_state() -> Dictionary:
+	return {"phase": 0, "work": 0.0, "hired": 0}
+
+
+## How much work a phase is, in seconds for one cat.
+static func work_for(item_id: int, phase: int) -> float:
+	return float(Economy.GRAND_WORK[item_id][phase])
+
+
+## The picture of a building: `stage` 0 is the open one (used for icons), 1 and up its phases.
+static func texture(item_id: int, stage: int, frame: int) -> Texture2D:
+	var info: Dictionary = BUILDINGS[item_id]
+	if stage > 0:
+		return info["phases"][stage - 1]["texture"]
+	return _cut(info["open"], (info["shows"] as Array).size(), frame)
+
+
+static func _cut(sheet: Texture2D, columns: int, frame: int) -> Texture2D:
+	var key := [sheet, frame]
+	if not _textures.has(key):
+		var at := AtlasTexture.new()
+		at.atlas = sheet
+		var size := Vector2(sheet.get_width() / float(columns), sheet.get_height() / float(BLINKS))
+		at.region = Rect2(Vector2(frame % columns, frame / columns) * size, size)
+		_textures[key] = at
+	return _textures[key]
+
+
+## Whether the saved island has a grand building that's open (it earns like a shop).
+static func any_open() -> bool:
+	var items := SaveManager.get_merge_items()
+	var states := SaveManager.get_grand()
+	return states.keys().any(func(cell: Vector2i) -> bool:
+		var id := int(items.get(cell, -1))
+		return BUILDINGS.has(id) and int(states[cell]["phase"]) >= phase_count(id)
+	)
+
+
+static func state_of(item: Sprite2D) -> Dictionary:
+	return item.get_meta("grand")
+
+
+static func is_open(item: Sprite2D) -> bool:
+	return int(state_of(item)["phase"]) >= phase_count(_id(item))
+
+
+static func _id(item: Sprite2D) -> int:
+	return int(item.get_meta("level"))
+
+
+static func _iso(at: Vector2, z: float = 0.0) -> Vector2:
+	return MergeCustomers._iso(at.x, at.y, z)
+
+
+# --- For the popup -----------------------------------------------------------------------------
+
+## Everything about the building worth telling the player.
+func info(item: Sprite2D) -> Dictionary:
+	var id := _id(item)
+	var state := state_of(item)
+	var out := {
+		"id": id, "phase": int(state["phase"]), "phases": phase_count(id), "open": is_open(item),
+		"hired": int(state["hired"]), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "",
+	}
+	if out["open"]:
+		out["show"] = BUILDINGS[id]["shows"][int(_site(item)["show"])]["key"]
+		return out
+	out["need"] = work_for(id, int(state["phase"]))
+	for c in _workers(item):
+		if _at_post(c):
+			out["working" if float(c["paid"]) > 0.0 else "resting"] += 1
+	return out
+
+
+## Sets how many cats should work here. They come and go by themselves.
+func set_workers(item: Sprite2D, count: int) -> void:
+	if is_open(item):
+		return
+	state_of(item)["hired"] = clampi(count, 0, Economy.MAX_WORKERS)
+	_save(item)
+
+
+func _save(item: Sprite2D, write: bool = true) -> void:
+	SaveManager.set_grand_state(_board.anchor_of(item), state_of(item), write)
+
+
+## Cats working here or on their way, first come first.
+func _workers(item: Sprite2D) -> Array[Dictionary]:
+	return _cats._customers.filter(func(c: Dictionary) -> bool:
+		return c.get("worker", false) and is_same(c["item"], item) and (["hop_out", "walk_in"].has(c["state"]) or (c["state"] == "grand" and c["step"] != "out"))
+	)
+
+
+static func _at_post(c: Dictionary) -> bool:
+	return c["state"] == "grand" and c["step"] == "post"
+
+
+# --- Buildings ---------------------------------------------------------------------------------
+
+func update_sites(delta: float) -> void:
+	for item in _sites.keys():
+		if not is_instance_valid(item) or (item as Node).is_queued_for_deletion():
+			if is_instance_valid(_sites[item]["bar"]):
+				(_sites[item]["bar"] as Node).queue_free()
+			_sites.erase(item)
+	for item in _board.get_item_sprites():
+		if not BUILDINGS.has(_id(item)):
+			continue
+		if is_open(item):
+			_update_open(item, _site(item), delta)
+		else:
+			_update_building(item, _site(item), delta)
+		_sort(item)
+
+
+## What a building has besides its picture. "bar" is there while it's being built, "front" and "band"
+## once it's open.
+func _site(item: Sprite2D) -> Dictionary:
+	if not _sites.has(item):
+		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "front": null, "band": [], "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1}
+		if is_open(item):
+			_open_up(item, _sites[item])
+		else:
+			_add_bar(item, _sites[item])
+	return _sites[item]
+
+
+func _update_building(item: Sprite2D, site: Dictionary, delta: float) -> void:
+	var state := state_of(item)
+	var workers := _workers(item)
+	var hired := int(state["hired"])
+	site["hire"] = maxf(float(site["hire"]) - delta, 0.0)
+	if workers.size() < hired and float(site["hire"]) <= 0.0 and item.z_index == 0:
+		_send_worker(item)
+		site["hire"] = HIRE_GAP
+	while workers.size() > hired:
+		_dismiss(workers.pop_back())
+
+	_pay_wages(item, site, workers)
+	for c in workers:
+		var paid := float(c["paid"])
+		if _at_post(c) and paid > 0.0:
+			state["work"] = float(state["work"]) + minf(delta, paid)
+			c["paid"] = paid - delta
+	if float(state["work"]) >= work_for(_id(item), int(state["phase"])):
+		_finish_phase(item, site)
+	else:
+		_refresh_bar(item, site, workers)
+
+
+## Pays every cat at its post whose time is up, as many as there's cash for. The rest wait.
+func _pay_wages(item: Sprite2D, site: Dictionary, workers: Array[Dictionary]) -> void:
+	var due := workers.filter(func(c: Dictionary) -> bool: return _at_post(c) and float(c["paid"]) <= 0.0)
+	if due.is_empty():
+		return
+	var count := mini(due.size(), SaveManager.get_cash() / Economy.WORKER_WAGE)
+	if count > 0:
+		_save(item, false)  # Written along with the cash.
+		SaveManager.spend_cash(count * Economy.WORKER_WAGE)
+		for i in range(count):
+			due[i]["paid"] = Economy.WAGE_TIME
+		_board.report_wages(item, count * Economy.WORKER_WAGE)
+	var broke := count < due.size()
+	if broke and not site["broke"]:
+		_board.grand_broke.emit(_id(item))
+	site["broke"] = broke
+
+
+func _finish_phase(item: Sprite2D, site: Dictionary) -> void:
+	var state := state_of(item)
+	state["phase"] = int(state["phase"]) + 1
+	state["work"] = 0.0
+	var workers := _workers(item)
+	if is_open(item):
+		state["hired"] = 0
+		for c in workers:
+			_dismiss(c)
+		(site["bar"] as Node).queue_free()
+		site["bar"] = null
+		_open_up(item, site)
+	else:
+		# On to the posts of the next phase.
+		for c in workers:
+			if c["state"] == "grand" and c["step"] != "enter":
+				_take_post(c, c["sprite"])
+	_board.refresh_item(item)
+	_save(item)
+	_board.report_phase(item, int(state["phase"]))
+
+
+## Draws the building's children from the back to the front.
+static func _sort(item: Sprite2D) -> void:
+	for i in range(1, item.get_child_count()):
+		var child := item.get_child(i)
+		var depth := float(child.get_meta("depth", 0.0))
+		var to := i
+		while to > 0 and float(item.get_child(to - 1).get_meta("depth", 0.0)) > depth:
+			to -= 1
+		if to < i:
+			item.move_child(child, to)
+
+
+func set_simplified(on: bool) -> void:
+	for site in _sites.values():
+		for part in site["band"]:
+			(part["sprite"] as Sprite2D).visible = not on
+		if site["front"] != null:
+			(site["front"] as Sprite2D).visible = not on
+
+
+# --- The board in front of a site --------------------------------------------------------------
+
+func _add_bar(item: Sprite2D, site: Dictionary) -> void:
+	var bar := Node2D.new()
+	bar.position = item.position + BAR_AT
+	bar.draw.connect(_draw_bar.bind(bar, site))
+	_board.add_child(bar)  # Over every item, but under the menus.
+	site["bar"] = bar
+
+
+func _refresh_bar(item: Sprite2D, site: Dictionary, workers: Array[Dictionary]) -> void:
+	(site["bar"] as Node2D).position = item.position + BAR_AT
+	var state := state_of(item)
+	var done := float(state["work"]) / work_for(_id(item), int(state["phase"]))
+	var working := workers.filter(func(c: Dictionary) -> bool: return _at_post(c) and float(c["paid"]) > 0.0).size()
+	var resting := workers.filter(_at_post).size() - working
+	var look := [roundi(done * (BAR_SIZE.x - 6.0)), working, resting, int(state["hired"])]
+	if look != site["look"]:
+		site["look"] = look
+		(site["bar"] as Node2D).queue_redraw()
+
+
+func _draw_bar(bar: Node2D, site: Dictionary) -> void:
+	if (site["look"] as Array).is_empty():
+		return
+	var at := -BAR_SIZE * 0.5
+	bar.draw_rect(Rect2(at + Vector2(1.0, 0.0), BAR_SIZE - Vector2(2.0, 0.0)), Color("#3A2A3E"))
+	bar.draw_rect(Rect2(at + Vector2(0.0, 1.0), BAR_SIZE - Vector2(0.0, 2.0)), Color("#3A2A3E"))
+	bar.draw_rect(Rect2(at + Vector2(3.0, 3.0), Vector2(BAR_SIZE.x - 6.0, 4.0)), Color("#6B5670"))
+	bar.draw_rect(Rect2(at + Vector2(3.0, 3.0), Vector2(float(site["look"][0]), 4.0)), Color("#FFC93C"))
+	# Green: working. Red: waiting for cash. Pale: on its way.
+	for i in range(Economy.MAX_WORKERS):
+		var col := Color("#6B5670")
+		if i < int(site["look"][1]):
+			col = Color("#6FD65A")
+		elif i < int(site["look"][1]) + int(site["look"][2]):
+			col = Color("#FF6B5E")
+		elif i < int(site["look"][3]):
+			col = Color("#E8DCC8")
+		bar.draw_rect(Rect2(at + Vector2(4.0 + float(i) * 7.5, 9.0), Vector2(5.0, 3.0)), col)
+
+
+# --- Open for business -------------------------------------------------------------------------
+
+func _open_up(item: Sprite2D, site: Dictionary) -> void:
+	var info: Dictionary = BUILDINGS[_id(item)]
+	var front := Sprite2D.new()
+	front.texture = _cut(info["front"], 1, 0)
+	front.centered = false
+	front.offset = -MergeBoard.item_anchor(front.texture)
+	front.set_meta("depth", FRONT_DEPTH)
+	front.visible = not _board.is_simplify_mode()
+	item.add_child(front)
+	site["front"] = front
+	_start_show(item, site, randi() % (info["shows"] as Array).size())
+
+
+func _start_show(item: Sprite2D, site: Dictionary, show: int) -> void:
+	var info: Dictionary = BUILDINGS[_id(item)]
+	for part in site["band"]:
+		(part["sprite"] as Node).queue_free()
+	site["band"] = []
+	site["show"] = show
+	site["t"] = 0.0
+	site["beat"] = -1
+	var cats := range(MergeCustomers.VARIANTS)
+	cats.shuffle()  # Another line-up every time.
+	for member in info["shows"][show]["band"]:
+		var dances := int(member[0]) == DANCER
+		var s := Sprite2D.new()
+		s.texture = MergeCustomers.FUN if dances else BAND
+		s.hframes = MergeCustomers.COLUMNS if dances else BAND_COLUMNS
+		s.vframes = MergeCustomers.VARIANTS
+		s.centered = false
+		s.offset = -(MergeCustomers.FRAME_ANCHOR if dances else BAND_ANCHOR)
+		s.flip_h = true  # Towards the audience.
+		s.position = _iso(Vector2(member[1], member[2]), float(info["stage_height"]))
+		s.set_meta("depth", float(member[1]) + float(member[2]))
+		s.visible = not _board.is_simplify_mode()
+		s.modulate.a = 0.0
+		item.add_child(s)
+		s.create_tween().tween_property(s, "modulate:a", 1.0, 0.4)
+		(site["band"] as Array).append({"sprite": s, "part": int(member[0]), "cat": cats.pop_back()})
+
+
+func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
+	var info: Dictionary = BUILDINGS[_id(item)]
+	var shows := (info["shows"] as Array).size()
+	site["t"] = float(site["t"]) + delta
+	if float(site["t"]) >= Economy.SHOW_TIME:
+		_start_show(item, site, (int(site["show"]) + 1 + randi() % (shows - 1)) % shows)
+	var beat := int(float(site["t"]) / SHOW_BEAT)
+	if beat != int(site["beat"]):
+		site["beat"] = beat
+		_board.set_item_frame(item, int(site["show"]) + shows * (beat % BLINKS))
+		(site["front"] as Sprite2D).texture = _cut(info["front"], 1, beat % BLINKS)
+		for part in site["band"]:
+			var s: Sprite2D = part["sprite"]
+			if int(part["part"]) == DANCER:
+				s.frame = int(part["cat"]) * MergeCustomers.COLUMNS + MergeCustomers.DANCE + (beat + int(part["cat"])) % 4
+			else:
+				s.frame = int(part["cat"]) * BAND_COLUMNS + int(part["part"]) * 2 + (beat + int(part["part"])) % 2
+	# It draws a crowd of its own, on top of the shops' customers.
+	site["crowd"] = float(site["crowd"]) - delta * (1.0 + _board.cat_tree_bonus(_board.anchor_of(item)))
+	if float(site["crowd"]) <= 0.0:
+		site["crowd"] = Economy.FESTIVAL_VISITOR_EVERY * randf_range(0.8, 1.2)
+		if item.z_index == 0:
+			_send_visitor(item)
+
+
+# --- Cats --------------------------------------------------------------------------------------
+
+func _send_worker(item: Sprite2D) -> void:
+	for post in range(Economy.MAX_WORKERS):
+		if not _cats._is_taken(item, post):
+			var c := _cats.send_cat(item, post)
+			c["worker"] = true
+			c["paid"] = 0.0
+			return
+
+
+## Sends a cat from a bush to see the show. Returns false if there's no bush or no room.
+func _send_visitor(item: Sprite2D) -> bool:
+	if _cats._bushes().is_empty():
+		return false
+	var free := range((BUILDINGS[_id(item)]["spots"] as Array).size()).filter(func(i: int) -> bool: return not _cats._is_taken(item, i))
+	if free.is_empty():
+		return false
+	_cats.send_cat(item, free.pick_random())
+	return true
+
+
+func _dismiss(c: Dictionary) -> void:
+	if c["state"] == "grand" and c["step"] != "enter":
+		_step_to(c, "out")
+	elif c["state"] == "hop_out":
+		c["worker_gone"] = true  # Lands first, then turns round.
+		c["worker"] = false
+	else:
+		_cats._leave(c, (c["sprite"] as Sprite2D).position)
+
+
+static func _step_to(c: Dictionary, step: String) -> void:
+	c["step"] = step
+	c["t"] = 0.0
+
+
+## Where a cat goes in and out, seen from the building's centre: the gate, or if there's no land in
+## front of it, the spot along the edges nearest to the cat's home.
+func entrance(c: Dictionary) -> Vector2:
+	var item: Sprite2D = c["item"]
+	if c.has("entry") and (c["entry_for"] as Vector2).is_equal_approx(item.position):
+		return c["entry"]
+	var gate := _iso(BUILDINGS[_id(item)]["gate"])
+	c["entry"] = gate
+	c["entry_for"] = item.position
+	c["by_gate"] = true
+	if _can_stand(_board.local_to_cell(item.position + gate)):
+		return gate
+	var anchor := _board.anchor_of(item)
+	var d := MergeBoard.item_dims(_id(item))
+	var home: Vector2 = c["home"]
+	var best := INF
+	for i in range(d.x + d.y):
+		var along := Vector2i(i, 0) if i < d.x else Vector2i(0, i - d.x)
+		var across := Vector2i(0, d.y) if i < d.x else Vector2i(d.x, 0)
+		var back := Vector2i(0, -1) if i < d.x else Vector2i(-1, 0)
+		for cell in [anchor + along + across, anchor + along + back]:
+			var at := _board.cell_to_local(cell)
+			if _can_stand(cell) and at.distance_to(home) < best:
+				best = at.distance_to(home)
+				c["entry"] = at - item.position
+				c["by_gate"] = false
+	return c["entry"]
+
+
+func _can_stand(cell: Vector2i) -> bool:
+	return _board.has_cell(cell) and not _board.is_water(cell)
+
+
+## A cat has walked up to the entrance: from here on this script moves it.
+func arrive(c: Dictionary, s: Sprite2D) -> void:
+	c["state"] = "grand"
+	c["idle"] = randi()
+	c["speed"] = 1.0
+	_step_to(c, "enter")
+	if c.get("worker", false) or not c["by_gate"]:
+		return
+	_go_in(c, s)  # Straight through the gate.
+	s.modulate.a = 1.0
+
+
+## The cat becomes part of the building, so it moves (and disappears) along with it.
+func _go_in(c: Dictionary, s: Sprite2D) -> void:
+	var item: Sprite2D = c["item"]
+	s.get_parent().remove_child(s)
+	item.add_child(s)
+	if c.get("worker", false):
+		_take_post(c, s)
+		return
+	var info: Dictionary = BUILDINGS[_id(item)]
+	var spot: Array = info["spots"][int(c["seat"])]
+	s.position = _iso(info["gate"])
+	c["speed"] = _board.serve_speed(_board.anchor_of(item))
+	c["way"] = [_iso(info["inside"]), _iso(Vector2(spot[0], spot[1]), spot[2])]
+	_step_to(c, "walk")
+
+
+func _take_post(c: Dictionary, s: Sprite2D) -> void:
+	var item: Sprite2D = c["item"]
+	var post := _post(c)
+	s.position = _iso(Vector2(post[1], post[2]), post[3])
+	s.set_meta("depth", float(post[1]) + float(post[2]) + float(post[3]) * 0.01)
+	s.offset = -MergeCustomers.FRAME_ANCHOR
+	s.texture = WORKERS
+	s.flip_h = post[4]
+	s.modulate.a = 0.0
+	_step_to(c, "in")
+	_show_work(c, s)
+
+
+func _post(c: Dictionary) -> Array:
+	var item: Sprite2D = c["item"]
+	return BUILDINGS[_id(item)]["phases"][int(state_of(item)["phase"])]["posts"][int(c["seat"])]
+
+
+func _show_work(c: Dictionary, s: Sprite2D) -> void:
+	var t := float(c["t"])
+	var row := int(c["variant"]) * MergeCustomers.COLUMNS
+	if float(c["paid"]) > 0.0:
+		s.frame = row + int(_post(c)[0]) + (int(t / WORK_BEAT) + int(c["idle"])) % 2
+	else:
+		s.frame = row + RESTING + (int(t / REST_BEAT) + int(c["idle"])) % 2
+
+
+func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
+	if not _cats._item_ok(c):
+		_cats._leave(c, s.position)
+		s.modulate.a = 1.0
+		return
+	var item: Sprite2D = c["item"]
+	var t := float(c["t"])
+	match String(c["step"]):
+		"enter":
+			s.modulate.a = 1.0 - minf(t / FADE, 1.0)
+			if t >= FADE:
+				_go_in(c, s)
+		"in":
+			s.modulate.a = minf(t / FADE, 1.0)
+			_show_work(c, s)
+			if t >= FADE:
+				_step_to(c, "post")
+		"post":
+			_show_work(c, s)
+		"walk", "back":
+			s.modulate.a = minf(s.modulate.a + delta / FADE, 1.0)
+			var way: Array = c["way"]
+			var there := _cats._walk(s, way[0], delta, t)
+			s.set_meta("depth", s.position.y + 5.0)
+			if there:
+				way.pop_front()
+				if way.is_empty():
+					_step_to(c, "dance" if c["step"] == "walk" else "out")
+		"dance":
+			_show_dance(c, s, t)
+			if t * float(c["speed"]) >= Economy.FESTIVAL_VISIT_TIME:
+				_cats._pay(item, MergeCustomers.pay_for(_id(item)), item.position + s.position - Vector2(0.0, 18.0))
+				var info: Dictionary = BUILDINGS[_id(item)]
+				c["way"] = [_iso(info["inside"]), _iso(info["gate"])]
+				s.texture = MergeCustomers.SHEET
+				_step_to(c, "back")
+		"out":
+			entrance(c)
+			var fades: bool = c.get("worker", false) or not c["by_gate"]
+			s.modulate.a = 1.0 - minf(t / FADE, 1.0) if fades else 1.0
+			if t >= FADE or not fades:
+				_cats._leave(c, item.position + entrance(c))
+				s.create_tween().tween_property(s, "modulate:a", 1.0, FADE)
+				if not c.get("worker", false):
+					_cats._maybe_rest(c)
+
+
+func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
+	var spot: Array = BUILDINGS[_id(c["item"])]["spots"][int(c["seat"])]
+	var idle := int(c["idle"]) % 100
+	var row := int(c["variant"]) * MergeCustomers.COLUMNS
+	s.offset = -MergeCustomers.FRAME_ANCHOR
+	if spot[3]:
+		# On a blanket: watching, wagging along, smiling now and then.
+		s.flip_h = false
+		s.texture = MergeCustomers.ACTIONS
+		var poses: Array = MergeCustomers.IDLE_POSES[(idle + int(t / 2.0)) % MergeCustomers.IDLE_POSES.size()]
+		var step := int(fmod(t, 2.0) / MergeCustomers.IDLE_STEP)
+		s.frame = row + (int(poses[step]) if step < poses.size() else MergeCustomers.SMILE)
+		return
+	s.texture = MergeCustomers.FUN
+	s.flip_h = (int(t / 2.4) + idle) % 2 == 1
+	s.frame = row + MergeCustomers.DANCE + (int(t / DANCE_BEAT) + idle) % 4

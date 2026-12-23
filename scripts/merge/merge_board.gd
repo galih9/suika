@@ -20,6 +20,12 @@ signal merged(new_level: int, screen_pos: Vector2)
 signal merge_blocked(screen_pos: Vector2)
 ## A Juice Stand customer paid (see MergeCustomers); screen_pos is where to show the cash.
 signal customer_paid(amount: int, screen_pos: Vector2)
+## The cats working on a grand building got their wages.
+signal wages_paid(amount: int, screen_pos: Vector2)
+## A phase of a grand building is finished (phases_done counts from 1).
+signal grand_phase_done(item_id: int, phases_done: int, screen_pos: Vector2)
+## There is no cash left to pay every cat working on a grand building.
+signal grand_broke(item_id: int)
 ## That customer paid double thanks to a Lucky Cat.
 signal customer_lucky(screen_pos: Vector2)
 ## The player tapped (pressed and released without dragging) an item at anchor `cell`.
@@ -144,6 +150,7 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/decor_columns.png"),
 	preload("res://assets/merge/pier.png"),
 	preload("res://assets/merge/boat_shop.png"),
+	preload("res://assets/merge/festival_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -176,7 +183,9 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Then decorations made to go with each land look, three for each (they can stand on any land).
 ## Last, two for the water: the Pier, a deck other items stand on, and the Boat Shop (2x2), which has
 ## its back half on dry ground and its front half in the water (see MergeBoats).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86]]
+## And the grand buildings, built in phases by cats the player pays (see MergeGrand): the Cat Music
+## Festival (8x8).
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -223,6 +232,7 @@ const LAND_DECOR := 61
 const PORTAL := 82  # 2x1
 const PIER := 85  # Not in _items: piers have a layer (and a save) of their own, under the items.
 const BOAT_SHOP := 86  # 2x2
+const FESTIVAL := 87  # 8x8, a grand building (see MergeGrand)
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2}
@@ -242,16 +252,19 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS,
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
+## A grand building fills the screen, so dragging it looks around like empty ground does. It only
+## lifts after being held still this long (msec).
+const GRAND_HOLD := 350
 const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
 
 ## Merge-target glow shown while dragging (gold light on every box the dragged one can merge with).
@@ -289,6 +302,7 @@ var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) presse
 ## TAP_SLOP, so a plain tap (say, to play at a Juice Stand) doesn't lift it at all.
 var _press_cell := Vector2i(-1048576, -1048576)
 var _press_local := Vector2.ZERO
+var _press_time := 0  # When it was pressed (msec).
 var _ground_layer: Node2D  # Flat items (paths), under everything on the items layer.
 var _pier_layer: Node2D  # Piers, under the paths.
 var _tex_images := {}  # Texture -> Image, for pixel-exact picking.
@@ -300,6 +314,7 @@ const AREA_SHOW_TIME := 2.5
 const WALK_COST_PATH := 1.0
 const WALK_COST_GRASS := 3.0
 const WALK_COST_ITEM := 8.0
+const WALK_COST_GRAND := 40.0  # Round a grand building, not through it.
 const WALK_COST_WATER := 60.0  # Far round rather than through, but never stuck.
 var _walk_grid: AStarGrid2D
 var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
@@ -826,6 +841,7 @@ static func _simple_style(item_id: int) -> Dictionary:
 		84: return {"fill": Color("#9499AE"), "border": Color("#474953"), "glyph": "bamboo"}
 		85: return {"fill": Color("#D3A067"), "border": Color("#7F5230")}
 		86: return {"fill": Color("#3E9BE0"), "border": Color("#1F4F80"), "glyph": "boat"}
+		87: return {"fill": Color("#7A4FC0"), "border": Color("#38215F"), "glyph": "note"}
 	if is_potion(item_id):
 		var col := LAND_COLORS[potion_land(item_id)]
 		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}
@@ -938,9 +954,12 @@ static func simple_item_texture(item_id: int) -> Texture2D:
 
 ## The image for an item. Decorations take the frame for their connections (see AUTOTILE_ITEMS);
 ## mask 0 is the lone piece, used for icons. For bushes `mask` is the look (0..BUSH_LOOKS - 1).
-## For a Boat Shop it's the side its water is on (see boat_side), a column each. `frame` picks the
+## For a Boat Shop it's the side its water is on (see boat_side), a column each. For a grand building
+## it's 0 once it's open, or the phase it's in (from 1). `frame` picks the
 ## frame of a moving item (see ITEM_FRAMES).
 static func item_texture(item_id: int, mask: int = 0, frame: int = 0) -> Texture2D:
+	if is_grand(item_id):
+		return MergeGrand.texture(item_id, mask, frame)
 	var sheet := ITEM_TEXTURES[clamp_item(item_id)]
 	var bush := is_bush(item_id)
 	var joins := AUTOTILE_ITEMS.has(item_id)
@@ -1009,6 +1028,10 @@ static func is_cafe(item_id: int) -> bool:
 
 static func is_boat_shop(item_id: int) -> bool:
 	return item_id == BOAT_SHOP
+
+
+static func is_grand(item_id: int) -> bool:
+	return MergeGrand.BUILDINGS.has(item_id)
 
 
 static func is_support(item_id: int) -> bool:
@@ -1152,6 +1175,36 @@ func _supports_of(support_id: int, anchor: Vector2i) -> int:
 	return int(supports_for(anchor).get(support_id, 0))
 
 
+# --- Grand buildings ----------------------------------------------------------------------------
+
+func _is_grand_at(anchor: Vector2i) -> bool:
+	return _items.has(anchor) and is_grand(int(_items[anchor].get_meta("level")))
+
+
+## How the grand building at `anchor` is doing (see MergeGrand.info), or {} if there's none.
+func grand_info(anchor: Vector2i) -> Dictionary:
+	return _customers.get_grand().info(_items[anchor]) if _is_grand_at(anchor) else {}
+
+
+## Sets how many cats work on the grand building at `anchor`.
+func set_workers(anchor: Vector2i, count: int) -> void:
+	if _is_grand_at(anchor):
+		_customers.get_grand().set_workers(_items[anchor], count)
+
+
+## Shows an item's picture again after something about it changed.
+func refresh_item(item: Sprite2D) -> void:
+	_apply_item_visual(item, _anchor_of(item))
+
+
+func report_wages(item: Sprite2D, amount: int) -> void:
+	wages_paid.emit(amount, get_global_transform_with_canvas() * (item.position + MergeGrand.BAR_AT))
+
+
+func report_phase(item: Sprite2D, phases_done: int) -> void:
+	grand_phase_done.emit(int(item.get_meta("level")), phases_done, get_global_transform_with_canvas() * item.position)
+
+
 # --- Tip Jars ----------------------------------------------------------------------------------
 
 func tips_in(anchor: Vector2i) -> int:
@@ -1283,7 +1336,7 @@ func _get_walk_grid() -> AStarGrid2D:
 				_walk_grid.set_point_weight_scale(c, WALK_COST_WATER)
 			elif _occ.has(c):
 				var id := int(_items[_occ[c]].get_meta("level"))
-				_walk_grid.set_point_weight_scale(c, WALK_COST_PATH if id == PATH else WALK_COST_ITEM)
+				_walk_grid.set_point_weight_scale(c, WALK_COST_PATH if id == PATH else WALK_COST_GRAND if is_grand(id) else WALK_COST_ITEM)
 			else:
 				_walk_grid.set_point_weight_scale(c, WALK_COST_GRASS)
 	return _walk_grid
@@ -1659,6 +1712,7 @@ func _save_board() -> void:
 	var out := {}
 	var looks := {}
 	var tips := {}
+	var grand := {}
 	for cell in _items.keys():
 		var id := int(_items[cell].get_meta("level"))
 		out[cell] = id
@@ -1666,7 +1720,9 @@ func _save_board() -> void:
 			looks[cell] = int(_items[cell].get_meta("look", 0))
 		elif id == TIP_JAR and tips_in(cell) > 0:
 			tips[cell] = tips_in(cell)
-	SaveManager.set_merge_items(out, false, looks, tips)
+		elif is_grand(id):
+			grand[cell] = MergeGrand.state_of(_items[cell])
+	SaveManager.set_merge_items(out, false, looks, tips, grand)
 	_refresh_autotiles()
 
 
@@ -1789,6 +1845,8 @@ func _apply_item_visual(item: Sprite2D, cell: Vector2i = NO_CELL) -> void:
 		var mask := autotile_mask(cell, id) if AUTOTILE_ITEMS.has(id) and cell != NO_CELL else 0
 		if id == BOAT_SHOP:
 			mask = maxi(boat_side(cell, is_water), 0)
+		elif is_grand(id) and item.has_meta("grand") and not MergeGrand.is_open(item):
+			mask = int(MergeGrand.state_of(item)["phase"]) + 1
 		item.set_meta("mask", mask)
 		item.texture = item_texture(id, mask, int(item.get_meta("frame", 0)))
 	item.offset = -item_anchor(item.texture)
@@ -1810,6 +1868,8 @@ func _make_item(level: int, cell: Vector2i, look: int = -1) -> Sprite2D:
 		var tips := int(SaveManager.get_tip_jars().get(cell, 0))
 		item.set_meta("tips", tips)
 		item.set_meta("frame", tip_frame(tips))
+	if is_grand(level):
+		item.set_meta("grand", SaveManager.get_grand().get(cell, MergeGrand.new_state()))
 	_apply_item_visual(item, cell)
 	(_ground_layer if GROUND_ITEMS.has(level) else _items_layer).add_child(item)
 	_items[cell] = item
@@ -2307,6 +2367,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						_press_cell = cell
 						_press_local = p
+						_press_time = Time.get_ticks_msec()
 				elif _piers.has(cell):
 					_press_cell = cell
 					_press_local = p
@@ -2328,7 +2389,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _drag_item == null and (_items.has(_press_cell) or _piers.has(_press_cell)):
 		# Only now, once the finger has really moved, does the item lift and follow it.
-		if (event as InputEventMouse).position.distance_to(_press_screen) > TAP_SLOP:
+		if (event as InputEventMouse).position.distance_to(_press_screen) > TAP_SLOP and _is_grand_at(_press_cell) and Time.get_ticks_msec() - _press_time < GRAND_HOLD:
+			_press_cell = NO_CELL
+			_panning = true
+			_pan_last = (event as InputEventMouse).position
+		elif (event as InputEventMouse).position.distance_to(_press_screen) > TAP_SLOP:
 			_try_pick(_press_local)
 			_press_cell = NO_CELL
 			if _drag_item != null:

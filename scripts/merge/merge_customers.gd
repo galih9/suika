@@ -246,11 +246,13 @@ var _carry := 0.0  # Fractions of cash from juice bonuses, paid once they add up
 var _tips := 0.0  # The same for coins that go in a Tip Jar.
 var _simplified := false
 var _boats: MergeBoats
+var _grand: MergeGrand
 
 
 func setup(board: MergeBoard) -> void:
 	_board = board
 	_boats = MergeBoats.new(board, self)
+	_grand = MergeGrand.new(board, self)
 
 
 ## Hides or shows customer sprites (and bush rustles) while keeping income running.
@@ -263,6 +265,7 @@ func set_simplified(on: bool) -> void:
 		if is_instance_valid(c.get("front")):
 			(c["front"] as Sprite2D).visible = not _simplified
 	_boats.set_simplified(on)
+	_grand.set_simplified(on)
 
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
@@ -275,6 +278,8 @@ static func pay_for(item_id: int) -> int:
 		return Economy.BAKERY_PAY
 	if MergeBoard.is_cafe(item_id):
 		return Economy.CAFE_PAY
+	if MergeBoard.is_grand(item_id):
+		return int(Economy.GRAND_PAY[item_id])
 	if MergeBoard.is_fruit_shop(item_id):
 		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
@@ -293,6 +298,8 @@ static func seats_for(item_id: int) -> Array:
 		return BAKERY_SEATS
 	if MergeBoard.is_cafe(item_id):
 		return CAFE_SEATS
+	if MergeBoard.is_grand(item_id):
+		return MergeGrand.BUILDINGS[item_id]["spots"]
 	if MergeBoard.is_fruit_shop(item_id):
 		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
 	if not MergeBoard.is_juice_stand(item_id):
@@ -334,10 +341,15 @@ func step(delta: float) -> void:
 	for c in _customers.duplicate():
 		_update(c, delta)
 	_boats.update_boats(delta)
+	_grand.update_sites(delta)
 
 
 func get_boats() -> MergeBoats:
 	return _boats
+
+
+func get_grand() -> MergeGrand:
+	return _grand
 
 
 ## Cats at this Boat Shop or on their way to it (at most one per seat of its boat).
@@ -347,13 +359,15 @@ func boat_guests(shop: Sprite2D) -> int:
 
 ## Sends one customer from a bush to a free seat. Returns false if there's no bush or no seat.
 func try_spawn() -> bool:
-	if _customers.size() >= MAX_CUSTOMERS:
+	if _customers.filter(func(c: Dictionary) -> bool: return not c.get("grand", false)).size() >= MAX_CUSTOMERS:
 		return false
 	var bushes := _bushes()
 	if bushes.is_empty():
 		return false
 	var spots: Array = []
 	for item in _board.get_item_sprites():
+		if MergeBoard.is_grand(int(item.get_meta("level"))):
+			continue  # They call their own cats.
 		var seats := seats_for(int(item.get_meta("level")))
 		for i in range(seats.size()):
 			if not _is_taken(item, i):
@@ -371,8 +385,14 @@ func try_spawn() -> bool:
 		if roll <= 0.0:
 			spot = s
 			break
-	var item: Sprite2D = spot[0]
-	var bush := _nearest(bushes, item.position)
+	send_cat(spot[0], spot[1])
+	return true
+
+
+## Makes a cat jump out of the bush nearest to `item` and head for this seat (or post) there. Without
+## a bush it turns up at the entrance; only grand buildings ask for that.
+func send_cat(item: Sprite2D, seat: int) -> Dictionary:
+	var bushes := _bushes()
 	var sprite := Sprite2D.new()
 	sprite.texture = SHEET
 	sprite.hframes = COLUMNS
@@ -381,20 +401,26 @@ func try_spawn() -> bool:
 	sprite.offset = -FRAME_ANCHOR
 	var variant := randi() % VARIANTS
 	sprite.frame = variant * COLUMNS + STAND
+	sprite.visible = not _simplified
+	_board.get_items_layer().add_child(sprite)
+	var c := {"sprite": sprite, "item": item, "seat": seat, "variant": variant, "t": 0.0, "grand": MergeBoard.is_grand(int(item.get_meta("level")))}
+	_customers.append(c)
+	if bushes.is_empty():
+		c["state"] = "walk_in"
+		c["home"] = item.position
+		c["home"] = item.position + _grand.entrance(c)
+		sprite.position = c["home"]
+		return c
+	var bush := _nearest(bushes, item.position)
 	# Starts just behind the bush (hidden by its leaves), then jumps out over the front.
 	var from := bush.position - Vector2(0.0, 1.0)
 	var to := bush.position + Vector2(randf_range(-8.0, 8.0), HOP_LAND)
 	sprite.position = from
 	sprite.scale = Vector2(0.5, 0.5)
 	sprite.flip_h = to.x < from.x
-	sprite.visible = not _simplified
-	_board.get_items_layer().add_child(sprite)
-	_customers.append({
-		"sprite": sprite, "item": item, "seat": spot[1], "variant": variant,
-		"state": "hop_out", "t": 0.0, "home": bush.position, "from": from, "to": to,
-	})
+	c.merge({"state": "hop_out", "home": bush.position, "from": from, "to": to})
 	_rustle(bush)
-	return true
+	return c
 
 
 ## Customers come this much faster overall: the average toilet bonus over the Juice Stands.
@@ -413,7 +439,7 @@ func _cat_tree_boost() -> float:
 	var sum := 0.0
 	var n := 0
 	for item in _board.get_item_sprites():
-		if MergeBoard.is_shop(int(item.get_meta("level"))):
+		if MergeBoard.is_shop(int(item.get_meta("level"))) and not MergeBoard.is_grand(int(item.get_meta("level"))):
 			sum += 1.0 + _board.cat_tree_bonus(_board.anchor_of(item))
 			n += 1
 	return sum / float(n) if n > 0 else 1.0
@@ -550,7 +576,7 @@ func resting_count() -> int:
 
 func _is_taken(item: Sprite2D, seat: int) -> bool:
 	for c in _customers:
-		if c["item"] == item and int(c["seat"]) == seat and ["hop_out", "walk_in", "drink", "inside"].has(c["state"]):
+		if c["item"] == item and int(c["seat"]) == seat and (["hop_out", "walk_in", "drink", "inside"].has(c["state"]) or (c["state"] == "grand" and not ["back", "out"].has(c["step"]))):
 			return true
 	return false
 
@@ -599,10 +625,14 @@ func _update(c: Dictionary, delta: float) -> void:
 					_rustle(bush)
 				s.queue_free()
 		"walk_in":
-			if not _item_ok(c):
+			if not _item_ok(c) or c.get("worker_gone", false):
 				_leave(c, s.position)
 				return
 			var item: Sprite2D = c["item"]
+			if c["grand"]:
+				if _follow(c, s, item.position + _grand.entrance(c), delta):
+					_grand.arrive(c, s)
+				return
 			var target := item.position + seat_ground(_seat(c))
 			if _follow(c, s, target, delta):
 				if float(_seat(c)[2]) < 0.0:
@@ -654,6 +684,8 @@ func _update(c: Dictionary, delta: float) -> void:
 					_settle_rest(c, s)
 		"boat":
 			_boats.update_cat(c, s, delta)
+		"grand":
+			_grand.update_cat(c, s, delta)
 		"rest":
 			var t := float(c["t"])
 			if not _rest_ok(c) or t >= float(c.get("rest_time", REST_TIME)):

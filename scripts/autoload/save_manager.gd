@@ -66,6 +66,7 @@ const KEY_MERGE_ITEMS := "items"
 const KEY_BUSH_LOOKS := "bush_looks"
 const KEY_TIP_JARS := "tip_jars"
 const KEY_PIERS := "piers"
+const KEY_GRAND := "grand"
 const KEY_MERGE_STARTED := "started"
 ## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
 const KEY_MERGE_PLOTS := "plots"
@@ -109,6 +110,7 @@ var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
 var _tip_jars := {}  # Vector2i -> coins waiting in the Tip Jar there
+var _grand := {}  # Vector2i anchor -> {"phase", "work", "hired"} of each grand building (see MergeGrand)
 var _piers := {}  # Vector2i -> 1 for each water tile with a Pier on it (items can stand on them)
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
@@ -162,6 +164,7 @@ func _load() -> void:
 		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
 		_tip_jars = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_TIP_JARS, PackedInt32Array()))
 		_piers = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_PIERS, PackedInt32Array()))
+		_grand = _unpack_grand(_config.get_value(SECTION_MERGE, KEY_GRAND, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_land_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_LAND_LOOKS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
@@ -205,6 +208,7 @@ func _load() -> void:
 		_bush_looks = {}
 		_tip_jars = {}
 		_piers = {}
+		_grand = {}
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
 		_land_looks = {}
@@ -259,6 +263,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
 	_config.set_value(SECTION_MERGE, KEY_TIP_JARS, _pack_merge_items(_tip_jars))
 	_config.set_value(SECTION_MERGE, KEY_PIERS, _pack_merge_items(_piers))
+	_config.set_value(SECTION_MERGE, KEY_GRAND, _pack_grand(_grand))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(_land_looks))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
@@ -321,6 +326,7 @@ func reset_progress() -> void:
 	_bush_looks = {}
 	_tip_jars = {}
 	_piers = {}
+	_grand = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
@@ -731,9 +737,22 @@ func set_tip_jar(cell: Vector2i, coins: int) -> void:
 	_save()
 
 
-## `bush_looks` and `tip_jars` replace the saved ones; without them, those of bushes and jars that
-## stay put are kept.
-func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null, tip_jars: Variant = null) -> void:
+## How far each grand building is: Vector2i anchor -> {"phase", "work", "hired"} (see MergeGrand). One
+## without an entry has only just been put down.
+func get_grand() -> Dictionary:
+	return _grand.duplicate(true)
+
+
+## With `write` off it's only written along with the next save.
+func set_grand_state(anchor: Vector2i, state: Dictionary, write: bool = true) -> void:
+	_grand[anchor] = state.duplicate()
+	if write:
+		_save()
+
+
+## `bush_looks`, `tip_jars` and `grand` replace the saved ones; without them, those of bushes, jars and
+## grand buildings that stay put are kept.
+func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null, tip_jars: Variant = null, grand: Variant = null) -> void:
 	if bush_looks is Dictionary:
 		_bush_looks = (bush_looks as Dictionary).duplicate()
 	else:
@@ -746,6 +765,12 @@ func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant
 		for cell in _tip_jars.keys():
 			if items.get(cell, -1) != _merge_items.get(cell, -1):
 				_tip_jars.erase(cell)
+	if grand is Dictionary:
+		_grand = (grand as Dictionary).duplicate(true)
+	else:
+		for cell in _grand.keys():
+			if items.get(cell, -1) != _merge_items.get(cell, -1):
+				_grand.erase(cell)
 	_merge_items = items.duplicate()
 	_merge_started = true
 	_save()
@@ -772,6 +797,7 @@ func clear_merge_island() -> void:
 	_bush_looks = {}
 	_tip_jars = {}
 	_piers = {}
+	_grand = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
@@ -779,6 +805,25 @@ func clear_merge_island() -> void:
 	_save()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
+
+
+## Five numbers for each grand building: its anchor, phase, work done and cats hired.
+static func _unpack_grand(raw_value: Variant) -> Dictionary:
+	var out := {}
+	if not (raw_value is PackedInt32Array or raw_value is Array):
+		return out
+	var flat: Array = Array(raw_value)
+	for i in range(0, flat.size() - 4, 5):
+		out[Vector2i(int(flat[i]), int(flat[i + 1]))] = {"phase": maxi(int(flat[i + 2]), 0), "work": maxf(float(flat[i + 3]), 0.0), "hired": clampi(int(flat[i + 4]), 0, Economy.MAX_WORKERS)}
+	return out
+
+
+static func _pack_grand(states: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for cell in states.keys():
+		var st: Dictionary = states[cell]
+		out.append_array(PackedInt32Array([cell.x, cell.y, int(st["phase"]), int(st["work"]), int(st["hired"])]))
+	return out
 
 
 static func _unpack_merge_items(raw_value: Variant) -> Dictionary:

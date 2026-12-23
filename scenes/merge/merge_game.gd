@@ -45,6 +45,7 @@ var _cash_chip: CashChip
 var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
+var _grand_modal: GrandModal
 var _settings_modal: SettingsModal
 var _language_modal: LanguageModal
 var _skin_modal: SkinModal
@@ -64,6 +65,9 @@ func _ready() -> void:
 	_board.merge_blocked.connect(_on_merge_blocked)
 	_board.customer_paid.connect(_on_customer_paid)
 	_board.customer_lucky.connect(_on_customer_lucky)
+	_board.wages_paid.connect(_on_wages_paid)
+	_board.grand_phase_done.connect(_on_grand_phase_done)
+	_board.grand_broke.connect(_on_grand_broke)
 	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
@@ -75,6 +79,9 @@ func _ready() -> void:
 	_forest_modal.pay_pressed.connect(_on_forest_pay)
 	_forest_modal.challenge_pressed.connect(_on_forest_challenge)
 	add_child(_forest_modal)
+	_grand_modal = GrandModal.new()
+	_grand_modal.setup(_board)
+	add_child(_grand_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -466,6 +473,8 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	burst.count = 14
 	burst.position = _board.get_global_transform_with_canvas() * (_board.footprint_center(at, item_id) - Vector2(0.0, 10.0))
 	_fx_layer.add_child(burst)
+	if MergeBoard.is_grand(item_id):
+		_grand_modal.open(at)  # Straight on to hiring cats.
 	return true
 
 
@@ -508,7 +517,8 @@ func place_from_stash(item_id: int) -> bool:
 	if not MergeBoard.add_box_to_save(item_id):
 		AudioManager.play_pop(0.6)
 		var needs_water := item_id == MergeBoard.PIER or item_id == MergeBoard.BOAT_SHOP
-		_toasts.show_toast(Loc.t(MergeBoard.ground_hint(item_id) if needs_water else "merge.no_room"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
+		var why := MergeBoard.ground_hint(item_id) if needs_water else "grand.no_room" if MergeBoard.is_grand(item_id) else "merge.no_room"
+		_toasts.show_toast(Loc.t(why), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
 		return false
 	SaveManager.take_from_stash(item_id)
 	AudioManager.play_unlock()
@@ -518,6 +528,8 @@ func place_from_stash(item_id: int) -> bool:
 	burst.count = 14
 	burst.position = _board.get_global_transform_with_canvas() * (_board.footprint_center(cell, item_id) - Vector2(0.0, 10.0))
 	_fx_layer.add_child(burst)
+	if MergeBoard.is_grand(item_id):
+		_grand_modal.open(cell)
 	return true
 
 
@@ -536,8 +548,36 @@ func _announce_missions() -> void:
 		AudioManager.play_toast(true)
 
 
+## The cats building something got paid: a small red "-cash" at the site.
+func _on_wages_paid(amount: int, screen_pos: Vector2) -> void:
+	_float_text("-%d" % amount, UITheme.DANGER_RED.lightened(0.25), screen_pos)
+
+
+func _on_grand_phase_done(item_id: int, phases_done: int, screen_pos: Vector2) -> void:
+	var opened := phases_done >= MergeGrand.phase_count(item_id)
+	for i in range(3):
+		var burst := PixelBurst.new()
+		burst.color = [UITheme.GOLD, UITheme.PINK, UITheme.BLUE][i]
+		burst.count = 24 if opened else 12
+		burst.position = screen_pos + Vector2(float(i - 1) * 90.0, -40.0 * float(i % 2))
+		_fx_layer.add_child(burst)
+	var item := Loc.t(MergeBoard.item_name_key(item_id))
+	var title := Loc.t("grand.opened", [item]) if opened else Loc.t("grand.phase_done", [phases_done])
+	_toasts.show_toast(title, Loc.t("grand.pays", [MergeCustomers.pay_for(item_id)]) if opened else item, PixelIcons.get_icon("star"), UITheme.GOLD, 2.6, true)
+	AudioManager.play_unlock()
+
+
+func _on_grand_broke(item_id: int) -> void:
+	_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.no_cash"), PixelIcons.get_icon("coin"), UITheme.ORANGE, 2.4)
+
+
 func _show_cash_pop(amount: int, screen_pos: Vector2, pop_pitch: float = 1.5) -> void:
-	var lbl := UITheme.make_label("+%d" % amount, 26, UITheme.GOLD, true, 8, UITheme.OUTLINE_DARK)
+	_float_text("+%d" % amount, UITheme.GOLD, screen_pos)
+	AudioManager.play_pop(pop_pitch)
+
+
+func _float_text(text: String, color: Color, screen_pos: Vector2) -> void:
+	var lbl := UITheme.make_label(text, 26, color, true, 8, UITheme.OUTLINE_DARK)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx_layer.add_child(lbl)
 	lbl.size = lbl.get_combined_minimum_size()
@@ -546,7 +586,6 @@ func _show_cash_pop(amount: int, screen_pos: Vector2, pop_pitch: float = 1.5) ->
 	tw.tween_property(lbl, "position:y", lbl.position.y - 46.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.35).set_delay(0.6)
 	tw.chain().tween_callback(lbl.queue_free)
-	AudioManager.play_pop(pop_pitch)
 
 
 ## Two items matched but the bigger result has no free 2x2 space around the target.
@@ -575,6 +614,12 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_juice_modal.open(item_id, _board.beauty_of(cell))
 	elif item_id == MergeBoard.FOREST:
 		_forest_modal.open(cell)
+	elif MergeBoard.is_grand(item_id):
+		var info := _board.grand_info(cell)
+		if info["open"]:
+			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.now_playing", [Loc.t(info["show"])]) + "\n" + Loc.t("grand.pays", [MergeCustomers.pay_for(item_id)]) + "\n" + Loc.t("grand.move_hint"), PixelIcons.get_icon("music"), UITheme.GOLD, 2.6)
+		else:
+			_grand_modal.open(cell)
 	elif MergeBoard.is_bush(item_id):
 		var level_line := Loc.t("store.level", [MergeBoard.tier_of(item_id) + 1])
 		if not MergeBoard.is_max_tier(item_id):
@@ -904,6 +949,7 @@ func _on_language_changed(_code: String) -> void:
 	_store_modal.refresh_language()
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
+	_grand_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

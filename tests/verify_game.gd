@@ -88,6 +88,7 @@ func _run_all() -> void:
 	await _test_boat_dash()
 	await _test_quick_play()
 	await _test_pier_and_boat_shop()
+	await _test_grand_building()
 	await _test_simplify_mode()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
@@ -3470,7 +3471,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 87, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier and a Boat Shop")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 88, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop and the Cat Music Festival")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4703,6 +4704,151 @@ func _test_pier_and_boat_shop() -> void:
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_piers(prev_piers)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	await get_tree().process_frame
+
+
+## Grand buildings: phases built by paid cats, then the Cat Music Festival earning.
+func _test_grand_building() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var id := MergeBoard.FESTIVAL
+	_assert(MergeBoard.is_grand(id) and MergeBoard.footprint(Vector2i.ZERO, id).size() == 64 and MergeBoard.is_max_tier(id), "The Cat Music Festival must be a single-tier 8x8 grand building")
+	_assert(Economy.STORE_ITEMS.has(id) and Economy.store_tab_of(id) == 0 and Economy.item_price(id) > 0, "The Store must sell the Cat Music Festival with the production items")
+	for grand_id in MergeGrand.BUILDINGS.keys():
+		var info: Dictionary = MergeGrand.BUILDINGS[grand_id]
+		_assert((Economy.GRAND_WORK[grand_id] as Array).size() == (info["phases"] as Array).size() and Economy.GRAND_PAY.has(grand_id), "Grand building %d must have work for each phase, and a pay" % grand_id)
+		for phase in info["phases"]:
+			_assert((phase["posts"] as Array).size() == Economy.MAX_WORKERS, "Every phase must have a post for each worker")
+		for stage in range(MergeGrand.phase_count(grand_id) + 1):
+			_assert(MergeBoard.item_texture(grand_id, stage).get_width() == MergeBoard.item_size(grand_id) * 32, "Grand building pictures must be as wide as the footprint")
+
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i])
+	SaveManager.set_merge_items({Vector2i(1, 9): MergeBoard.BUSH}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var at := Vector2i.ZERO
+	SaveManager.add_to_stash(id)
+	var center: Vector2 = board.get_global_transform_with_canvas() * board.footprint_center(at, id)
+	board.begin_stash_drag(id, center)
+	_assert(scene.drop_stash_item(id, center) and scene._grand_modal.is_open(), "Putting a grand building down must offer to hire cats")
+	var run := func(seconds: float) -> void:
+		for i in range(int(seconds / 0.05)):
+			cats.step(0.05)
+	run.call(5.0)
+	_assert(board.grand_info(at)["phase"] == 0 and board.grand_info(at)["working"] == 0 and cats.count() <= 1, "Nobody must work before being hired")
+
+	var bar: Node2D = cats.get_grand()._sites[board._items[at]]["bar"]
+	_assert(bar.get_parent() == board and bar.z_index == 0, "The progress board must stay under the menus")
+	# Hired without cash: they come, sit down and wait. With cash they start; one coin short, one waits.
+	for i in range(10):
+		scene._grand_modal._change_workers(1)
+	_assert(board.grand_info(at)["hired"] == 8, "At most 8 cats may work at a time")
+	var waited := 0
+	while waited < 90 and board.grand_info(at)["resting"] < 8:
+		run.call(1.0)
+		waited += 1
+	_assert(board.grand_info(at)["resting"] == 8 and board.grand_info(at)["work"] == 0.0, "Without cash all 8 cats must wait at the site without working")
+	SaveManager.add_cash(7 * Economy.WORKER_WAGE + 1)
+	run.call(0.1)
+	_assert(board.grand_info(at)["working"] == 7 and board.grand_info(at)["resting"] == 1 and SaveManager.get_cash() == 1, "Only as many cats as can be paid may work")
+	run.call(Economy.WAGE_TIME + 1.0)
+	_assert(is_equal_approx(board.grand_info(at)["work"], 7.0 * Economy.WAGE_TIME) and board.grand_info(at)["working"] == 0, "Work must stop when the paid time is up (got %f)" % board.grand_info(at)["work"])
+
+	# More cats, more work, for the same wage per cat.
+	SaveManager.add_cash(10000)
+	var speeds: Array[float] = []
+	for n in [8, 2]:
+		board.set_workers(at, n)
+		run.call(2.0)
+		var before := float(board.grand_info(at)["work"])
+		run.call(20.0)
+		speeds.append((float(board.grand_info(at)["work"]) - before) / 20.0)
+	_assert(absf(speeds[0] - 8.0) < 0.1 and absf(speeds[1] - 2.0) < 0.1, "Each cat must add its share of work (got %s)" % str(speeds))
+
+	# Progress is saved, and goes along when the site is moved.
+	board.set_workers(at, 8)
+	SaveManager._load()
+	var saved: Dictionary = SaveManager.get_grand().get(at, {})
+	_assert(saved.get("hired", -1) == 8 and float(saved.get("work", 0.0)) > 100.0, "A site's progress must be saved")
+	var to := Vector2i(8, 0)
+	var site: Sprite2D = board._items[at]
+	board._drag_item = site
+	board._drag_from = at
+	board._drop(board.footprint_center(to, id))
+	_assert(SaveManager.get_grand().has(to) and not SaveManager.get_grand().has(at) and float(SaveManager.get_grand()[to]["work"]) > 100.0, "Progress must move with the site")
+	await get_tree().create_timer(0.2).timeout
+	at = to
+
+	# Through the phases until it opens.
+	var phases := []
+	board.grand_phase_done.connect(func(_id: int, done: int, _p: Vector2) -> void: phases.append(done))
+	for phase in range(2):
+		board._items[at].get_meta("grand")["work"] = MergeGrand.work_for(id, phase) - 20.0
+		run.call(25.0)
+	_assert(phases == [1, 2] and board.grand_info(at)["open"], "Both phases must finish and open the building (got %s)" % str(phases))
+	_assert(SaveManager.get_grand()[at]["phase"] == 2 and MergeGrand.any_open(), "An open building must be saved as open")
+	run.call(60.0)
+	_assert(cats._customers.all(func(c: Dictionary) -> bool: return not c.get("worker", false)), "The workers must go home once it's open")
+
+	# Open: no more wages, visitors pay, and the show changes.
+	var pays := []
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: pays.append(amount))
+	var cash := SaveManager.get_cash()
+	var shows := {}
+	for i in range(120):
+		run.call(1.0)
+		shows[board.grand_info(at)["show"]] = true
+	_assert(pays.size() >= 10 and pays.all(func(p: int) -> bool: return p == Economy.GRAND_PAY[id]), "Visitors must pay at the festival (%d did)" % pays.size())
+	_assert(SaveManager.get_cash() == cash + pays.size() * int(Economy.GRAND_PAY[id]), "An open building must only earn")
+	_assert(shows.size() >= 2, "The show must change")
+	var open_site: Sprite2D = board._items[at]
+	var last := -1000.0
+	for child in open_site.get_children():
+		_assert(float(child.get_meta("depth", 0.0)) >= last, "Cats at the festival must be drawn back to front")
+		last = float(child.get_meta("depth", 0.0))
+	await get_tree().process_frame  # The bands of earlier shows are gone now.
+	board.set_simplify_mode(true)
+	run.call(1.0)
+	_assert(open_site.get_children().all(func(n: Node) -> bool: return not (n as CanvasItem).visible), "Simplify Mode must hide the show")
+	board.set_simplify_mode(false)
+
+	# Sweeping over it looks around; it only lifts when held first.
+	board.set_view_base(Vector2(360, 640), 1.0)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = board.get_global_transform_with_canvas() * board.footprint_center(at, id)
+	var drag := InputEventMouseMotion.new()
+	drag.position = press.position + Vector2(40, 0)
+	board._unhandled_input(press)
+	board._unhandled_input(drag)
+	_assert(board._panning and board._drag_item == null, "A quick drag on a grand building must pan the view")
+	board._panning = false
+	board._unhandled_input(press)
+	board._press_time -= MergeBoard.GRAND_HOLD
+	board._unhandled_input(drag)
+	_assert(board._drag_item == open_site, "Held first, a grand building must lift")
+	board._cancel_drag()
+
+	# Gone: its visitors go with it, and so does its progress.
+	SaveManager.set_merge_items({Vector2i(1, 9): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	run.call(1.0)
+	_assert(SaveManager.get_grand().is_empty() and cats.get_grand()._sites.is_empty(), "A removed building must leave nothing behind")
+
+	scene.queue_free()
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
 	await get_tree().process_frame
 
 

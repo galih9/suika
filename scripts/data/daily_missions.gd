@@ -89,7 +89,7 @@ static func generate(day: String) -> Array:
 	var items: Array = SaveManager.get_merge_items().values()
 	if items.has(MergeBoard.FOREST):
 		kinds.append(CLEAR_FOREST)
-	var has_venue := false
+	var has_venue := MergeGrand.any_open()
 	for id in items:
 		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)) or MergeBoard.is_grill(int(id)) or MergeBoard.is_fruit_shop(int(id)) or MergeBoard.is_orchard(int(id)) or MergeBoard.is_bakery(int(id)) or MergeBoard.is_cafe(int(id)):
 			has_venue = true
