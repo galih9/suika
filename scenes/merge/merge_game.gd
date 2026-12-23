@@ -49,6 +49,9 @@ var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
 var _grand_modal: GrandModal
 var _festival_modal: FestivalModal
+var _purgatory_modal: PurgatoryModal
+var _purgatory_at := MergeBoard.NO_CELL  # Where the Purgatory Potion was let go of.
+var _stash_page := 0
 var _settings_modal: SettingsModal
 var _language_modal: LanguageModal
 var _skin_modal: SkinModal
@@ -74,6 +77,7 @@ func _ready() -> void:
 	_board.customer_lucky.connect(_on_customer_lucky)
 	_board.ruby_dropped.connect(_on_ruby_dropped)
 	_board.forest_burnt.connect(_on_forest_burnt)
+	_board.item_vanished.connect(_on_item_vanished)
 	_board.wages_paid.connect(_on_wages_paid)
 	_board.grand_phase_done.connect(_on_grand_phase_done)
 	_board.grand_broke.connect(_on_grand_broke)
@@ -94,6 +98,10 @@ func _ready() -> void:
 	_festival_modal = FestivalModal.new()
 	_festival_modal.play_pressed.connect(launch_minigame)
 	add_child(_festival_modal)
+	_purgatory_modal = PurgatoryModal.new()
+	_purgatory_modal.confirmed.connect(_on_purgatory_confirmed)
+	_purgatory_modal.closed.connect(func() -> void: _board.mark_doomed(MergeBoard.NO_CELL))
+	add_child(_purgatory_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -427,7 +435,12 @@ func _refresh_stash() -> void:
 			order.append(id)
 			counts[id] = 0
 		counts[id] += 1
-	for id in order.slice(0, STASH_MAX_KINDS):
+	# More kinds than fit: a button at the end turns to the next page.
+	var paged := order.size() > STASH_MAX_KINDS
+	var per_page := STASH_MAX_KINDS - 1 if paged else STASH_MAX_KINDS
+	var pages := maxi(ceili(float(order.size()) / float(per_page)), 1)
+	_stash_page = mini(_stash_page, pages - 1)
+	for id in order.slice(_stash_page * per_page, (_stash_page + 1) * per_page):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(80, 80)
 		btn.focus_mode = Control.FOCUS_NONE
@@ -460,8 +473,24 @@ func _refresh_stash() -> void:
 			btn.add_child(badge)
 		_stash_row.add_child(btn)
 		_stash_buttons[id] = btn
+	if paged:
+		_stash_row.add_child(_make_stash_page_button(pages))
 	_stash_bar.visible = not order.is_empty()
 	_position_stash_bar.call_deferred()
+
+
+func _make_stash_page_button(pages: int) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(80, 80)
+	btn.focus_mode = Control.FOCUS_NONE
+	UITheme.style_blue_button(btn, 18, 22)
+	btn.text = "%d/%d" % [_stash_page + 1, pages]
+	btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_stash_page = (_stash_page + 1) % pages
+		_refresh_stash()
+	)
+	return btn
 
 
 func _position_stash_bar() -> void:
@@ -507,6 +536,8 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 		return _pour_potion(item_id, screen_pos, over_bar)
 	if item_id == MergeBoard.FIRE_POTION:
 		return _burn_land(screen_pos, over_bar)
+	if MergeBoard.is_land_spell(item_id):
+		return _cast_on_land(item_id, screen_pos, over_bar)
 	if MergeBoard.is_sky_potion(item_id):
 		_board.end_stash_drag()
 		return not over_bar and _use_sky_potion(item_id, screen_pos)
@@ -527,8 +558,14 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	burst.position = _board.get_global_transform_with_canvas() * (_board.footprint_center(at, item_id) - Vector2(0.0, 10.0))
 	_fx_layer.add_child(burst)
 	if MergeBoard.is_grand(item_id):
-		_grand_modal.open(at)  # Straight on to hiring cats.
+		_hire_for(at)
 	return true
+
+
+## A grand building was put down: straight on to hiring cats, unless it's one that was finished already.
+func _hire_for(at: Vector2i) -> void:
+	if not _board.grand_info(at).get("open", true):
+		_grand_modal.open(at)
 
 
 ## Lets go of a potion: the land under it gets its look and the potion is used up. Returns false (and
@@ -566,6 +603,58 @@ func _burn_land(screen_pos: Vector2, over_bar: bool) -> bool:
 	_toasts.show_toast(Loc.t("forest.burnt"), "", MergeBoard.item_texture(MergeBoard.FIRE_POTION), UITheme.ORANGE, 1.8, true)
 	_announce_missions()
 	return true
+
+
+## Lets go of the Teleportation Potion, which works at once, or of the Purgatory Potion, which asks first.
+## Returns true if it was used up.
+func _cast_on_land(item_id: int, screen_pos: Vector2, over_bar: bool) -> bool:
+	var at := _board.end_spell_drag(screen_pos)
+	if over_bar:
+		return false
+	var plot := MergeBoard.plot_of(at)
+	var problem := _board.spell_problem(item_id, plot)
+	if not problem.is_empty():
+		_refuse_potion(item_id, problem)
+		return false
+	if item_id == MergeBoard.PURGATORY_POTION:
+		_purgatory_at = at
+		_board.mark_doomed(plot)
+		_purgatory_modal.open(MergeBoard.land_contents(plot))
+		return false
+	SaveManager.take_from_stash(item_id)
+	_board.teleport_land(at)
+	AudioManager.play_whoosh()
+	_toasts.show_toast(Loc.t("teleport.done"), "", MergeBoard.item_texture(item_id), UITheme.BLUE, 2.0, true)
+	return true
+
+
+func _on_purgatory_confirmed() -> void:
+	var potion := MergeBoard.PURGATORY_POTION
+	if not _board.spell_problem(potion, MergeBoard.plot_of(_purgatory_at)).is_empty() or not SaveManager.take_from_stash(potion):
+		return
+	var rubies := _board.purge_land(_purgatory_at)
+	AudioManager.play_nuclear_explode()
+	_toasts.show_toast(Loc.t("purgatory.done"), Loc.t("purgatory.rubies", [rubies]), MergeBoard.item_texture(potion), UITheme.RUBY, 2.4, true)
+	# Every way to earn cash starts with a building, so nobody is left without one they can't pay for.
+	if not _has_income():
+		SaveManager.add_to_stash(MergeBoard.JUICE_STAND)
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(MergeBoard.JUICE_STAND)), Loc.t("purgatory.gift"), MergeBoard.item_texture(MergeBoard.JUICE_STAND), UITheme.GOLD, 3.0, true)
+	_announce_missions()
+
+
+## Whether the player has a mini-game to play, or the cash for a first Juice Table.
+func _has_income() -> bool:
+	if SaveManager.get_cash() >= Economy.JUICE_TABLE_PRICE:
+		return true
+	return QuickPlayModal.GAMES.any(func(g: Dictionary) -> bool: return QuickPlayModal.is_unlocked(int(g["mode"])))
+
+
+func _on_item_vanished(screen_pos: Vector2, destroyed: bool) -> void:
+	var burst := PixelBurst.new()
+	burst.color = UITheme.DANGER_RED if destroyed else UITheme.BLUE.lightened(0.4)
+	burst.count = 8
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
 
 
 func _on_forest_burnt(screen_pos: Vector2) -> void:
@@ -646,7 +735,7 @@ func get_stash_button(item_id: int) -> Button:
 func place_from_stash(item_id: int) -> bool:
 	if not SaveManager.get_stash().has(item_id):
 		return false
-	if MergeBoard.is_potion(item_id) or item_id == MergeBoard.FIRE_POTION:  # Which land is the player's choice.
+	if MergeBoard.is_potion(item_id) or MergeBoard.is_land_spell(item_id):  # Which land is the player's choice.
 		_refuse_potion(item_id, "land.drag_hint")
 		return false
 	if MergeBoard.is_sky_potion(item_id):  # There is only one sky, so a tap is enough.
@@ -666,7 +755,7 @@ func place_from_stash(item_id: int) -> bool:
 	burst.position = _board.get_global_transform_with_canvas() * (_board.footprint_center(cell, item_id) - Vector2(0.0, 10.0))
 	_fx_layer.add_child(burst)
 	if MergeBoard.is_grand(item_id):
-		_grand_modal.open(cell)
+		_hire_for(cell)
 	return true
 
 
@@ -1135,6 +1224,7 @@ func _on_language_changed(_code: String) -> void:
 	_forest_modal.refresh_language()
 	_grand_modal.refresh_language()
 	_festival_modal.refresh_language()
+	_purgatory_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

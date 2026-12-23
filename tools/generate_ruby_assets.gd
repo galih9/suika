@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Generates the Merge island's rubies (3 levels) and the Fire Hazard Potion.
+## Generates the Merge island's rubies (3 levels) and the potions of the Ruby Shop.
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_ruby_assets.gd
 ## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
@@ -46,7 +46,9 @@ func _init() -> void:
 			_only = arg.substr(7).split(",", false)
 	for level in RUBIES:
 		_save(_ruby(RUBIES[level]), "ruby_%d.png" % level)
-	_save(_fire_potion(), "potion_fire.png")
+	_save(_sign_potion(FIRE_LIQUID, NO_FIRE, SIGN), "potion_fire.png")
+	_save(_sign_potion(TELEPORT_LIQUID, SWIRL, SWIRL_COLORS), "potion_teleport.png")
+	_save(_sign_potion(PURGATORY_LIQUID, SKULL, SKULL_COLORS), "potion_purgatory.png")
 	print("Ruby assets written to ", DIR)
 	quit()
 
@@ -204,7 +206,7 @@ static func _tone(f: Dictionary, frame: int) -> int:
 
 # --- Potion ------------------------------------------------------------------------------------
 
-const LIQUID := [Color("#FFB52E"), Color("#FFE08A"), Color("#DB7F14"), Color("#6A2E08")]
+const FIRE_LIQUID := [Color("#FFB52E"), Color("#FFE08A"), Color("#DB7F14"), Color("#6A2E08")]
 const SIGN := {"R": Color("#E0202E"), "D": Color("#A8101F"), "W": Color("#FFFDF6"), "O": Color("#FFA51F"), "Y": Color("#FFE24A"), "F": Color("#F2690A")}
 ## A flame on a white plate, in the red ring of a "no fire" sign with its bar across.
 const NO_FIRE := [
@@ -226,10 +228,52 @@ const NO_FIRE := [
 ]
 
 
+const TELEPORT_LIQUID := [Color("#38B6EE"), Color("#9BE8FF"), Color("#2783C9"), Color("#173A73")]
+const SWIRL_COLORS := {"P": Color("#3B2A8C"), "V": Color("#7A5BE0"), "W": Color("#F2FDFF"), "C": Color("#8DF0FF")}
+## A portal: a spiral of light.
+const SWIRL := [
+	".....PPPPP.....",
+	"...PPWWWWWPP...",
+	"..PWWWVVVWWWP..",
+	".PWWVVVVVVVWWP.",
+	".PWVVVCCCVVVWP.",
+	"PWWVVCCWCCVVVWP",
+	"PWVVCCVVWCCVVWP",
+	"PWVVCWVVVWCVVVP",
+	"PWVVCWVWWWCVVVP",
+	"PWWVVCWWWCVVVVP",
+	".PWVVVCCCVVVVP.",
+	".PWWVVVVVVVVWP.",
+	"..PWWWVVVVWWP..",
+	"...PPWWWWWPP...",
+	".....PPPPP.....",
+]
+const PURGATORY_LIQUID := [Color("#A3142F"), Color("#FF6A3D"), Color("#6E0A24"), Color("#2A0612")]
+const SKULL_COLORS := {"K": Color("#2A0612"), "W": Color("#FFF3E2"), "S": Color("#D9B9A6"), "R": Color("#FF4A2E"), "H": Color("#FFB02E")}
+## A horned skull with burning eyes.
+const SKULL := [
+	"HH...........HH",
+	"HHH.KKKKKKK.HHH",
+	".HHKWWWWWWWKHH.",
+	"..KWWWWWWWWSK..",
+	".KWWWWWWWWWWSK.",
+	".KWKKKWWWKKKSK.",
+	".KWKRRKWKRRKSK.",
+	".KWKKRKWKRKKSK.",
+	".KWWKKWWWKKWSK.",
+	"..KWWWWKWWWSK..",
+	"...KWWKKKWSK...",
+	"...KWWWWWWSK...",
+	"...KWKWKWKSK...",
+	"...KSKSKSKSK...",
+	"....KKKKKKK....",
+]
+
+
 ## The other potions' flask, only wider, so the sign on it can be read.
-func _fire_potion() -> Image:
+func _sign_potion(liquid: Array, picture: Array, colors: Dictionary) -> Image:
 	var img := Image.create(32, 40, false, Image.FORMAT_RGBA8)
-	var glass := LIQUID[1].lerp(Color("#EAF6FF"), 0.7)
+	var glass: Color = liquid[1].lerp(Color("#EAF6FF"), 0.7)
 	var r := 12.0
 	var cy := 24.0
 	var half := func(y: int) -> int:
@@ -240,15 +284,15 @@ func _fire_potion() -> Image:
 		var h: int = half.call(y)
 		for x in range(16 - h, 16 + h):
 			var edge: bool = x == 16 - h or x == 15 + h or mini(half.call(y - 1), half.call(y + 1)) <= maxi(15 - x, x - 16)
-			var c: Color = LIQUID[0]
+			var c: Color = liquid[0]
 			if edge:
-				c = LIQUID[3]
+				c = liquid[3]
 			elif y < 15:
 				c = glass
 			elif y == 15:
-				c = LIQUID[1]
+				c = liquid[1]
 			elif x > 15 + h - 4 or y > 33:
-				c = LIQUID[2]
+				c = liquid[2]
 			_put(img, x, y, c)
 	_stamp(img, [
 		"..KKKKKK..",
@@ -258,6 +302,6 @@ func _fire_potion() -> Image:
 		"OOOOOOOOOO",
 		"OggggggggO",
 		"OOOOOOOOOO",
-	], Vector2i(11, 3), {"K": Color("#5A3618"), "C": Color("#D7A062"), "D": Color("#A87240"), "O": LIQUID[3], "g": glass})
-	_stamp(img, NO_FIRE, Vector2i(8, 17), SIGN)
+	], Vector2i(11, 3), {"K": Color("#5A3618"), "C": Color("#D7A062"), "D": Color("#A87240"), "O": liquid[3], "g": glass})
+	_stamp(img, picture, Vector2i(8, 17), colors)
 	return img

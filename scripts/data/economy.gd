@@ -111,7 +111,18 @@ const RUBY_PAY: Array[int] = [1, 3, 7]
 const RUBY_DROP_CHANCE := 0.03
 const RUBY_DROP_LIMIT := 5
 ## What the Ruby Shop sells, and for how many rubies.
-const RUBY_PRICES := {98: 5}  # Fire Hazard Potion
+const RUBY_PRICES := {98: 5, 99: 5, 100: 10}  # Fire Hazard, Teleportation and Purgatory Potions
+## Rubies the Purgatory Potion leaves for each building it destroys, whatever its level: with one for every
+## merge (see MergeBoard.drop_ruby), buying buildings to destroy them never beats merging them. A grand
+## building costs far more, so it leaves more.
+const PURGATORY_RUBIES := 1
+const PURGATORY_GRAND_RUBIES := 10
+
+
+static func purgatory_rubies(item_id: int) -> int:
+	if MergeBoard.is_grand(item_id):
+		return PURGATORY_GRAND_RUBIES
+	return PURGATORY_RUBIES if MergeBoard.is_shop(item_id) else 0
 
 
 static func ruby_pay(tier: int) -> int:
@@ -164,10 +175,10 @@ const STORE_TABS: Array[Dictionary] = [
 		{"key": "store.land_ancient", "items": [82, 83, 84]},  # Ancient Portal, Obelisk, Ruined Columns
 	]},
 	# Paid for with rubies (see RUBY_PRICES). It gets a wide button of its own under the others.
-	{"key": "store.tab_ruby", "items": [98], "rubies": true},  # Fire Hazard Potion
+	{"key": "store.tab_ruby", "items": [98, 99, 100], "rubies": true},  # Fire Hazard, Teleportation and Purgatory Potions
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 98]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 98, 99, 100]
 
 
 ## Index of the Store tab selling this item (-1 if none).

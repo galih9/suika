@@ -28,6 +28,8 @@ signal wages_paid(amount: int, screen_pos: Vector2)
 signal grand_phase_done(item_id: int, phases_done: int, screen_pos: Vector2)
 ## A forest the Fire Hazard Potion was used on bursts into flames.
 signal forest_burnt(screen_pos: Vector2)
+## Something was teleported into the stash, or destroyed by the Purgatory Potion.
+signal item_vanished(screen_pos: Vector2, destroyed: bool)
 ## There is no cash left to pay every cat working on a grand building.
 signal grand_broke(item_id: int)
 ## That customer paid double thanks to a Lucky Cat.
@@ -166,6 +168,8 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/ruby_2.png"),
 	preload("res://assets/merge/ruby_3.png"),
 	preload("res://assets/merge/potion_fire.png"),
+	preload("res://assets/merge/potion_teleport.png"),
+	preload("res://assets/merge/potion_purgatory.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -204,8 +208,9 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## bring rain, a thunderstorm, a desert storm, snow or falling leaves (see MergeWeather).
 ## And rubies (3 levels), never sold: they drop when a building levels up, or now and then by a shop
 ## that is as busy as it gets (see drop_ruby). Tap one to collect it. The Fire Hazard Potion, bought
-## with rubies, burns down every Forest on the land it is dragged to.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98]]
+## with rubies, burns down every Forest on the land it is dragged to. The Teleportation Potion puts everything else
+## there in the stash, and the Purgatory Potion destroys it all and leaves rubies.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -262,6 +267,8 @@ const SNOW_POTION := 93
 const LEAVES_POTION := 94
 const RUBY := 95  # 95, 96, 97: Ruby, Big Ruby, Royal Ruby
 const FIRE_POTION := 98
+const TELEPORT_POTION := 99
+const PURGATORY_POTION := 100
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4}
@@ -286,7 +293,7 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS,
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night", 90: "merge.potion_rain", 91: "merge.potion_storm", 92: "merge.potion_sand", 93: "merge.potion_snow", 94: "merge.potion_leaves", 95: "merge.ruby_1", 96: "merge.ruby_2", 97: "merge.ruby_3", 98: "merge.potion_fire"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night", 90: "merge.potion_rain", 91: "merge.potion_storm", 92: "merge.potion_sand", 93: "merge.potion_snow", 94: "merge.potion_leaves", 95: "merge.ruby_1", 96: "merge.ruby_2", 97: "merge.ruby_3", 98: "merge.potion_fire", 99: "merge.potion_teleport", 100: "merge.potion_purgatory"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
@@ -342,6 +349,7 @@ var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragg
 var _ext_drag: Sprite2D
 var _ext_cell := NO_CELL
 var _lands := {}  # Plot -> its Land look (spring ones left out).
+var _doomed_plot := NO_CELL  # The land the player is asked about before the Purgatory Potion is used.
 var _pour := {}  # The look spreading over a plot: {"plot", "from" (old look), "at" (cell), "t"}.
 var _water_step := 0
 var _drag_offset := Vector2.ZERO
@@ -916,6 +924,8 @@ static func _simple_style(item_id: int) -> Dictionary:
 		96: return {"fill": Color("#E8304F"), "border": Color("#6A0C28"), "glyph": "gem", "tier": "2"}
 		97: return {"fill": Color("#C81E42"), "border": Color("#5A0A22"), "glyph": "gem", "tier": "3"}
 		98: return {"fill": Color("#FFA52E"), "border": Color("#6A2E08"), "glyph": "fire"}
+		99: return {"fill": Color("#3FB9EC"), "border": Color("#1C3F78"), "glyph": "flask"}
+		100: return {"fill": Color("#8E1230"), "border": Color("#2C0614"), "glyph": "fire"}
 	if is_potion(item_id):
 		var col := LAND_COLORS[potion_land(item_id)]
 		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}
@@ -1073,6 +1083,11 @@ static func default_bush_look(cell: Vector2i) -> int:
 
 static func is_potion(item_id: int) -> bool:
 	return item_id >= POTION and item_id < POTION + LAND_COLORS.size()
+
+
+## The Ruby Shop's potions: each does something to all that's on the land it's dragged to.
+static func is_land_spell(item_id: int) -> bool:
+	return item_id == FIRE_POTION or item_id == TELEPORT_POTION or item_id == PURGATORY_POTION
 
 
 ## The Day and Night Potions and the weather potions: they change the sky, not a land.
@@ -1666,7 +1681,7 @@ static var last_added_cell := Vector2i(-1048576, -1048576)
 
 
 static func add_box_to_save(level: int) -> bool:
-	if is_potion(level) or is_sky_potion(level) or level == FIRE_POTION:  # Poured on a plot or the sky, never put on the island.
+	if is_potion(level) or is_sky_potion(level) or is_land_spell(level):  # Poured on a plot or the sky, never put on the island.
 		return false
 	ensure_island_started()
 	var items := SaveManager.get_merge_items()
@@ -1694,9 +1709,19 @@ static func add_box_to_save(level: int) -> bool:
 				SaveManager.set_piers(piers)
 			else:
 				items[c] = id
-				SaveManager.set_merge_items(items)
+				SaveManager.set_merge_items(items, true, null, null, _grand_with(c, id))
 			return true
 	return false
+
+
+## The saved grand buildings, with the one going up at `at` as far as it was when it went into the stash.
+static func _grand_with(at: Vector2i, item_id: int) -> Variant:
+	var state := SaveManager.take_stashed_grand(item_id) if is_grand(item_id) else {}
+	if state.is_empty():
+		return null
+	var grand := SaveManager.get_grand()
+	grand[at] = state
+	return grand
 
 
 ## Whether the ground at `anchor` is right for an item. `wet` tells if a cell is water without a pier.
@@ -2316,12 +2341,210 @@ func _show_burning(cell: Vector2i, delay: float) -> void:
 	tw.tween_callback(tree.queue_free)
 
 
-## Lights up the forests the Fire Hazard Potion would burn where it's held now.
-func _mark_forests(plot: Vector2i) -> void:
+## Lights up what a potion of the Ruby Shop would take away where it's held now.
+func _mark_targets(potion: int, plot: Vector2i) -> void:
+	var glow: Color = {FIRE_POTION: Color(1.5, 0.85, 0.5), TELEPORT_POTION: Color(0.75, 1.25, 1.5), PURGATORY_POTION: Color(1.6, 0.5, 0.5)}[potion]
 	for cell in _items.keys():
 		var item: Sprite2D = _items[cell]
-		if int(item.get_meta("level")) == FOREST:
-			item.modulate = Color(1.5, 0.85, 0.5) if plot_of(cell) == plot else Color.WHITE
+		var id := int(item.get_meta("level"))
+		var hit := plot != NO_CELL and touches(cell, id, plot) and (potion == PURGATORY_POTION or (id == FOREST) == (potion == FIRE_POTION))
+		item.modulate = glow if hit else Color.WHITE
+	if potion != FIRE_POTION:
+		for cell in _piers.keys():
+			(_piers[cell] as Sprite2D).modulate = glow if plot_of(cell) == plot else Color.WHITE
+
+
+# --- Teleportation and Purgatory ---------------------------------------------------------------
+# Both take everything that touches the land, also what stands partly on the one next to it: a land can't
+# be left empty otherwise.
+
+## Whether an item covers any tile of a plot.
+static func touches(anchor: Vector2i, item_id: int, plot: Vector2i) -> bool:
+	return footprint(anchor, item_id).any(func(c: Vector2i) -> bool: return plot_of(c) == plot)
+
+
+## Anchors of everything on a plot of the saved island, forests too (piers are kept apart).
+static func saved_items_on(plot: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var items := SaveManager.get_merge_items()
+	for cell in items.keys():
+		if touches(cell, int(items[cell]), plot):
+			out.append(cell)
+	return out
+
+
+## What's on a land: how many "buildings", "forests" and "others", the "rubies" it would leave in
+## purgatory, a "grand" building's id (or -1), and whether anything is "shared" with the land next to it.
+static func land_contents(plot: Vector2i) -> Dictionary:
+	var out := {"buildings": 0, "forests": 0, "others": 0, "rubies": 0, "grand": -1, "shared": false}
+	var items := SaveManager.get_merge_items()
+	for cell in saved_items_on(plot):
+		var id := int(items[cell])
+		out["forests" if id == FOREST else "buildings" if is_shop(id) or is_grand(id) else "others"] += 1
+		out["rubies"] += Economy.purgatory_rubies(id)
+		if is_grand(id):
+			out["grand"] = id
+		if footprint(cell, id).any(func(c: Vector2i) -> bool: return plot_of(c) != plot):
+			out["shared"] = true
+	for cell in SaveManager.get_piers().keys():
+		if plot_of(cell) == plot:
+			out["others"] += 1
+	return out
+
+
+## Why one of the Ruby Shop's potions can't be used on a plot (a translation key), or "" if it can.
+func spell_problem(potion: int, plot: Vector2i) -> String:
+	if potion == FIRE_POTION:
+		return burn_problem(plot)
+	if not _cell_set.has(plot * GRID_SIZE):
+		return "land.drag_hint"
+	var there := land_contents(plot)
+	if int(there["buildings"]) + int(there["others"]) > 0:
+		return ""
+	if potion == TELEPORT_POTION:
+		return "land.nothing_to_stash"
+	return "land.nothing_here" if int(there["forests"]) == 0 else ""
+
+
+## Lets go of the potion being dragged from the stash and returns the tile it landed on. Nothing happens
+## yet (see teleport_land and purge_land).
+func end_spell_drag(screen_pos: Vector2) -> Vector2i:
+	if _ext_drag == null:
+		return NO_CELL
+	move_stash_drag(screen_pos)
+	var at := _ext_cell
+	end_stash_drag()
+	return at
+
+
+## Keeps a land and all that's on it marked in red while the player is asked about it. NO_CELL stops it.
+func mark_doomed(plot: Vector2i) -> void:
+	_doomed_plot = plot
+	_mark_targets(PURGATORY_POTION, plot)
+	queue_redraw()
+
+
+## Takes everything but forests off the land around `at`, into the stash. A grand building keeps how far it
+## is, and the coins in Tip Jars are paid out.
+func teleport_land(at: Vector2i) -> void:
+	var plot := plot_of(at)
+	_save_board()  # How far a grand building is isn't written all the time.
+	var items := SaveManager.get_merge_items()
+	var piers := SaveManager.get_piers()
+	var states := SaveManager.get_grand()
+	var ids: Array[int] = []
+	var grand: Array[Dictionary] = []
+	var gone: Array[Vector2i] = []
+	for cell in saved_items_on(plot):
+		var id := int(items[cell])
+		if id == FOREST:
+			continue
+		if is_grand(id):
+			var st: Dictionary = states.get(cell, MergeGrand.new_state())
+			grand.append({"id": id, "phase": st["phase"], "work": st["work"]})
+		ids.append(id)
+		gone.append(cell)
+	_show_vanishing(gone, plot, at, false)
+	var tips := _tips_at(gone)
+	for cell in gone:
+		items.erase(cell)
+	for cell in piers.keys():
+		if plot_of(cell) == plot:
+			piers.erase(cell)
+			ids.append(PIER)
+	SaveManager.move_to_stash(ids, grand, items, piers)
+	SaveManager.add_cash(tips)
+
+
+## Destroys everything on the land around `at`, forests too, and scatters rubies over it: some for each
+## building (see Economy.purgatory_rubies). Rubies that lay there already are collected, and coins in Tip
+## Jars paid out. What doesn't fit on dry tiles goes into the wallet. Returns how many rubies the
+## buildings left.
+func purge_land(at: Vector2i) -> int:
+	var plot := plot_of(at)
+	_save_board()
+	var there := land_contents(plot)
+	var items := SaveManager.get_merge_items()
+	var piers := SaveManager.get_piers()
+	var gone := saved_items_on(plot)
+	_show_vanishing(gone, plot, at, true)
+	var tips := _tips_at(gone)
+	var wallet := 0
+	for cell in gone:
+		var id := int(items[cell])
+		if is_ruby(id):
+			wallet += Economy.ruby_pay(tier_of(id))
+		items.erase(cell)
+	for cell in piers.keys():
+		if plot_of(cell) == plot:
+			piers.erase(cell)
+	# The land is empty now, so rubies can go anywhere that's dry.
+	var spots: Array[Vector2i] = []
+	if land_of(plot) != Land.WATER:
+		spots = plot_cells(plot)
+	spots.shuffle()
+	spots.resize(mini(spots.size(), int(there["rubies"])))
+	for cell in spots:
+		items[cell] = RUBY
+	wallet += (int(there["rubies"]) - spots.size()) * Economy.ruby_pay(0)
+	SaveManager.set_piers(piers, false)
+	SaveManager.set_merge_items(items)
+	SaveManager.add_cash(tips)
+	SaveManager.add_rubies(wallet)
+	if int(there["forests"]) > 0:
+		DailyMissions.add(DailyMissions.CLEAR_FOREST, int(there["forests"]))
+	for i in range(spots.size()):
+		_rain_ruby(_items[spots[i]], 1.0 + 0.8 * float(i + 1) / float(spots.size()))
+	return int(there["rubies"])
+
+
+func _tips_at(cells: Array[Vector2i]) -> int:
+	return cells.reduce(func(sum: int, cell: Vector2i) -> int: return sum + tips_in(cell), 0)
+
+
+## Pictures of things that are about to go: beamed up, or burnt to the ground.
+func _show_vanishing(cells: Array[Vector2i], plot: Vector2i, from: Vector2i, destroyed: bool) -> void:
+	var sprites: Array[Sprite2D] = []
+	for cell in cells:
+		sprites.append(_items[cell])
+	for cell in _piers.keys():
+		if plot_of(cell) == plot:
+			sprites.append(_piers[cell])
+	for item in sprites:
+		var ghost := Sprite2D.new()
+		ghost.centered = false
+		ghost.texture = item.texture
+		ghost.offset = item.offset
+		ghost.position = item.position
+		item.get_parent().add_child(ghost)
+		var tw := ghost.create_tween()
+		tw.tween_interval(MergeSpell.delay_of(local_to_cell(item.position), from))
+		tw.tween_callback(func() -> void: item_vanished.emit(get_global_transform_with_canvas() * (ghost.position - Vector2(0.0, 14.0)), destroyed))
+		if destroyed:
+			tw.tween_property(ghost, "modulate", Color(2.4, 0.8, 0.35), 0.15)
+			tw.tween_property(ghost, "modulate", Color(0.22, 0.04, 0.09), 0.4)
+			tw.parallel().tween_property(ghost, "scale", Vector2(0.95, 0.45), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(ghost, "modulate:a", 0.0, 0.25)
+		else:
+			tw.tween_property(ghost, "modulate", Color(1.4, 2.2, 2.6), 0.12)
+			tw.tween_property(ghost, "scale", Vector2(0.05, 1.7), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(ghost, "modulate:a", 0.0, 0.25)
+		tw.tween_callback(ghost.queue_free)
+	var spell := MergeSpell.new()
+	spell.setup(self, plot_cells(plot), from, destroyed)
+
+
+## A ruby on its tile already, that only now falls into sight.
+func _rain_ruby(ruby: Sprite2D, delay: float) -> void:
+	ruby.visible = false
+	var rest := ruby.offset
+	var fall := func(t: float) -> void:
+		ruby.offset = (rest - Vector2(0.0, 60.0 * (1.0 - t))).round() if t < 1.0 else -item_anchor(ruby.texture)
+	var tw := ruby.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_callback(ruby.show)
+	tw.tween_method(fall, 0.0, 1.0, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void: ruby_dropped.emit(get_global_transform_with_canvas() * ruby.position, true))
 
 
 ## The look a tile shows right now: a potion's spreads out from where it landed, and one still being
@@ -2538,9 +2761,11 @@ func _draw() -> void:
 	if _ext_drag != null and is_potion(int(_ext_drag.get_meta("level"))):
 		if _cell_set.has(_ext_cell):
 			_draw_pour_target(plot_of(_ext_cell), preview_plot != NO_CELL)
-	elif _ext_drag != null and int(_ext_drag.get_meta("level")) == FIRE_POTION:
+	elif _ext_drag != null and is_land_spell(int(_ext_drag.get_meta("level"))):
 		if _cell_set.has(_ext_cell):
-			_draw_pour_target(plot_of(_ext_cell), burn_problem(plot_of(_ext_cell)).is_empty())
+			_draw_pour_target(plot_of(_ext_cell), spell_problem(int(_ext_drag.get_meta("level")), plot_of(_ext_cell)).is_empty())
+	elif _doomed_plot != NO_CELL:
+		_draw_pour_target(_doomed_plot, false)
 	elif _ext_drag != null and not is_sky_potion(int(_ext_drag.get_meta("level"))):
 		var eid := int(_ext_drag.get_meta("level"))
 		var ok := _fits(_ext_cell, eid, [])
@@ -2962,8 +3187,8 @@ func move_stash_drag(screen_pos: Vector2) -> void:
 	_ext_drag.position = p + (Vector2(0.0, -4.0) if _simplify_mode else Vector2(0.0, 4.0))
 	_ext_cell = _drop_anchor(p, int(_ext_drag.get_meta("level")))
 	_face_water(_ext_drag, _ext_cell, [])
-	if int(_ext_drag.get_meta("level")) == FIRE_POTION:
-		_mark_forests(plot_of(_ext_cell))
+	if is_land_spell(int(_ext_drag.get_meta("level"))):
+		_mark_targets(int(_ext_drag.get_meta("level")), plot_of(_ext_cell))
 	queue_redraw()
 
 
@@ -3000,7 +3225,7 @@ func stash_drag_fits() -> bool:
 ## Drops the stash item: puts it on the island where it is if it fits. Returns the anchor it was
 ## placed at, or NO_CELL (then it stays in the stash).
 func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
-	if _ext_drag == null or is_potion(int(_ext_drag.get_meta("level"))) or is_sky_potion(int(_ext_drag.get_meta("level"))) or int(_ext_drag.get_meta("level")) == FIRE_POTION:
+	if _ext_drag == null or is_potion(int(_ext_drag.get_meta("level"))) or is_sky_potion(int(_ext_drag.get_meta("level"))) or is_land_spell(int(_ext_drag.get_meta("level"))):
 		return NO_CELL
 	move_stash_drag(screen_pos)
 	var id := int(_ext_drag.get_meta("level"))
@@ -3017,14 +3242,14 @@ func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
 		var looks := SaveManager.get_bush_looks()
 		if is_bush(id):
 			looks[at] = look
-		SaveManager.set_merge_items(items, true, looks)
+		SaveManager.set_merge_items(items, true, looks, null, _grand_with(at, id))
 	return at
 
 
 func end_stash_drag() -> void:
 	if _ext_drag != null:
-		if int(_ext_drag.get_meta("level")) == FIRE_POTION:
-			_mark_forests(NO_CELL)
+		if is_land_spell(int(_ext_drag.get_meta("level"))):
+			_mark_targets(int(_ext_drag.get_meta("level")), NO_CELL)
 		_ext_drag.queue_free()
 	_ext_drag = null
 	_ext_cell = NO_CELL

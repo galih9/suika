@@ -88,6 +88,7 @@ const KEY_FORESTS_CLEARED := "forests_cleared"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
 const KEY_MERGE_TUTORIAL := "tutorial_done"
 const KEY_MERGE_STASH := "stash"
+const KEY_STASHED_GRAND := "stashed_grand"
 
 var _config := ConfigFile.new()
 var _high_score: int = 0
@@ -135,6 +136,9 @@ var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
 var _missions := {}
 var _stash: Array[int] = []
+## How far the grand buildings in the stash are, furthest first: {"id", "phase", "work"}. Those without an
+## entry haven't been started.
+var _stashed_grand: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -196,6 +200,10 @@ func _load() -> void:
 		if stash is Array:
 			for id in stash:
 				_stash.append(int(id))
+		_stashed_grand.clear()
+		var flat := Array(_config.get_value(SECTION_MERGE, KEY_STASHED_GRAND, PackedInt32Array()))
+		for i in range(0, flat.size() - 2, 3):
+			_stashed_grand.append({"id": int(flat[i]), "phase": maxi(int(flat[i + 1]), 0), "work": maxf(float(flat[i + 2]), 0.0)})
 		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
 		_missions = missions if missions is Dictionary else {}
 	else:
@@ -243,6 +251,7 @@ func _load() -> void:
 		_merge_tutorial_done = false
 		_missions = {}
 		_stash.clear()
+		_stashed_grand.clear()
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -302,6 +311,10 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
+	var stashed_grand := PackedInt32Array()
+	for st in _stashed_grand:
+		stashed_grand.append_array(PackedInt32Array([int(st["id"]), int(st["phase"]), int(st["work"])]))
+	_config.set_value(SECTION_MERGE, KEY_STASHED_GRAND, stashed_grand)
 	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
 	_config.save(SAVE_PATH)
 
@@ -372,6 +385,7 @@ func reset_progress() -> void:
 	_merge_tutorial_done = false
 	_missions = {}
 	_stash.clear()
+	_stashed_grand.clear()
 	_language = keep_language
 	_sfx_enabled = keep_sfx
 	_music_enabled = keep_music
@@ -943,6 +957,29 @@ func add_to_stash(item_id: int, count: int = 1) -> void:
 		_stash.append(item_id)
 	_save()
 	stash_changed.emit()
+
+
+## Moves things from the island into the stash in one go: `ids` go in, and `items` and `piers` are what
+## stays on the island. `grand` says how far the grand buildings among them are (see _stashed_grand).
+func move_to_stash(ids: Array[int], grand: Array[Dictionary], items: Dictionary, piers: Dictionary) -> void:
+	_stash.append_array(ids)
+	_stashed_grand.append_array(grand)
+	_stashed_grand.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["phase"]) * 1e6 + float(a["work"]) > float(b["phase"]) * 1e6 + float(b["work"])
+	)
+	_piers = piers.duplicate()
+	set_merge_items(items)
+	stash_changed.emit()
+
+
+## The state to put a stashed grand building back with, or {} if it hasn't been started. It's forgotten
+## here, so save it along with the island.
+func take_stashed_grand(item_id: int) -> Dictionary:
+	for i in range(_stashed_grand.size()):
+		if int(_stashed_grand[i]["id"]) == item_id:
+			var st: Dictionary = _stashed_grand.pop_at(i)
+			return {"phase": int(st["phase"]), "work": float(st["work"]), "hired": 0}
+	return {}
 
 
 ## Takes one `item_id` out of the stash. Returns false if there is none.
