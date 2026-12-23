@@ -4031,10 +4031,19 @@ func _test_new_decorations_and_tester_tools() -> void:
 	SaveManager.set_merge_items(prev_items, true)
 
 	var prev_cash := SaveManager.get_cash()
+	_assert(not SettingsModal.SHOW_TESTER_TOOLS, "Players must not get the tester buttons")
+	var plain := SettingsModal.new()
+	add_child(plain)
+	await get_tree().process_frame
+	plain.open()
+	_assert(plain._tester_cash_button == null and plain._tester_ruby_button == null and plain._tester_build_button == null, "Settings must hide the tester buttons")
+	plain.queue_free()
+	SettingsModal.show_tester_tools = true
 	var settings := SettingsModal.new()
 	add_child(settings)
 	await get_tree().process_frame
-	_assert(settings._tester_cash_button != null, "Settings must have the tester cash button")
+	SettingsModal.show_tester_tools = SettingsModal.SHOW_TESTER_TOOLS
+	_assert(settings._tester_cash_button != null, "Settings must have the tester cash button when turned on")
 	settings._tester_cash_button.pressed.emit()
 	_assert(SaveManager.get_cash() == prev_cash + SettingsModal.TESTER_CASH, "The tester button must add 10,000 cash")
 	var had_rubies := SaveManager.get_rubies()
@@ -5437,8 +5446,10 @@ func _test_grand_building() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i])
 	SaveManager.set_merge_items({Vector2i(1, 9): MergeBoard.BUSH}, true)
+	SettingsModal.show_tester_tools = true
 	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
 	add_child(scene)
+	SettingsModal.show_tester_tools = SettingsModal.SHOW_TESTER_TOOLS
 	await get_tree().process_frame
 	var board: MergeBoard = scene._board
 	var cats := board.get_customers()

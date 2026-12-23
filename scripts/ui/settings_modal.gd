@@ -14,8 +14,10 @@ signal power_ups_pressed
 signal reset_confirmed
 signal finish_building_pressed  # Tester tool.
 
-## Shows the tester buttons: one adds TESTER_CASH, one TESTER_RUBIES, one finishes every grand building. Set to false before a public release.
-const SHOW_TESTER_TOOLS := true
+## Shows the tester buttons: one adds TESTER_CASH, one TESTER_RUBIES, one finishes every grand building. Keep it false in a public release.
+const SHOW_TESTER_TOOLS := false
+## What a new Settings popup goes by: the tests turn it on to try the buttons.
+static var show_tester_tools := SHOW_TESTER_TOOLS
 const TESTER_CASH := 10000
 const TESTER_RUBIES := 1000
 
@@ -140,7 +142,7 @@ func _build_main_page(parent: Control) -> void:
 	UITheme.style_secondary_button(_power_ups_button, 26, 24)
 	_power_ups_button.pressed.connect(func() -> void: power_ups_pressed.emit())
 
-	if SHOW_TESTER_TOOLS:
+	if show_tester_tools:
 		_tester_cash_button = Button.new()
 		_tester_cash_button.custom_minimum_size = Vector2(0, 72)
 		_tester_cash_button.focus_mode = Control.FOCUS_NONE
