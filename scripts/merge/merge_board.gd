@@ -265,16 +265,6 @@ const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2,
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
-## Night: the island gets this tint, while cats, shops and everything in LIGHTS stay bright. LIGHTS is
-## how many tiles away each item still lights up the ground; an open shop does SHOP_LIGHT tiles.
-const NIGHT_TINT := Color(0.52, 0.58, 0.88)
-const LIT := 0.9  # How much of the tint lights take off themselves.
-const CAT_LIT := 0.6  # The same for cats, so they're easy to see.
-const LIGHTS := {VENDING: 1, 20: 1, 21: 1, LANTERN: 2, CAMPFIRE: 3, FAIRY_LIGHTS: 1, 75: 2, PORTAL: 2, 83: 1}
-const COLD_LIGHTS: Array[int] = [PORTAL, 83]  # The Ancient Portal and the Obelisk shine blue.
-const SHOP_LIGHT := 1
-const WARM_LIGHT := Color(1.0, 0.72, 0.32)
-const COLD_LIGHT := Color(0.35, 0.8, 1.0)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
 ## A grand building fills the screen, so dragging it looks around like empty ground does. It only
@@ -298,8 +288,8 @@ var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
 var _occ := {}  # Every covered cell -> its item's anchor cell
 var _piers := {}  # Water cell (Vector2i) -> the Sprite2D of the Pier on it
 var _items_layer: Node2D
-var _glow_layer: Node2D  # Light on the ground at night, under the items.
-var _glow := {}  # What it shows: cell -> Color.
+var _night: MergeNight
+var _land_version := 0  # Goes up whenever the tiles change.
 ## How far night has fallen: 0 is day, 1 is night. The scene fades it.
 var night := 0.0:
 	set(value):
@@ -373,12 +363,8 @@ func _ready() -> void:
 	add_child(_pier_layer)
 	_ground_layer = Node2D.new()
 	add_child(_ground_layer)
-	_glow_layer = Node2D.new()
-	var glow_material := CanvasItemMaterial.new()
-	glow_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_glow_layer.material = glow_material
-	_glow_layer.draw.connect(_draw_glow)
-	add_child(_glow_layer)
+	_night = MergeNight.new()
+	add_child(_night)  # Over the ground, under the items.
 	_items_layer = Node2D.new()
 	_items_layer.y_sort_enabled = true
 	add_child(_items_layer)
@@ -394,6 +380,9 @@ func _ready() -> void:
 		customer_lucky.emit(get_global_transform_with_canvas() * local_pos)
 	)
 	add_child(_customers)
+	_night.setup(self)
+	add_child(_night.get_halo_layer())
+	_apply_night()
 	SaveManager.merge_items_changed.connect(_on_save_changed)
 	SaveManager.merge_land_changed.connect(_on_land_changed)
 	SaveManager.land_looks_changed.connect(_on_land_looks_changed)
@@ -413,7 +402,7 @@ func _process(delta: float) -> void:
 	_animate_items()
 	_animate_land(delta)
 	if night > 0.0:
-		_update_lights()
+		_update_night(delta)
 	if _area_time > 0.0:
 		_area_time -= delta
 		queue_redraw()
@@ -1652,6 +1641,7 @@ func _build_island() -> void:
 	for c in _cells:
 		_cell_set[c] = true
 	_island_rect = _compute_island_rect()
+	_land_version += 1
 	_walk_grid = null
 	_signpost_cells = null
 	queue_redraw()
@@ -2288,68 +2278,74 @@ func _darkness() -> float:
 	return 0.0 if _simplify_mode else night
 
 
+## The whole board gets the colour of moonlight. The ground is left as it is, because MergeNight darkens
+## it, with its light and shadows.
 func _apply_night() -> void:
-	modulate = Color.WHITE.lerp(NIGHT_TINT, _darkness())
-	if _items_layer != null:
-		_update_lights()
+	if _night == null or _night.get_halo_layer() == null:
+		return
+	modulate = Color.WHITE.lerp(MergeNight.MOONLIGHT, _darkness())
+	self_modulate = untinted(1.0)
+	_pier_layer.modulate = self_modulate
+	_ground_layer.modulate = self_modulate
+	_night.amount = _darkness()
+	_light_grand_parts()
 
 
-## Keeps lights and cats bright, and the glow on the ground where the lights are.
-func _update_lights() -> void:
-	var dark := _darkness()
-	var lit := _untinted(LIT * dark)
-	var glow := {}
+func _update_night(delta: float) -> void:
+	_night.update(delta)
+	_light_grand_parts()
+
+
+## An open grand building's band and front are parts of their own, as bright as the building. (Its
+## visitors are lit like any other cat.)
+func _light_grand_parts() -> void:
+	var cats := {}
+	for s in get_cat_sprites():
+		cats[s] = true
+	for item in _items.values():
+		if not is_grand(int(item.get_meta("level"))):
+			continue
+		var lit := untinted(float(MergeNight.LIGHTS[FESTIVAL]["own"])) if MergeNight.is_light(item) else Color.WHITE
+		for part in item.get_children():
+			if not cats.has(part):
+				(part as CanvasItem).self_modulate = lit
+
+
+## A colour that takes `share` (0 to 1) of the board's tint off again.
+func untinted(share: float) -> Color:
+	return Color.WHITE.lerp(Color(1.0 / modulate.r, 1.0 / modulate.g, 1.0 / modulate.b), share)
+
+
+## Everything that stands on the island (not the paths, which are part of the ground): [sprite, cell].
+## An item being dragged counts where it would land.
+func placed_items() -> Array:
+	var out := []
 	for cell in _items.keys():
 		var item: Sprite2D = _items[cell]
-		var reach := _light_reach(item)
-		item.self_modulate = lit if reach > 0 else Color.WHITE
-		if is_grand(int(item.get_meta("level"))):  # Its stage, band and front are parts of their own.
-			for part in item.get_children():
-				(part as CanvasItem).self_modulate = item.self_modulate
-		if reach > 0 and dark > 0.0:
-			_add_glow(glow, cell, int(item.get_meta("level")), reach, dark)
-	if _customers != null:
-		for sprite in _customers.get_cat_sprites():
-			sprite.self_modulate = _untinted(CAT_LIT * dark)
-	if glow != _glow:
-		_glow = glow
-		_glow_layer.queue_redraw()
+		var id := int(item.get_meta("level"))
+		if GROUND_ITEMS.has(id):
+			continue
+		var at: Vector2i = cell
+		if item == _drag_item and _fits(_hover_cell, id, [_drag_from]):
+			at = _hover_cell
+		out.append([item, at])
+	return out
 
 
-## A self_modulate that takes `amount` (0 to 1) of the board's tint off again.
-func _untinted(amount: float) -> Color:
-	return Color.WHITE.lerp(Color(1.0 / modulate.r, 1.0 / modulate.g, 1.0 / modulate.b), amount)
+func dragged_item() -> Sprite2D:
+	return _drag_item
 
 
-## How many tiles round it an item lights up (0: it's no light).
-func _light_reach(item: Sprite2D) -> int:
-	var id := int(item.get_meta("level"))
-	if is_grand(id):
-		return SHOP_LIGHT if MergeGrand.is_open(item) else 0
-	return int(LIGHTS.get(id, SHOP_LIGHT if is_shop(id) else 0))
+func get_cells() -> Array[Vector2i]:
+	return _cells
 
 
-func _add_glow(glow: Dictionary, anchor: Vector2i, item_id: int, reach: int, dark: float) -> void:
-	var last := anchor + item_dims(item_id) - Vector2i.ONE
-	var light := COLD_LIGHT if COLD_LIGHTS.has(item_id) else WARM_LIGHT
-	for y in range(anchor.y - reach, last.y + reach + 1):
-		for x in range(anchor.x - reach, last.x + reach + 1):
-			var c := Vector2i(x, y)
-			if not _cell_set.has(c):
-				continue
-			var away := Vector2(c - c.clamp(anchor, last)).length()
-			var strength := 0.65 * dark * (1.0 - away / (float(reach) + 1.0))
-			if strength > 0.0 and strength > (glow.get(c, Color(0, 0, 0, 0)) as Color).a:
-				glow[c] = Color(light, strength)
+func land_version() -> int:
+	return _land_version
 
 
-func _draw_glow() -> void:
-	for c in _glow.keys():
-		var at := cell_to_local(c)
-		_glow_layer.draw_colored_polygon(PackedVector2Array([
-			at + Vector2(0.0, -TILE_HALF.y), at + Vector2(TILE_HALF.x, 0.0),
-			at + Vector2(0.0, TILE_HALF.y), at + Vector2(-TILE_HALF.x, 0.0),
-		]), _glow[c])
+func get_cat_sprites() -> Array[Sprite2D]:
+	return _customers.get_cat_sprites()
 
 
 # --- Drawing -----------------------------------------------------------------------------------

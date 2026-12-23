@@ -80,6 +80,7 @@ func _run_all() -> void:
 	await _test_decorating_and_beauty()
 	await _test_land_potions()
 	await _test_sky_potions()
+	_test_night_lights()
 	_test_land_decorations()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
@@ -4525,6 +4526,17 @@ func _test_land_potions() -> void:
 	await get_tree().process_frame
 
 
+## Every light has its settings and a picture of what shines, the size of the item's own.
+func _test_night_lights() -> void:
+	_assert(MergeNight.LIGHTS.keys() == MergeNight.GLOW_FILES.keys(), "Every light must have a picture of what shines")
+	for id in MergeNight.LIGHTS.keys():
+		var glow: Texture2D = load("res://assets/merge/night/%s.png" % MergeNight.GLOW_FILES[id])
+		_assert(glow != null and glow.get_size() == MergeBoard.ITEM_TEXTURES[id].get_size(), "The night picture of item %d must be as big as the item's" % id)
+	for id in range(MergeBoard.ITEM_TEXTURES.size()):
+		if MergeBoard.is_shop(id):
+			_assert(MergeNight.LIGHTS.has(id), "Shop %d must be lit at night" % id)
+
+
 ## The Day and Night Potions: one use each changes the sky for good (saved), and at night cats, shops
 ## and lamps stay brighter than the ground.
 func _test_sky_potions() -> void:
@@ -4557,17 +4569,22 @@ func _test_sky_potions() -> void:
 	_assert(not scene.place_from_stash(dark) and SaveManager.get_stash().count(dark) == 1, "A Night Potion must be kept if it's night already")
 	await get_tree().create_timer(scene.SKY_FADE + 0.3).timeout
 	_assert(board.night == 1.0 and scene._sky.night == 1.0 and board.modulate.r < 0.7, "The sky and the island must get dark")
-	_assert((board._items[lamp] as Sprite2D).self_modulate.r > 1.3 and (board._items[pine] as Sprite2D).self_modulate == Color.WHITE, "Lamps must stay bright at night, trees not")
-	_assert(board._glow.has(lamp) and not board._glow.has(pine), "A lamp must light up the ground round it")
+	var night: MergeNight = board._night
+	_assert(night.visible and night.cell_light.has(lamp) and not night.cell_light.has(pine), "A lamp must light up the ground round it")
+	_assert(board._items[lamp].material != board._items[pine].material and board._items[pine].material != null, "A lamp must shine by itself, a tree only be lit")
+	# A wall stops the light: the tile behind it is darker than one as far away on the open side.
+	SaveManager.set_merge_items({lamp: MergeBoard.LANTERN, lamp + Vector2i(1, 0): MergeBoard.HEDGE, pine: MergeBoard.PINE}, true)
+	night.refresh()
+	_assert((night.cell_light[lamp + Vector2i(2, 0)] as Color).r < (night.cell_light[lamp + Vector2i(0, 2)] as Color).r * 0.5, "A hedge must throw a shadow")
 	board.set_simplify_mode(true)
-	_assert(board.modulate == Color.WHITE and board._glow.is_empty(), "Simplify Mode must keep its colours at night")
+	_assert(board.modulate == Color.WHITE and not night.visible and board._items[lamp].material == null, "Simplify Mode must keep its colours at night")
 	board.set_simplify_mode(false)
 	SaveManager._load()
 	_assert(SaveManager.is_night(), "Night must be saved")
 	board.begin_stash_drag(day, Vector2(360, 500))
 	_assert(scene.drop_stash_item(day, Vector2(360, 500)) and not SaveManager.is_night() and not SaveManager.get_stash().has(day), "A Day Potion dragged onto the island must bring the day back")
 	await get_tree().create_timer(scene.SKY_FADE + 0.3).timeout
-	_assert(board.modulate == Color.WHITE and (board._items[lamp] as Sprite2D).self_modulate == Color.WHITE and board._glow.is_empty(), "Nothing of the night may be left by day")
+	_assert(board.modulate == Color.WHITE and board.self_modulate == Color.WHITE and not board._night.visible and board._items[lamp].material == null, "Nothing of the night may be left by day")
 	scene.queue_free()
 	for id in SaveManager.get_stash():
 		SaveManager.take_from_stash(id)

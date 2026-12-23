@@ -1,0 +1,461 @@
+class_name MergeNight
+extends Node2D
+
+## Night on the Merge island: moonlight, pools of light round the lamps and shops, and shadows.
+##
+## Everything that lights the ground is drawn into one small light map, one map pixel for each pixel
+## of the art: moonlight, the shadows it throws (each item's own outline, laid on the ground), then a
+## pool for every light, cut off behind whatever stands in its way. That happens only when something on
+## the island changes. Each frame just multiplies the ground by the finished map, in one draw, so it
+## costs the same with two lamps or two hundred (Godot's own 2D lights stop at about 15 for each thing drawn).
+## The items look up the same map, so the side of a building near a lamp is the bright one, and light
+## up their own windows and bulbs from the pictures in assets/merge/night/.
+##
+## To add a light: an entry in LIGHTS, and a picture of what shines (tools/generate_night_assets.gd).
+
+const GROUND_SHADER := preload("res://shaders/night_ground.gdshader")
+const ITEM_SHADER := preload("res://shaders/night_item.gdshader")
+const POOL_SHADER := preload("res://shaders/night_pool.gdshader")
+const SHADOW_SHADER := preload("res://shaders/night_shadow.gdshader")
+const HALO_SHADER := preload("res://shaders/night_halo.gdshader")
+
+## What the ground's colours are multiplied by; a light is added to MOONLIGHT. The map holds HALF of it,
+## so that lights that overlap don't run out of room.
+const HALF := 0.5
+const MOONLIGHT := Color(0.32, 0.39, 0.72)
+const MOON_SHADOW := Color(0.18, 0.23, 0.5)
+## Where the shadow of a pixel one higher up lands: away from the moon, which is up on the left.
+const SHADOW_FALL := Vector2(0.62, 0.31)
+const WARM := Color(0.72, 0.36, 0.0)
+const FIRE := Color(0.72, 0.34, 0.0)
+const RED := Color(0.62, 0.2, 0.05)
+const COLD := Color(0.04, 0.4, 0.34)
+const GREEN := Color(0.16, 0.44, 0.0)
+const PALE := Color(0.46, 0.44, 0.24)
+const PINK := Color(0.6, 0.26, 0.24)
+const LEAK := 0.22  # The share of a light that still gets behind things.
+
+## Each light: "reach" in tiles, "color", "own" (how lit the item is by itself), and "halos": the glows
+## in the air, [x, y, radius] in the item's picture. Lamps shine from the middle of their footprint.
+## With "front" the light comes out of the front corner, so it's darker behind the building.
+const LIGHTS := {
+	3: {"reach": 2.2, "own": 0.45, "halos": [[22, 23, 11]]},
+	4: {"reach": 2.2, "own": 0.45, "halos": [[22, 23, 11]]},
+	5: {"reach": 2.4, "own": 0.45, "halos": [[16, 23, 12]]},
+	6: {"front": true, "reach": 3.0, "own": 0.4, "halos": [[32, 28, 13], [32, 53, 13]]},
+	7: {"front": true, "reach": 3.2, "own": 0.42, "halos": [[28, 47, 13], [41, 53, 13], [29, 76, 12]]},
+	8: {"front": true, "reach": 3.6, "own": 0.38, "halos": [[10, 88, 13], [48, 92, 17], [32, 64, 12]]},
+	16: {"front": true, "reach": 3.0, "own": 0.2, "halos": [[46, 66, 15], [21, 67, 10]]},
+	17: {"front": true, "reach": 3.4, "own": 0.2, "halos": [[46, 86, 15], [21, 86, 10], [32, 58, 12]]},
+	19: {"front": true, "reach": 1.9, "color": PALE, "own": 0.35, "halos": [[13, 21, 13]]},
+	20: {"front": true, "reach": 1.9, "color": PALE, "own": 0.35, "halos": [[13, 21, 13]]},
+	21: {"front": true, "reach": 1.9, "color": PALE, "own": 0.35, "halos": [[13, 21, 13]]},
+	27: {"reach": 3.0, "own": 0.5, "halos": [[16, 25, 15]]},
+	29: {"front": true, "reach": 3.0, "color": FIRE, "own": 0.35, "halos": [[33, 49, 16], [22, 36, 9], [48, 46, 11]]},
+	30: {"reach": 1.9, "own": 0.4, "halos": [[23, 19, 10]]},
+	31: {"reach": 2.2, "color": PALE, "own": 0.45, "halos": [[23, 25, 16]]},
+	32: {"front": true, "reach": 3.0, "own": 0.42, "halos": [[26, 47, 13], [40, 52, 13], [55, 50, 10]]},
+	35: {"reach": 2.4, "own": 0.25, "halos": [[20, 24, 14], [34, 30, 15], [48, 24, 14]]},
+	36: {"front": true, "reach": 3.4, "own": 0.35, "halos": [[22, 63, 16], [38, 67, 10], [48, 60, 11]]},
+	37: {"front": true, "reach": 3.6, "own": 0.4, "halos": [[50, 14, 16], [48, 48, 14], [26, 36, 11], [70, 36, 11]]},
+	43: {"reach": 4.2, "color": FIRE, "own": 0.6, "halos": [[32, 36, 16], [32, 34, 9]]},
+	50: {"reach": 1.5, "own": 0.3, "halos": [[16, 3, 8]]},
+	64: {"front": true, "reach": 2.0, "own": 0.05, "halos": [[20, 42, 12]]},
+	75: {"reach": 2.8, "color": RED, "own": 0.2, "halos": [[7, 16, 11], [24, 25, 11]]},
+	79: {"front": true, "reach": 2.4, "color": GREEN, "own": 0.0, "halos": [[32, 4, 10], [42, 44, 12], [24, 52, 9]]},
+	82: {"front": true, "reach": 3.2, "color": COLD, "own": 0.1, "halos": [[21, 34, 16], [21, 34, 10]]},
+	83: {"reach": 2.4, "color": COLD, "own": 0.1, "halos": [[16, 22, 10], [16, 38, 12]]},
+	86: {"front": true, "reach": 3.0, "own": 0.3, "halos": [[31, 48, 14]]},
+	87: {"front": true, "reach": 6.5, "color": PINK, "own": 0.62, "halos": [[88, 88, 14], [160, 60, 16], [170, 92, 16], [104, 160, 16], [124, 90, 14], [186, 100, 14]]},
+}
+## Pictures of what shines, for the ids above.
+const GLOW_FILES := {
+	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
+	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
+	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3",
+}
+## Too low or too thin to stand in the way of a light.
+const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85]
+const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87]
+const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
+const MARGIN := 48.0  # Map pixels round the land.
+const MAX_MAP := 2048.0
+const CHECK_EVERY := 0.1
+const CAT_FLOOR := 0.45  # How much of the night is taken off cats anywhere, so they're easy to see.
+
+var amount := 0.0:
+	set(value):
+		amount = value
+		_apply_amount()
+## Extra light on each tile, for the cats: cell -> Color.
+var cell_light := {}
+
+var _board: MergeBoard
+var _view: SubViewport
+var _paper: Node2D  # Moonlight and shadows, then the pools on top.
+var _pools: Node2D
+var _ground: Sprite2D
+var _halos: Node2D
+var _materials := {}  # Item id (or -1 for any without a light) -> ShaderMaterial
+var _seen := []
+var _cells_seen := -1
+var _next_check := 0.0
+var _was_dragging := false
+var _walls := {}  # Tile -> the outline of what stands there and stops light, in tile coordinates.
+var _placed: Array = []  # What stands on the island: [item, id, cell].
+var _rect := Rect2()
+var _known := {}  # Pools worked out before: what they depend on -> [outline, lit cells].
+static var _white: Texture2D
+
+
+func setup(board: MergeBoard) -> void:
+	_board = board
+	_view = SubViewport.new()
+	_view.disable_3d = true
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	add_child(_view)
+	_paper = Node2D.new()
+	_paper.material = _new_material(SHADOW_SHADER)
+	_paper.draw.connect(_draw_moonlight)
+	_view.add_child(_paper)
+	_pools = Node2D.new()
+	_pools.material = _new_material(POOL_SHADER)
+	_pools.draw.connect(_draw_pools)
+	_view.add_child(_pools)
+	_ground = Sprite2D.new()
+	_ground.centered = false
+	_ground.material = _new_material(GROUND_SHADER)
+	_ground.modulate = _board.untinted(1.0)
+	(_ground.material as ShaderMaterial).set_shader_parameter("ambient", Vector3(MOONLIGHT.r, MOONLIGHT.g, MOONLIGHT.b))
+	add_child(_ground)
+	_halos = Node2D.new()
+	_halos.material = _new_material(HALO_SHADER)
+	_halos.draw.connect(_draw_halos)
+	visible = false
+
+
+## The glows go over the items, so they're a layer of their own.
+func get_halo_layer() -> Node2D:
+	return _halos
+
+
+static func _new_material(shader: Shader) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	return m
+
+
+static func is_light(item: Sprite2D) -> bool:
+	var id := int(item.get_meta("level"))
+	return LIGHTS.has(id) and (not MergeBoard.is_grand(id) or MergeGrand.is_open(item))
+
+
+func _apply_amount() -> void:
+	visible = amount > 0.0
+	_halos.visible = visible
+	(_ground.material as ShaderMaterial).set_shader_parameter("night", amount)
+	_ground.modulate = _board.untinted(1.0)
+	for m in _materials.values():
+		_tune(m)
+	if amount > 0.0:
+		if _seen.is_empty():
+			refresh()
+		_halos.modulate = Color(amount, amount, amount)
+	else:
+		_seen = []
+		for item in _board.get_item_sprites():
+			item.material = null
+	_light_cats()
+
+
+func update(delta: float) -> void:
+	var dragged := _board.dragged_item()
+	if dragged != null:  # The light on it follows along.
+		_place(dragged, dragged.position)
+	elif _was_dragging:  # Let go: everything gets its place again.
+		_seen = []
+		_next_check = 0.0
+	_was_dragging = dragged != null
+	_next_check -= delta
+	if _next_check <= 0.0:
+		_next_check = CHECK_EVERY
+		refresh()
+	_light_cats()
+
+
+## Looks at what's on the island, and draws the light map again if any of it changed.
+func refresh() -> void:
+	var placed := _board.placed_items()
+	var seen := []
+	for entry in placed:
+		var item: Sprite2D = entry[0]
+		seen.append(item.get_instance_id())
+		seen.append(entry[1])
+		seen.append(is_light(item))
+		if not item.has_meta("frame"):  # Its outline: a phase or the side it faces.
+			seen.append(item.texture)
+	if seen == _seen and _board.land_version() == _cells_seen:
+		return
+	_seen = seen
+	_placed = []
+	for entry in placed:
+		_placed.append([entry[0], int(entry[0].get_meta("level")), entry[1]])
+	if _board.land_version() != _cells_seen:
+		_cells_seen = _board.land_version()
+		_measure_land()
+	for entry in _placed:
+		_dress(entry[0], entry[1], entry[2])
+	_find_walls()
+	_find_cell_light()
+	_paper.queue_redraw()
+	_pools.queue_redraw()
+	_halos.queue_redraw()
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Gives an item its night material, and tells it where it stands.
+func _dress(item: Sprite2D, id: int, cell: Vector2i) -> void:
+	var lit := is_light(item)
+	var key := id if lit else -1
+	if not _materials.has(key):
+		var m := _new_material(ITEM_SHADER)
+		if lit:
+			m.set_shader_parameter("glow_map", load("res://assets/merge/night/%s.png" % GLOW_FILES[id]))
+		_materials[key] = m
+		_tune(m)
+	if item.material != _materials[key]:
+		item.material = _materials[key]
+	_place(item, _board.footprint_center(cell, id))
+
+
+func _place(item: Sprite2D, at: Vector2) -> void:
+	var id := int(item.get_meta("level"))
+	var d := MergeBoard.item_dims(id)
+	var own := float(LIGHTS[id]["own"]) if is_light(item) else 0.0
+	item.set_instance_shader_parameter("foot", Vector4(at.x, at.y, float(d.x + d.y) * 4.0, own))
+
+
+func _tune(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("light_map", _view.get_texture())
+	m.set_shader_parameter("map_origin", _rect.position)
+	m.set_shader_parameter("map_size", _rect.size.max(Vector2.ONE))
+	m.set_shader_parameter("ambient", Vector3(MOONLIGHT.r, MOONLIGHT.g, MOONLIGHT.b))
+	m.set_shader_parameter("tint", Vector3(_board.modulate.r, _board.modulate.g, _board.modulate.b))
+	m.set_shader_parameter("night", amount)
+
+
+## The land's exact outline, so the night darkens it and not the sky behind it.
+func _measure_land() -> void:
+	var cells := _board.get_cells()
+	var box := Rect2(_board.cell_to_local(cells[0]), Vector2.ZERO)
+	for c in cells:
+		box = box.expand(_board.cell_to_local(c))
+	_rect = Rect2((box.position - Vector2(MARGIN, MARGIN)).floor(), (box.size + Vector2(MARGIN, MARGIN) * 2.0).ceil())
+	var tile := MergeBoard.TILE_TEXTURES[0].get_image()
+	if tile.is_compressed():
+		tile.decompress()
+	tile.convert(Image.FORMAT_RGBA8)
+	var shape := Image.create(int(_rect.size.x), int(_rect.size.y), false, Image.FORMAT_RGBA8)
+	for c in cells:
+		shape.blend_rect(tile, Rect2i(Vector2i.ZERO, tile.get_size()), Vector2i(_board.cell_to_local(c) - MergeBoard.TILE_ANCHOR - _rect.position))
+	_ground.texture = ImageTexture.create_from_image(shape)
+	_ground.position = _rect.position
+	# A very big island gets a map with bigger pixels.
+	var scale_down := minf(1.0, MAX_MAP / maxf(_rect.size.x, _rect.size.y))
+	_view.size = Vector2i((_rect.size * scale_down).ceil())
+	var place := Transform2D(0.0, Vector2(_view.size) / _rect.size, 0.0, -_rect.position * Vector2(_view.size) / _rect.size)
+	_paper.transform = place
+	_pools.transform = place
+	(_ground.material as ShaderMaterial).set_shader_parameter("light_map", _view.get_texture())
+	for m in _materials.values():
+		_tune(m)
+
+
+# --- The light map -----------------------------------------------------------------------------
+
+func _draw_moonlight() -> void:
+	_paper.draw_texture_rect(_white_texture(), _rect, false, MOONLIGHT * HALF)
+	for entry in _placed:
+		var id: int = entry[1]
+		if NO_MOON_SHADOW.has(id):
+			continue
+		var item: Sprite2D = entry[0]
+		_paper.draw_set_transform_matrix(Transform2D(Vector2(1.0, 0.0), -SHADOW_FALL, _board.footprint_center(entry[2], id)))
+		_paper.draw_texture(item.texture, item.offset, MOON_SHADOW * HALF)
+	_paper.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_pools() -> void:
+	for entry in _placed:
+		if not is_light(entry[0]):
+			continue
+		var id: int = entry[1]
+		var light: Dictionary = LIGHTS[id]
+		var color: Color = light.get("color", WARM)
+		var from := _light_spot(id, entry[2])
+		var reach := float(light["reach"])
+		_draw_pool(from, reach, _circle(from, reach), color * LEAK)
+		_draw_pool(from, reach, _pool_of(id, entry[2])[0], color * (1.0 - LEAK))
+
+
+func _draw_pool(from: Vector2, reach: float, outline: PackedVector2Array, color: Color) -> void:
+	color *= HALF
+	color.a = 1.0
+	# A fan of triangles round the light.
+	var points := PackedVector2Array([_to_board(from)])
+	var uvs := PackedVector2Array([Vector2.ZERO])
+	var colors := PackedColorArray([color])
+	var order := PackedInt32Array()
+	for i in range(outline.size()):
+		points.append(_to_board(outline[i]))
+		uvs.append((outline[i] - from) / reach)
+		colors.append(color)
+		order.append_array([0, i + 1, (i + 1) % outline.size() + 1])
+	RenderingServer.canvas_item_add_triangle_array(_pools.get_canvas_item(), order, points, colors, uvs)
+
+
+## Tile coordinates (whole numbers are tile centres) to board pixels.
+static func _to_board(p: Vector2) -> Vector2:
+	return Vector2((p.x - p.y) * MergeBoard.TILE_HALF.x, (p.x + p.y) * MergeBoard.TILE_HALF.y)
+
+
+## Where the light of an item shines from, in tile coordinates.
+static func _light_spot(id: int, cell: Vector2i) -> Vector2:
+	var d := Vector2(MergeBoard.item_dims(id))
+	if LIGHTS[id].get("front", false):
+		return Vector2(cell) + d - Vector2(0.5, 0.5) + Vector2(CORNER_OUT, CORNER_OUT)
+	return Vector2(cell) + (d - Vector2.ONE) * 0.5
+
+
+static func _circle(from: Vector2, reach: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(32):
+		out.append(from + Vector2.from_angle(TAU * float(i) / 32.0) * reach)
+	return out
+
+
+func _find_walls() -> void:
+	_walls = {}
+	for entry in _placed:
+		var id: int = entry[1]
+		if LETS_LIGHT_BY.has(id):
+			continue
+		var d := Vector2(MergeBoard.item_dims(id))
+		var wall := Rect2(Vector2(entry[2]) - Vector2(0.5, 0.5), d).grow(-0.22 if d == Vector2.ONE else -0.08)
+		for c in MergeBoard.footprint(entry[2], id):
+			_walls[c] = wall
+
+
+## The part of a light's circle nothing stands in the way of, and the tiles it lights.
+func _pool_of(id: int, cell: Vector2i) -> Array:
+	var from := _light_spot(id, cell)
+	var reach := float(LIGHTS[id]["reach"])
+	var walls: Array[Rect2] = []
+	var r := ceili(reach) + 1
+	var middle := Vector2i(from.round())
+	for y in range(middle.y - r, middle.y + r + 1):
+		for x in range(middle.x - r, middle.x + r + 1):
+			var wall: Rect2 = _walls.get(Vector2i(x, y), Rect2())
+			if wall.has_area() and not wall.has_point(from) and not walls.has(wall):
+				walls.append(wall)
+	var key := [id, cell, walls]
+	if _known.has(key):
+		return _known[key]
+	if _known.size() > 400:
+		_known.clear()
+	var angles := PackedFloat32Array()
+	for i in range(32):
+		angles.append(TAU * float(i) / 32.0 - PI)
+	for wall in walls:
+		for corner in [wall.position, wall.end, Vector2(wall.position.x, wall.end.y), Vector2(wall.end.x, wall.position.y)]:
+			var a := ((corner as Vector2) - from).angle()
+			for nudge in [-0.001, 0.001]:
+				angles.append(wrapf(a + nudge, -PI, PI))
+	angles.sort()
+	var outline := PackedVector2Array()
+	for a in angles:
+		var way := Vector2.from_angle(a)
+		outline.append(from + way * _free_way(from, way, reach, walls))
+	var cells := {}
+	for y in range(middle.y - r, middle.y + r + 1):
+		for x in range(middle.x - r, middle.x + r + 1):
+			var to := Vector2(x, y) - from
+			var far := to.length()
+			if far < reach:
+				var open := far < 0.01 or _free_way(from, to / far, reach, walls) >= far - 0.6
+				var fade := 1.0 - far / reach
+				cells[Vector2i(x, y)] = fade * (1.5 - 0.5 * fade) * (1.0 if open else LEAK)
+	_known[key] = [outline, cells]
+	return _known[key]
+
+
+## How far light gets in one direction before it meets a wall.
+static func _free_way(from: Vector2, way: Vector2, reach: float, walls: Array[Rect2]) -> float:
+	var out := reach
+	for wall in walls:
+		var a := (wall.position - from) / way
+		var b := (wall.end - from) / way
+		var enters := maxf(minf(a.x, b.x), minf(a.y, b.y))
+		if enters >= 0.0 and enters < minf(maxf(a.x, b.x), maxf(a.y, b.y)):
+			out = minf(out, enters)
+	return out
+
+
+func _find_cell_light() -> void:
+	cell_light = {}
+	for entry in _placed:
+		if not is_light(entry[0]):
+			continue
+		var color: Color = LIGHTS[entry[1]].get("color", WARM)
+		var cells: Dictionary = _pool_of(entry[1], entry[2])[1]
+		for c in cells.keys():
+			cell_light[c] = (cell_light.get(c, Color.BLACK) as Color) + color * float(cells[c])
+
+
+# --- Glows and cats ----------------------------------------------------------------------------
+
+func _draw_halos() -> void:
+	for entry in _placed:
+		if not is_light(entry[0]):
+			continue
+		var item: Sprite2D = entry[0]
+		var light: Dictionary = LIGHTS[entry[1]]
+		var color: Color = light.get("color", WARM)
+		var corner := _board.footprint_center(entry[2], entry[1]) + item.offset
+		var flip: bool = entry[1] == MergeBoard.BOAT_SHOP and int(item.get_meta("mask", 0)) == 1
+		for h in light["halos"]:
+			var x := float(h[0]) if not flip else item.texture.get_width() - float(h[0])
+			var r := float(h[2])
+			color.a = r / 32.0  # The shader needs its size.
+			_halos.draw_texture_rect(_white_texture(), Rect2(corner + Vector2(x - r, float(h[1]) - r), Vector2(r, r) * 2.0), false, color)
+
+
+func _light_cats() -> void:
+	for s in _board.get_cat_sprites():
+		s.self_modulate = _cat_light(s)
+		for prop in s.get_children():
+			(prop as CanvasItem).self_modulate = s.self_modulate
+
+
+func _cat_light(s: Sprite2D) -> Color:
+	if amount <= 0.0:
+		return Color.WHITE
+	var at := s.position
+	var parent := s.get_parent() as Node2D
+	if parent is Sprite2D:  # Part of a building it's sitting at.
+		at = parent.position + s.position
+	var light: Color = cell_light.get(_board.local_to_cell(at), Color.BLACK)
+	var full := MOONLIGHT.lerp(Color.WHITE, CAT_FLOOR) + light * 0.8
+	var tint := _board.modulate
+	var out := Color(minf(full.r, 1.0) / tint.r, minf(full.g, 1.0) / tint.g, minf(full.b, 1.0) / tint.b)
+	return Color.WHITE.lerp(out, amount)
+
+
+static func _white_texture() -> Texture2D:
+	if _white == null:
+		var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_white = ImageTexture.create_from_image(img)
+	return _white
