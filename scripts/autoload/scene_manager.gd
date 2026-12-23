@@ -13,6 +13,9 @@ const BASKET_SCENE := "res://scenes/basket/basket_game.tscn"
 const CAKE_SCENE := "res://scenes/cake/cake_game.tscn"
 const CAFE_SCENE := "res://scenes/cafe/cafe_game.tscn"
 const BOAT_SCENE := "res://scenes/boat/boat_game.tscn"
+const DANCE_SCENE := "res://scenes/festival/dance_game.tscn"
+const DJ_SCENE := "res://scenes/festival/dj_game.tscn"
+const BAND_SCENE := "res://scenes/festival/band_game.tscn"
 ## The game revolves around Merge Mode: the island is home, and the falling-fruit and Slash
 ## games are mini-games opened from production items on it. "Home" always means the island.
 const HOME_SCENE := MERGE_SCENE

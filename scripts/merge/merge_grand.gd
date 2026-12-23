@@ -122,13 +122,13 @@ static func _cut(sheet: Texture2D, columns: int, frame: int) -> Texture2D:
 	return _textures[key]
 
 
-## Whether the saved island has a grand building that's open (it earns like a shop).
-static func any_open() -> bool:
+## Whether the saved island has a grand building that's open (it earns like a shop): any, or this one.
+static func any_open(item_id: int = -1) -> bool:
 	var items := SaveManager.get_merge_items()
 	var states := SaveManager.get_grand()
 	return states.keys().any(func(cell: Vector2i) -> bool:
 		var id := int(items.get(cell, -1))
-		return BUILDINGS.has(id) and int(states[cell]["phase"]) >= phase_count(id)
+		return BUILDINGS.has(id) and (item_id < 0 or id == item_id) and int(states[cell]["phase"]) >= phase_count(id)
 	)
 
 

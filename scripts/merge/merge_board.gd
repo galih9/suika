@@ -1407,6 +1407,12 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.CAFE_SCENE
 		GameMode.Mode.BOAT:
 			return SceneManager.BOAT_SCENE
+		GameMode.Mode.DANCE:
+			return SceneManager.DANCE_SCENE
+		GameMode.Mode.DJ:
+			return SceneManager.DJ_SCENE
+		GameMode.Mode.BAND:
+			return SceneManager.BAND_SCENE
 	return SceneManager.GAME_SCENE
 
 

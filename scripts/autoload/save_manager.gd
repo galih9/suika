@@ -34,6 +34,8 @@ const KEY_BASKET_HIGH_SCORE := "basket_high_score"
 const KEY_CAKE_HIGH_SCORE := "cake_high_score"
 const KEY_CAFE_HIGH_SCORE := "cafe_high_score"
 const KEY_BOAT_HIGH_SCORE := "boat_high_score"
+## The Cat Music Festival's mini-games: each has <name>_high_score and <name>_tutorial_seen.
+const FESTIVAL_KEYS := {GameMode.Mode.DANCE: "dance", GameMode.Mode.DJ: "dj", GameMode.Mode.BAND: "band"}
 const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
@@ -88,6 +90,7 @@ var _basket_high_score: int = 0
 var _cake_high_score: int = 0
 var _cafe_high_score: int = 0
 var _boat_high_score: int = 0
+var _festival_high_scores := {}  # Mode -> best score
 var _sfx_enabled: bool = true
 var _music_enabled: bool = true
 var _discovered_mask: int = 1
@@ -106,6 +109,7 @@ var _basket_tutorial_seen: bool = false
 var _cake_tutorial_seen: bool = false
 var _cafe_tutorial_seen: bool = false
 var _boat_tutorial_seen: bool = false
+var _festival_tutorials := {}  # Mode -> true once its how-to card was seen
 var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
@@ -139,6 +143,9 @@ func _load() -> void:
 		_cake_high_score = int(_config.get_value(SECTION_STATS, KEY_CAKE_HIGH_SCORE, 0))
 		_cafe_high_score = int(_config.get_value(SECTION_STATS, KEY_CAFE_HIGH_SCORE, 0))
 		_boat_high_score = int(_config.get_value(SECTION_STATS, KEY_BOAT_HIGH_SCORE, 0))
+		for mode in FESTIVAL_KEYS:
+			_festival_high_scores[mode] = int(_config.get_value(SECTION_STATS, FESTIVAL_KEYS[mode] + "_high_score", 0))
+			_festival_tutorials[mode] = bool(_config.get_value(SECTION_SETTINGS, FESTIVAL_KEYS[mode] + "_tutorial_seen", false))
 		_total_merges = int(_config.get_value(SECTION_STATS, KEY_TOTAL_MERGES, 0))
 		_games_played = int(_config.get_value(SECTION_STATS, KEY_GAMES_PLAYED, 0))
 		_sfx_enabled = bool(_config.get_value(SECTION_AUDIO, KEY_SFX_ENABLED, true))
@@ -186,6 +193,8 @@ func _load() -> void:
 		_cake_high_score = 0
 		_cafe_high_score = 0
 		_boat_high_score = 0
+		_festival_high_scores = {}
+		_festival_tutorials = {}
 		_total_merges = 0
 		_games_played = 0
 		_sfx_enabled = true
@@ -239,6 +248,9 @@ func _save() -> void:
 	_config.set_value(SECTION_STATS, KEY_CAKE_HIGH_SCORE, _cake_high_score)
 	_config.set_value(SECTION_STATS, KEY_CAFE_HIGH_SCORE, _cafe_high_score)
 	_config.set_value(SECTION_STATS, KEY_BOAT_HIGH_SCORE, _boat_high_score)
+	for mode in FESTIVAL_KEYS:
+		_config.set_value(SECTION_STATS, FESTIVAL_KEYS[mode] + "_high_score", int(_festival_high_scores.get(mode, 0)))
+		_config.set_value(SECTION_SETTINGS, FESTIVAL_KEYS[mode] + "_tutorial_seen", bool(_festival_tutorials.get(mode, false)))
 	_config.set_value(SECTION_STATS, KEY_TOTAL_MERGES, _total_merges)
 	_config.set_value(SECTION_STATS, KEY_GAMES_PLAYED, _games_played)
 	_config.set_value(SECTION_AUDIO, KEY_SFX_ENABLED, _sfx_enabled)
@@ -306,6 +318,8 @@ func reset_progress() -> void:
 	_cake_high_score = 0
 	_cafe_high_score = 0
 	_boat_high_score = 0
+	_festival_high_scores = {}
+	_festival_tutorials = {}
 	_total_merges = 0
 	_games_played = 0
 	_discovered_mask = 1
@@ -438,6 +452,17 @@ func set_boat_tutorial_seen(seen: bool) -> void:
 	_save()
 
 
+func is_festival_tutorial_seen(mode: int) -> bool:
+	return bool(_festival_tutorials.get(mode, false))
+
+
+func set_festival_tutorial_seen(mode: int, seen: bool) -> void:
+	if is_festival_tutorial_seen(mode) == seen:
+		return
+	_festival_tutorials[mode] = seen
+	_save()
+
+
 func is_jumble_tutorial_seen() -> bool:
 	return _jumble_tutorial_seen
 
@@ -525,6 +550,8 @@ func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
 			return _cafe_high_score
 		GameMode.Mode.BOAT:
 			return _boat_high_score
+		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND:
+			return int(_festival_high_scores.get(mode, 0))
 		_:
 			return _high_score
 
@@ -580,6 +607,12 @@ func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMA
 		GameMode.Mode.BOAT:
 			if score > _boat_high_score:
 				_boat_high_score = score
+				_save()
+				return true
+			return false
+		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND:
+			if score > get_high_score(mode):
+				_festival_high_scores[mode] = score
 				_save()
 				return true
 			return false

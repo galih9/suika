@@ -40,6 +40,9 @@ const MUSIC_PATHS := {
 	GameMode.Mode.CAKE: "res://assets/audio/music/cake_loop.wav",
 	GameMode.Mode.CAFE: "res://assets/audio/music/cafe_loop.wav",
 	GameMode.Mode.BOAT: "res://assets/audio/music/boat_loop.wav",
+	GameMode.Mode.DANCE: "res://assets/audio/music/festival_dance_loop.wav",
+	GameMode.Mode.DJ: "res://assets/audio/music/festival_dj_loop.wav",
+	GameMode.Mode.BAND: "res://assets/audio/music/festival_band_loop.wav",
 }
 const NO_MUSIC := -1
 const MUSIC_VOLUME_DB := 0.0
@@ -88,6 +91,7 @@ var _game_player: AudioStreamPlayer
 var _music_tweens := {}  # AudioStreamPlayer -> Tween
 ## The mode whose music belongs on screen now (also while the music is off), or NO_MUSIC.
 var _music_mode: int = NO_MUSIC
+var _latency := -1.0
 
 
 func _ready() -> void:
@@ -461,6 +465,7 @@ func play_music(mode: GameMode.Mode) -> void:
 	if mode != GameMode.Mode.MERGE:
 		_game_player.stop()
 		_game_player.volume_db = MUSIC_SILENT_DB
+		_game_player.pitch_scale = 1.0
 		_game_player.stream = _load_audio(MUSIC_PATHS[mode])
 	_refresh_music()
 
@@ -470,6 +475,32 @@ func stop_music(mode: GameMode.Mode) -> void:
 	if _music_mode == mode:
 		_music_mode = NO_MUSIC
 		_refresh_music()
+
+
+## For games that go along with their song: the second of the loop being heard right now, or -1 when
+## it isn't playing.
+func music_position() -> float:
+	if not SaveManager.is_music_enabled() or not _game_player.playing or _game_player.stream_paused:
+		return -1.0
+	var since := (AudioServer.get_time_since_last_mix() - music_latency()) * _game_player.pitch_scale
+	return maxf(_game_player.get_playback_position() + since, 0.0)
+
+
+## Seconds from playing a sound to hearing it. Asked for once: it's slow to look up.
+func music_latency() -> float:
+	if _latency < 0.0:
+		_latency = clampf(AudioServer.get_output_latency(), 0.0, 0.4)
+	return _latency
+
+
+func seek_music(to: float) -> void:
+	if _game_player.playing:
+		_game_player.seek(to)
+
+
+## Plays a mini-game's song faster (and a little higher). A new song starts at 1.
+func set_music_speed(speed: float) -> void:
+	_game_player.pitch_scale = speed
 
 
 ## The Music button decides; the Sound button is for the effects only.

@@ -86,6 +86,7 @@ func _run_all() -> void:
 	await _test_cake_stack()
 	await _test_cafe_rush()
 	await _test_boat_dash()
+	await _test_festival_games()
 	await _test_quick_play()
 	await _test_pier_and_boat_shop()
 	await _test_grand_building()
@@ -4878,6 +4879,265 @@ func _test_grand_building() -> void:
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
 	await get_tree().process_frame
+
+
+func _festival_scene(mode: int) -> FestivalGame:
+	var scene: FestivalGame = (load(MergeBoard.challenge_scene(mode)) as PackedScene).instantiate()
+	scene.set_meta("instant", true)
+	get_tree().root.add_child(scene)
+	return scene
+
+
+## The Cat Music Festival's three mini-games (scripts/festival, scenes/festival) and the popup that
+## opens them.
+func _test_festival_games() -> void:
+	# Dance Floor: only touching tiles of one colour connect, and sliding back lets go.
+	var board := DanceBoard.new(5)
+	for cell in board.tiles:
+		board.tiles[cell] = (cell.x + cell.y) % 2 + 2
+	for x in range(4):
+		board.tiles[Vector2i(x, 0)] = 0
+	board.tiles[Vector2i(3, 1)] = 0
+	board.tiles[Vector2i(5, 1)] = 0
+	_assert(board.touch(Vector2i(0, 0)) and not board.touch(Vector2i(2, 0)) and not board.touch(Vector2i(0, 1)) and not board.touch(Vector2i(1, 1)), "A chain must only go to touching tiles of its colour")
+	_assert(board.touch(Vector2i(1, 0)) and board.release().is_empty() and board.score == 0 and board.tiles[Vector2i(0, 0)] == 0, "Two tiles must not count")
+	for cell: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(3, 1)]:
+		_assert(board.touch(cell), "The chain must reach %s" % cell)
+	_assert(board.touch(Vector2i(3, 0)) and board.path.size() == 4, "Sliding back must let go of the last tile")
+	var chain := board.release()
+	_assert(chain.size() == 4 and chain.all(func(c: Vector2i) -> bool: return board.tiles[c] == DanceBoard.WHITE), "A finished chain must turn white")
+	_assert(board.score == DanceBoard.points_for(4) and board.longest == 4 and DanceBoard.points_for(6) > 2 * DanceBoard.points_for(3), "Longer chains must pay more a tile")
+	_assert(not board.touch(Vector2i(0, 0)), "A white tile can't be held")
+	board.refill(chain)
+	_assert(not board.tiles.values().has(DanceBoard.WHITE), "White tiles must get new colours")
+	for s in range(1, 120):
+		board = DanceBoard.new(s)
+		_assert(board.has_move(), "A new floor must have a move")
+	for cell in board.tiles:
+		board.tiles[cell] = (cell.x + 2 * cell.y) % 4
+	_assert(not board.has_move(), "A floor with no three together has no move")
+	_assert(board.refill([Vector2i(0, 0)]) or board.has_move(), "A floor without a move must change")
+	_assert(board.has_move(), "There must always be a move")
+
+	# The music games' beats: in order, in the song's time, in every lane, never too close together.
+	for mode: int in [GameMode.Mode.DJ, GameMode.Mode.BAND]:
+		var lanes := 4 if mode == GameMode.Mode.DJ else 3
+		var life := {"start": 5.0, "most": 9.0, "hit": 0.0, "miss": 1.0, "combo": 8}
+		var wav := load(AudioManager.MUSIC_PATHS[mode]) as AudioStreamWAV
+		_assert(absf(wav.get_length() - FestivalSongs.length(mode)) < 0.01, "Song %d must be as long as its notes say" % mode)
+		var run := RhythmRun.new(mode, lanes, life)
+		for i in range(5):
+			run._lay_round()
+		var used := {}
+		var counts := [0, 0, 0, 0, 0, 0]
+		var last := 0.0
+		for n in run.notes:
+			var t: float = n["time"]
+			var song_round := int(t / run.length())
+			used[n["lane"]] = true
+			counts[song_round] += 1
+			_assert(t >= RhythmRun.LEAD_IN and t >= last and (t == last or (t - last) / RhythmRun.speed_in(song_round) > 0.14), "Beats must come in order and leave time to hit them (mode %d, %f after %f)" % [mode, t, last])
+			_assert(int(n["lane"]) >= 0 and int(n["lane"]) < lanes, "A beat must be in a lane")
+			last = t
+		_assert(used.size() == lanes and counts[1] >= counts[0] and counts[2] > counts[1] and counts[0] >= 16, "The song must use every lane and fill up (%s)" % str(counts))
+
+		# Somebody who never misses goes on for ever; it speeds up and pays more in a combo.
+		run = RhythmRun.new(mode, lanes, life)
+		var faster := 0
+		while run.clock < run.length() * 7.5:
+			for e in run.tick(0.01):
+				_assert(e["type"] == "faster", "A beat that was hit must not count as missed")
+				faster += 1
+			for n in run.notes.duplicate():
+				if n["state"] == RhythmRun.WAITING and float(n["time"]) <= run.clock:
+					_assert(run.press(n["lane"])["type"] == "hit", "A beat on time must be hit")
+		_assert(run.misses == 0 and run.combo == run.hits and run.life == 9.0 and run.multiplier() == RhythmRun.MAX_MULTIPLIER, "A perfect run must fill up")
+		_assert(faster == 6 and is_equal_approx(run.speed(), RhythmRun.MAX_SPEED), "Every round must be faster, up to a limit (got %d)" % faster)
+		# A press with no beat near only ends the combo; beats left alone cost a life each.
+		run = RhythmRun.new(mode, lanes, life)
+		run.combo = 4
+		_assert(run.press(0)["type"] == "empty" and run.combo == 0 and run.life == 5.0, "A press between beats must only end the combo")
+		run.clock = float(run.notes[0]["time"]) - 0.1
+		var hit := run.press(run.notes[0]["lane"])
+		_assert(hit["type"] == "hit" and not hit["perfect"] and run.score == RhythmRun.GOOD_POINTS, "A little early must be good, not perfect")
+		var events: Array[Dictionary] = []
+		while not run.is_over() and run.clock < 60.0:
+			events.append_array(run.tick(0.05))
+		_assert(events.size() == 5 and run.misses == 5 and run.is_over(), "Five missed beats must end this run")
+		_assert(run.tick(1.0).is_empty() and run.press(0)["type"] == "empty", "Nothing may happen after the end")
+
+	# The scenes.
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var music := SaveManager.is_music_enabled()
+	SaveManager.set_music_enabled(false)
+	for mode in GameMode.FESTIVAL:
+		SaveManager.set_festival_tutorial_seen(mode, false)
+		var scene := _festival_scene(mode)
+		await get_tree().process_frame
+		_assert(scene.is_tutorial_open(), "Mode %d must open its how-to card the first time" % mode)
+		var from := scene.clock
+		scene._process(1.0)
+		_assert(scene.clock == from, "Mode %d must wait while the how-to card is open" % mode)
+		scene.close_tutorial()
+		_assert(SaveManager.is_festival_tutorial_seen(mode), "Mode %d must remember its how-to card" % mode)
+		scene.start_run(7)
+		scene.set_process(false)
+		_assert(not scene.is_tutorial_open(), "Mode %d must not open its how-to card again" % mode)
+		await get_tree().process_frame
+		match mode:
+			GameMode.Mode.DANCE:
+				_play_dance(scene)
+			GameMode.Mode.DJ:
+				_play_dj(scene)
+			GameMode.Mode.BAND:
+				_play_band(scene)
+		await get_tree().process_frame  # Painted once in this state.
+		var cash := SaveManager.get_cash()
+		var score := scene.current_score()
+		_assert(score > 0, "Mode %d must have paid points" % mode)
+		for i in range(1000):
+			if scene.is_over():
+				break
+			scene._process(0.1)
+			score = scene.current_score()
+		_assert(scene.is_over() and scene._over_layer.visible, "Mode %d must end by itself when nothing is done" % mode)
+		_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score) and SaveManager.get_high_score(mode as GameMode.Mode) >= score, "Mode %d must pay and count for the best score" % mode)
+		await get_tree().process_frame
+		scene._on_again_pressed()
+		_assert(not scene.is_over() and scene.current_score() == 0, "Play Again must start mode %d afresh" % mode)
+		scene.queue_free()
+		await get_tree().process_frame
+
+		# Forest challenge.
+		_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Mode %d must be in forest challenges and missions" % mode)
+		var forest := Vector2i(40, 40)
+		SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+		SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+		var ch := _festival_scene(mode)
+		await get_tree().process_frame
+		_assert(ch._challenge_label.visible, "Mode %d must show a forest challenge's target" % mode)
+		if mode == GameMode.Mode.DANCE:
+			ch.board.score = 5
+		else:
+			ch.run.score = 5
+		ch._end_run()
+		_assert(not SaveManager.get_merge_items().has(forest) and SceneManager.forest_challenge.is_empty(), "Beating the target in mode %d must clear the forest" % mode)
+		ch.queue_free()
+		await get_tree().process_frame
+		SceneManager.forest_result = {}
+	SaveManager.set_music_enabled(music)
+
+	# The festival's popup, Quick Play and the missions, once it's finished.
+	var id := MergeBoard.FESTIVAL
+	var at := Vector2i(0, 0)
+	for done in [false, true]:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({at: id}, true, null, null, {at: {"phase": 2 if done else 1, "work": 0.0, "hired": 0}})
+		_assert(MergeGrand.any_open(id) == done and not MergeGrand.any_open(MergeBoard.BUSH), "Only the finished building is open")
+		var quick := QuickPlayModal.new()
+		get_tree().root.add_child(quick)
+		quick.open()
+		await get_tree().process_frame
+		var asked := {}
+		for d in range(120):
+			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
+				asked[int(m["mode"])] = true
+		for mode in GameMode.FESTIVAL:
+			_assert(QuickPlayModal.is_unlocked(mode) == done and (quick.get_row_button(mode) != null) == done, "Quick Play must have mode %d only once the festival is finished" % mode)
+			_assert(asked.has(mode) == done, "Missions for mode %d must only come up once the festival is finished" % mode)
+		quick.queue_free()
+		var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+		get_tree().root.add_child(home)
+		await get_tree().process_frame
+		home._on_item_tapped(id, Vector2.ZERO, at)
+		_assert(home._festival_modal.is_open() == done and home._grand_modal.is_open() != done, "Tapping the festival must open its games once it's finished")
+		if done:
+			var played := []
+			home._festival_modal.play_pressed.disconnect(home.launch_minigame)
+			home._festival_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
+			home._festival_modal.get_play_button(GameMode.Mode.DJ).pressed.emit()
+			_assert(played == [GameMode.Mode.DJ], "A game's Play must start that game")
+		home.queue_free()
+		await get_tree().process_frame
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	await get_tree().process_frame
+
+
+func _touch_event(at: Vector2, down: bool, finger: int = 0) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.position = at
+	e.index = finger
+	e.pressed = down
+	return e
+
+
+func _play_dance(scene: FestivalGame) -> void:
+	var board: DanceBoard = scene.board
+	for cell in board.tiles:
+		board.tiles[cell] = (cell.x + cell.y) % 2 + 2
+	for x in range(5):
+		board.tiles[Vector2i(x, 3)] = 1
+	var spot := func(x: int) -> Vector2: return scene._to_screen(scene._corner(Vector2i(x, 3)) + Vector2(12, 12))
+	scene._on_pad_input(_touch_event(spot.call(0), true))
+	var drag := InputEventScreenDrag.new()
+	drag.position = spot.call(4)
+	scene._on_pad_input(drag)  # In one jump, as a fast finger.
+	_assert(board.path.size() == 5 and scene._count_label.visible, "A quick slide must hold every tile on its way (got %d)" % board.path.size())
+	var ghost := InputEventMouseButton.new()
+	ghost.device = InputEvent.DEVICE_ID_EMULATION
+	ghost.button_index = MOUSE_BUTTON_LEFT
+	ghost.position = spot.call(4)
+	scene._on_pad_input(ghost)
+	_assert(board.path.size() == 5, "The mouse made up from a touch must be left out")
+	scene._on_pad_input(_touch_event(spot.call(4), false))
+	_assert(board.score == DanceBoard.points_for(5) and scene._cheer > 0.0 and board.tiles[Vector2i(0, 3)] == DanceBoard.WHITE, "Letting go must turn the chain white and make the cats cheer")
+	scene._process(0.1)
+	scene._process(scene.WHITE_TIME)
+	_assert(not board.tiles.values().has(DanceBoard.WHITE), "The white tiles must change into new colours")
+
+
+func _play_dj(scene: FestivalGame) -> void:
+	var run: RhythmRun = scene.run
+	var here := func() -> int: return scene._crowd.filter(func(c: Dictionary) -> bool: return c["state"] == scene.HERE or c["state"] == scene.ARRIVING).size()
+	_assert(here.call() == int(run.life), "The crowd must have as many cats as there are lives")
+	var start := int(run.life)
+	var tap := func(lane: int, finger: int) -> void: scene._on_pad_input(_touch_event(scene._to_screen(Vector2(30 + 40 * lane, scene._desk_y - 20)), true, finger))
+	while run.hits < 8:
+		scene._process(0.02)
+		for n in run.notes.duplicate():
+			if n["state"] == RhythmRun.WAITING and float(n["time"]) <= run.clock:
+				tap.call(n["lane"], n["lane"])
+	_assert(run.misses == 0 and int(run.life) == start + 1 and here.call() == start + 1, "Eight beats in a row must bring another cat")
+	while run.misses == 0:
+		scene._process(0.02)
+	_assert(int(run.life) == start and here.call() == start and scene._crowd.any(func(c: Dictionary) -> bool: return c["state"] == scene.ANGRY), "A missed beat must make a cat angry")
+	# Two fingers at once.
+	run.notes.clear()
+	for lane in [0, 3]:
+		run._add(run.clock, lane)
+	var hits := run.hits
+	tap.call(0, 0)
+	tap.call(3, 1)
+	_assert(run.hits == hits + 2, "Two fingers must hit two lanes")
+
+
+func _play_band(scene: FestivalGame) -> void:
+	var run: RhythmRun = scene.run
+	while run.hits < 6:
+		scene._process(0.02)
+		for n in run.notes.duplicate():
+			if n["state"] == RhythmRun.WAITING and float(n["time"]) <= run.clock:
+				scene._on_pad_input(_touch_event(scene._to_screen(Vector2(30 + 60 * int(n["lane"]), scene._neck_y + 150)), true))
+	_assert(run.misses == 0 and run.life > float(scene.LIFE["start"]), "Hit notes must lift the mood")
+	while run.misses == 0:
+		scene._process(0.02)
+	_assert(scene._throws.size() == 1, "A missed note must get a fruit thrown")
+	var target: int = scene._throws[0]["at"]
+	for i in range(5):
+		scene._move_fruit(0.18)
+	_assert(scene._throws.is_empty() and scene._hurt[target] < scene.HURT_TIME and scene._splats.size() == 1, "The fruit must hit that cat of the band")
 
 
 ## Simplify Mode: flat isometric shapes on the island, exact footprint picking, hidden customers,

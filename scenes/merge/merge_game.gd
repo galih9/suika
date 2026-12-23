@@ -46,6 +46,7 @@ var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
 var _grand_modal: GrandModal
+var _festival_modal: FestivalModal
 var _settings_modal: SettingsModal
 var _language_modal: LanguageModal
 var _skin_modal: SkinModal
@@ -82,6 +83,9 @@ func _ready() -> void:
 	_grand_modal = GrandModal.new()
 	_grand_modal.setup(_board)
 	add_child(_grand_modal)
+	_festival_modal = FestivalModal.new()
+	_festival_modal.play_pressed.connect(launch_minigame)
+	add_child(_festival_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -616,7 +620,9 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_forest_modal.open(cell)
 	elif MergeBoard.is_grand(item_id):
 		var info := _board.grand_info(cell)
-		if info["open"]:
+		if info["open"] and item_id == MergeBoard.FESTIVAL:
+			_festival_modal.open(String(info["show"]))
+		elif info["open"]:
 			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.now_playing", [Loc.t(info["show"])]) + "\n" + Loc.t("grand.pays", [MergeCustomers.pay_for(item_id)]) + "\n" + Loc.t("grand.move_hint"), PixelIcons.get_icon("music"), UITheme.GOLD, 2.6)
 		else:
 			_grand_modal.open(cell)
@@ -701,7 +707,7 @@ func _on_forest_challenge(cell: Vector2i) -> void:
 	var mode := MergeBoard.forest_challenge_mode(cell)
 	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
 	SceneManager.selected_mode = mode as GameMode.Mode
-	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat"}.get(mode, "load.filling") as String
+	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat", GameMode.Mode.DANCE: "load.dance", GameMode.Mode.DJ: "load.dj", GameMode.Mode.BAND: "load.band"}.get(mode, "load.filling") as String
 	SceneManager.goto_scene_with_loading(MergeBoard.challenge_scene(mode), Loc.t(hint))
 
 
@@ -957,6 +963,7 @@ func _on_language_changed(_code: String) -> void:
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
 	_grand_modal.refresh_language()
+	_festival_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

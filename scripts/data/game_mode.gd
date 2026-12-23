@@ -14,7 +14,13 @@ enum Mode {
 	CAKE,
 	CAFE,
 	BOAT,
+	DANCE,
+	DJ,
+	BAND,
 }
+
+## The mini-games of the Cat Music Festival.
+const FESTIVAL: Array[int] = [Mode.DANCE, Mode.DJ, Mode.BAND]
 
 
 static func get_display_name(mode: Mode) -> String:
@@ -37,15 +43,21 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.cafe")
 		Mode.BOAT:
 			return Loc.t("mode.boat")
+		Mode.DANCE:
+			return Loc.t("mode.dance")
+		Mode.DJ:
+			return Loc.t("mode.dj")
+		Mode.BAND:
+			return Loc.t("mode.band")
 		_:
 			return Loc.t("mode.normal")
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band").
 static func get_minigame_name(mode: int) -> String:
-	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT:
+	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode):
 		return Loc.t("minigame.%d" % mode)
 	return Loc.t("minigame.%d" % clampi(mode, 0, 2))
 
@@ -70,5 +82,11 @@ static func get_badge_text(mode: Mode) -> String:
 			return "CAFE"
 		Mode.BOAT:
 			return "BOAT"
+		Mode.DANCE:
+			return "DANCE"
+		Mode.DJ:
+			return "DJ"
+		Mode.BAND:
+			return "BAND"
 		_:
 			return "NORMAL"

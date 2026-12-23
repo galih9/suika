@@ -3,7 +3,8 @@ extends Control
 
 ## Quick Play: every mini-game in one list, opened from the play button on the island's top bar,
 ## so the player can jump into one without finding its stall on the island. A mini-game is open
-## once the player owns the item that plays it (on the island or waiting in the stash). Locked
+## once the player owns the item that plays it (on the island or waiting in the stash); a grand
+## building has to be finished too. Locked
 ## ones stay in the list, dimmed with a padlock, naming the item to get and a button that opens
 ## the Store on it. Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
 
@@ -23,6 +24,9 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.CAKE, "item": MergeBoard.BAKERY, "hint": "load.cake"},
 	{"mode": GameMode.Mode.CAFE, "item": MergeBoard.CAFE, "hint": "load.cafe"},
 	{"mode": GameMode.Mode.BOAT, "item": MergeBoard.BOAT_SHOP, "hint": "load.boat"},
+	{"mode": GameMode.Mode.DANCE, "item": MergeBoard.FESTIVAL, "hint": "load.dance"},
+	{"mode": GameMode.Mode.DJ, "item": MergeBoard.FESTIVAL, "hint": "load.dj"},
+	{"mode": GameMode.Mode.BAND, "item": MergeBoard.FESTIVAL, "hint": "load.band"},
 ]
 
 var _dim: ColorRect
@@ -57,7 +61,8 @@ static func game_info(mode: int) -> Dictionary:
 
 
 static func is_unlocked(mode: int) -> bool:
-	return owns_line(int(game_info(mode)["item"]))
+	var item_id := int(game_info(mode)["item"])
+	return MergeGrand.any_open(item_id) if MergeBoard.is_grand(item_id) else owns_line(item_id)
 
 
 static func scene_for(mode: int) -> String:
@@ -76,6 +81,12 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.CAFE_SCENE
 		GameMode.Mode.BOAT:
 			return SceneManager.BOAT_SCENE
+		GameMode.Mode.DANCE:
+			return SceneManager.DANCE_SCENE
+		GameMode.Mode.DJ:
+			return SceneManager.DJ_SCENE
+		GameMode.Mode.BAND:
+			return SceneManager.BAND_SCENE
 	return SceneManager.GAME_SCENE
 
 
@@ -197,7 +208,7 @@ func _make_row(g: Dictionary) -> Control:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(art)
 	var tex := TextureRect.new()
-	tex.texture = MergeBoard.item_texture(item_id)
+	tex.texture = FestivalModal.picture(mode, true) if GameMode.FESTIVAL.has(mode) else MergeBoard.item_texture(item_id)
 	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -222,12 +233,17 @@ func _make_row(g: Dictionary) -> Control:
 	var sub := ""
 	if open:
 		sub = Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(mode as GameMode.Mode))])
+	elif owns_line(item_id):
+		sub = Loc.t("quick.building", [Loc.t(MergeBoard.item_name_key(item_id))])
 	else:
 		sub = Loc.t("quick.needs", [Loc.t(MergeBoard.item_name_key(item_id))])
 	var sub_label := UITheme.make_label(sub, 20, UITheme.TEXT_MUTED, not open)
 	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub_label.custom_minimum_size = Vector2(240, 0)
 	text_col.add_child(sub_label)
+
+	if not open and owns_line(item_id):
+		return panel  # Nothing to buy: the building only has to be finished.
 
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(170, 76)
@@ -250,7 +266,8 @@ func _make_row(g: Dictionary) -> Control:
 	return panel
 
 
-## The row's button for a mode: Play when it's open, Get it when it's locked.
+## The row's button for a mode: Play when it's open, Get it when it's locked (none while its building
+## is going up).
 func get_row_button(mode: int) -> Button:
 	return _row_buttons.get(mode, null)
 
