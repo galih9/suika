@@ -4726,6 +4726,16 @@ func _test_sand_cats() -> void:
 		if digs and rubies.size() == 1:
 			_assert(MergeBoard.plot_of(rubies[0]) == plot, "The ruby must lie on the land where it was dug up")
 
+	# A scoot only ever goes forward, all the way, and its times add up.
+	var way := 0.0
+	var total := MergeSand.PULLS.reduce(func(sum: Vector2, pull: Array) -> Vector2: return sum + Vector2(pull[0], pull[1]), Vector2.ZERO) as Vector2
+	_assert(is_equal_approx(total.x, MergeSand.SCOOT_TIME) and is_equal_approx(total.y, 10.0), "The pulls of a scoot must add up")
+	for i in range(int(MergeSand.SCOOT_LENGTH * 60.0)):
+		var next := MergeSand.scoot_distance(float(i) / 60.0)
+		_assert(next >= way - 0.0001 and next - way < 0.03, "A scooting cat must slide smoothly forward")
+		way = next
+	_assert(is_equal_approx(way, 1.0), "A scooting cat must get to the end")
+
 	# Something put on the land sends the cat away before it finds anything.
 	SaveManager.set_merge_items(bush, true)
 	await get_tree().process_frame

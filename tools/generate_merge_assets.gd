@@ -2122,7 +2122,7 @@ func _cat_head(img: Image, p: Dictionary, hx: int, hy: int, eyes: String, flick 
 
 # --- Cats on sand -------------------------------------------------------------------------------
 # cat_sand.png: cat poses for an empty land of sand, laid out like cat_actions.png. Columns: 0-3
-# digging, 4 nose down in the hole, 5-8 scooting along on its bottom, the rest empty.
+# digging, 4 nose down in the hole, 5-12 scooting along on its bottom, 13 gliding on it.
 # sand_marks.png: what they leave in the sand, flat on the ground, as 4 frames of 24x14 with the
 # middle at (12, 7): a hole in 3 sizes, and a piece of the track of a scooting cat going right.
 
@@ -2136,7 +2136,7 @@ func _make_cat_sand() -> Image:
 	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
 	sheet.fill(Color(0, 0, 0, 0))
 	for row in range(CATS.size()):
-		for col in range(9):
+		for col in range(CAT_COLUMNS):
 			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
 			img.fill(Color(0, 0, 0, 0))
 			var p := _cat_palette(CATS[row])
@@ -2184,43 +2184,65 @@ func _cat_dig(img: Image, p: Dictionary, step: int) -> void:
 			_rect(img, 12, 16, 13, 16, pad)
 
 
-## Sitting on its bottom with the hind feet stuck out in front, pulling itself along with the front
-## paws: they reach out (0), pull (1, 2), and the body has caught up with them (3).
+## Sitting on its bottom with the hind feet up in the air, pulling itself along with the front paws.
+## Steps 0 and 1 reach out, 2-5 pull (the paws stay put on the ground while the body comes up to them),
+## 6 and 7 lift the paws for the next pull. 8: gliding along with its paws up.
 func _cat_scoot(img: Image, p: Dictionary, step: int) -> void:
 	var fur: Color = p["fur"]
 	var dark: Color = p["dark"]
 	var belly: Color = p["belly"]
 	var pad: Color = Color(belly).lightened(0.25)
-	var lean: int = [1, 0, 0, 1][step]  # The body leans over its paws, then back.
-	var reach: int = [3, 2, 1, 0][step]
-	_cat_tail_up(img, p, 6, 13, [0, 1, 0, -1][step])
-	# The far hind foot, up in the air.
-	_rect(img, 14, 14, 18, 14, dark)
-	_rect(img, 19, 11, 19, 13, dark)
-	# Bottom flat on the ground, back sloping up to the neck.
-	var left := [11, 10, 9, 8, 7, 6, 6, 6]
-	for i in range(left.size()):
-		_rect(img, left[i] + (lean if i < 5 else 0), 9 + i, 15, 9 + i, fur)
-	_rect(img, 14, 10, 16, 13, belly)
-	# The near hind leg along the ground, its foot turned up.
-	_rect(img, 9, 14, 18, 16, fur)
-	_rect(img, 10, 13, 13, 13, dark)
-	var kick: int = [0, 1, 1, 0][step]
-	_rect(img, 18, 12 - kick, 20, 15, fur)
-	_rect(img, 20, 12 - kick, 20, 14, pad)
-	_put(img, 20, 13 - kick, p["pink"])
-	# The near front leg comes down over it, paw on the ground.
-	_rect(img, 14 + reach / 2, 12, 15 + reach / 2, 14, dark)
-	_rect(img, 14 + reach, 14, 15 + reach, 16, dark)
-	_rect(img, 14 + reach, 16, 15 + reach, 16, pad)
+	var tip: Color = p["mark"] if p["style"] != "plain" else fur
+	var hx: int = [12, 13, 13, 12, 11, 10, 10, 11, 9][step]
+	var hy: int = [4, 5, 6, 5, 4, 3, 2, 3, 3][step]
+	var paw := Vector2i([17, 18, 18, 17, 16, 14, 14, 15, 17][step], [14, 16, 16, 16, 16, 16, 15, 13, 8][step])
+	var foot := Vector2i(20, [13, 12, 11, 10, 10, 11, 13, 14, 12][step])
+	# The tail stands up and whips back with every pull.
+	var whip: int = [0, 0, 1, 2, 2, 1, 0, -1, 1][step]
+	_rect(img, 4, 13, 6, 14, fur)
+	for i in range(5):
+		_put(img, 4 - whip * i / 4, 12 - i, tip if i == 4 else fur)
+	# The far hind leg and front leg, behind the rest.
+	_leg(img, Vector2i(12, 14), Vector2i(foot.x - 3, foot.y), dark)
+	_leg(img, Vector2i(hx + 3, hy + 8), paw + Vector2i(-2, 0), dark)
+	# Round bottom, and a back that bends from it up to the neck.
+	for y in range(hy + 5, 17):
+		var k := clampf(float(y - hy - 5) / float(13 - hy - 5), 0.0, 1.0)
+		var left := roundi(lerpf(float(hx) + 0.5, 6.0, k))
+		if y >= 15:
+			left = 6 + (y - 15)
+		_rect(img, left, y, maxi(hx + 4, 12) if y < 14 else 13, y, fur)
+	_rect(img, hx + 2, hy + 6, hx + 4, 13, belly)
 	match String(p["style"]):
 		"tabby":
-			for pt in [Vector2i(10, 11), Vector2i(11, 11), Vector2i(8, 13), Vector2i(8, 15), Vector2i(12, 15)]:
-				_put(img, pt.x, pt.y, p["mark"])
+			for pt in [Vector2i(hx - 1, 10), Vector2i(hx, 10), Vector2i(8, 12), Vector2i(7, 12), Vector2i(7, 14), Vector2i(8, 14)]:
+				if img.get_pixel(pt.x, pt.y).is_equal_approx(fur):
+					_put(img, pt.x, pt.y, p["mark"])
 		"calico":
-			_rect(img, 7, 13, 9, 15, p["mark"])
-			_rect(img, 11, 10, 12, 11, Color("#3A3A48"))
-	_cat_head(img, p, 11 + lean, 3 + lean, "smile" if step < 2 else "open")
+			_rect(img, 7, 13, 9, 14, p["mark"])
+			_rect(img, hx - 1, 10, hx, 11, Color("#3A3A48"))
+	# The near hind leg, its foot up with the toes spread.
+	_rect(img, 9, 14, 14, 16, fur)
+	_put(img, 10, 13, dark)
+	_put(img, 11, 13, dark)
+	_leg(img, Vector2i(14, 15), foot + Vector2i(-1, 1), fur)
+	_rect(img, foot.x - 1, foot.y - 1, foot.x, foot.y + 1, fur)
+	_rect(img, foot.x + 1, foot.y - 1, foot.x + 1, foot.y + 1, pad)
+	_put(img, foot.x + 1, foot.y, p["pink"])
+	# The near front leg over it, down to the paw.
+	_leg(img, Vector2i(hx + 3, hy + 8), paw, dark)
+	_rect(img, paw.x, paw.y, paw.x + 1, paw.y, pad)
+	_cat_head(img, p, hx, hy, ["open", "open", "shut", "shut", "smile", "smile", "smile", "open", "smile"][step])
+	if [3, 4, 5, 8].has(step):
+		_rect(img, hx + 3, hy + 5, hx + 4, hy + 5, Color("#FF6F8E"))  # Tongue out.
+
+
+## A leg 2 px thick from one point to another.
+func _leg(img: Image, from: Vector2i, to: Vector2i, color: Color) -> void:
+	var steps := maxi(absi(to.x - from.x), absi(to.y - from.y))
+	for i in range(steps + 1):
+		var at := Vector2(from).lerp(Vector2(to), float(i) / float(maxi(steps, 1))).round()
+		_rect(img, int(at.x), int(at.y), int(at.x) + 1, mini(int(at.y) + 1, 16), color)
 
 
 func _make_sand_marks() -> Image:

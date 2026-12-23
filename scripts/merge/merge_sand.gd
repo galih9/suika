@@ -16,7 +16,9 @@ const TRACK := 3
 # Columns of cat_sand.png.
 const DIG := 0  # 4 frames.
 const NOSE_DOWN := 4
-const SCOOT := 5  # 4 frames.
+const SCOOT := 5  # 8 frames, one pull of the front paws.
+const SCOOT_FRAMES := 8
+const GLIDE := 13
 
 ## A dig, in seconds: sniffing about, digging, a look in the hole, then the ruby comes out and the cat
 ## sits next to it, very pleased.
@@ -26,13 +28,17 @@ const LOOK_END := 6.0
 const DIG_LENGTH := 8.4
 const DIG_FPS := 9.0
 const HOLE_AT := Vector2(11.0, 1.0)  # From the cat, facing right.
-## A scoot: it sits down, scoots along, then acts as if nothing happened.
+## A scoot: it sits down, scoots along, then acts as if nothing happened. The way there, as [seconds,
+## tenths of the way]: a few slow pulls, a look round to see if anyone is watching (no way at all), faster
+## and faster ones, and a long glide.
 const SIT_END := 0.6
-const SCOOT_STEP := 0.52  # Seconds for each pull of the front paws.
-const SCOOT_STEPS := 10
+const PULLS := [[0.85, 0.8], [0.75, 0.9], [0.7, 1.0], [1.1, 0.0], [0.6, 1.0], [0.52, 1.0], [0.46, 1.0], [0.42, 1.1], [0.42, 1.1], [1.1, 2.1]]
+const SCOOT_TIME := 6.92  # All of the above.
 const SCOOT_TILES := 3.5
-const SCOOT_LENGTH := SIT_END + SCOOT_STEP * SCOOT_STEPS + 2.0
+const TRACK_PIECES := 14
+const SCOOT_LENGTH := SIT_END + SCOOT_TIME + 2.0
 const INNOCENT := [MergeCustomers.SITTING, MergeCustomers.BLINK, MergeCustomers.SITTING, MergeCustomers.EAR_FLICK, MergeCustomers.TAIL_OUT, MergeCustomers.TAIL_UP]
+const WATCHED := [MergeCustomers.SITTING, MergeCustomers.EAR_FLICK, MergeCustomers.SITTING, MergeCustomers.BLINK, MergeCustomers.SITTING]
 const FADE_AFTER := 4.0  # How long holes and tracks stay, and how long they take to blow away.
 const FADE_TIME := 3.0
 const SAND_COLORS := [Color("#FBE9BD"), Color("#E7C983"), Color("#CDA95F")]
@@ -161,7 +167,7 @@ func _update_scoot(c: Dictionary, s: Sprite2D, t: float) -> void:
 	var way := (MergeBoard.TILE_HALF * Vector2(-1.0 if s.flip_h else 1.0, 1.0)) * SCOOT_TILES
 	var done := scoot_distance(t)
 	s.position = ((c["target"] as Vector2) + way * done).round()
-	var steps := int(done * SCOOT_STEPS + 0.001)
+	var steps := int(done * TRACK_PIECES + 0.001)
 	if steps > int(c["steps"]):
 		c["steps"] = steps
 		var behind := s.position - way.normalized() * 6.0
@@ -185,17 +191,43 @@ static func dig_pose(t: float) -> Array:
 static func scoot_pose(t: float) -> Array:
 	if t < SIT_END:
 		return [MergeCustomers.ACTIONS, MergeCustomers.CROUCH if t < 0.3 else MergeCustomers.SITTING]
-	var going := t - SIT_END
-	if going < SCOOT_STEP * SCOOT_STEPS:
-		return [SHEET, SCOOT + int(fmod(going, SCOOT_STEP) / SCOOT_STEP * 4.0) % 4]
-	return [MergeCustomers.ACTIONS, INNOCENT[int((going - SCOOT_STEP * SCOOT_STEPS) / 0.25) % INNOCENT.size()]]
+	if t >= SIT_END + SCOOT_TIME:
+		return [MergeCustomers.ACTIONS, INNOCENT[int((t - SIT_END - SCOOT_TIME) / 0.25) % INNOCENT.size()]]
+	var pull := _pull_at(t)
+	var n := int(pull[0])
+	var k := float(pull[1])
+	if float(PULLS[n][1]) == 0.0:
+		return [MergeCustomers.ACTIONS, WATCHED[mini(int(k * WATCHED.size()), WATCHED.size() - 1)]]
+	if n == PULLS.size() - 1:
+		# One last push, then paws up.
+		return [SHEET, SCOOT + int(k / 0.2 * 4.0) if k < 0.2 else GLIDE]
+	return [SHEET, SCOOT + mini(int(k * SCOOT_FRAMES), SCOOT_FRAMES - 1)]
 
 
-## How much of the way (0 to 1) a scooting cat has done: it reaches out, then pulls itself up.
+## How much of the way (0 to 1) a scooting cat has done. It only moves while its paws pull.
 static func scoot_distance(t: float) -> float:
-	var going := clampf((t - SIT_END) / SCOOT_STEP, 0.0, float(SCOOT_STEPS))
-	var step := floorf(going)
-	return minf((step + smoothstep(0.2, 0.9, going - step)) / float(SCOOT_STEPS), 1.0)
+	if t < SIT_END:
+		return 0.0
+	if t >= SIT_END + SCOOT_TIME:
+		return 1.0
+	var pull := _pull_at(t)
+	var n := int(pull[0])
+	var k := float(pull[1])
+	var tenths := 0.0
+	for i in range(n):
+		tenths += float(PULLS[i][1])
+	k = 1.0 - pow(1.0 - clampf((k - 0.1) / 0.9, 0.0, 1.0), 2.0) if n == PULLS.size() - 1 else smoothstep(0.2, 0.78, k)
+	return (tenths + float(PULLS[n][1]) * k) / 10.0
+
+
+## [which of PULLS, how far into it (0 to 1)] t seconds into a visit.
+static func _pull_at(t: float) -> Array:
+	var into := t - SIT_END
+	for i in range(PULLS.size()):
+		if into < float(PULLS[i][0]):
+			return [i, maxf(into, 0.0) / float(PULLS[i][0])]
+		into -= float(PULLS[i][0])
+	return [PULLS.size() - 1, 1.0]
 
 
 func _mark(at: Vector2, frame: int, flip: bool) -> Sprite2D:
