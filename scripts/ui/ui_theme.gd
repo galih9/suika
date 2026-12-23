@@ -26,6 +26,8 @@ const ORANGE := Color("#FFA43A")
 const ORANGE_SHADOW := Color("#DC7A12")
 const BLUE := Color("#53B6F5")
 const BLUE_SHADOW := Color("#2E86C8")
+const PURPLE := Color("#A77BF0")
+const PURPLE_SHADOW := Color("#7349BF")
 const GOLD := Color("#FFCC33")
 const GOLD_SHADOW := Color("#E09A10")
 const RUBY := Color("#E8304F")
@@ -316,6 +318,28 @@ static func set_button_content(
 	box.add_child(lbl)
 	btn.add_child(box)
 	return lbl
+
+
+## Icon over text, for the narrow buttons of a navigation bar.
+static func set_button_stack(btn: Button, icon_name: String, text: String, font_size: int, outline_color: Color, icon_px: float = 36.0) -> void:
+	btn.text = ""
+	for child in btn.get_children():
+		if child.has_meta(&"button_content"):
+			child.queue_free()
+	var box := VBoxContainer.new()
+	box.set_meta(&"button_content", true)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 0)
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_bottom = -8.0
+	var icon := PixelIcons.make_rect(icon_name, icon_px, Color.WHITE)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(icon)
+	var lbl := make_label(text, font_size, Color.WHITE, true, 8, outline_color)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(lbl)
+	btn.add_child(box)
 
 
 ## Texture + text centred on a button (for flag icons or custom textures).

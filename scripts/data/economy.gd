@@ -148,20 +148,22 @@ const FESTIVAL_VISITOR_EVERY := 4.0
 const FESTIVAL_VISIT_TIME := 20.0
 const SHOW_TIME := 30.0
 
-## The Store's tabs, left to right: a name (translation key) and the item ids it sells, top to
-## bottom. To add a tab or an item, add it here (and its strings); the Store builds itself from it.
+## The two shops (see StoreModal): everything that stands on the island, and the potions.
+enum Shop { BUILDINGS, POTIONS }
+## The shops' tabs, left to right: a name (translation key) and the item ids it sells, top to bottom.
+## Tabs are in the Building Shop unless they say otherwise. To add a tab or an item, add it here (and its
+## strings); the shops build themselves from it.
 const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 87, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Cat Music Festival, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13, 38, 39, 40, 41, 42]},  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
 	# Decorations come in groups, chosen with a second row of chips under the tabs.
-	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94], "groups": [
+	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50], "groups": [
 		{"key": "store.group_nature", "items": [15, 23, 22, 28]},  # Hedge, Flower Bed, Pine, Bamboo
 		{"key": "store.group_paths", "items": [14, 24]},  # Pathway, Fence
 		{"key": "store.group_furniture", "items": [25, 27, 19, 20, 21]},  # Bench, Stone Lantern, Vending Machines
 		{"key": "store.group_water", "items": [26, 18, 85, 86]},  # Fountain, Fishpond, Pier, Boat Shop
 		{"key": "store.group_cats", "items": [43, 44, 45, 46, 47, 48]},  # Campfire, Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing
 		{"key": "store.group_festive", "items": [49, 50]},  # Snowman, Fairy Lights
-		{"key": "store.group_potions", "items": [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94]},  # Land potions, in the order of MergeBoard.Land, then the sky potions: Day, Night, Light Rain, Thunderstorm, Desert Storm, Snowfall, Falling Leaves
 	]},
 	# Decorations made to go with each land look, one group for each.
 	{"key": "store.tab_lands", "items": [61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], "groups": [
@@ -174,14 +176,25 @@ const STORE_TABS: Array[Dictionary] = [
 		{"key": "store.land_grave", "items": [79, 80, 81]},  # Crypt, Tombstone, Dead Tree
 		{"key": "store.land_ancient", "items": [82, 83, 84]},  # Ancient Portal, Obelisk, Ruined Columns
 	]},
+	{"key": "store.tab_land_potions", "shop": Shop.POTIONS, "items": [51, 52, 53, 54, 55, 56, 57, 58, 59, 60]},  # In the order of MergeBoard.Land
+	{"key": "store.tab_sky_potions", "shop": Shop.POTIONS, "items": [88, 89, 90, 91, 92, 93, 94]},  # Day, Night, Light Rain, Thunderstorm, Desert Storm, Snowfall, Falling Leaves
 	# Paid for with rubies (see RUBY_PRICES). It gets a wide button of its own under the others.
-	{"key": "store.tab_ruby", "items": [98, 99, 100], "rubies": true},  # Fire Hazard, Teleportation and Purgatory Potions
+	{"key": "store.tab_ruby", "shop": Shop.POTIONS, "items": [98, 99, 100], "rubies": true},  # Fire Hazard, Teleportation and Purgatory Potions
 ]
-## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 98, 99, 100]
+## Everything the shops sell, in tab order.
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
 
 
-## Index of the Store tab selling this item (-1 if none).
+## Indices in STORE_TABS of a shop's tabs.
+static func tabs_of(shop: int) -> Array[int]:
+	var out: Array[int] = []
+	for i in range(STORE_TABS.size()):
+		if int(STORE_TABS[i].get("shop", Shop.BUILDINGS)) == shop:
+			out.append(i)
+	return out
+
+
+## Index of the tab selling this item (-1 if none).
 static func store_tab_of(item_id: int) -> int:
 	for i in range(STORE_TABS.size()):
 		if (STORE_TABS[i]["items"] as Array).has(item_id):

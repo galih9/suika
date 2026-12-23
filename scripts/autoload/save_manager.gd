@@ -24,6 +24,8 @@ signal progress_reset
 signal missions_changed
 ## The Merge stash changed (items bought or won, waiting to be placed on the island).
 signal stash_changed
+## The cardboard box changed (items put away from the island).
+signal box_changed
 
 const SAVE_PATH := "user://save_data.cfg"
 ## The game used to be called "Fruity-zer" and before that "Buah Merge". On desktop Godot keeps
@@ -89,6 +91,8 @@ const KEY_FORESTS_CLEARED := "forests_cleared"
 const KEY_MERGE_TUTORIAL := "tutorial_done"
 const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
+const KEY_MERGE_BOX := "storage_box"
+const KEY_BOXED_GRAND := "boxed_grand"
 
 var _config := ConfigFile.new()
 var _high_score: int = 0
@@ -139,6 +143,9 @@ var _stash: Array[int] = []
 ## How far the grand buildings in the stash are, furthest first: {"id", "phase", "work"}. Those without an
 ## entry haven't been started.
 var _stashed_grand: Array[Dictionary] = []
+## Items the player put away from the island, oldest first, and how far the grand buildings among them are.
+var _box: Array[int] = []
+var _boxed_grand: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -200,10 +207,13 @@ func _load() -> void:
 		if stash is Array:
 			for id in stash:
 				_stash.append(int(id))
-		_stashed_grand.clear()
-		var flat := Array(_config.get_value(SECTION_MERGE, KEY_STASHED_GRAND, PackedInt32Array()))
-		for i in range(0, flat.size() - 2, 3):
-			_stashed_grand.append({"id": int(flat[i]), "phase": maxi(int(flat[i + 1]), 0), "work": maxf(float(flat[i + 2]), 0.0)})
+		_stashed_grand = _unpack_kept_grand(_config.get_value(SECTION_MERGE, KEY_STASHED_GRAND, PackedInt32Array()))
+		_box.clear()
+		var box: Variant = _config.get_value(SECTION_MERGE, KEY_MERGE_BOX, [])
+		if box is Array:
+			for id in box:
+				_box.append(int(id))
+		_boxed_grand = _unpack_kept_grand(_config.get_value(SECTION_MERGE, KEY_BOXED_GRAND, PackedInt32Array()))
 		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
 		_missions = missions if missions is Dictionary else {}
 	else:
@@ -252,6 +262,8 @@ func _load() -> void:
 		_missions = {}
 		_stash.clear()
 		_stashed_grand.clear()
+		_box.clear()
+		_boxed_grand.clear()
 	# The first fruit (Blueberry) is always known.
 	_discovered_mask |= 1
 
@@ -311,10 +323,9 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
-	var stashed_grand := PackedInt32Array()
-	for st in _stashed_grand:
-		stashed_grand.append_array(PackedInt32Array([int(st["id"]), int(st["phase"]), int(st["work"])]))
-	_config.set_value(SECTION_MERGE, KEY_STASHED_GRAND, stashed_grand)
+	_config.set_value(SECTION_MERGE, KEY_STASHED_GRAND, _pack_kept_grand(_stashed_grand))
+	_config.set_value(SECTION_MERGE, KEY_MERGE_BOX, _box)
+	_config.set_value(SECTION_MERGE, KEY_BOXED_GRAND, _pack_kept_grand(_boxed_grand))
 	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
 	_config.save(SAVE_PATH)
 
@@ -386,6 +397,8 @@ func reset_progress() -> void:
 	_missions = {}
 	_stash.clear()
 	_stashed_grand.clear()
+	_box.clear()
+	_boxed_grand.clear()
 	_language = keep_language
 	_sfx_enabled = keep_sfx
 	_music_enabled = keep_music
@@ -396,6 +409,7 @@ func reset_progress() -> void:
 	merge_items_changed.emit()
 	missions_changed.emit()
 	stash_changed.emit()
+	box_changed.emit()
 	progress_reset.emit()
 
 
@@ -959,17 +973,70 @@ func add_to_stash(item_id: int, count: int = 1) -> void:
 	stash_changed.emit()
 
 
-## Moves things from the island into the stash in one go: `ids` go in, and `items` and `piers` are what
-## stays on the island. `grand` says how far the grand buildings among them are (see _stashed_grand).
-func move_to_stash(ids: Array[int], grand: Array[Dictionary], items: Dictionary, piers: Dictionary) -> void:
-	_stash.append_array(ids)
-	_stashed_grand.append_array(grand)
-	_stashed_grand.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["phase"]) * 1e6 + float(a["work"]) > float(b["phase"]) * 1e6 + float(b["work"])
-	)
+## Items put away in the cardboard box, oldest first.
+func get_box() -> Array[int]:
+	return _box.duplicate()
+
+
+## Moves things from the island into the cardboard box in one go: `ids` go in, and `items` and `piers` are
+## what stays on the island. `grand` says how far the grand buildings among them are (see _stashed_grand).
+func move_to_box(ids: Array[int], grand: Array[Dictionary], items: Dictionary, piers: Dictionary) -> void:
+	_box.append_array(ids)
+	_boxed_grand.append_array(grand)
+	_sort_kept_grand(_boxed_grand)
 	_piers = piers.duplicate()
 	set_merge_items(items)
+	box_changed.emit()
+
+
+## Takes one `item_id` out of the cardboard box and puts it in the stash. Returns false if there is none.
+func box_to_stash(item_id: int) -> bool:
+	return _hand_over(item_id, _box, _boxed_grand, _stash, _stashed_grand)
+
+
+## Puts one `item_id` from the stash away in the cardboard box. Returns false if there is none.
+func stash_to_box(item_id: int) -> bool:
+	return _hand_over(item_id, _stash, _stashed_grand, _box, _boxed_grand)
+
+
+## A grand building takes along how far it is.
+func _hand_over(item_id: int, from: Array[int], from_grand: Array[Dictionary], to: Array[int], to_grand: Array[Dictionary]) -> bool:
+	var i := from.find(item_id)
+	if i < 0:
+		return false
+	from.remove_at(i)
+	to.append(item_id)
+	for g in range(from_grand.size()):
+		if int(from_grand[g]["id"]) == item_id:
+			to_grand.append(from_grand.pop_at(g))
+			_sort_kept_grand(to_grand)
+			break
+	_save()
 	stash_changed.emit()
+	box_changed.emit()
+	return true
+
+
+## Furthest first, so that's the one that is taken first.
+static func _sort_kept_grand(list: Array[Dictionary]) -> void:
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["phase"]) * 1e6 + float(a["work"]) > float(b["phase"]) * 1e6 + float(b["work"])
+	)
+
+
+static func _pack_kept_grand(list: Array[Dictionary]) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for st in list:
+		out.append_array(PackedInt32Array([int(st["id"]), int(st["phase"]), int(st["work"])]))
+	return out
+
+
+static func _unpack_kept_grand(raw: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var flat := Array(raw)
+	for i in range(0, flat.size() - 2, 3):
+		out.append({"id": int(flat[i]), "phase": maxi(int(flat[i + 1]), 0), "work": maxf(float(flat[i + 2]), 0.0)})
+	return out
 
 
 ## The state to put a stashed grand building back with, or {} if it hasn't been started. It's forgotten

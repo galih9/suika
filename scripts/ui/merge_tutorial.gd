@@ -230,7 +230,7 @@ func _on_paid(_amount: int, _screen_pos: Vector2) -> void:
 ## Empty: nothing to point at.
 func _targets() -> Array[Vector2]:
 	var out: Array[Vector2] = []
-	var modal_open: bool = _store_open() or _game._forest_modal.is_open() or _game._juice_modal.is_open() or _game._settings_modal.is_open() or _game._language_modal.is_open() or _game._skin_modal.is_open() or _game._leaderboard_modal.is_open() or _game._power_up_modal.is_open()
+	var modal_open: bool = _store_open() or _game._forest_modal.is_open() or _game._juice_modal.is_open() or _game._settings_modal.is_open() or _game._language_modal.is_open() or _game._skin_modal.is_open() or _game._leaderboard_modal.is_open() or _game._power_up_modal.is_open() or _game._potion_modal.is_open() or _game._box_modal.is_open()
 	match _step:
 		Step.CLEAR:
 			if _game._forest_modal.is_open():
@@ -309,7 +309,7 @@ func _place_card() -> void:
 	var h := _card.size.y
 	var targets := _targets()
 	var y := view.y - h - 150.0  # Above the Store / Expand buttons.
-	if _store_open():
+	if _store_open() or _game._potion_modal.is_open():
 		y = view.y - h - 12.0
 	elif not targets.is_empty() and targets[0].y > view.y * 0.55:
 		y = view.y * 0.2

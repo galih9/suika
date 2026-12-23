@@ -1,10 +1,11 @@
 class_name StoreModal
 extends Control
 
-## The Store: spend cash earned from mini-game runs on items for the Merge Mode island.
+## A shop: spend cash earned from mini-game runs on items for the Merge Mode island. There are two (see
+## Economy.Shop): the Building Shop sells all that stands on the island, the Potion Shop the potions.
 ## Bought items go to the stash (SaveManager.get_stash); the player taps them there to put them
 ## on the island. Boxes aren't sold: they come from daily mission rewards.
-## The Ruby Shop is one of its tabs: what it sells is paid for with rubies.
+## The Ruby Shop is a tab of the Potion Shop: what it sells is paid for with rubies.
 
 signal closed
 signal purchased(level: int)
@@ -24,7 +25,8 @@ var _ruby_chip: CashChip  # In the place of the cash while the Ruby Shop is open
 var _done_button: Button
 var _rows: Array[Dictionary] = []
 var _row_of := {}  # Item id -> its row
-var _tab_buttons: Array[Button] = []
+var _shop := Economy.Shop.BUILDINGS
+var _tab_buttons := {}  # Index in Economy.STORE_TABS -> Button, for this shop's tabs.
 var _tab := 0
 var _group_row: HFlowContainer  # Chips for the tab's groups (only tabs with "groups").
 var _group_buttons: Array[Button] = []
@@ -33,7 +35,8 @@ var _scroll: TouchScroll
 var _is_open: bool = false
 
 
-func _init() -> void:
+func _init(shop: Economy.Shop = Economy.Shop.BUILDINGS) -> void:
+	_shop = shop
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
@@ -84,10 +87,11 @@ func _build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	col.add_child(header)
-	var cart := PixelIcons.make_rect("cart", 40.0, UITheme.GREEN_SHADOW)
+	var potions := _shop == Economy.Shop.POTIONS
+	var cart := PixelIcons.make_rect("potion" if potions else "cart", 40.0, UITheme.PURPLE_SHADOW if potions else UITheme.GREEN_SHADOW)
 	cart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(cart)
-	_title_label = UITheme.make_label(Loc.t("store.title"), 40, UITheme.TEXT_DARK, true)
+	_title_label = UITheme.make_label(title_text(_shop), 40, UITheme.TEXT_DARK, true)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
 	_cash_chip = CashChip.new()
@@ -101,7 +105,7 @@ func _build() -> void:
 	close_btn.pressed.connect(close)
 	header.add_child(close_btn)
 
-	_subtitle_label = UITheme.make_label(Loc.t("store.subtitle"), 20, UITheme.TEXT_MUTED)
+	_subtitle_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED)
 	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle_label.custom_minimum_size = Vector2(560, 0)
 	col.add_child(_subtitle_label)
@@ -111,7 +115,7 @@ func _build() -> void:
 	tabs.add_theme_constant_override("separation", int(TAB_GAP))
 	col.add_child(tabs)
 	_tab_buttons.clear()
-	for i in range(Economy.STORE_TABS.size()):
+	for i in Economy.tabs_of(_shop):
 		var tb := Button.new()
 		tb.custom_minimum_size = Vector2(0.0, 60.0)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -122,7 +126,7 @@ func _build() -> void:
 			select_tab(i)
 		)
 		(col if _is_ruby_tab(i) else tabs).add_child(tb)
-		_tab_buttons.append(tb)
+		_tab_buttons[i] = tb
 	_group_row = HFlowContainer.new()  # Wraps onto a second line when they don't fit on one.
 	_group_row.add_theme_constant_override("h_separation", 6)
 	_group_row.add_theme_constant_override("v_separation", 6)
@@ -137,12 +141,13 @@ func _build() -> void:
 	_scroll.add_child(list)
 	_rows.clear()
 	_row_of.clear()
-	for item_id in Economy.STORE_ITEMS:
-		var row := _make_row(item_id)
-		list.add_child(row["panel"])
-		_rows.append(row)
-		_row_of[item_id] = row
-	select_tab(0)
+	for i in Economy.tabs_of(_shop):
+		for item_id in Economy.STORE_TABS[i]["items"]:
+			var row := _make_row(item_id)
+			list.add_child(row["panel"])
+			_rows.append(row)
+			_row_of[item_id] = row
+	select_tab(Economy.tabs_of(_shop)[0])
 
 	_status_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED, true)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -245,9 +250,11 @@ func _on_buy_pressed(level: int) -> void:
 	purchased.emit(level)
 
 
-## Shows one tab's items (see Economy.STORE_TABS).
+## Shows one tab's items (an index in Economy.STORE_TABS). A tab of the other shop is ignored.
 func select_tab(index: int, group: int = 0) -> void:
-	_tab = clampi(index, 0, Economy.STORE_TABS.size() - 1)
+	if not _tab_buttons.has(index):
+		return
+	_tab = index
 	var shown: Array = Economy.STORE_TABS[_tab]["items"]
 	var groups: Array = Economy.STORE_TABS[_tab].get("groups", [])
 	_group = clampi(group, 0, maxi(groups.size() - 1, 0))
@@ -260,8 +267,8 @@ func select_tab(index: int, group: int = 0) -> void:
 	_ruby_chip.visible = _is_ruby_tab(_tab)
 	_refresh_subtitle()
 	var font_size := _tab_font_size()
-	for i in range(_tab_buttons.size()):
-		var tb := _tab_buttons[i]
+	for i in _tab_buttons:
+		var tb: Button = _tab_buttons[i]
 		if _is_ruby_tab(i):
 			_style_ruby_tab(tb, i == _tab)
 			continue
@@ -295,19 +302,23 @@ func _style_ruby_tab(tb: Button, selected: bool) -> void:
 
 
 func _refresh_subtitle() -> void:
-	_subtitle_label.text = Loc.t("store.ruby_subtitle" if _is_ruby_tab(_tab) else "store.subtitle")
+	_subtitle_label.text = Loc.t("store.ruby_subtitle" if _is_ruby_tab(_tab) else "store.potion_subtitle" if _shop == Economy.Shop.POTIONS else "store.subtitle")
+
+
+static func title_text(shop: int) -> String:
+	return Loc.t("store.potion_title" if shop == Economy.Shop.POTIONS else "store.title")
 
 
 ## The biggest size at which the name of every tab in the row fits on its button, in the current language.
 func _tab_font_size() -> int:
-	var in_row := Economy.STORE_TABS.filter(func(tab: Dictionary) -> bool: return not tab.get("rubies", false))
+	var in_row := _tab_buttons.keys().filter(func(i: int) -> bool: return not _is_ruby_tab(i))
 	var count := in_row.size()
 	var room := (CARD_WIDTH - 2.0 * CARD_PADDING - TAB_GAP * float(count - 1)) / float(count) - 2.0 * TAB_PADDING
 	var font := UITheme.get_font(true)
 	for font_size in range(22, 13, -1):
 		var fits := true
-		for tab in in_row:
-			fits = fits and font.get_string_size(Loc.t(tab["key"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= room
+		for i in in_row:
+			fits = fits and font.get_string_size(Loc.t(Economy.STORE_TABS[i]["key"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= room
 		if fits:
 			return font_size
 	return 13
@@ -382,7 +393,7 @@ func _set_status(text: String, color: Color = UITheme.TEXT_MUTED) -> void:
 
 
 func refresh_language() -> void:
-	_title_label.text = Loc.t("store.title")
+	_title_label.text = title_text(_shop)
 	_done_button.text = Loc.t("skin.done")
 	select_tab(_tab, _group)
 	_refresh_rows()

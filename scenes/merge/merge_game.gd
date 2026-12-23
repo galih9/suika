@@ -4,9 +4,10 @@ extends Control
 ## splash goes straight here, and every mini-game returns here.
 ## A floating isometric grass island over the cloudy pixel sky. Drag boxes around
 ## the grid; drop one onto a matching box to merge them into the next level. Pinch or scroll to
-## zoom, drag empty space to look around. Items bought in the Store with cash earned from the
-## mini-games (and boxes won from daily missions) wait in the stash bar until tapped onto the
-## island, and Expand buys more 8x8 land next to the island. Everything is saved.
+## zoom, drag empty space to look around. Items bought in the Building Shop and the Potion Shop with
+## cash earned from the mini-games (and boxes won from daily missions) wait in the stash bar until
+## tapped onto the island. Dropping something from the island on the cardboard box button puts it away;
+## tapping the button shows what's inside. Expand buys more 8x8 land. Everything is saved.
 ## Production items open the mini-games: a Juice Stand (any tier) plays the falling-fruit game
 ## (normal or Frenzy) and a Dojo plays Fruit Slash. The gear button opens Settings (sound,
 ## language, skins, leaderboards, power-ups, best scores and Reset progress). The play button
@@ -25,14 +26,19 @@ var _missions_badge: Label
 var _missions_modal: MissionsModal
 var _quick_button: Button
 var _quick_modal: QuickPlayModal
-## Items bought in the Store or won from missions wait here; tap one to put it on the island.
+## Items bought in the shops, won from missions or taken out of the cardboard box wait here; tap one to put it on the island.
 var _stash_bar: PanelContainer
 var _stash_title: Label
 var _stash_row: GridContainer
 var _stash_buttons := {}  # item id -> Button
 var _stash_press := {}  # The stash button being pressed: {"id", "at", "dragging"}
 const STASH_DRAG_SLOP := 14.0
-var _store_button: Button
+var _store_button: Button  # The Building Shop
+var _potion_button: Button
+var _box_button: Button
+var _box_badge: Label
+var _box_tween: Tween
+const BOX_ICON := preload("res://assets/merge/storage_box.png")
 var _recenter_button: Button
 var _expand_button: Button
 var _simplify_button: Button
@@ -44,7 +50,9 @@ var _simplify_tween: Tween
 var _plot_buttons := {}  # Vector2i plot -> Button
 var _cash_chip: CashChip
 var _ruby_chip: CashChip
-var _store_modal: StoreModal
+var _store_modal: StoreModal  # The Building Shop
+var _potion_modal: StoreModal
+var _box_modal: StorageBoxModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
 var _grand_modal: GrandModal
@@ -84,6 +92,13 @@ func _ready() -> void:
 	SaveManager.cash_changed.connect(_on_cash_changed)
 	_store_modal = StoreModal.new()
 	add_child(_store_modal)
+	_potion_modal = StoreModal.new(Economy.Shop.POTIONS)
+	add_child(_potion_modal)
+	_box_modal = StorageBoxModal.new()
+	add_child(_box_modal)
+	_board.box_zone = _is_over_box
+	_board.drag_changed.connect(_on_board_drag_changed)
+	_board.boxed.connect(_on_item_boxed)
 	_juice_modal = JuiceStandModal.new()
 	_juice_modal.play_confirmed.connect(_on_juice_play_confirmed)
 	_juice_modal.frenzy_confirmed.connect(_on_juice_frenzy_confirmed)
@@ -122,6 +137,8 @@ func _ready() -> void:
 	_weather.show_weather(SaveManager.get_weather(), true)
 	_refresh_clear_button()
 	_refresh_stash()
+	SaveManager.box_changed.connect(_refresh_box_badge)
+	_refresh_box_badge()
 	_announce_missions.call_deferred()
 	SceneManager.forest_challenge = {}
 	SceneManager.selected_mode = GameMode.Mode.MERGE
@@ -160,6 +177,8 @@ func _exit_tree() -> void:
 		SaveManager.missions_changed.disconnect(_refresh_missions_badge)
 	if SaveManager.stash_changed.is_connected(_refresh_stash):
 		SaveManager.stash_changed.disconnect(_refresh_stash)
+	if SaveManager.box_changed.is_connected(_refresh_box_badge):
+		SaveManager.box_changed.disconnect(_refresh_box_badge)
 	if SaveManager.sky_changed.is_connected(_fade_sky):
 		SaveManager.sky_changed.disconnect(_fade_sky)
 	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):
@@ -243,6 +262,12 @@ func _build_hud() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	simplify_row.add_child(gap)
 
+	# Zoom/pan reset, for when the player gets lost looking around.
+	simplify_row.add_theme_constant_override("separation", 10)
+	_recenter_button = UITheme.make_icon_button("focus", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 56.0, 28.0)
+	_recenter_button.pressed.connect(_on_recenter_pressed)
+	simplify_row.add_child(_recenter_button)
+
 	_simplify_button = Button.new()
 	_simplify_button.custom_minimum_size = Vector2(0.0, 56.0)
 	_simplify_button.focus_mode = Control.FOCUS_NONE
@@ -284,33 +309,129 @@ func _build_hud() -> void:
 
 	var bottom_row := HBoxContainer.new()
 	bottom_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom_row.add_theme_constant_override("separation", 14)
+	bottom_row.add_theme_constant_override("separation", int(NAV_GAP))
 	_bottom_margin.add_child(bottom_row)
 
-	_store_button = Button.new()
-	_store_button.custom_minimum_size = Vector2(0.0, 92.0)
-	_store_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_store_button.focus_mode = Control.FOCUS_NONE
-	UITheme.style_primary_button(_store_button, 30, 36)
-	_store_button.pressed.connect(_on_store_pressed)
+	_store_button = _make_nav_button(UITheme.GREEN, UITheme.GREEN_SHADOW, _on_store_pressed)
 	bottom_row.add_child(_store_button)
-
+	_potion_button = _make_nav_button(UITheme.PURPLE, UITheme.PURPLE_SHADOW, func() -> void: _potion_modal.open())
+	bottom_row.add_child(_potion_button)
 	# Expand: shows the plots of land that can be bought around the island.
-	_expand_button = Button.new()
-	_expand_button.custom_minimum_size = Vector2(0.0, 92.0)
-	_expand_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_expand_button.focus_mode = Control.FOCUS_NONE
-	UITheme.style_blue_button(_expand_button, 30, 32)
-	_expand_button.pressed.connect(_on_expand_pressed)
+	_expand_button = _make_nav_button(UITheme.BLUE, UITheme.BLUE_SHADOW, _on_expand_pressed)
 	bottom_row.add_child(_expand_button)
-
-	# Zoom/pan reset, for when the player gets lost looking around.
-	_recenter_button = UITheme.make_icon_button("focus", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 92.0, 40.0)
-	_recenter_button.pressed.connect(_on_recenter_pressed)
-	bottom_row.add_child(_recenter_button)
+	_build_box_button()
+	bottom_row.add_child(_box_button)
 
 	_build_stash_bar()
 	_refresh_texts()
+
+
+const NAV_GAP := 12.0
+const NAV_HEIGHT := 92.0
+
+
+func _make_nav_button(face: Color, shadow: Color, on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0.0, NAV_HEIGHT)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.focus_mode = Control.FOCUS_NONE
+	UITheme.style_chunky_button(btn, face, shadow, Color.WHITE, 28, 22)
+	btn.pressed.connect(on_pressed)
+	return btn
+
+
+## The biggest size at which the bottom buttons' names all fit, in the current language.
+func _nav_font_size() -> int:
+	var margins := float(_bottom_margin.get_theme_constant("margin_left") + _bottom_margin.get_theme_constant("margin_right"))
+	var room := (get_viewport_rect().size.x - margins - NAV_HEIGHT - 3.0 * NAV_GAP) / 3.0 - 20.0
+	var font := UITheme.get_font(true)
+	for font_size in range(26, 14, -1):
+		if ["store.nav_buildings", "store.nav_potions", "merge.expand", "skin.done"].all(func(key: String) -> bool: return font.get_string_size(Loc.t(key), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= room):
+			return font_size
+	return 14
+
+
+# --- Cardboard box -----------------------------------------------------------------------------
+
+func _build_box_button() -> void:
+	_box_button = Button.new()
+	_box_button.custom_minimum_size = Vector2(NAV_HEIGHT, NAV_HEIGHT)
+	_box_button.focus_mode = Control.FOCUS_NONE
+	_style_box_button(false)
+	_box_button.pressed.connect(func() -> void: _box_modal.open())
+	var icon := TextureRect.new()
+	icon.texture = BOX_ICON
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.position = Vector2(14.0, 11.0)
+	icon.size = Vector2(BOX_ICON.get_size()) * 2.0
+	_box_button.add_child(icon)
+	_box_badge = UITheme.make_label("", 18, Color.WHITE, true)
+	_box_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = UITheme.BLUE_SHADOW
+	bg.set_corner_radius_all(14)
+	bg.set_border_width_all(3)
+	bg.border_color = Color.WHITE
+	bg.content_margin_left = 8
+	bg.content_margin_right = 8
+	_box_badge.add_theme_stylebox_override("normal", bg)
+	_box_badge.custom_minimum_size = Vector2(32.0, 30.0)
+	_box_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box_button.add_child(_box_badge)
+
+
+func _style_box_button(inviting: bool) -> void:
+	if inviting:
+		UITheme.style_chunky_button(_box_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 22)
+	else:
+		UITheme.style_chunky_button(_box_button, UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 28, 22, false)
+
+
+func _refresh_box_badge() -> void:
+	var n := SaveManager.get_box().size()
+	_box_badge.visible = n > 0
+	_box_badge.text = str(n)
+	_box_badge.reset_size()
+	_box_badge.position = Vector2(NAV_HEIGHT + 6.0 - _box_badge.size.x, -10.0)
+
+
+func _is_over_box(screen_pos: Vector2) -> bool:
+	return _box_button.get_global_rect().grow(10.0).has_point(screen_pos)
+
+
+## While something from the island is being dragged, the box lights up to say it can go in there. The
+## buttons let the finger through, or they would swallow the drag on its way.
+func _on_board_drag_changed(dragging: bool) -> void:
+	var mode := Control.MOUSE_BEHAVIOR_DISABLED if dragging else Control.MOUSE_BEHAVIOR_INHERITED
+	($HUD as Control).mouse_behavior_recursive = mode
+	_stash_bar.mouse_behavior_recursive = mode
+	_invite_to_box(dragging)
+
+
+func _invite_to_box(on: bool) -> void:
+	_style_box_button(on)
+	if _box_tween != null:
+		_box_tween.kill()
+	_box_button.pivot_offset = _box_button.size * 0.5
+	_box_tween = create_tween()
+	if on:
+		_box_tween.set_loops()
+		_box_tween.tween_property(_box_button, "scale", Vector2.ONE * 1.14, 0.3).set_trans(Tween.TRANS_SINE)
+		_box_tween.tween_property(_box_button, "scale", Vector2.ONE * 1.04, 0.3).set_trans(Tween.TRANS_SINE)
+	else:
+		_box_tween.tween_property(_box_button, "scale", Vector2.ONE, 0.15)
+
+
+func _on_item_boxed(_item_id: int) -> void:
+	AudioManager.play_drop()
+	var burst := PixelBurst.new()
+	burst.color = UITheme.GOLD
+	burst.count = 14
+	burst.position = _box_button.get_global_rect().get_center()
+	_fx_layer.add_child(burst)
 
 
 func _refresh_texts() -> void:
@@ -320,20 +441,21 @@ func _refresh_texts() -> void:
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_quick_button.tooltip_text = Loc.t("quick.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
+	_box_button.tooltip_text = Loc.t("box.title")
 	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_refresh_simplify_button(false)
 	var clear_label := UITheme.set_button_content(_clear_button, "sun", Loc.t("sky.clear"), 21, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 26.0)
 	_clear_button.custom_minimum_size.x = ceilf(clear_label.get_combined_minimum_size().x) + 84.0
 	_refresh_expand_texts()
-	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
+	var font_size := _nav_font_size()
+	UITheme.set_button_stack(_store_button, "cart", Loc.t("store.nav_buildings"), font_size, UITheme.GREEN_SHADOW.darkened(0.2))
+	UITheme.set_button_stack(_potion_button, "potion", Loc.t("store.nav_potions"), font_size, UITheme.PURPLE_SHADOW.darkened(0.2))
 
 
 func _refresh_expand_texts() -> void:
-	if _board.is_expand_mode():
-		UITheme.set_button_content(_expand_button, "check", Loc.t("skin.done"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
-	else:
-		UITheme.set_button_content(_expand_button, "land", Loc.t("merge.expand"), 30, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 30.0)
+	var done := _board.is_expand_mode()
+	UITheme.set_button_stack(_expand_button, "check" if done else "land", Loc.t("skin.done" if done else "merge.expand"), _nav_font_size(), UITheme.BLUE_SHADOW.darkened(0.2))
 
 
 func _layout() -> void:
@@ -514,6 +636,7 @@ func _on_stash_button_input(event: InputEvent, item_id: int, btn: Button) -> voi
 			_stash_press = {}
 			if was_dragging:
 				btn.disabled = false
+				_invite_to_box(false)
 				drop_stash_item(item_id, mb.global_position)
 	elif event is InputEventMouseMotion and not _stash_press.is_empty() and int(_stash_press["id"]) == item_id:
 		var pos := (event as InputEventMouseMotion).global_position
@@ -521,17 +644,29 @@ func _on_stash_button_input(event: InputEvent, item_id: int, btn: Button) -> voi
 			_stash_press["dragging"] = true
 			btn.disabled = true  # So letting go doesn't count as a tap.
 			_board.begin_stash_drag(item_id, pos)
+			_invite_to_box(not _is_any_potion(item_id))
 		elif bool(_stash_press["dragging"]):
 			_board.move_stash_drag(pos)
 
 
-## Lets go of a stash item dragged to `screen_pos`: it goes there if it fits. Returns true if it
-## was placed.
+## Potions are used up from the stash; they never go into the cardboard box.
+static func _is_any_potion(item_id: int) -> bool:
+	return MergeBoard.is_potion(item_id) or MergeBoard.is_land_spell(item_id) or MergeBoard.is_sky_potion(item_id)
+
+
+## Lets go of a stash item dragged to `screen_pos`: it goes there if it fits, or into the cardboard box
+## if it's let go over that. Returns true if it was placed on the island.
 func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	if not SaveManager.get_stash().has(item_id):
 		_board.end_stash_drag()
 		return false
-	var over_bar := _stash_bar.get_global_rect().has_point(screen_pos)
+	var over_box := _is_over_box(screen_pos)
+	if over_box and not _is_any_potion(item_id):
+		_board.end_stash_drag()
+		SaveManager.stash_to_box(item_id)
+		_on_item_boxed(item_id)
+		return false
+	var over_bar := over_box or _stash_bar.get_global_rect().has_point(screen_pos)
 	if MergeBoard.is_potion(item_id):
 		return _pour_potion(item_id, screen_pos, over_bar)
 	if item_id == MergeBoard.FIRE_POTION:
@@ -806,8 +941,8 @@ func _ruby_burst(screen_pos: Vector2, count: int) -> void:
 
 
 func _on_ruby_chip_pressed() -> void:
-	_store_modal.open()
-	_store_modal.select_tab(Economy.store_tab_of(MergeBoard.FIRE_POTION))
+	_potion_modal.open()
+	_potion_modal.select_tab(Economy.store_tab_of(MergeBoard.FIRE_POTION))
 
 
 ## The cats building something got paid: a small red "-cash" at the site.
@@ -1026,7 +1161,7 @@ func _on_quick_play(mode: int) -> void:
 	launch_minigame(mode)
 
 
-## A locked game's "Get it": the Store, on the item that unlocks it.
+## A locked game's "Get it": the Building Shop, on the item that unlocks it.
 func _on_quick_unlock(item_id: int) -> void:
 	_store_modal.open()
 	_store_modal.focus_item(item_id)
@@ -1220,6 +1355,8 @@ func _on_banner_height_changed(_height_pixels: int) -> void:
 func _on_language_changed(_code: String) -> void:
 	_refresh_texts()
 	_store_modal.refresh_language()
+	_potion_modal.refresh_language()
+	_box_modal.refresh_language()
 	_juice_modal.refresh_language()
 	_forest_modal.refresh_language()
 	_grand_modal.refresh_language()

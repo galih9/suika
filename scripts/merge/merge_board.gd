@@ -28,7 +28,7 @@ signal wages_paid(amount: int, screen_pos: Vector2)
 signal grand_phase_done(item_id: int, phases_done: int, screen_pos: Vector2)
 ## A forest the Fire Hazard Potion was used on bursts into flames.
 signal forest_burnt(screen_pos: Vector2)
-## Something was teleported into the stash, or destroyed by the Purgatory Potion.
+## Something was teleported into the cardboard box, or destroyed by the Purgatory Potion.
 signal item_vanished(screen_pos: Vector2, destroyed: bool)
 ## There is no cash left to pay every cat working on a grand building.
 signal grand_broke(item_id: int)
@@ -40,6 +40,10 @@ signal item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i)
 signal view_changed
 ## The island grew; the scene should re-run its layout.
 signal land_changed
+## An item on the island was picked up (true), or let go of (false).
+signal drag_changed(dragging: bool)
+## An item on the island was let go of over the cardboard box, and is in it now.
+signal boxed(item_id: int)
 
 const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/grass_a.png"),
@@ -209,7 +213,7 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## And rubies (3 levels), never sold: they drop when a building levels up, or now and then by a shop
 ## that is as busy as it gets (see drop_ruby). Tap one to collect it. The Fire Hazard Potion, bought
 ## with rubies, burns down every Forest on the land it is dragged to. The Teleportation Potion puts everything else
-## there in the stash, and the Purgatory Potion destroys it all and leaves rubies.
+## there in the cardboard box, and the Purgatory Potion destroys it all and leaves rubies.
 const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
@@ -341,7 +345,15 @@ var weather_light := Color.WHITE:
 var _moon_tint := Color.WHITE
 var _customers: MergeCustomers
 
-var _drag_item: Sprite2D
+var _drag_item: Sprite2D:
+	set(value):
+		var was := _drag_item != null
+		_drag_item = value
+		if was != (value != null):
+			drag_changed.emit(value != null)
+## Tells whether a screen position is over the cardboard box's button (set by the scene).
+var box_zone := Callable()
+var _over_box := false
 var _drag_from := Vector2i(-1, -1)
 var _hover_cell := Vector2i(-1, -1)  # Where the dragged item would land (its anchor).
 var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragging.
@@ -2424,14 +2436,13 @@ func mark_doomed(plot: Vector2i) -> void:
 	queue_redraw()
 
 
-## Takes everything but forests off the land around `at`, into the stash. A grand building keeps how far it
+## Takes everything but forests off the land around `at`, into the cardboard box. A grand building keeps how far it
 ## is, and the coins in Tip Jars are paid out.
 func teleport_land(at: Vector2i) -> void:
 	var plot := plot_of(at)
 	_save_board()  # How far a grand building is isn't written all the time.
 	var items := SaveManager.get_merge_items()
 	var piers := SaveManager.get_piers()
-	var states := SaveManager.get_grand()
 	var ids: Array[int] = []
 	var grand: Array[Dictionary] = []
 	var gone: Array[Vector2i] = []
@@ -2440,8 +2451,7 @@ func teleport_land(at: Vector2i) -> void:
 		if id == FOREST:
 			continue
 		if is_grand(id):
-			var st: Dictionary = states.get(cell, MergeGrand.new_state())
-			grand.append({"id": id, "phase": st["phase"], "work": st["work"]})
+			grand.append(_kept_state(id, cell))
 		ids.append(id)
 		gone.append(cell)
 	_show_vanishing(gone, plot, at, false)
@@ -2452,7 +2462,7 @@ func teleport_land(at: Vector2i) -> void:
 		if plot_of(cell) == plot:
 			piers.erase(cell)
 			ids.append(PIER)
-	SaveManager.move_to_stash(ids, grand, items, piers)
+	SaveManager.move_to_box(ids, grand, items, piers)
 	SaveManager.add_cash(tips)
 
 
@@ -2909,6 +2919,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_drag_item.position = p + _drag_offset
 		var cell := _drop_anchor(p, int(_drag_item.get_meta("level")))
 		var target: Vector2i = _occ.get(local_to_cell(p), NO_CELL)
+		var over_box := is_over_box((event as InputEventMouse).position)
+		if over_box:  # Nothing under the button lights up.
+			cell = NO_CELL
+			target = NO_CELL
+		if over_box != _over_box:
+			_over_box = over_box
+			_drag_item.create_tween().tween_property(_drag_item, "scale", Vector2.ONE * (0.7 if over_box else 1.15), 0.1)
 		if cell != _hover_cell or target != _hover_target:
 			_hover_cell = cell
 			_hover_target = target
@@ -3002,6 +3019,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 	var item := _drag_item
 	var from := _drag_from
 	var id := int(item.get_meta("level"))
+	var into_box := not is_tap and is_over_box(get_global_transform_with_canvas() * p)
 	var to := _drop_anchor(p, id)
 	var target_at: Vector2i = _occ.get(local_to_cell(p), NO_CELL)
 	if is_tap:
@@ -3012,7 +3030,11 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 	_hover_cell = Vector2i(-1, -1)
 	_hover_target = NO_CELL
 	item.z_index = 0
+	_over_box = false
 
+	if into_box:
+		_put_in_box(from, id)
+		return
 	if id == PIER:
 		if not is_tap and to != from and _fits(to, id, []):
 			_piers.erase(from)
@@ -3053,6 +3075,36 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 		_settle(item, from)
 	_save_board()
 	queue_redraw()
+
+
+func is_over_box(screen_pos: Vector2) -> bool:
+	return box_zone.is_valid() and bool(box_zone.call(screen_pos))
+
+
+## Puts the item at `cell` away in the cardboard box. A grand building keeps how far it is, and the coins
+## in a Tip Jar are paid out.
+func _put_in_box(cell: Vector2i, id: int) -> void:
+	_save_board()  # How far a grand building is isn't written all the time.
+	var items := SaveManager.get_merge_items()
+	var piers := SaveManager.get_piers()
+	var grand: Array[Dictionary] = []
+	var tips := 0
+	if id == PIER:
+		piers.erase(cell)
+	else:
+		if is_grand(id):
+			grand.append(_kept_state(id, cell))
+		tips = tips_in(cell)
+		items.erase(cell)
+	SaveManager.move_to_box([id] as Array[int], grand, items, piers)
+	SaveManager.add_cash(tips)
+	boxed.emit(id)
+
+
+## How far the saved grand building at `cell` is, to keep while it's off the island.
+static func _kept_state(id: int, cell: Vector2i) -> Dictionary:
+	var st: Dictionary = SaveManager.get_grand().get(cell, MergeGrand.new_state())
+	return {"id": id, "phase": st["phase"], "work": st["work"]}
 
 
 func _can_merge(a: Sprite2D, b: Sprite2D) -> bool:
@@ -3262,5 +3314,6 @@ func _cancel_drag() -> void:
 		_drag_item.z_index = 0
 		_settle(_drag_item, _drag_from)
 	_drag_item = null
+	_over_box = false
 	_hover_cell = Vector2i(-1, -1)
 	_hover_target = NO_CELL

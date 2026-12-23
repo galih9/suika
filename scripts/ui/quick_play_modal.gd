@@ -3,7 +3,7 @@ extends Control
 
 ## Quick Play: every mini-game in one list, opened from the play button on the island's top bar,
 ## so the player can jump into one without finding its stall on the island. A mini-game is open
-## once the player owns the item that plays it (on the island or waiting in the stash); a grand
+## once the player owns the item that plays it (on the island, in the stash or in the cardboard box); a grand
 ## building has to be finished too. Locked
 ## ones stay in the list, dimmed with a padlock, naming the item to get and a button that opens
 ## the Store on it. Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
@@ -41,13 +41,13 @@ var _is_open := false
 var _row_buttons := {}
 
 
-## True if the player owns something from `item_id`'s line, on the island or in the stash.
+## True if the player owns something from `item_id`'s line, on the island, in the stash or in the cardboard box.
 static func owns_line(item_id: int) -> bool:
 	var line := MergeBoard.line_of(item_id)
 	for id in SaveManager.get_merge_items().values():
 		if MergeBoard.line_of(int(id)) == line:
 			return true
-	for id in SaveManager.get_stash():
+	for id in SaveManager.get_stash() + SaveManager.get_box():
 		if MergeBoard.line_of(int(id)) == line:
 			return true
 	return false

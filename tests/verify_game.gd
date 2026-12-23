@@ -71,6 +71,7 @@ func _run_all() -> void:
 	await _test_daily_missions_and_random_challenges()
 	await _test_new_decorations_and_tester_tools()
 	await _test_stash_and_box_rewards()
+	await _test_shops_and_cardboard_box()
 	await _test_bush_levels_and_looks()
 	_test_cat_walk_frames()
 	_test_cat_sitting()
@@ -4058,6 +4059,118 @@ func _test_new_decorations_and_tester_tools() -> void:
 
 
 
+## Buildings and potions have shops of their own. Things from the island go into the cardboard box one by
+## one, and a tap in its popup moves them into the stash.
+func _test_shops_and_cardboard_box() -> void:
+	# Two shops: every item is sold in exactly one of them, and all potions in the Potion Shop.
+	var shops := {}
+	for shop in [Economy.Shop.BUILDINGS, Economy.Shop.POTIONS]:
+		shops[shop] = StoreModal.new(shop)
+		add_child(shops[shop])
+	for id in Economy.STORE_ITEMS:
+		var potion := MergeBoard.is_potion(id) or MergeBoard.is_sky_potion(id) or MergeBoard.is_land_spell(id)
+		_assert(shops[Economy.Shop.POTIONS]._row_of.has(id) == potion and shops[Economy.Shop.BUILDINGS]._row_of.has(id) != potion, "Item %d must be in the right shop" % id)
+	for shop in shops:
+		(shops[shop] as Node).queue_free()
+
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_piers := SaveManager.get_piers()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_lands := SaveManager.get_land_looks()
+	var prev_cash := SaveManager.get_cash()
+	var prev_stash := SaveManager.get_stash()
+	var prev_box := SaveManager.get_box()
+	SaveManager._stash.clear()
+	SaveManager._box.clear()
+	var table := MergeBoard.JUICE_STAND
+	var pine := MergeBoard.PINE
+	var grill := MergeBoard.GRILL
+	var jar := Vector2i(6, 1)
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0)] as Array[Vector2i])
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.WATER)
+	SaveManager.set_piers({Vector2i(8, 3): 1})
+	SaveManager.set_merge_items({Vector2i(1, 1): pine, Vector2i(3, 1): pine, Vector2i(1, 4): grill, jar: MergeBoard.TIP_JAR, Vector2i(5, 5): MergeBoard.FOREST}, true)
+	SaveManager.set_tip_jar(jar, 7)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.3).timeout
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)  # So nobody pays meanwhile.
+	var over: Vector2 = scene._box_button.get_global_rect().get_center()
+	var to_box := func(cell: Vector2i, id: int) -> void:
+		board._try_pick(board.footprint_center(cell, id) - Vector2(0, 6 if id != MergeBoard.PIER else 0))
+		_assert(board._drag_item != null and board._drag_from == cell, "Item %d must be picked up" % id)
+		_assert(scene.get_node("HUD").mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_DISABLED, "The buttons must let a drag through")
+		board._drop(board.get_global_transform_with_canvas().affine_inverse() * over)
+
+	# One by one from the island into the box, and only what is dropped on it.
+	to_box.call(Vector2i(1, 1), pine)
+	_assert(SaveManager.get_box() == [pine] and SaveManager.get_stash().is_empty(), "Something dropped on the box must be in it, not in the stash")
+	_assert(SaveManager.get_merge_items().values().count(pine) == 1 and not board._items.has(Vector2i(1, 1)), "Only that one may leave the island")
+	_assert(scene._box_badge.visible and scene._box_badge.text == "1" and not scene._stash_bar.visible, "The box must count what's inside, and the stash stay away")
+	_assert(scene.get_node("HUD").mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_INHERITED, "The buttons must work again after a drag")
+	to_box.call(Vector2i(1, 4), grill)
+	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.SKEWER), "A mini-game stays open while its building is in the box")
+	to_box.call(Vector2i(3, 1), pine)
+	to_box.call(Vector2i(8, 3), MergeBoard.PIER)
+	var cash := SaveManager.get_cash()
+	to_box.call(jar, MergeBoard.TIP_JAR)
+	_assert(SaveManager.get_cash() == cash + 7, "The coins in a Tip Jar must be paid out")
+	_assert(SaveManager.get_piers().is_empty() and SaveManager.get_merge_items() == {Vector2i(5, 5): MergeBoard.FOREST}, "Piers can go in too")
+	SaveManager._load()
+	_assert(SaveManager.get_box() == [pine, grill, pine, MergeBoard.PIER, MergeBoard.TIP_JAR], "The box must be saved")
+
+	# The popup: a tap takes one out, into the stash.
+	scene._box_button.pressed.emit()
+	await get_tree().process_frame
+	var modal: StorageBoxModal = scene._box_modal
+	_assert(modal.is_open() and modal._buttons.size() == 4, "The popup must show one tile per kind")
+	modal.get_item_button(pine).pressed.emit()
+	_assert(SaveManager.get_stash() == [pine] and SaveManager.get_box().count(pine) == 1 and SaveManager.get_box().size() == 4, "A tap must move exactly one into the stash")
+	modal.get_item_button(pine).pressed.emit()
+	_assert(modal.get_item_button(pine) == null and SaveManager.get_stash() == [pine, pine], "The last one takes its tile along")
+	for id in SaveManager.get_box():
+		modal.get_item_button(id).pressed.emit()
+	_assert(SaveManager.get_box().is_empty() and SaveManager.get_stash().size() == 5 and modal._empty.visible and not scene._box_badge.visible, "An empty box must say so")
+	modal.close()
+	_assert(scene.place_from_stash(pine) and SaveManager.get_merge_items().values().has(pine), "What was taken out can be placed again")
+
+	# From the stash into the box, but never a potion.
+	board.begin_stash_drag(pine, over)
+	_assert(not scene.drop_stash_item(pine, over) and SaveManager.get_box() == [pine] and not SaveManager.get_stash().has(pine), "A stash item can be put away too")
+	SaveManager.add_to_stash(MergeBoard.POTION)
+	board.begin_stash_drag(MergeBoard.POTION, over)
+	_assert(not scene.drop_stash_item(MergeBoard.POTION, over) and SaveManager.get_stash().has(MergeBoard.POTION) and SaveManager.get_box() == [pine], "Potions stay in the stash")
+
+	# A festival in the box keeps its own progress, apart from a new one in the stash.
+	SaveManager._stash.clear()
+	SaveManager._box.clear()
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.SPRING)
+	SaveManager.set_merge_items({Vector2i.ZERO: MergeBoard.FESTIVAL}, true, null, null, {Vector2i.ZERO: {"phase": 1, "work": 500.0, "hired": 0}})
+	await get_tree().process_frame
+	to_box.call(Vector2i.ZERO, MergeBoard.FESTIVAL)
+	SaveManager.add_to_stash(MergeBoard.FESTIVAL)
+	SaveManager._load()
+	_assert(SaveManager.get_box() == [MergeBoard.FESTIVAL] and SaveManager.take_stashed_grand(MergeBoard.FESTIVAL).is_empty(), "A new festival must not take over the boxed one's progress")
+	SaveManager.box_to_stash(MergeBoard.FESTIVAL)
+	var state := SaveManager.take_stashed_grand(MergeBoard.FESTIVAL)
+	_assert(int(state.get("phase", -1)) == 1 and float(state.get("work", 0.0)) >= 500.0, "A festival taken out of the box must have its progress (%s)" % str(state))
+
+	scene.queue_free()
+	SaveManager._stash = prev_stash
+	SaveManager._box = prev_box
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.SPRING)
+	SaveManager.set_merge_plots(prev_plots)
+	for plot in prev_lands:
+		SaveManager.set_land_look(plot, prev_lands[plot])
+	SaveManager.set_piers(prev_piers)
+	SaveManager.set_merge_items(prev_items, true, prev_looks)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	await get_tree().process_frame
+
+
 ## Stash: Store items and mission boxes wait there; a tap places one on a free spot.
 func _test_stash_and_box_rewards() -> void:
 	var prev_items := SaveManager.get_merge_items()
@@ -4596,7 +4709,7 @@ func _test_rubies() -> void:
 
 	# The Ruby Shop.
 	SaveManager.add_rubies(4)
-	var store := StoreModal.new()
+	var store := StoreModal.new(Economy.Shop.POTIONS)
 	add_child(store)
 	await get_tree().process_frame
 	store.select_tab(Economy.store_tab_of(fire))
@@ -4751,16 +4864,17 @@ func _test_land_spells() -> void:
 	board.begin_stash_drag(teleport, spot)
 	_assert(scene.drop_stash_item(teleport, spot), "The Teleportation Potion must work on a land with things on it")
 	_assert(SaveManager.get_merge_items() == {Vector2i(0, 0): MergeBoard.FOREST, Vector2i(12, 4): MergeBoard.PINE, Vector2i(12, 6): MergeBoard.FOREST}, "It must take all but forests, also what stands half on the next land, and nothing else")
-	var stash := SaveManager.get_stash()
+	var stash := SaveManager.get_box()
 	stash.sort()
-	var want := [teleport, table, table, MergeBoard.PINE, MergeBoard.TIP_JAR, MergeBoard.GRILL, MergeBoard.RUBY + 1, MergeBoard.BUSH]
+	var want := [table, table, MergeBoard.PINE, MergeBoard.TIP_JAR, MergeBoard.GRILL, MergeBoard.RUBY + 1, MergeBoard.BUSH]
 	want.sort()
-	_assert(stash == want, "Everything it takes must be in the stash (%s)" % str(stash))
+	_assert(stash == want, "Everything it takes must be in the cardboard box (%s)" % str(stash))
 	_assert(SaveManager.get_cash() >= cash + 7, "The coins in a Tip Jar must be paid out")
 	await get_tree().create_timer(0.3).timeout
 	_assert(board._items.size() == 3, "The island must show what is left")
 	board.begin_stash_drag(teleport, spot)
-	_assert(not scene.drop_stash_item(teleport, spot) and SaveManager.get_stash().has(teleport), "On a land with only forests it must be kept")
+	_assert(not scene.drop_stash_item(teleport, spot) and SaveManager.get_stash() == [teleport], "On a land with only forests it must be kept")
+	SaveManager._box.clear()
 	for id in SaveManager.get_stash():
 		SaveManager.take_from_stash(id)
 
@@ -4772,7 +4886,8 @@ func _test_land_spells() -> void:
 		SaveManager.add_to_stash(teleport)
 		spot = board.plot_screen_center(on_land)
 		board.begin_stash_drag(teleport, spot)
-		_assert(scene.drop_stash_item(teleport, spot) and SaveManager.get_stash().has(MergeBoard.FESTIVAL), "A festival must be teleported from either land it stands on")
+		_assert(scene.drop_stash_item(teleport, spot) and SaveManager.get_box().has(MergeBoard.FESTIVAL), "A festival must be teleported from either land it stands on")
+		SaveManager.box_to_stash(MergeBoard.FESTIVAL)
 		SaveManager._load()
 		await get_tree().process_frame
 		var at := board.get_global_transform_with_canvas() * board.footprint_center(site, MergeBoard.FESTIVAL)
@@ -4788,6 +4903,7 @@ func _test_land_spells() -> void:
 	board.finish_grand_buildings()
 	SaveManager.set_merge_items({site: MergeBoard.FESTIVAL}, false, null, null, {site: {"phase": 2, "work": 0.0, "hired": 0}})
 	board.teleport_land(site)
+	SaveManager.box_to_stash(MergeBoard.FESTIVAL)
 	_assert(scene.place_from_stash(MergeBoard.FESTIVAL) and MergeGrand.any_open() and not scene._grand_modal.is_open(), "A finished festival must come back finished")
 
 	# Purgatory asks first.
@@ -4836,7 +4952,8 @@ func _test_land_spells() -> void:
 	SaveManager.set_merge_items({Vector2i(2, 0): table}, true)
 	await get_tree().process_frame
 	SaveManager.spend_cash(SaveManager.get_cash())
-	SaveManager.take_from_stash(MergeBoard.BUSH)  # Teleported along with the festival.
+	_assert(SaveManager.get_box() == [MergeBoard.BUSH], "The bush teleported along with the festival must be in the box")
+	SaveManager._box.clear()
 	board.begin_stash_drag(purgatory, spot)
 	scene.drop_stash_item(purgatory, spot)
 	scene._purgatory_modal._confirm_button.pressed.emit()
@@ -4859,6 +4976,7 @@ func _test_land_spells() -> void:
 	for id in prev_stash:
 		SaveManager.add_to_stash(id)
 	SaveManager._stashed_grand.clear()
+	SaveManager._boxed_grand.clear()
 	SaveManager.set_daily_missions(prev_missions)
 	SaveManager.spend_rubies(SaveManager.get_rubies())
 	SaveManager.add_rubies(prev_rubies)
