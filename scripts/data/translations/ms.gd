@@ -613,6 +613,7 @@ const STRINGS := {
 	"settings.best_scores": "Skor terbaik",
 	"settings.reset": "Set semula kemajuan",
 	"settings.tester_cash": "Penguji: +%s wang",
+	"settings.tester_rubies": "Penguji: +%s delima",
 	"settings.tester_build": "Penguji: siapkan pembinaan",
 	"settings.reset_title": "Mula semula?",
 	"settings.reset_body": "Ini akan memadam pulau, wang, skor, kulit dan koleksi buah anda, lalu memulakan permainan dari awal. Tindakan ini tidak boleh dibatalkan.",

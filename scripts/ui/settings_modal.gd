@@ -14,9 +14,10 @@ signal power_ups_pressed
 signal reset_confirmed
 signal finish_building_pressed  # Tester tool.
 
-## Shows the tester buttons: one adds TESTER_CASH, one finishes every grand building. Set to false before a public release.
+## Shows the tester buttons: one adds TESTER_CASH, one TESTER_RUBIES, one finishes every grand building. Set to false before a public release.
 const SHOW_TESTER_TOOLS := true
 const TESTER_CASH := 10000
+const TESTER_RUBIES := 1000
 
 var _dim: ColorRect
 var _card: PanelContainer
@@ -33,6 +34,7 @@ var _leaderboard_button: Button
 var _power_ups_button: Button
 var _reset_button: Button
 var _tester_cash_button: Button
+var _tester_ruby_button: Button
 var _tester_build_button: Button
 var _quit_button: Button
 var _version_label: Label
@@ -145,6 +147,13 @@ func _build_main_page(parent: Control) -> void:
 		UITheme.style_chunky_button(_tester_cash_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 24, 26)
 		_tester_cash_button.pressed.connect(_on_tester_cash_pressed)
 		_main_page.add_child(_tester_cash_button)
+
+		_tester_ruby_button = Button.new()
+		_tester_ruby_button.custom_minimum_size = Vector2(0, 72)
+		_tester_ruby_button.focus_mode = Control.FOCUS_NONE
+		UITheme.style_chunky_button(_tester_ruby_button, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 24, 26)
+		_tester_ruby_button.pressed.connect(_on_tester_ruby_pressed)
+		_main_page.add_child(_tester_ruby_button)
 
 		_tester_build_button = Button.new()
 		_tester_build_button.custom_minimum_size = Vector2(0, 72)
@@ -268,6 +277,8 @@ func refresh_language() -> void:
 	UITheme.set_button_content(_reset_button, "trash", Loc.t("settings.reset"), 26, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
 	if _tester_cash_button != null:
 		UITheme.set_button_content(_tester_cash_button, "coin", Loc.t("settings.tester_cash", [UITheme.format_number(TESTER_CASH)]), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+	if _tester_ruby_button != null:
+		UITheme.set_button_content(_tester_ruby_button, "ruby", Loc.t("settings.tester_rubies", [UITheme.format_number(TESTER_RUBIES)]), 24, Color.WHITE, UITheme.RUBY_SHADOW.darkened(0.2), 28.0)
 	if _tester_build_button != null:
 		UITheme.set_button_content(_tester_build_button, "sparkle", Loc.t("settings.tester_build"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 		# Faded when nothing is being built.
@@ -344,10 +355,20 @@ func _on_sound_pressed() -> void:
 ## Tester tool: a big pile of cash at once, to try the Store and expansions quickly.
 func _on_tester_cash_pressed() -> void:
 	SaveManager.add_cash(TESTER_CASH)
+	_celebrate(_tester_cash_button, UITheme.GOLD)
+
+
+## Tester tool: plenty of rubies, to try the Ruby Shop.
+func _on_tester_ruby_pressed() -> void:
+	SaveManager.add_rubies(TESTER_RUBIES)
+	_celebrate(_tester_ruby_button, UITheme.RUBY)
+
+
+func _celebrate(button: Button, color: Color) -> void:
 	AudioManager.play_unlock()
 	var burst := PixelBurst.new()
-	burst.color = UITheme.GOLD
-	burst.position = _tester_cash_button.get_global_rect().get_center() - get_global_rect().position
+	burst.color = color
+	burst.position = button.get_global_rect().get_center() - get_global_rect().position
 	add_child(burst)
 
 

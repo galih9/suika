@@ -613,6 +613,7 @@ const STRINGS := {
 	"settings.best_scores": "Najlepsze wyniki",
 	"settings.reset": "Resetuj postęp",
 	"settings.tester_cash": "Tester: +%s pieniędzy",
+	"settings.tester_rubies": "Tester: +%s rubinów",
 	"settings.tester_build": "Tester: zakończ budowę",
 	"settings.reset_title": "Zacząć od nowa?",
 	"settings.reset_body": "To usunie twoją wyspę, pieniądze, wyniki, skórki i kolekcję owoców, a gra zacznie się od początku. Tej operacji nie można cofnąć.",

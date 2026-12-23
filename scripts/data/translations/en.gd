@@ -613,6 +613,7 @@ const STRINGS := {
 	"settings.best_scores": "Best scores",
 	"settings.reset": "Reset progress",
 	"settings.tester_cash": "Tester: +%s cash",
+	"settings.tester_rubies": "Tester: +%s rubies",
 	"settings.tester_build": "Tester: finish construction",
 	"settings.reset_title": "Start over?",
 	"settings.reset_body": "This deletes your island, cash, scores, skins and fruit collection, and starts the game from the beginning. This can't be undone.",
