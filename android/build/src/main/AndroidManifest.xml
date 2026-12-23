@@ -16,7 +16,7 @@
         android:required="true" />
 
     <application
-        android:name=".GodotApplication"
+        android:name=".FruityzerApplication"
         android:allowBackup="false"
         android:appCategory="game"
         android:hasFragileUserData="false"
@@ -25,6 +25,13 @@
         android:label="@string/godot_project_name_string"
         android:requestLegacyExternalStorage="false"
         tools:ignore="UnusedAttribute">
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/game_services_project_id" />
+
+        <meta-data
+            android:name="org.godotengine.plugin.v2.PlayGamesPlugin"
+            android:value="com.godot.game.app.PlayGamesPlugin" />
         <profileable
             android:shell="true"
             android:enabled="true"
