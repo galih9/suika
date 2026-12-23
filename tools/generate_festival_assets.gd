@@ -764,13 +764,45 @@ func _stage(img: Image, show: int, blink: int) -> void:
 		for z in [13.0, 20.0]:
 			for u in [ARCH_U - 19.4, ARCH_U + 19.4]:
 				_bulb(img, _p(u, ARCH_FRONT, z), int(z), blink)
-		# The festival's badge: a golden disc with a note, over the middle of the arch.
-		var at := _p(ARCH_U, ARCH_FRONT, 76.0)
-		var badge := _layer(img)
-		_ball(badge, at.x, at.y, 10.5, 10.5, [Color("#FFF0A0"), Color("#FFD04A"), Color("#E8A52A")])
-		_add(img, badge, LINE)
-		_ellipse(img, at.x, at.y, 8.0, 8.0, Color("#6A3F8F"))
-		_stamp(img, ["...WWWWWW", "...WWWWWW", "...W....W", "...W....W", "...W....W", ".WWW..WWW", "WWWW.WWWW", ".WW...WW."], floori(at.x) - 5, floori(at.y) - 4, {"W": Color("#FFFFFF")})
+		_badge(img)
+
+
+## The festival's badge over the middle of the arch: a thick golden coin with a music note, lying flat
+## against the front of the arch, so it slants down to the right just like it.
+func _badge(img: Image) -> void:
+	const Z := 75.0
+	# Its stems are two pixels wide, in step with the slope, so they stay straight.
+	var note := [
+		"....########",
+		"....########",
+		"....########",
+		"....##....##",
+		"....##....##",
+		"....##....##",
+		"..####..####",
+		"######.#####",
+		"######.#####",
+		".####..####.",
+	]
+	var badge := _layer(img)
+	_extrude(badge, true, ARCH_FRONT, ARCH_FRONT + 1.5, ARCH_U - 7.0, ARCH_U + 7.0, int(Z) - 14, int(Z) + 15, func(u: float, z: float, d: float, front: bool) -> Color:
+		# The slope goes down a pixel every two: judge each pair as one, or the round edge gets teeth.
+		var a := floorf(u + d) + 0.5 - d - ARCH_U
+		var up := z + 0.5 - Z
+		var r := Vector2(a / 5.7, up / 12.5).length()
+		if r >= 1.0:
+			return CLEAR
+		if not front:
+			return Color("#C98A1E") if up > -2.0 else Color("#A66A14")  # The coin's edge.
+		if r > 0.78:
+			return Color("#FFF0A0") if up - a > 5.0 else (Color("#E8A52A") if up - a < -6.0 else Color("#FFD04A"))
+		var col := floori((u + d - floorf(ARCH_U + d)) * 2.0) + 6
+		var row := floori(5.0 - up)
+		if row >= 0 and row < note.size() and col >= 0 and col < 12 and note[row][col] == "#":
+			return Color("#FFFFFF")
+		return Color("#6A3F8F"))
+	_fill_gaps(badge)
+	_add(img, badge, LINE)
 
 
 static func _bulb(img: Image, at: Vector2, i: int, blink: int) -> void:
