@@ -122,11 +122,13 @@ func _ready() -> void:
 	_refresh_hearts(_arena.hearts)
 	_maybe_open_slash_intro()
 	AdManager.show_banner()
+	AudioManager.play_music(GameMode.Mode.SLASH)
 	await get_tree().process_frame
 	_layout_arena()
 
 
 func _exit_tree() -> void:
+	AudioManager.stop_music(GameMode.Mode.SLASH)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
 	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):

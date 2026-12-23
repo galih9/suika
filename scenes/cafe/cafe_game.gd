@@ -99,10 +99,12 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	AdManager.banner_height_changed.connect(_on_banner_height_changed)
 	AdManager.show_banner()
+	AudioManager.play_music(GameMode.Mode.CAFE)
 	start_run()
 
 
 func _exit_tree() -> void:
+	AudioManager.stop_music(GameMode.Mode.CAFE)
 	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
 		AdManager.banner_height_changed.disconnect(_on_banner_height_changed)
 	if is_inside_tree() and get_viewport().size_changed.is_connected(_layout):

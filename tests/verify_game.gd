@@ -46,7 +46,7 @@ func _run_all() -> void:
 	await _test_no_stale_contact_teleport()
 	_test_danger_detector_rules()
 	_test_combo_splash_chance()
-	await _test_island_music()
+	await _test_music()
 	await _test_edge_splatter_layout_and_edges()
 	await _test_modes_and_save_manager()
 	await _test_frenzy_sticky_property()
@@ -1688,41 +1688,61 @@ func _test_combo_splash_chance() -> void:
 		prev = c
 
 
-## The theme plays on the island only, loops, follows the Sound button and resumes where it was.
-func _test_island_music() -> void:
+## Every mode has its own looping track, which follows the Sound button and stops with its scene.
+## The island theme resumes where it was.
+func _test_music() -> void:
 	var sfx_before := SaveManager.is_sfx_enabled()
+	var mode_before := SceneManager.selected_mode
 	SaveManager.set_sfx_enabled(true)
-	var player: AudioStreamPlayer = AudioManager._music_player
-	var wav := player.stream as AudioStreamWAV
-	_assert(wav != null, "The island theme must be imported")
-	if wav == null:
-		return
-	_assert(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "The island theme must loop")
-	_assert(wav.loop_begin == 0 and absi(wav.loop_end - 80 * wav.mix_rate) <= 1, "The loop must span the whole 80 s song, got %d-%d" % [wav.loop_begin, wav.loop_end])
-	_assert(not player.playing or player.stream_paused, "No island theme outside the island")
+	var island: AudioStreamPlayer = AudioManager._island_player
+	var game: AudioStreamPlayer = AudioManager._game_player
+	var seen := {}
+	for mode in GameMode.Mode.values():
+		var path: String = AudioManager.MUSIC_PATHS.get(mode, "")
+		var wav := load(path) as AudioStreamWAV
+		_assert(wav != null and not seen.has(path), "Mode %d must have a track of its own" % mode)
+		seen[path] = true
+		if wav == null:
+			continue
+		_assert(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s must loop" % path)
+		_assert(wav.loop_begin == 0 and absf(float(wav.loop_end) / wav.mix_rate - wav.get_length()) < 0.001, "%s must loop as a whole" % path)
 
-	var island := (load("res://scenes/merge/merge_game.tscn") as PackedScene).instantiate()
-	add_child(island)
+	var home := (load(SceneManager.HOME_SCENE) as PackedScene).instantiate()
+	add_child(home)
 	await get_tree().create_timer(1.0).timeout
-	_assert(player.playing and not player.stream_paused, "The island must play its theme")
-	_assert(is_equal_approx(player.volume_db, AudioManager.ISLAND_MUSIC_VOLUME_DB), "The theme must fade in fully")
-
+	_assert(island.playing and not island.stream_paused, "The island must play its theme")
+	_assert(is_equal_approx(island.volume_db, AudioManager.MUSIC_VOLUME_DB), "The theme must fade in fully")
 	SaveManager.set_sfx_enabled(false)
 	await get_tree().create_timer(0.6).timeout
-	_assert(player.stream_paused, "Sound off must silence the theme")
+	_assert(island.stream_paused, "Sound off must silence the theme")
 	SaveManager.set_sfx_enabled(true)
 	await get_tree().create_timer(0.3).timeout
-	_assert(player.playing and not player.stream_paused, "Sound on must bring the theme back")
+	_assert(not island.stream_paused, "Sound on must bring the theme back")
+	home.queue_free()
+	await get_tree().create_timer(0.6).timeout
+	_assert(island.stream_paused, "Leaving the island must pause the theme")
+	var left_at := island.get_playback_position()
 
-	island.queue_free()
-	await get_tree().create_timer(0.6).timeout
-	_assert(player.stream_paused, "Leaving the island must pause the theme")
-	var left_at := player.get_playback_position()
-	AudioManager.play_island_music()
+	for mode in GameMode.Mode.values():
+		if mode == GameMode.Mode.MERGE:
+			continue
+		SceneManager.selected_mode = mode
+		var scene := (load(MergeBoard.challenge_scene(mode)) as PackedScene).instantiate()
+		add_child(scene)
+		await get_tree().create_timer(0.2).timeout
+		_assert(game.playing and not game.stream_paused and game.stream.resource_path == AudioManager.MUSIC_PATHS[mode], "Mode %d must play its own track" % mode)
+		_assert(island.stream_paused, "The island theme must stay quiet in mode %d" % mode)
+		get_tree().paused = false
+		scene.queue_free()
+		await get_tree().create_timer(0.5).timeout
+		_assert(game.stream_paused, "Leaving mode %d must stop its track" % mode)
+
+	AudioManager.play_music(GameMode.Mode.MERGE)
 	await get_tree().create_timer(0.3).timeout
-	_assert(not player.stream_paused and player.get_playback_position() >= left_at and left_at > 0.5, "The theme must resume where it was (left at %f, now %f)" % [left_at, player.get_playback_position()])
-	AudioManager.stop_island_music()
+	_assert(not island.stream_paused and island.get_playback_position() >= left_at and left_at > 0.5, "The theme must resume where it was (left at %f, now %f)" % [left_at, island.get_playback_position()])
+	AudioManager.stop_music(GameMode.Mode.MERGE)
 	await get_tree().create_timer(0.6).timeout
+	SceneManager.selected_mode = mode_before
 	SaveManager.set_sfx_enabled(sfx_before)
 
 

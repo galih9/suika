@@ -28,9 +28,20 @@ const TOAST_VOLUME_DB := -3.0
 ## Several normal toasts appearing together only chime once.
 const TOAST_MIN_INTERVAL := 0.35
 
-## The island's theme: an 80 s loop (its loop points are inside the WAV).
-const ISLAND_MUSIC_PATH := "res://assets/audio/sunny_nap_loop.wav"
-const ISLAND_MUSIC_VOLUME_DB := 0.0
+## The island's theme and one loop per mini-game (the loop points are inside the WAVs).
+const MUSIC_PATHS := {
+	GameMode.Mode.MERGE: "res://assets/audio/sunny_nap_loop.wav",
+	GameMode.Mode.NORMAL: "res://assets/audio/music/fruit_drop_loop.wav",
+	GameMode.Mode.FRENZY: "res://assets/audio/music/frenzy_loop.wav",
+	GameMode.Mode.SLASH: "res://assets/audio/music/slash_loop.wav",
+	GameMode.Mode.SKEWER: "res://assets/audio/music/skewer_loop.wav",
+	GameMode.Mode.JUMBLE: "res://assets/audio/music/jumble_loop.wav",
+	GameMode.Mode.BASKET: "res://assets/audio/music/basket_loop.wav",
+	GameMode.Mode.CAKE: "res://assets/audio/music/cake_loop.wav",
+	GameMode.Mode.CAFE: "res://assets/audio/music/cafe_loop.wav",
+}
+const NO_MUSIC := -1
+const MUSIC_VOLUME_DB := 0.0
 const MUSIC_SILENT_DB := -50.0
 const MUSIC_FADE_IN := 0.8
 const MUSIC_FADE_OUT := 0.4
@@ -69,10 +80,12 @@ var _stream_important_toast: AudioStream
 var _toast_player: AudioStreamPlayer
 var _important_toast_player: AudioStreamPlayer
 var _last_toast_ms: int = -100000
-var _music_player: AudioStreamPlayer
-var _music_tween: Tween
-## True while the island is on screen, also when the sound is switched off.
-var _island_music_wanted: bool = false
+## The island has its own player, so its theme can wait, paused, while a mini-game's loop plays.
+var _island_player: AudioStreamPlayer
+var _game_player: AudioStreamPlayer
+var _music_tweens := {}  # AudioStreamPlayer -> Tween
+## The mode whose music belongs on screen now (also while the sound is off), or NO_MUSIC.
+var _music_mode: int = NO_MUSIC
 
 
 func _ready() -> void:
@@ -87,15 +100,17 @@ func _ready() -> void:
 	_splash_player.volume_db = SPLASH_VOLUME_DB
 	add_child(_splash_player)
 	_build_asset_sounds()
-	_music_player = _make_player(MUSIC_SILENT_DB)
-	_music_player.stream = _load_audio(ISLAND_MUSIC_PATH)
+	_island_player = _make_player(MUSIC_SILENT_DB)
+	_island_player.stream = _load_audio(MUSIC_PATHS[GameMode.Mode.MERGE])
+	_game_player = _make_player(MUSIC_SILENT_DB)
 	SaveManager.sfx_enabled_changed.connect(func(_enabled: bool) -> void: _refresh_music())
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_music_player):
-		_music_player.stop()
-		_music_player.stream = null
+	for player in [_island_player, _game_player]:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
 	for player in _players:
 		if is_instance_valid(player):
 			player.stop()
@@ -425,32 +440,47 @@ func play_toast(important: bool = false) -> void:
 
 # --- Music ------------------------------------------------------------------------------------
 
-## Fades the island theme in. It carries on from where it was when the player last left.
-func play_island_music() -> void:
-	_island_music_wanted = true
+## Fades in the music of a mode. The island theme carries on from where it was when the player
+## last left; a mini-game's loop starts from the top.
+func play_music(mode: GameMode.Mode) -> void:
+	_music_mode = mode
+	if mode != GameMode.Mode.MERGE:
+		_game_player.stop()
+		_game_player.volume_db = MUSIC_SILENT_DB
+		_game_player.stream = _load_audio(MUSIC_PATHS[mode])
 	_refresh_music()
 
 
-## Fades the island theme out and pauses it.
-func stop_island_music() -> void:
-	_island_music_wanted = false
-	_refresh_music()
+## Fades the music of a mode out. Does nothing when another mode's music took over already.
+func stop_music(mode: GameMode.Mode) -> void:
+	if _music_mode == mode:
+		_music_mode = NO_MUSIC
+		_refresh_music()
 
 
 ## The Sound button switches the music too.
 func _refresh_music() -> void:
-	if _music_player == null or _music_player.stream == null:
+	var on := SaveManager.is_sfx_enabled()
+	_fade_player(_island_player, on and _music_mode == GameMode.Mode.MERGE)
+	_fade_player(_game_player, on and _music_mode != GameMode.Mode.MERGE and _music_mode != NO_MUSIC)
+
+
+func _fade_player(player: AudioStreamPlayer, audible: bool) -> void:
+	if player == null or player.stream == null:
 		return
-	if _music_tween != null and _music_tween.is_valid():
-		_music_tween.kill()
-	if _island_music_wanted and SaveManager.is_sfx_enabled():
-		_music_player.stream_paused = false
-		if not _music_player.playing:
-			_music_player.play()
-		_music_tween = create_tween()
-		_music_tween.tween_property(_music_player, "volume_db", ISLAND_MUSIC_VOLUME_DB, MUSIC_FADE_IN) \
+	var old: Tween = _music_tweens.get(player)
+	if old != null and old.is_valid():
+		old.kill()
+	if audible:
+		player.stream_paused = false
+		if not player.playing:
+			player.play()
+		var fade_in := create_tween()
+		fade_in.tween_property(player, "volume_db", MUSIC_VOLUME_DB, MUSIC_FADE_IN) \
 				.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	elif _music_player.playing:
-		_music_tween = create_tween()
-		_music_tween.tween_property(_music_player, "volume_db", MUSIC_SILENT_DB, MUSIC_FADE_OUT)
-		_music_tween.tween_callback(func() -> void: _music_player.stream_paused = true)
+		_music_tweens[player] = fade_in
+	elif player.playing:
+		var fade_out := create_tween()
+		fade_out.tween_property(player, "volume_db", MUSIC_SILENT_DB, MUSIC_FADE_OUT)
+		fade_out.tween_callback(func() -> void: player.stream_paused = true)
+		_music_tweens[player] = fade_out

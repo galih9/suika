@@ -198,11 +198,13 @@ func _ready() -> void:
 		_on_board_frenzy_wave_updated(_board.frenzy_wave, _board.frenzy_wave_score, _board.frenzy_wave_target, _board.frenzy_wave_timer)
 	_maybe_open_frenzy_intro()
 	AdManager.show_banner()
+	AudioManager.play_music(_board.game_mode)
 	await get_tree().process_frame
 	_layout_board()
 
 
 func _exit_tree() -> void:
+	AudioManager.stop_music(_board.game_mode)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
 	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):
