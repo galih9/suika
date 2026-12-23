@@ -7,6 +7,8 @@ signal sign_in_changed(is_signed_in: bool, message: String)
 signal score_submitted(mode: int, score: int, success: bool, message: String)
 signal leaderboard_opened(mode: int)
 signal leaderboard_failed(reason: String)
+## The Android plugin came or went (tests swap it for a stand-in). CloudSave talks to it too.
+signal plugin_changed
 
 const PLUGIN_NAME := "PlayGamesPlugin"
 ## Paste your Google Play Console Leaderboard IDs here.
@@ -42,6 +44,7 @@ func _bind_plugin(plugin: Object) -> void:
 		_plugin.connect("score_submitted", _on_plugin_score_submitted)
 	if _plugin.has_signal("leaderboard_error") and not _plugin.is_connected("leaderboard_error", _on_plugin_leaderboard_error):
 		_plugin.connect("leaderboard_error", _on_plugin_leaderboard_error)
+	plugin_changed.emit()
 
 
 func _unbind_plugin() -> void:
@@ -54,6 +57,11 @@ func _unbind_plugin() -> void:
 	if _plugin.has_signal("leaderboard_error") and _plugin.is_connected("leaderboard_error", _on_plugin_leaderboard_error):
 		_plugin.disconnect("leaderboard_error", _on_plugin_leaderboard_error)
 	_plugin = null
+	plugin_changed.emit()
+
+
+func get_plugin() -> Object:
+	return _plugin
 
 
 func is_runtime_supported() -> bool:

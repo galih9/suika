@@ -65,6 +65,7 @@ var _language_modal: LanguageModal
 var _skin_modal: SkinModal
 var _leaderboard_modal: LeaderboardModal
 var _power_up_modal: PowerUpModal
+var _cloud_modal: CloudChoiceModal
 var _tutorial: MergeTutorial
 var _sky_tween: Tween
 var _weather: MergeWeather
@@ -152,6 +153,7 @@ func _ready() -> void:
 	_layout()
 	if MergeTutorial.should_run():
 		start_tutorial()
+	CloudSave.on_home_ready()
 
 
 ## The first-visit walkthrough (see MergeTutorial). Drawn over everything, modals included.
@@ -1317,6 +1319,11 @@ func _build_settings() -> void:
 	_settings_modal.power_ups_pressed.connect(_power_up_modal.open)
 	_settings_modal.reset_confirmed.connect(_on_reset_confirmed)
 	_settings_modal.finish_building_pressed.connect(_on_finish_building_pressed)
+	_cloud_modal = CloudChoiceModal.new()
+	_cloud_modal.z_index = 100  # Over the tutorial too.
+	add_child(_cloud_modal)
+	CloudSave.choice_needed.connect(_cloud_modal.open)
+	CloudSave.restored.connect(_on_cloud_restored)
 	FruitRegistry.skin_changed.connect(_on_skin_changed)
 
 
@@ -1334,6 +1341,10 @@ func _on_finish_building_pressed() -> void:
 
 func _on_skin_changed(_skin_id: String) -> void:
 	_power_up_modal.refresh_skin()
+
+
+func _on_cloud_restored() -> void:
+	_toasts.show_toast(Loc.t("cloud.restored"), Loc.t("cloud.restored_sub"), PixelIcons.get_icon("cloud"), UITheme.BLUE, 3.0, true)
 
 
 ## Confirmed in Settings: wipe everything and start over on a fresh island (tutorial included).
@@ -1368,6 +1379,7 @@ func _on_language_changed(_code: String) -> void:
 	_power_up_modal.refresh_language()
 	_skin_modal.refresh_language()
 	_leaderboard_modal.refresh_language()
+	_cloud_modal.refresh_language()
 	_language_modal.refresh_language()
 	if is_instance_valid(_tutorial):
 		_tutorial.refresh_language()

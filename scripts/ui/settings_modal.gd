@@ -34,6 +34,7 @@ var _language_button: Button
 var _skins_button: Button
 var _leaderboard_button: Button
 var _power_ups_button: Button
+var _cloud_button: Button  # Only where there is Google Play Games.
 var _reset_button: Button
 var _tester_cash_button: Button
 var _tester_ruby_button: Button
@@ -141,6 +142,14 @@ func _build_main_page(parent: Control) -> void:
 	_power_ups_button = _make_grid_button(grid)
 	UITheme.style_secondary_button(_power_ups_button, 26, 24)
 	_power_ups_button.pressed.connect(func() -> void: power_ups_pressed.emit())
+
+	_cloud_button = Button.new()
+	_cloud_button.custom_minimum_size = Vector2(0, 80)
+	_cloud_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_secondary_button(_cloud_button, 26, 24)
+	_cloud_button.pressed.connect(_on_cloud_pressed)
+	_main_page.add_child(_cloud_button)
+	CloudSave.status_changed.connect(_refresh_cloud_button)
 
 	if show_tester_tools:
 		_tester_cash_button = Button.new()
@@ -265,6 +274,35 @@ func _refresh_sound_button() -> void:
 	UITheme.set_button_content(_sound_button, "sound" if on else "mute", Loc.t("game.sound_on") if on else Loc.t("game.sound_off"), 24, UITheme.TEXT_DARK if on else UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 28.0)
 
 
+func _refresh_cloud_button() -> void:
+	_cloud_button.visible = CloudSave.is_supported()
+	var key := "cloud.failed"
+	var color := UITheme.TEXT_DARK
+	match CloudSave.status:
+		CloudSave.Status.OFF, CloudSave.Status.SIGNED_OUT:
+			key = "cloud.sign_in"
+		CloudSave.Status.SYNCING:
+			key = "cloud.syncing"
+		CloudSave.Status.SAVED:
+			key = "cloud.saved"
+			color = UITheme.GREEN_SHADOW
+		CloudSave.Status.CHOICE:
+			key = "cloud.choose"
+			color = UITheme.ORANGE_SHADOW
+		CloudSave.Status.UPDATE_NEEDED:
+			key = "cloud.update"
+			color = UITheme.ORANGE_SHADOW
+	UITheme.set_button_content(_cloud_button, "cloud", Loc.t(key), 22, color, Color(0, 0, 0, 0), 28.0)
+	_confirm_body.text = Loc.t("settings.reset_body")
+	if CloudSave.is_supported() and PlayGamesManager.is_signed_in():
+		_confirm_body.text += "\n\n" + Loc.t("cloud.reset_note")
+
+
+func _on_cloud_pressed() -> void:
+	AudioManager.play_click()
+	CloudSave.on_button_pressed()
+
+
 func refresh_language() -> void:
 	if _title_label == null:
 		return
@@ -289,7 +327,7 @@ func refresh_language() -> void:
 	if _quit_button != null:
 		UITheme.set_button_content(_quit_button, "close", Loc.t("menu.quit"), 24, UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 24.0)
 	_confirm_title.text = Loc.t("settings.reset_title")
-	_confirm_body.text = Loc.t("settings.reset_body")
+	_refresh_cloud_button()
 	_confirm_cancel.text = Loc.t("settings.cancel")
 	UITheme.set_button_content(_confirm_delete, "trash", Loc.t("settings.reset_confirm"), 28, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
 

@@ -99,6 +99,7 @@ func _run_all() -> void:
 	await _test_grand_building()
 	await _test_simplify_mode()
 	await _test_reset_progress()
+	await _test_cloud_save()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
 	await get_tree().process_frame
@@ -3097,6 +3098,281 @@ class _MockPlayGamesBackend extends RefCounted:
 
 	func showAllLeaderboards() -> void:
 		show_all_calls += 1
+
+
+## Stands in for the Android plugin and the player's Google account.
+class _MockCloudBackend extends _MockPlayGamesBackend:
+	signal cloud_loaded(first: String, second: String, conflict: bool)
+	signal cloud_saved
+	signal cloud_failed(reason: String)
+
+	var stored: Array[String] = [""]  # Two of them while Play Games holds two versions.
+	var writes := 0
+	var fail := false
+	var silent := false  # The write gets through, but the game is closed before it hears so.
+	var before_write := Callable()  # Another phone getting in between.
+
+	func cloudLoad() -> void:
+		if fail:
+			cloud_failed.emit("open")
+		else:
+			cloud_loaded.emit(stored[0], stored[1] if stored.size() == 2 else "", stored.size() == 2)
+
+	func cloudSave(data: String, expected: String, _description: String, _played: int) -> void:
+		if before_write.is_valid():
+			before_write.call()
+			before_write = Callable()
+		var hashes := PackedStringArray()
+		for text in stored:
+			hashes.append("" if text.is_empty() else text.sha256_text())
+		if fail:
+			cloud_failed.emit("commit")
+		elif ",".join(hashes) != expected:
+			cloudLoad()
+		else:
+			stored = [data]
+			writes += 1
+			if not silent:
+				cloud_saved.emit()
+
+
+## Puts another phone's save in place ("" for a game just installed) and starts the game on it.
+func _use_phone(save: String, cloud: _MockCloudBackend, scene: String = SceneManager.BOOT_SCENE, sign_in: bool = true) -> void:
+	PlayGamesManager.set_test_backend(null)
+	SaveManager._config = ConfigFile.new()
+	SaveManager._config.parse(save)
+	SaveManager._config.save(SaveManager.SAVE_PATH)
+	SaveManager._config = ConfigFile.new()
+	SaveManager._load()
+	CloudSave.set_test_scene(scene)
+	PlayGamesManager.set_test_backend(cloud)
+	if sign_in:
+		cloud.sign_in_result.emit(true, "")
+
+
+func _phone_save() -> String:
+	SaveManager._save()
+	return SaveManager._config.encode_to_text()
+
+
+## The save in the account, changed as if by another version of the game.
+func _edited(stored: String, key: String, value: Variant) -> String:
+	var data: Dictionary = JSON.parse_string(stored)
+	data[key] = value
+	return JSON.stringify(data)
+
+
+## An island someone has played on.
+func _play_a_bit(cash: int) -> void:
+	SaveManager.set_merge_tutorial_done(true)
+	SaveManager.set_merge_items({Vector2i(2, 2): 3, Vector2i(4, 2): 5}, false)
+	SaveManager.add_cash(cash)
+
+
+func _test_cloud_save() -> void:
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	var asked: Array = []
+	var on_ask := func(choices: Array[Dictionary]) -> void: asked.append(choices)
+	CloudSave.choice_needed.connect(on_ask)
+	var S := CloudSave.Status
+	var HOME := SceneManager.HOME_SCENE
+	var cloud := _MockCloudBackend.new()
+
+	# A new game with nothing in the account: nothing is sent yet.
+	_use_phone("", cloud)
+	_assert(cloud.writes == 0, "A brand-new game must not be sent")
+
+	# Phone A is played on and sends its island. Nothing new, nothing sent.
+	_play_a_bit(1000)
+	SaveManager.add_rubies(7)
+	CloudSave.send_if_changed()
+	_assert(cloud.writes == 1 and CloudSave.status == S.SAVED, "Progress must be sent to the account")
+	CloudSave.send_if_changed()
+	CloudSave.check()
+	_assert(cloud.writes == 1, "An unchanged save must not be sent again")
+	var phone_a := _phone_save()
+
+	# A new phone gets it back, and keeps its own sound and language.
+	_use_phone("[audio]\n\nsfx_enabled=false\n[settings]\n\nlanguage=\"ja\"\n", cloud)
+	_assert(SaveManager.get_cash() == 1000 and SaveManager.get_rubies() == 7 and SaveManager.get_merge_items().size() == 2, "A new phone must get the island back")
+	_assert(not SaveManager.is_sfx_enabled() and SaveManager.get_language() == "ja", "Sound and language must stay the phone's own")
+	_assert(cloud.writes == 1 and asked.is_empty(), "Fetching must not ask or send")
+	_assert(String(SaveManager.get_cloud_value("phone", "")).is_empty(), "The new phone must not take over the other one's id")
+
+	# Phone B plays on. Phone A, untouched since, follows without a question.
+	SaveManager.add_cash(500)
+	CloudSave.send_if_changed()
+	var phone_b := _phone_save()
+	_assert(cloud.writes == 2, "Phone B must send its progress")
+	_use_phone(phone_a, cloud)
+	_assert(SaveManager.get_cash() == 1500 and asked.is_empty(), "A phone that wasn't played on must follow the newer save")
+	SaveManager.add_cash(1)
+	CloudSave.send_if_changed()
+	phone_a = _phone_save()
+
+	# The island earning something right after launch isn't a reason to ask. Playing on is.
+	_use_phone(phone_b, cloud, SceneManager.BOOT_SCENE, false)
+	SaveManager.add_cash(3)
+	cloud.sign_in_result.emit(true, "")
+	_assert(SaveManager.get_cash() == 1501 and asked.is_empty(), "Cash earned during the check must not cause a question")
+
+	# Both were played on: ask, and until then change nothing on either side.
+	_use_phone(phone_b, cloud, HOME, false)
+	SaveManager.add_cash(40)
+	var b_ahead := _phone_save()
+	var before := cloud.stored.duplicate()
+	_use_phone(b_ahead, cloud, HOME)
+	_assert(asked.size() == 1 and asked[0].size() == 2 and CloudSave.status == S.CHOICE, "Two different islands must be put to the player")
+	_assert(int(asked[0][0]["summary"]["cash"]) == 1540 and int(asked[0][1]["summary"]["cash"]) == 1501, "The question must show both saves")
+	CloudSave.put_off_choice()
+	CloudSave.send_if_changed()
+	CloudSave.on_home_ready()
+	_assert(cloud.stored == before and SaveManager.get_cash() == 1540 and asked.size() == 1, "Deciding later must leave both saves alone")
+	# Keep this phone's: it goes out, and phone A then follows.
+	CloudSave.on_button_pressed()
+	_assert(asked.size() == 2, "Settings must ask again")
+	CloudSave.choose(asked[1][0])
+	_assert(CloudSave.status == S.SAVED and SaveManager.get_cash() == 1540, "The kept save must be sent")
+	_use_phone(phone_a, cloud)
+	_assert(SaveManager.get_cash() == 1540 and asked.size() == 2, "The other phone must follow the choice")
+	# Keep the account's: the one here is replaced, but a copy stays on the phone.
+	asked.clear()
+	_use_phone(b_ahead, cloud, HOME, false)
+	SaveManager.add_cash(9)
+	_use_phone(_phone_save(), cloud, HOME)
+	_assert(asked.size() == 1, "A second difference must be asked about too")
+	CloudSave.set_test_scene(SceneManager.BOOT_SCENE)
+	CloudSave.choose(asked[0][1])
+	_assert(SaveManager.get_cash() == 1540 and CloudSave.status == S.SAVED, "The account's save must come in when chosen")
+	var kept := DirAccess.get_files_at(SaveManager.REPLACED_DIR)
+	var last := ConfigFile.new()
+	last.load(SaveManager.REPLACED_DIR.path_join(kept[-1]))
+	_assert(int(last.get_value("wallet", "cash", 0)) == 1549 and kept.size() <= SaveManager.REPLACED_KEPT, "The replaced save must be kept on the phone")
+
+	# In a mini-game nothing comes in until it's over, and what was earned there counts.
+	asked.clear()
+	var fresh_a := _phone_save()
+	SaveManager.add_cash(100)
+	CloudSave.send_if_changed()
+	_use_phone(fresh_a, cloud, SceneManager.GAME_SCENE)
+	await get_tree().process_frame
+	_assert(SaveManager.get_cash() == 1540, "A save must not come in during a mini-game")
+	SaveManager.record_run(12)
+	CloudSave._check_at -= 60.0
+	CloudSave.set_test_scene(SceneManager.BOOT_SCENE)
+	await get_tree().process_frame
+	_assert(SaveManager.get_cash() == 1540 and CloudSave.status == S.CHOICE, "A run finished meanwhile must turn it into a question")
+
+	# The answer to a write never arrived: the phone still knows its own save.
+	asked.clear()
+	cloud = _MockCloudBackend.new()
+	_use_phone(fresh_a, cloud)
+	cloud.silent = true
+	SaveManager.add_cash(5)
+	CloudSave._waiting = ""
+	CloudSave.send_if_changed()
+	SaveManager.add_cash(5)
+	cloud.silent = false
+	_use_phone(_phone_save(), cloud, HOME)
+	_assert(asked.is_empty() and CloudSave.status == S.SAVED and SaveManager.get_cash() == 1550, "A lost answer must not cause a question")
+
+	# Another phone gets in between the look and the write: it isn't overwritten.
+	var mine := _phone_save()
+	var other_cloud := _MockCloudBackend.new()
+	other_cloud.stored = cloud.stored.duplicate()
+	_use_phone("", other_cloud)
+	SaveManager.add_cash(1000)
+	CloudSave.send_if_changed()
+	var theirs := other_cloud.stored[0]
+	_use_phone(mine, cloud, HOME)
+	SaveManager.add_cash(2)
+	cloud.before_write = func() -> void: cloud.stored = [theirs]
+	CloudSave.send_if_changed()
+	_assert(cloud.stored == [theirs] and asked.size() == 1, "A save that came in between must not be overwritten")
+
+	# Play Games holds two versions itself (sent offline from two phones).
+	asked.clear()
+	var ours: String = _edited(theirs, "versions", {"third": 1})
+	cloud.stored = [theirs, ours]
+	_use_phone(mine, cloud, HOME)
+	_assert(asked.size() == 1 and asked[0].size() == 3 and asked[0][0]["here"], "Two unknown versions in the account must both be offered next to this phone's")
+	CloudSave.choose(asked[0][0])
+	_assert(cloud.stored.size() == 1 and CloudSave.status == S.SAVED, "A choice must settle the two versions")
+
+	# Saves that can't be used are never written over.
+	for bad in ["not a save", "{}", _edited(theirs, "save", "[wallet]\ncash=Object(Node)"), _edited(theirs, "game", "99.0.0"), _edited(theirs, "format", 2)]:
+		cloud.stored = [bad]
+		var writes := cloud.writes
+		_use_phone(mine, cloud, HOME)
+		SaveManager.add_cash(1)
+		CloudSave.send_if_changed()
+		_assert(cloud.stored == [bad] and cloud.writes == writes and SaveManager.get_cash() == 1551, "An unusable save must be left alone: " + bad.left(30))
+		_assert(CloudSave.status in [S.FAILED, S.UPDATE_NEEDED], "An unusable save must show in Settings")
+
+	# A failed connection changes nothing and is tried again.
+	cloud.stored = [theirs]
+	cloud.fail = true
+	_use_phone("", cloud)
+	_assert(CloudSave.status == S.FAILED and cloud.stored == [theirs], "A failed look must change nothing")
+	cloud.fail = false
+	CloudSave.check()
+	_assert(SaveManager.get_cash() == 2550, "The next look must bring the island in")
+
+	# A lost or broken save on the phone comes back from the account and never replaces it.
+	_use_phone("[stats]\n", cloud)
+	_assert(cloud.stored == [theirs] and SaveManager.get_cash() == 2550, "A lost save must come back from the account")
+
+	# Starting over goes out, but another phone with an island is asked first.
+	asked.clear()
+	var with_island := _phone_save()
+	SaveManager.reset_progress()
+	CloudSave.send_if_changed()
+	_assert(int(JSON.parse_string(cloud.stored[0])["versions"].size()) > 0 and cloud.stored != [theirs], "Starting over must replace the save in the account")
+	_use_phone(_phone_save(), cloud)
+	_assert(SaveManager.get_cash() == 0, "Starting over must not be undone by the account")
+	_use_phone(with_island, cloud, HOME)
+	_assert(SaveManager.get_cash() == 2550 and asked.size() == 1, "An island must never be replaced by an empty one without asking")
+
+	# Not signed in: nothing leaves the phone.
+	var written := cloud.writes
+	_use_phone(mine, cloud, HOME, false)
+	SaveManager.add_cash(1)
+	CloudSave.send_if_changed()
+	CloudSave.check()
+	_assert(cloud.writes == written and CloudSave.status == S.SIGNED_OUT, "Without a sign-in nothing may be sent")
+
+	# The question itself: a card has to be picked before the button works.
+	var modal := CloudChoiceModal.new()
+	add_child(modal)
+	var typed: Array[Dictionary] = []
+	typed.assign(asked[0])
+	modal.open(typed)
+	await get_tree().process_frame
+	_assert(modal._cards.size() == 2 and modal._keep_button.disabled, "The choice must show a card per save and wait for a pick")
+	modal._cards[1].pressed.emit()
+	_assert(not modal._keep_button.disabled and modal.is_open(), "Picking a card must only select it")
+	modal._later_button.pressed.emit()
+	_assert(not modal.is_open(), "Deciding later must close the question")
+	modal.queue_free()
+	var settings := SettingsModal.new()
+	add_child(settings)
+	_assert(settings._cloud_button.visible, "Settings must show the cloud save where there is Play Games")
+	PlayGamesManager.set_test_backend(null)
+	_assert(not settings._cloud_button.visible, "Settings must hide the cloud save elsewhere")
+	settings.queue_free()
+
+	CloudSave.choice_needed.disconnect(on_ask)
+	CloudSave.set_test_scene("")
+	PlayGamesManager.reset_for_tests()
+	for file in DirAccess.get_files_at(SaveManager.REPLACED_DIR):
+		DirAccess.remove_absolute(SaveManager.REPLACED_DIR.path_join(file))
+	var f := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+	f.store_buffer(backup)
+	f.close()
+	SaveManager._config = ConfigFile.new()
+	SaveManager._load()
+	Loc._apply(SaveManager.get_language() if not SaveManager.get_language().is_empty() else "en")
+	await get_tree().process_frame
 
 
 func _test_play_games_leaderboards() -> void:

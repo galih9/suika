@@ -93,8 +93,17 @@ const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
 const KEY_MERGE_BOX := "storage_box"
 const KEY_BOXED_GRAND := "boxed_grand"
+## What CloudSave needs to know to tell which of two saves is ahead. It belongs to this phone and is never
+## sent. It lives in the save itself, so if the save is ever lost, this is lost with it and an empty island
+## can't pass for the newest one.
+const SECTION_CLOUD := "cloud"
+const KEY_PLAYED_SECONDS := "played_seconds"
+## Copies of the saves that another one took the place of, newest last.
+const REPLACED_DIR := "user://replaced_saves"
+const REPLACED_KEPT := 5
 
 var _config := ConfigFile.new()
+var _last_save_ok := true
 var _high_score: int = 0
 var _frenzy_high_score: int = 0
 var _slash_high_score: int = 0
@@ -327,7 +336,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_BOX, _box)
 	_config.set_value(SECTION_MERGE, KEY_BOXED_GRAND, _pack_kept_grand(_boxed_grand))
 	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
-	_config.save(SAVE_PATH)
+	_last_save_ok = _config.save(SAVE_PATH) == OK
 
 
 ## Loads a save from an old-name user folder (desktop only) and copies it over.
@@ -353,7 +362,9 @@ func reset_progress() -> void:
 	var keep_language := _language
 	var keep_sfx := _sfx_enabled
 	var keep_music := _music_enabled
+	var old_config := _config
 	_config = ConfigFile.new()
+	_copy_section(old_config, _config, SECTION_CLOUD)
 	_high_score = 0
 	_frenzy_high_score = 0
 	_slash_high_score = 0
@@ -411,6 +422,151 @@ func reset_progress() -> void:
 	stash_changed.emit()
 	box_changed.emit()
 	progress_reset.emit()
+
+
+# --- Moving the save between phones ---------------------------------------------------------
+## See CloudSave. Sound, music and language belong to the phone: they aren't sent, and stay as they are when
+## a save comes in.
+
+## The progress as text, ready to be sent.
+func export_save() -> String:
+	_save()
+	return _portable(_config).encode_to_text()
+
+
+## Changes whenever the progress does.
+func progress_hash() -> String:
+	_save()
+	return hash_of(_config)
+
+
+static func hash_of(config: ConfigFile) -> String:
+	var parts := PackedStringArray()
+	var portable := _portable(config)
+	for section in portable.get_sections():
+		for key in portable.get_section_keys(section):
+			if key != KEY_PLAYED_SECONDS:
+				parts.append("%s/%s=%s" % [section, key, var_to_str(portable.get_value(section, key))])
+	parts.sort()
+	return "\n".join(parts).sha256_text()
+
+
+static func _portable(config: ConfigFile) -> ConfigFile:
+	var out := ConfigFile.new()
+	for section in config.get_sections():
+		if section == SECTION_CLOUD or section == SECTION_AUDIO:
+			continue
+		_copy_section(config, out, section)
+	if out.has_section_key(SECTION_SETTINGS, KEY_LANGUAGE):
+		out.erase_section_key(SECTION_SETTINGS, KEY_LANGUAGE)
+	return out
+
+
+static func _copy_section(from: ConfigFile, to: ConfigFile, section: String) -> void:
+	if from.has_section(section):
+		for key in from.get_section_keys(section):
+			to.set_value(section, key, from.get_value(section, key))
+
+
+## Reads what export_save wrote. Null if it isn't a whole save.
+static func parse_save(text: String) -> ConfigFile:
+	# A save only holds plain values, so anything that would load or build an object isn't ours.
+	if text.is_empty() or text.contains("Object(") or text.contains("Resource("):
+		return null
+	var config := ConfigFile.new()
+	if config.parse(text) != OK:
+		return null
+	for section in [SECTION_STATS, SECTION_WALLET, SECTION_MERGE]:
+		if not config.has_section(section):
+			return null
+	return config
+
+
+## The progress in this game right now, in the form parse_save gives.
+func current_save() -> ConfigFile:
+	_save()
+	return _portable(_config)
+
+
+## False for a save in which nothing has been done yet beyond the tutorial.
+static func has_progress(config: ConfigFile) -> bool:
+	return bool(config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false)) \
+		or int(config.get_value(SECTION_STATS, KEY_GAMES_PLAYED, 0)) > 0 \
+		or int(config.get_value(SECTION_WALLET, KEY_RUBIES, 0)) > 0 \
+		or int(config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0)) > 1 \
+		or Array(config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array())).size() > 2
+
+
+## What the player needs to tell two saves apart.
+static func summary_of(config: ConfigFile) -> Dictionary:
+	return {
+		"cash": int(config.get_value(SECTION_WALLET, KEY_CASH, 0)),
+		"rubies": int(config.get_value(SECTION_WALLET, KEY_RUBIES, 0)),
+		"lands": maxi(Array(config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array())).size() / 2, 1),
+		"items": Array(config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array())).size() / 3,
+		"best": int(config.get_value(SECTION_STATS, KEY_HIGH_SCORE, 0)),
+	}
+
+
+## Puts another save in the place of this one. The one that was here is kept in REPLACED_DIR, and nothing
+## changes if that copy or the new save can't be written.
+func import_save(config: ConfigFile) -> bool:
+	_save()
+	if not _keep_replaced_save():
+		return false
+	var incoming := _portable(config)
+	_copy_section(_config, incoming, SECTION_AUDIO)
+	_copy_section(_config, incoming, SECTION_CLOUD)
+	incoming.set_value(SECTION_SETTINGS, KEY_LANGUAGE, _language)
+	if incoming.save(SAVE_PATH) != OK:
+		_config.save(SAVE_PATH)
+		return false
+	_config = ConfigFile.new()
+	_load()
+	cash_changed.emit(_cash)
+	rubies_changed.emit(_rubies)
+	merge_land_changed.emit()
+	merge_items_changed.emit()
+	land_looks_changed.emit()
+	sky_changed.emit()
+	weather_changed.emit()
+	missions_changed.emit()
+	stash_changed.emit()
+	box_changed.emit()
+	return true
+
+
+func _keep_replaced_save() -> bool:
+	DirAccess.make_dir_recursive_absolute(REPLACED_DIR)
+	var stamp := "%d_%06d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec() % 1000000]
+	if _config.save("%s/%s.cfg" % [REPLACED_DIR, stamp]) != OK:
+		return false
+	var files := Array(DirAccess.get_files_at(REPLACED_DIR))
+	files.sort()
+	while files.size() > REPLACED_KEPT:
+		DirAccess.remove_absolute(REPLACED_DIR.path_join(files.pop_front()))
+	return true
+
+
+func get_cloud_value(key: String, default: Variant) -> Variant:
+	return _config.get_value(SECTION_CLOUD, key, default)
+
+
+## Returns false if it couldn't be written.
+func set_cloud_values(values: Dictionary) -> bool:
+	for key in values:
+		_config.set_value(SECTION_CLOUD, key, values[key])
+	_save()
+	return _last_save_ok
+
+
+func get_played_seconds() -> int:
+	return int(_config.get_value(SECTION_STATS, KEY_PLAYED_SECONDS, 0))
+
+
+## Written along with the next save.
+func add_played_seconds(seconds: int) -> void:
+	_config.set_value(SECTION_STATS, KEY_PLAYED_SECONDS, get_played_seconds() + maxi(seconds, 0))
 
 
 # --- Settings -------------------------------------------------------------------------------
