@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Generates the decorations made for each land look of the Merge island (three per look), and the
-## Pier and Boat Shop that go on water.
+## Pier and Boat Shop that go on water. Also the Forest, the Pine Tree and the Apple Orchard.
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_land_decor.gd
 ## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
@@ -54,6 +54,9 @@ func _init() -> void:
 	_save(_make_pier, "pier.png")
 	_save(_make_boat_shop, "boat_shop.png")
 	_save(_make_banana_boat, "banana_boat.png")
+	_save(_make_forest, "forest.png")
+	_save(_make_pine, "pine.png")
+	_save(_make_orchard, "orchard.png")
 	print("Land decorations written to ", DIR)
 	quit()
 
@@ -1536,3 +1539,181 @@ static func _boat_frame(coming: bool, ripple: int) -> Image:
 		_rect(one, floori(at.x) - 1, floori(at.y) - (3 if end == bow else 1), floori(at.x), floori(at.y), col)
 	_add(img, one, BANANA_LINE)
 	return img
+
+
+# --- Forest, Pine Tree and Apple Orchard -------------------------------------------------------
+
+const TREE_LINE := Color("#173A26")
+const EARTH := [Color("#A3713F"), Color("#8A5A34"), Color("#6B4226")]
+## Needles, lit side and dark side: highlight, light, main, tips.
+const NEEDLES := [Color("#7CCB58"), Color("#4DA548"), Color("#33853F"), Color("#1F5E38")]
+const NEEDLES_BLUE := [Color("#6CC48C"), Color("#3C9A6C"), Color("#28785A"), Color("#194F43")]
+## Leaves, as _leaf_bunch wants them.
+const OAK := [Color("#D2F07C"), Color("#93D354"), Color("#5DB046"), Color("#38853C"), Color("#1D5533")]
+const BEECH := [Color("#B4EC86"), Color("#6CC65C"), Color("#409E4C"), Color("#297540"), Color("#184A34")]
+
+
+## One tier of a pine: a skirt of boughs from its tip at (x, top) to `half` px wide at `low`, its
+## hem drooping in points. Lit from the left, shaded under the tier above.
+static func _tier(img: Image, x: float, top: float, low: float, half: float, pal: Array) -> void:
+	for px in range(floori(x - half) - 1, ceili(x + half) + 1):
+		var dx := (float(px) + 0.5 - x) / half
+		if absf(dx) > 1.0:
+			continue
+		var comb := posmod(px - floori(x) + 1, 4)
+		var tooth: int = [0, 1, 3, 1][comb]
+		var from := roundi(top + (low - top) * pow(absf(dx), 0.9) * 0.8)
+		# The hem sweeps up a little toward the outer tips.
+		var to := roundi(low - 2.6 * dx * dx) + (tooth if absf(dx) < 0.86 else 0)
+		for y in range(from, to + 1):
+			var k := 1 if dx < -0.2 else (2 if dx < 0.55 else 3)
+			var up := to - y
+			if up < 1:
+				k = 3
+			elif comb == 2 and up < 5 and dx < 0.6:
+				k = 0 if dx < 0.1 else 1  # Light along each bough.
+			elif comb == 0 and up < 4:
+				k = mini(k + 1, 3)
+			_put(img, px, y, pal[k])
+
+
+## A pine standing at (x, y), `tall` px high and `half` px wide to each side at the bottom.
+func _fir(img: Image, x: float, y: float, tall: float, half: float, pal: Array) -> void:
+	var wood := _layer(img)
+	_limb(wood, Vector2(x, y), Vector2(x + 1.0, y - 5.0), Vector2(x, y - tall * 0.4), 2.6, 1.2, BARK)
+	_add(img, wood, WOOD_LINE)
+	# Tiers from the ground up, each over the one below with its shadow on it.
+	var tree := _layer(img)
+	var rows := clampi(roundi(tall / 9.0), 4, 6)
+	var step := (tall - 9.0) / (float(rows) + 0.5)
+	for i in range(rows):
+		var low := y - 6.0 - step * float(i)
+		var wide := half * (1.0 - 0.62 * float(i) / float(rows - 1))
+		if i > 0:
+			for px in range(floori(x - wide) + 1, ceili(x + wide) - 1):
+				var dx := (float(px) + 0.5 - x) / wide
+				for y1 in range(roundi(low - 2.0), roundi(low - 2.6 * dx * dx) + 4):
+					if tree.get_pixel(px, y1).a > 0.5:
+						tree.set_pixel(px, y1, pal[3])
+		_tier(tree, x, low - step * 1.5, low, wide, pal)
+	_add(img, tree, TREE_LINE)
+
+
+## A broadleaf tree rooted at (x, y): a bending trunk under bunches of leaves [dx, dy, size].
+func _leafy(img: Image, x: float, y: float, lean: float, tall: float, bunches: Array, pal: Array, thick: float = 2.6) -> void:
+	var wood := _layer(img)
+	var top := Vector2(x + lean * 0.3, y - tall)
+	_limb(wood, Vector2(x - 1.0, y - 2.0), Vector2(x - 3.5, y - 1.0), Vector2(x - 6.0, y + 1.0), 1.4, 0.5, BARK)
+	_limb(wood, Vector2(x + 1.0, y - 2.0), Vector2(x + 3.5, y - 1.0), Vector2(x + 6.0, y + 1.0), 1.4, 0.5, BARK)
+	_limb(wood, Vector2(x, y), Vector2(x + lean, y - tall * 0.5), top, thick, thick * 0.6, BARK)
+	_add(img, wood, WOOD_LINE)
+	var crown := _layer(img)
+	for b in bunches:
+		_leaf_bunch(crown, Vector2(x + float(b[0]), y + float(b[1])), b[2], pal)
+	_add(img, crown, TREE_LINE)
+
+
+## A low fern or shrub.
+static func _shrub(img: Image, x: float, y: float, r: float, pal: Array) -> void:
+	var one := _layer(img)
+	for o in [[-r * 0.8, 0.0, r * 0.75], [r * 0.8, 0.3, r * 0.75], [0.0, -r * 0.35, r]]:
+		_leaf_bunch(one, Vector2(x + float(o[0]), y + float(o[1])), o[2], pal)
+	_add(img, one, TREE_LINE)
+
+
+## A toadstool standing at (x, y).
+static func _toadstool(img: Image, x: int, y: int) -> void:
+	var one := _layer(img)
+	_stamp(one, [".RRR.", "RWRRr", "RRRWr", ".cCc.", "..Cc."], x - 2, y - 4, {"R": Color("#F2524A"), "r": Color("#B92C34"), "W": Color.WHITE, "C": Color("#FFF1DA"), "c": Color("#D8BE9C")})
+	_add(img, one, WOOD_LINE)
+
+
+## The Forest (2x2): tall pines and leafy trees crowded together over mossy ground.
+func _make_forest() -> Image:
+	var img := _canvas(2, 2, 84)
+	var ground := _layer(img)
+	_box(ground, 0.0, 0.0, 0.0, 14.8, 14.8, 2, [Color("#4E8F3E"), EARTH[1], EARTH[2]], func(u: float, v: float) -> Color:
+		# Patches of moss on the dark forest floor.
+		return Color("#64A848") if sin(u * 1.3 + 0.6) * cos(v * 1.1 - 0.4) > 0.3 else Color("#4E8F3E")
+	)
+	_add(img, ground, TREE_LINE)
+	_fir(img, 33.0, 54.0, 50.0, 12.5, NEEDLES_BLUE)
+	_leafy(img, 14.0, 64.0, -4.0, 18.0, [[4.0, -34.0, 6.5], [-3.0, -31.0, 6.5], [9.0, -27.0, 6.0], [-6.0, -23.0, 5.5], [3.0, -24.0, 7.0], [8.0, -19.0, 5.0], [-1.0, -18.0, 5.5]], OAK)
+	_leafy(img, 50.0, 64.0, 4.0, 18.0, [[-3.0, -35.0, 6.5], [4.0, -31.0, 6.5], [-8.0, -27.0, 6.0], [6.0, -23.0, 5.5], [-3.0, -25.0, 7.0], [-8.0, -19.0, 5.0], [1.0, -18.0, 5.5]], BEECH)
+	_shrub(img, 33.0, 60.0, 4.4, LEAVES)
+	_fir(img, 24.0, 72.0, 38.0, 10.0, NEEDLES)
+	_fir(img, 42.0, 72.5, 33.0, 9.5, NEEDLES_BLUE)
+	_shrub(img, 11.0, 67.5, 3.0, BEECH)
+	_shrub(img, 53.5, 67.5, 3.0, OAK)
+	_shrub(img, 34.0, 76.5, 3.0, OAK)
+	# Ferns and grass break up the edge of the ground.
+	for f in [[5.5, 65.5, 2.0], [19.0, 73.0, 2.4], [46.0, 73.5, 2.2], [58.0, 65.5, 2.0]]:
+		_shrub(img, f[0], f[1], f[2], LEAVES)
+	_toadstool(img, 28, 79)
+	_toadstool(img, 40, 78)
+	return img
+
+
+func _make_pine() -> Image:
+	var img := _canvas(1, 1, 60)
+	var mound := _layer(img)
+	_ellipse(mound, 16.0, 53.3, 8.5, 3.6, EARTH[1])
+	_ellipse(mound, 15.5, 52.6, 7.6, 2.8, EARTH[0])
+	_add(img, mound, WOOD_LINE)
+	_fir(img, 16.0, 53.0, 47.0, 14.0, NEEDLES)
+	return img
+
+
+## Where each tree of the orchard stands, how it leans, its bunches of leaves [dx, dy, size] from
+## the foot of its trunk and its apples [dx, dy]: back, left, right, front.
+const ORCHARD_TREES := [
+	{"at": Vector2(-4.5, -4.5), "lean": 2.0, "bunches": [[-1.0, -27.0, 5.0], [-6.5, -22.0, 4.2], [6.0, -22.5, 4.4], [0.5, -20.5, 5.0], [-5.0, -16.5, 4.0], [5.5, -16.5, 4.0], [0.0, -14.5, 4.0]],
+		"apples": [[-2, -27], [-7, -21], [6, -23], [1, -19], [-4, -15], [6, -15]]},
+	{"at": Vector2(-4.5, 3.75), "lean": -3.0, "bunches": [[1.0, -25.5, 4.8], [-5.0, -21.5, 4.4], [6.0, -20.0, 4.2], [0.5, -18.5, 5.0], [-5.5, -15.0, 3.6], [4.5, -14.5, 4.0]],
+		"apples": [[2, -26], [-6, -21], [6, -19], [0, -17], [-6, -14]]},
+	{"at": Vector2(3.75, -4.5), "lean": 3.0, "bunches": [[-1.0, -25.5, 4.8], [5.0, -21.5, 4.4], [-6.0, -20.0, 4.2], [-0.5, -18.5, 5.0], [5.5, -15.0, 3.6], [-4.5, -14.5, 4.0]],
+		"apples": [[-2, -26], [5, -22], [-6, -19], [0, -17], [5, -14]]},
+	{"at": Vector2(3.75, 3.75), "lean": 2.5, "bunches": [[0.0, -25.5, 5.0], [-5.5, -20.5, 4.4], [5.5, -21.0, 4.4], [0.0, -18.5, 5.0], [-4.5, -14.5, 3.8], [4.5, -14.5, 3.8]],
+		"apples": [[-1, -26], [-6, -20], [6, -21], [1, -18], [-4, -14], [5, -13]]},
+]
+
+
+## Four apple trees, one on each tile, on a mown lawn with a low fence along the two back edges.
+## The front edges stay open: that's where the cats stand and catch apples.
+func _make_orchard() -> Image:
+	var img := _canvas(2, 2, 62)
+	var lawn := _layer(img)
+	_box(lawn, 0.0, 0.0, 0.0, 14.6, 14.6, 1, [Color("#A6E873"), Color("#4E9A3C"), Color("#3E8233")], func(u: float, _v: float) -> Color:
+		return Color("#A6E873") if posmod(floori((u + 7.5) / 2.5), 2) == 0 else Color("#93DB62")
+	)
+	_add(img, lawn, Color("#2B7440"))
+	var fence := _layer(img)
+	var white := [Color("#FFF4E8"), Color("#E6D9C6"), Color("#C9B9A2")]
+	for a in [-6.5, 0.0, 6.5]:
+		_box(fence, a, -6.75, 1.0, 1.2, 1.2, 9, white)
+		_box(fence, -6.75, a, 1.0, 1.2, 1.2, 9, white)
+	for z in [[5, 6, 1], [7, 7, 0]]:
+		_face(fence, true, -6.75, -6.5, 6.5, z[0], z[1], white[z[2]])
+		_face(fence, false, -6.75, -6.5, 6.5, z[0], z[1], white[z[2] * 2])
+	_add(img, fence, Color("#5A3420"))
+	for t in ORCHARD_TREES:
+		var c := _p((t["at"] as Vector2).x, (t["at"] as Vector2).y, 1.0)
+		var soil := _layer(img)
+		_ellipse(soil, c.x, c.y, 7.6, 3.4, EARTH[1])
+		_ellipse(soil, c.x - 0.5, c.y - 0.6, 6.8, 2.6, EARTH[0])
+		img.blend_rect(soil, Rect2i(Vector2i.ZERO, soil.get_size()), Vector2i.ZERO)
+	for t in ORCHARD_TREES:
+		var c := _p((t["at"] as Vector2).x, (t["at"] as Vector2).y, 1.0)
+		_leafy(img, c.x, c.y, t["lean"], 14.0, t["bunches"], LEAVES, 2.1)
+		for a in t["apples"]:
+			_apple(img, floori(c.x) + int(a[0]), floori(c.y) + int(a[1]))
+	return img
+
+
+## A little apple: a 3x3 with a shine, a dark underside and a stalk.
+static func _apple(img: Image, x: int, y: int) -> void:
+	_rect(img, x - 1, y - 1, x + 1, y + 1, Color("#E8404A"))
+	_put(img, x - 1, y - 1, Color("#FFA39B"))
+	_rect(img, x, y + 1, x + 1, y + 1, Color("#B3283A"))
+	_put(img, x + 1, y, Color("#B3283A"))
+	_put(img, x, y - 2, TREE_LINE)

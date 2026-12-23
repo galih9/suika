@@ -56,7 +56,6 @@ func _init() -> void:
 	_save(_make_juice_6(), "juice_6.png")
 	for i in range(3):  # Drawn only when missing, so hand touch-ups stay.
 		_save_if_missing(_make_bush_sheet(i), "bush_%d.png" % (i + 1))
-	_save(_make_forest(), "forest.png")
 	_save(_make_toilet(), "toilet.png")
 	_save(_make_cherry(), "cherry.png")
 	_save(_make_trash(), "trash.png")
@@ -68,7 +67,6 @@ func _init() -> void:
 	_save(_make_vending(0), "vending_1.png")
 	_save(_make_vending(1), "vending_2.png")
 	_save(_make_vending(2), "vending_3.png")
-	_save(_make_pine_tree(), "pine.png")
 	_save(_make_autotile_sheet(_draw_flowerbed_piece), "flowerbed.png")
 	_save(_make_autotile_sheet(_draw_fence_piece), "fence.png")
 	_save(_make_bench(), "bench.png")
@@ -80,7 +78,6 @@ func _init() -> void:
 	_save(_make_fruit_2(), "fruit_2.png")
 	_save(_make_fruit_3(), "fruit_3.png")
 	# The Apple Orchard and its cats: drawn only when missing, so hand touch-ups stay.
-	_save_if_missing(_make_orchard(), "orchard.png")
 	# The Bakery: also drawn only when missing.
 	_save_if_missing(_make_bakery(), "bakery.png")
 	_save_if_missing(_make_bakery_props(), "bakery_props.png")
@@ -986,72 +983,11 @@ func _outline_outside(img: Image, col: Color) -> void:
 					break
 
 
-# --- Forest (2x2 obstacle) ---------------------------------------------------------------------
+# --- Leaves (the Forest itself is drawn by generate_land_decor.gd) -------------------------------
 
-const PINE_L := Color("#3E9A3A")
-const PINE_R := Color("#2E7A32")
-const PINE_LIGHT := Color("#5CBF4A")
 const CANOPY := Color("#5CBF4A")
 const CANOPY_DARK := Color("#3E9A3A")
 const CANOPY_LIGHT := Color("#8DDB69")
-const TRUNK_L := Color("#8A5A36")
-const TRUNK_R := Color("#6E4428")
-
-
-## A pine: trunk plus three stacked triangles, lit from the left.
-func _pine(img: Image, u: float, v: float, tall: int) -> void:
-	_post(img, u, v, 0.0, 4.0, TRUNK_L, TRUNK_R)
-	var base := _p(u, v, 0.0)
-	var cx := floori(base.x)
-	for k in range(3):
-		var bottom := floori(base.y) - 3 - k * (tall / 3)
-		var half := 10 - k * 3
-		var height := 8 + (tall / 12)
-		for r in range(height):
-			var w := int(round(float(half) * float(r + 1) / float(height)))
-			var y := bottom - height + 1 + r
-			for x in range(cx - w, cx + w):
-				var col := PINE_L if x < cx else PINE_R
-				if x == cx - w and r > 1:
-					col = PINE_LIGHT
-				_put(img, x, y, col)
-
-
-## A round broadleaf tree: trunk plus a shaded ball of leaves with a few highlights.
-func _round_tree(img: Image, u: float, v: float, r: float) -> void:
-	_post(img, u, v, 0.0, 5.0, TRUNK_L, TRUNK_R)
-	var c := _p(u, v, 4.0 + r)
-	for y in range(floori(c.y - r) - 1, floori(c.y + r) + 2):
-		for x in range(floori(c.x - r) - 1, floori(c.x + r) + 2):
-			var d := Vector2(float(x) + 0.5, float(y) + 0.5) - c
-			if d.length() <= r:
-				var shade := d.dot(Vector2(0.6, 0.8)) / r
-				_put(img, x, y, CANOPY_LIGHT if shade < -0.5 else (CANOPY_DARK if shade > 0.3 else CANOPY))
-	for o in [Vector2i(-3, -2), Vector2i(1, -4), Vector2i(3, 1), Vector2i(-1, 3)]:
-		_put(img, floori(c.x) + o.x, floori(c.y) + o.y, CANOPY_DARK)
-		_put(img, floori(c.x) + o.x + 1, floori(c.y) + o.y - 1, CANOPY_LIGHT)
-
-
-## Forest: a dense clump of pines and round trees on a dark forest floor covering 2x2 tiles.
-func _make_forest() -> Image:
-	var img := _big_canvas(78)
-	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 1, Color("#4FA342"), Color("#3E8A36"), Color("#2F6E2B"), func(u: float, v: float) -> Color:
-		return Color("#5BB04B") if posmod(floori(u * 1.7 + v * 2.3), 5) == 0 else Color("#4FA342")
-	)
-	# Back to front so nearer trees overlap the ones behind.
-	_pine(img, -4.5, -4.5, 30)
-	_round_tree(img, 3.5, -4.0, 9.5)
-	_round_tree(img, -4.0, 3.5, 9.0)
-	_pine(img, 0.0, 0.0, 34)
-	_pine(img, 5.0, 2.5, 24)
-	_pine(img, 2.0, 5.5, 26)
-	# A stump and a mushroom at the front edge.
-	_box(img, -2.0, 6.5, 0.0, 2.0, 2.0, 2, Color("#D9A066"), TRUNK_L, TRUNK_R)
-	var m := _p(6.5, 6.0, 0.0)
-	_rect(img, floori(m.x), floori(m.y) - 2, floori(m.x), floori(m.y), Color("#FFF4E8"))
-	_rect(img, floori(m.x) - 1, floori(m.y) - 3, floori(m.x) + 1, floori(m.y) - 3, Color("#E8423F"))
-	_outline(img, Color("#1F4A24"))
-	return img
 
 
 # --- Support items (1x1) -----------------------------------------------------------------------
@@ -1472,32 +1408,6 @@ func _make_vending(variant: int) -> Image:
 
 
 # --- Pine tree (1x1 decoration) ----------------------------------------------------------------
-
-func _make_pine_tree() -> Image:
-	var img := Image.create(ITEM_W, 48, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	_c = Vector2(16.0, 40.0)
-	_post(img, 0.0, 0.0, 0.0, 5.0, TRUNK_L, TRUNK_R)
-	# Four overlapping tiers, widest at the bottom, lit from the left with a darker underside.
-	var base := _p(0.0, 0.0, 0.0)
-	var cx := floori(base.x)
-	for k in range(4):
-		var bottom := floori(base.y) - 4 - k * 7
-		var half := 12.0 - float(k) * 2.6
-		var height := 11
-		for r in range(height):
-			var w := int(round(half * float(r + 1) / float(height)))
-			var y := bottom - height + 1 + r
-			for x in range(cx - w, cx + w):
-				var col := PINE_L if x < cx else PINE_R
-				if r == height - 1:
-					col = Color("#2A6B2E")
-				elif x <= cx - w + 1 and r > 1:
-					col = PINE_LIGHT
-				_put(img, x, y, col)
-	_outline(img, Color("#1F4A24"))
-	return img
-
 
 # --- Cat customers -----------------------------------------------------------------------------
 # cats.png: CAT_COLUMNS columns x 5 rows (one per cat) of 24x20 frames, feet at frame pixel
@@ -2641,47 +2551,11 @@ func _make_fruit_3() -> Image:
 	return img
 
 
-# --- Apple Orchard (2x2) -----------------------------------------------------------------------
+# --- Apples ------------------------------------------------------------------------------------
 
 const APPLE := Color("#E8404A")
 const APPLE_SHINE := Color("#FFA39B")
 const APPLE_DARK := Color("#B3283A")
-const SOIL := Color("#A9713F")
-const SOIL_DARK := Color("#8A5A36")
-## Leaf clumps of each tree [x, y, half width, half height] from the top of its trunk, back to
-## front, and its apples [x, y]. Four different trees: back, left, right, front.
-const ORCHARD_TREES := [
-	{"at": Vector2(-4.5, -4.5), "clumps": [[-3.0, -9.0, 5.0, 4.5], [3.5, -9.5, 5.0, 4.5], [-5.0, -4.0, 4.5, 4.0], [5.0, -4.0, 4.5, 4.0], [0.0, -3.5, 5.0, 4.5]],
-		"apples": [[-4, -10], [4, -11], [-6, -4], [6, -4], [0, -5]]},
-	{"at": Vector2(-4.5, 3.75), "clumps": [[1.0, -9.5, 5.0, 4.5], [-4.5, -6.5, 4.5, 4.5], [5.0, -5.0, 4.5, 4.5], [0.0, -3.0, 5.5, 4.0]],
-		"apples": [[1, -11], [-6, -7], [5, -6], [-1, -3]]},
-	{"at": Vector2(3.75, -4.5), "clumps": [[-1.0, -9.5, 5.0, 4.5], [4.5, -6.5, 4.5, 4.5], [-5.0, -5.0, 4.5, 4.5], [0.0, -3.0, 5.5, 4.0]],
-		"apples": [[-1, -11], [5, -7], [-6, -5], [1, -3]]},
-	{"at": Vector2(3.75, 3.75), "clumps": [[0.0, -9.5, 5.5, 4.5], [-5.0, -5.0, 4.5, 4.5], [5.0, -5.0, 4.5, 4.5], [0.0, -3.0, 5.0, 4.0]],
-		"apples": [[-1, -11], [-6, -5], [5, -6], [0, -3]]},
-]
-
-
-## Four apple trees, one on each tile, on a mown lawn with a low fence along the two back edges.
-## The front edges stay open: that's where the cats stand and catch apples.
-func _make_orchard() -> Image:
-	var img := _footprint_canvas(2, 2, 52)
-	_box(img, 0.0, 0.0, 0.0, 15.0, 15.0, 1, Color("#A6E873"), Color("#4E9A3C"), Color("#3E8233"), func(u: float, _v: float) -> Color:
-		return Color("#A6E873") if posmod(floori((u + 7.5) / 2.5), 2) == 0 else Color("#93DB62")
-	)
-	_outline(img, Color("#2B7440"))
-	_blend_over(img, _orchard_fence(img))
-	for t in ORCHARD_TREES:
-		var at: Vector2 = t["at"]
-		var c := _p(at.x, at.y, 1.0)
-		for y in range(floori(c.y) - 4, floori(c.y) + 5):
-			for x in range(floori(c.x) - 8, floori(c.x) + 9):
-				var d := Vector2((float(x) + 0.5 - c.x) / 6.5, (float(y) + 0.5 - c.y) / 3.2)
-				if d.length() <= 1.0:
-					_put(img, x, y, SOIL_DARK if d.y > 0.35 else SOIL)
-	for t in ORCHARD_TREES:
-		_blend_over(img, _apple_tree(img, t))
-	return img
 
 
 static func _blend_over(img: Image, layer: Image) -> void:
@@ -2692,52 +2566,6 @@ static func _empty_like(img: Image) -> Image:
 	var out := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
 	out.fill(Color(0, 0, 0, 0))
 	return out
-
-
-## The fence, on a layer of its own with its own outline so the rails stay clean lines.
-func _orchard_fence(like: Image) -> Image:
-	var img := _empty_like(like)
-	for a in [-6.5, 0.0, 6.5]:
-		_box(img, float(a), -6.75, 1.0, 1.2, 1.2, 9, FENCE_TOP, FENCE_L, FENCE_R)
-		_box(img, -6.75, float(a), 1.0, 1.2, 1.2, 9, FENCE_TOP, FENCE_L, FENCE_R)
-	_face(img, true, -6.75, -6.5, 6.5, 5, 7, FENCE_L)
-	_face(img, false, -6.75, -6.5, 6.5, 5, 7, FENCE_R)
-	_face(img, true, -6.75, -6.5, 6.5, 7, 7, FENCE_TOP)
-	_face(img, false, -6.75, -6.5, 6.5, 7, 7, FENCE_TOP)
-	_outline_outside(img, JUICE_OUTLINE)
-	return img
-
-
-## One tree, on a layer of its own so its outline sets it apart from the trees behind.
-func _apple_tree(like: Image, t: Dictionary) -> Image:
-	var img := _empty_like(like)
-	var at: Vector2 = t["at"]
-	var c := _p(at.x, at.y, 1.0)
-	var cx := floori(c.x)
-	var base := floori(c.y)
-	const TALL := 11
-	# Trunk: lit on the left, with a wider foot.
-	_rect(img, cx - 2, base - TALL, cx + 1, base, TRUNK_L)
-	_rect(img, cx + 1, base - TALL, cx + 1, base, TRUNK_R)
-	_rect(img, cx - 2, base - TALL, cx - 2, base, Color("#A8703F"))
-	_put(img, cx - 3, base, TRUNK_L)
-	_put(img, cx + 2, base, TRUNK_R)
-	var pal: Dictionary = BUSH_PALS[0]
-	for cl in t["clumps"]:
-		_leaf_clump(img, float(cx) + float(cl[0]), float(base - TALL) + float(cl[1]) + 2.0, float(cl[2]), float(cl[3]), pal)
-	for a in t["apples"]:
-		_apple(img, cx + int(a[0]), base - TALL + int(a[1]) + 2, pal["line"])
-	_outline_outside(img, Color("#1F4A2C"))
-	return img
-
-
-## A little apple: a 3x3 with a shine, a dark underside and a stalk.
-func _apple(img: Image, x: int, y: int, line: Color) -> void:
-	_rect(img, x - 1, y - 1, x + 1, y + 1, APPLE)
-	_put(img, x - 1, y - 1, APPLE_SHINE)
-	_rect(img, x, y + 1, x + 1, y + 1, APPLE_DARK)
-	_put(img, x + 1, y, APPLE_DARK)
-	_put(img, x, y - 2, line)
 
 
 # cat_orchard.png: cats catching apples at the Orchard, laid out like cats.png. Everyone stands on
