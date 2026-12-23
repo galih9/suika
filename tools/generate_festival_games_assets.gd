@@ -15,6 +15,9 @@ extends SceneTree
 ##                   angry face, sigh.
 ##   shadow.png      40x8, under a cat.
 ## Dance floor
+##   dancers.png     80x80 frames, 8 columns (one round of a move) x 35 rows: the 7 moves of DANCES for
+##                   the first cat, then for the next. Feet at (40, 76). Made to run at 10 frames a
+##                   second; every move ends where the others can start.
 ##   club.png        240x176, two rows of lights: the disco behind the board.
 ##   floor.png       184x188, two columns of blinking bulbs: the frame, its tiles start at (8, 8).
 ##   tiles.png       24x24, 3 columns x 4 colours: idle, held, coming up out of the white. Plain
@@ -93,6 +96,7 @@ func _init() -> void:
 			_only = arg.substr(7).split(",", false)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	_save("cats.png", _sheet.bind(64, 72, 14, 5, _cat_frame))
+	_save("dancers.png", _sheet.bind(80, 80, 8, 35, _dancer))
 	_save("fx.png", _sheet.bind(24, 24, 10, 1, _fx))
 	_save("shadow.png", _sheet.bind(40, 8, 1, 1, _shadow))
 	_save("club.png", _sheet.bind(240, 176, 1, 2, _club))
@@ -318,7 +322,7 @@ func _arm(c: Dictionary, x: float, y: float, arm: Array) -> void:
 
 
 ## The head of Cafe Rush's guests with its scarf or collar, on a 48x48 picture laid down at (x, y).
-func _head(c: Dictionary, at_x: int, at_y: int, mood: int, back: bool) -> void:
+func _head(c: Dictionary, at_x: int, at_y: int, mood: int, back: bool, look := 0, tilt := 0) -> void:
 	var under := _img
 	var fur := Color(c["fur"])
 	var shade := Color(c["shade"])
@@ -355,11 +359,19 @@ func _head(c: Dictionary, at_x: int, at_y: int, mood: int, back: bool) -> void:
 		_recolor(all, shade, Color("#DB8636"), orange)
 		for from in [fur, light, shade]:
 			_recolor(all, from, PATCH, dark)
+	var bare := _img.duplicate() as Image
 	if not back:
 		_ellipse(20.8, 26.6, 4.2, 3.4, belly)
 		_ellipse(27.2, 26.6, 4.2, 3.4, belly)
 		_ellipse(24.0, 28.6, 3.6, 2.6, belly)
 		_face(c, mood)
+	if look != 0:  # Turned a little: the whole face slides over.
+		var faced := _img
+		_img = bare.duplicate() as Image
+		for y in range(48):
+			for x in range(48):
+				if faced.get_pixel(x, y) != bare.get_pixel(x, y) and _at(x + look, y).a > 0.5:
+					_put(x + look, y, faced.get_pixel(x, y))
 	_outline(LINE)
 	if not back:
 		var hair := Color("#A9A9BC") if fur.get_luminance() < 0.35 else Color("#7A6A62")
@@ -367,7 +379,10 @@ func _head(c: Dictionary, at_x: int, at_y: int, mood: int, back: bool) -> void:
 		_both(3, 24 - lift, 7, 24 - lift, hair)
 		_both(4, 27, 8, 27, hair)
 		_wear(String(c["outfit"]), Color(c["wear"]), Color(c["wear_d"]))
-	under.blend_rect(_img, Rect2i(0, 0, 48, 48), Vector2i(at_x, at_y))
+	# Tilted: the ears slide sideways by `tilt` px, the eyes less and the chin not at all. In three
+	# whole pieces, so the eyes keep their shape.
+	for part: Array in [[0, 13, 1.0], [13, 11, 0.5], [24, 24, 0.0]]:
+		under.blend_rect(_img, Rect2i(0, part[0], 48, part[1]), Vector2i(at_x + roundi(tilt * float(part[2])), at_y + int(part[0])))
 	_img = under
 
 
@@ -562,6 +577,159 @@ func _cat_frame(col: int, row: int) -> void:
 			_cat(c, 32, 10, {"mood": BLINK, "nod": 2, "arms": [_down(-1.0), _down(1.0)]})
 		13:
 			_cat(c, 32, 9, {"mood": JOY, "arms": [_out(-1.0), _down(1.0)], "feet": [[-6, 57], [7, 53]]})
+
+
+## The moves, after a video of dancing kittens that kiki picked. Four poses each; the other half of a
+## round is the same four mirrored. In a pose: hip, chest and head are offsets from standing straight,
+## lh and rh the left and right hand from the chest, lf and rf the feet from the middle of the ground,
+## front the hands drawn over the head and body ("l", "r"), look where the face turns to.
+const DANCES := [
+	[  # Strut: paws held out to the sides, rocking from leg to leg and kicking one out.
+		{"hip": [-2, 0], "chest": [-3, 0], "head": [-3, 0], "tilt": -2, "lh": [-18, -3], "rh": [18, 3], "lf": [-7, 0], "rf": [15, -3], "look": -1},
+		{"hip": [-1, 2], "chest": [-1, 2], "head": [-1, 3], "lh": [-18, 0], "rh": [18, 1], "lf": [-8, 0], "rf": [10, 0]},
+		{"hip": [0, -1], "chest": [0, -1], "head": [0, -1], "lh": [-18, -2], "rh": [18, -2], "lf": [-7, 0], "rf": [7, 0]},
+		{"hip": [1, 1], "chest": [2, 1], "head": [2, 2], "tilt": 1, "lh": [-18, 1], "rh": [18, 0], "lf": [-10, -2], "rf": [7, 0]},
+	],
+	[  # Arm swing: both arms sweep to one side, one of them right across the chest.
+		{"hip": [-1, 0], "chest": [1, 0], "head": [1, 0], "tilt": 1, "lh": [9, 1], "rh": [15, 9], "front": "l", "look": 1},
+		{"hip": [-2, 1], "chest": [2, 1], "head": [3, 1], "tilt": 2, "lh": [15, -2], "rh": [18, 6], "front": "l", "look": 2},
+		{"hip": [-1, 0], "chest": [1, 0], "head": [2, 1], "tilt": 1, "lh": [7, 5], "rh": [13, 12], "front": "l", "look": 1},
+		{"hip": [0, -1], "chest": [0, -1], "head": [0, -1], "lh": [-10, 16], "rh": [10, 16]},
+	],
+	[  # Paw pump: one paw up by the cheek and down again, the other arm hanging.
+		{"hip": [1, 0], "chest": [-1, 0], "head": [-1, 0], "tilt": -1, "lh": [-12, -4], "rh": [12, 12], "front": "l", "look": -1},
+		{"hip": [2, -1], "chest": [-2, -1], "head": [-3, -1], "tilt": -3, "lh": [-14, -13], "rh": [13, 11], "front": "l", "look": -2},
+		{"hip": [1, 1], "chest": [-1, 1], "head": [-2, 2], "tilt": -2, "lh": [-6, 1], "rh": [12, 12], "front": "l", "look": -1},
+		{"hip": [0, 2], "chest": [0, 2], "head": [0, 3], "lh": [-7, 6], "rh": [7, 6], "front": "lr"},
+	],
+	[  # Side lean: a leg stretched far out, the body leaning away from it, a paw on the chest.
+		{"hip": [2, 2], "chest": [5, 3], "head": [7, 4], "tilt": 2, "lh": [3, 4], "rh": [16, 6], "lf": [-15, 0], "rf": [7, 0], "front": "l", "look": 1},
+		{"hip": [4, 4], "chest": [8, 5], "head": [11, 7], "tilt": 3, "lh": [4, 3], "rh": [17, 3], "lf": [-19, 0], "rf": [8, 0], "front": "l", "look": 2},
+		{"hip": [2, 1], "chest": [4, 2], "head": [5, 3], "tilt": 1, "lh": [0, 4], "rh": [14, 9], "lf": [-12, 0], "rf": [7, 0], "front": "l", "look": 1},
+		{"hip": [0, -1], "chest": [0, -1], "head": [0, -1], "lh": [-5, 4], "rh": [5, 4], "front": "lr"},
+	],
+	[  # Shuffle: a knee up with the other paw swinging, then a wide step down.
+		{"hip": [-2, -2], "chest": [-1, -2], "head": [-1, -2], "tilt": -1, "lh": [-7, 0], "rh": [17, 7], "lf": [-5, 0], "rf": [8, -9], "front": "l", "look": -1},
+		{"hip": [0, 0], "chest": [0, 0], "head": [0, 1], "lh": [-12, 7], "rh": [16, 5], "lf": [-6, 0], "rf": [12, -2]},
+		{"hip": [1, 3], "chest": [1, 3], "head": [1, 4], "tilt": 1, "lh": [-16, 6], "rh": [16, 6], "lf": [-11, 0], "rf": [12, 0]},
+		{"hip": [1, -2], "chest": [1, -2], "head": [1, -3], "lh": [-15, 8], "rh": [8, 4], "lf": [-8, -4], "rf": [5, -1], "front": "r"},
+	],
+	[  # Cheer: down, then up in the air with both paws high. Not mirrored, see _dancer().
+		{"hip": [0, 5], "chest": [0, 6], "head": [0, 7], "lh": [-15, 9], "rh": [15, 9], "lf": [-8, 0], "rf": [8, 0], "mood": BLINK},
+		{"hip": [0, -4], "chest": [0, -4], "head": [0, -4], "lh": [-19, -12], "rh": [19, -12], "lf": [-6, -1], "rf": [6, -1], "mood": JOY},
+		{"hip": [0, -4], "chest": [0, -4], "head": [0, -4], "lh": [-21, -20], "rh": [21, -20], "lf": [-10, -8], "rf": [10, -8], "mood": JOY},
+		{"hip": [0, 2], "chest": [0, 2], "head": [0, 3], "lh": [-21, -14], "rh": [21, -14], "lf": [-9, 0], "rf": [9, 0], "mood": JOY},
+	],
+	[  # Worn out: arms hanging, puffing.
+		{"hip": [0, 2], "chest": [0, 3], "head": [0, 5], "lh": [-10, 17], "rh": [10, 17], "mood": BORED},
+		{"hip": [0, 2], "chest": [0, 3], "head": [0, 6], "lh": [-10, 17], "rh": [10, 17], "mood": BORED},
+		{"hip": [0, 3], "chest": [0, 4], "head": [0, 7], "lh": [-10, 17], "rh": [10, 17], "mood": BLINK},
+		{"hip": [0, 2], "chest": [0, 3], "head": [0, 6], "lh": [-10, 17], "rh": [10, 17], "mood": BLINK},
+	],
+]
+
+
+static func _mirrored(pose: Dictionary) -> Dictionary:
+	var out := pose.duplicate()
+	for pair in [["hip", "hip"], ["chest", "chest"], ["head", "head"], ["lh", "rh"], ["rh", "lh"], ["lf", "rf"], ["rf", "lf"]]:
+		out.erase(pair[1])
+	for pair in [["hip", "hip"], ["chest", "chest"], ["head", "head"], ["lh", "rh"], ["rh", "lh"], ["lf", "rf"], ["rf", "lf"]]:
+		if pose.has(pair[0]):
+			out[pair[1]] = [-int(pose[pair[0]][0]), pose[pair[0]][1]]
+	out["tilt"] = -int(pose.get("tilt", 0))
+	out["look"] = -int(pose.get("look", 0))
+	out["front"] = {"l": "r", "r": "l"}.get(pose.get("front", ""), pose.get("front", ""))
+	return out
+
+
+func _dancer(col: int, row: int) -> void:
+	var c: Dictionary = CATS[row / 7]
+	var move := row % 7
+	var pose: Dictionary = DANCES[move][col % 4]
+	if col >= 4 and move != 5:
+		pose = _mirrored(pose)
+	var ground := Vector2(40.0, 76.0)
+	var hip := ground + Vector2(0, -15) + _v(pose, "hip", [0, 0])
+	var chest := ground + Vector2(0, -29) + _v(pose, "chest", [0, 0])
+	var head := Vector2i(16, 7) + Vector2i(_v(pose, "head", [0, 0]))
+	var fur := Color(c["fur"])
+	var shade := Color(c["shade"])
+	var belly := Color(c["belly"])
+	var mark := Color(c["mark"])
+	var plain: bool = c["style"] == "plain"
+	# The tail swings against the hips.
+	var sway := sin(TAU * float(col) / 8.0) * 3.0
+	_layer(func() -> void:
+		var tail := [[hip.x + 7.0, hip.y + 5.0], [hip.x + 15.0, hip.y + 6.0], [hip.x + 19.0 + sway * 0.5, hip.y], [hip.x + 18.0 + sway, hip.y - 7.0]]
+		_stroke(tail, 4.4, fur)
+		_stroke([[tail[2][0] * 0.5 + tail[3][0] * 0.5, hip.y - 3.5], tail[3]], 4.4, shade if plain else mark))
+	for side in [-1.0, 1.0]:
+		if _v(pose, "lf" if side < 0.0 else "rf", [0, 0]).y > -6.0 or move == 5:
+			_dancer_leg(c, pose, hip, side)
+	# The body, a pear between chest and hips, with a pale tummy.
+	_layer(func() -> void:
+		for k in range(13):
+			var t := float(k) / 12.0
+			var at := chest.lerp(hip, t)
+			_ellipse(at.x, at.y, 9.0 + 2.4 * t, 9.0, shade)
+		for k in range(13):
+			var t := float(k) / 12.0
+			var at := chest.lerp(hip, t)
+			_ellipse(at.x - 1.2, at.y - 0.4, 7.8 + 2.4 * t, 8.4, fur)
+		if c["style"] == "tabby":
+			for t: float in [0.35, 0.7, 1.05]:
+				var at := chest.lerp(hip, t)
+				var wide := 9.0 + 2.4 * minf(t, 1.0)
+				_rect(roundi(at.x - wide), roundi(at.y), roundi(at.x - wide) + 3, roundi(at.y), mark)
+				_rect(roundi(at.x + wide) - 4, roundi(at.y), roundi(at.x + wide) - 1, roundi(at.y), mark)
+		elif c["style"] == "calico":
+			_ellipse(hip.x + 8.0, hip.y - 1.0, 3.4, 5.0, mark)
+		for k in range(9):
+			var at := chest.lerp(hip, 0.15 + 0.85 * float(k) / 8.0)
+			_ellipse(at.x, at.y + 1.0, 4.6 + 0.2 * k, 6.0, belly))
+	for side in [-1.0, 1.0]:  # A lifted knee comes in front.
+		if _v(pose, "lf" if side < 0.0 else "rf", [0, 0]).y <= -6.0 and move != 5:
+			_dancer_leg(c, pose, hip, side)
+	var front := String(pose.get("front", ""))
+	for over in [false, true]:
+		for side in [-1.0, 1.0]:
+			if front.contains("l" if side < 0.0 else "r") != over:
+				continue
+			var hand := chest + _v(pose, "lh" if side < 0.0 else "rh", [side * 11.0, 13.0])
+			_layer(func() -> void:
+				var top := chest + Vector2(side * 7.5, -1.0)
+				var elbow := _bend(top, hand, 9.0, Vector2(side * 0.7, 1.0))
+				_stroke([[top.x, top.y], [elbow.x, elbow.y], [hand.x, hand.y]], 6.0, fur if side < 0.0 else shade)
+				_ellipse(hand.x, hand.y, 3.9, 3.7, belly if not plain else fur))
+		if not over:
+			_head(c, head.x, head.y, int(pose.get("mood", BLINK if col % 4 == 3 and move == 2 else CALM)), false, int(pose.get("look", 0)), int(pose.get("tilt", 0)))
+
+
+func _dancer_leg(c: Dictionary, pose: Dictionary, hip: Vector2, side: float) -> void:
+	var foot := Vector2(40.0, 76.0) + _v(pose, "lf" if side < 0.0 else "rf", [side * 6.0, 0])
+	_layer(func() -> void:
+		var top := hip + Vector2(side * 5.0, 3.0)
+		var ankle := foot + Vector2(0, -3.0)
+		var knee := _bend(top, ankle, 7.0, Vector2(side, -0.6))
+		_stroke([[top.x, top.y], [knee.x, knee.y], [ankle.x, ankle.y]], 7.4, Color(c["fur"]) if side < 0.0 else Color(c["shade"]))
+		_ellipse(foot.x + side, foot.y - 1.6, 5.2, 2.9, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
+
+
+static func _v(pose: Dictionary, key: String, normal: Array) -> Vector2:
+	var p: Array = pose.get(key, normal)
+	return Vector2(float(p[0]), float(p[1]))
+
+
+## The elbow or knee between two ends, each half `half` px long, bent towards `way`.
+static func _bend(a: Vector2, b: Vector2, half: float, way: Vector2) -> Vector2:
+	var mid := (a + b) * 0.5
+	var short := a.distance_to(b) * 0.5
+	if short >= half:
+		return mid
+	var side := (b - a).orthogonal().normalized()
+	if side == Vector2.ZERO:
+		side = way.normalized()
+	return mid + side * sqrt(half * half - short * short) * (1.0 if side.dot(way) >= 0.0 else -1.0)
 
 
 func _fan(col: int, row: int) -> void:
@@ -1332,7 +1500,7 @@ func _menu(_col: int, row: int) -> void:
 		0:
 			_blit("club.png", Rect2i(50, 66, 140, 56), Vector2i(0, 0))
 			for i in [0, 2, 1]:
-				_blit("cats.png", Rect2i(64 * [0, 2, 4][i], 72 * [0, 4, 3][i], 64, 60), Vector2i([-8, 38, 82][i], [0, -4, 0][i]))
+				_blit("dancers.png", Rect2i(80 * [1, 2, 5][i], 80 * [1, 33, 22][i], 80, 64), Vector2i([-16, 30, 74][i], [-2, -4, -2][i]))
 			for x in range(6):
 				_blit("tiles.png", Rect2i(0, 24 * [0, 2, 1, 3, 0, 2][x], 24, 24), Vector2i(-2 + x * 24, 41))
 		1:
