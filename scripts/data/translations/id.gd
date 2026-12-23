@@ -535,6 +535,7 @@ const STRINGS := {
 	"settings.best_scores": "Skor terbaik",
 	"settings.reset": "Atur ulang progres",
 	"settings.tester_cash": "Penguji: +%s uang",
+	"settings.tester_build": "Penguji: selesaikan pembangunan",
 	"settings.reset_title": "Mulai dari awal?",
 	"settings.reset_body": "Ini akan menghapus pulau, uang, skor, skin, dan koleksi buahmu, lalu memulai game dari awal. Tindakan ini tidak bisa dibatalkan.",
 	"settings.reset_confirm": "Hapus",

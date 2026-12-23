@@ -535,6 +535,7 @@ const STRINGS := {
 	"settings.best_scores": "Рекорды",
 	"settings.reset": "Сбросить прогресс",
 	"settings.tester_cash": "Тестер: +%s денег",
+	"settings.tester_build": "Тестер: завершить стройку",
 	"settings.reset_title": "Начать заново?",
 	"settings.reset_body": "Это удалит ваш остров, деньги, рекорды, скины и коллекцию фруктов, и игра начнётся с самого начала. Это действие нельзя отменить.",
 	"settings.reset_confirm": "Удалить",

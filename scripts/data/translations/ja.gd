@@ -535,6 +535,7 @@ const STRINGS := {
 	"settings.best_scores": "ベストスコア",
 	"settings.reset": "進行状況をリセット",
 	"settings.tester_cash": "テスター：お金+%s",
+	"settings.tester_build": "テスター：建設をすぐ完了",
 	"settings.reset_title": "最初からやり直す？",
 	"settings.reset_body": "島、お金、スコア、スキン、フルーツコレクションがすべて削除され、ゲームが最初から始まります。この操作は取り消せません。",
 	"settings.reset_confirm": "削除",

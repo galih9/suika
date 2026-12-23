@@ -4843,6 +4843,29 @@ func _test_grand_building() -> void:
 	_assert(board._drag_item == open_site, "Held first, a grand building must lift")
 	board._cancel_drag()
 
+	# The tester button in Settings opens every site at once, for free, whatever the phase.
+	var spots := [Vector2i(0, 0), Vector2i(8, 0)]
+	SaveManager.set_merge_items({}, true)  # The old one at the same place would stay.
+	await get_tree().process_frame
+	SaveManager.set_merge_items({spots[0]: id, spots[1]: id}, true, null, null, {spots[0]: {"phase": 1, "work": 5.0, "hired": 2}})
+	await get_tree().process_frame
+	run.call(15.0)
+	_assert(cats._customers.any(func(c: Dictionary) -> bool: return c.get("worker", false)), "Cats must be on their way to the site")
+	var tester: SettingsModal = scene._settings_modal
+	tester.open()
+	_assert(not tester._tester_build_button.disabled, "The tester button must work while something is being built")
+	phases.clear()
+	cash = SaveManager.get_cash()
+	tester._tester_build_button.pressed.emit()
+	_assert(phases == [2, 2] and spots.all(func(c: Vector2i) -> bool: return board.grand_info(c)["open"]), "The tester button must open every site (got %s)" % str(phases))
+	_assert(SaveManager.get_cash() == cash and not tester.is_open() and not MergeGrand.any_unfinished(), "Finishing at once must be free, saved, and close Settings")
+	run.call(60.0)
+	_assert(cats._customers.all(func(c: Dictionary) -> bool: return not c.get("worker", false)), "The workers must go home after finishing at once")
+	await get_tree().create_timer(0.5).timeout
+	tester.open()
+	_assert(tester._tester_build_button.disabled, "The tester button must be off with nothing to build")
+	tester.close()
+
 	# Gone: its visitors go with it, and so does its progress.
 	SaveManager.set_merge_items({Vector2i(1, 9): MergeBoard.BUSH}, true)
 	await get_tree().process_frame

@@ -915,6 +915,7 @@ func _build_settings() -> void:
 	_settings_modal.leaderboard_pressed.connect(func() -> void: _leaderboard_modal.open())
 	_settings_modal.power_ups_pressed.connect(_power_up_modal.open)
 	_settings_modal.reset_confirmed.connect(_on_reset_confirmed)
+	_settings_modal.finish_building_pressed.connect(_on_finish_building_pressed)
 	FruitRegistry.skin_changed.connect(_on_skin_changed)
 
 
@@ -922,6 +923,12 @@ func _on_settings_pressed() -> void:
 	if _board.is_expand_mode():
 		_set_expand_mode(false)
 	_settings_modal.open()
+
+
+## Tester tool: every building site opens at once, with the usual celebration.
+func _on_finish_building_pressed() -> void:
+	_settings_modal.close()
+	_board.finish_grand_buildings()
 
 
 func _on_skin_changed(_skin_id: String) -> void:

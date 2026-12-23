@@ -132,6 +132,16 @@ static func any_open() -> bool:
 	)
 
 
+## Whether the saved island has a grand building that's still being built.
+static func any_unfinished() -> bool:
+	var items := SaveManager.get_merge_items()
+	var states := SaveManager.get_grand()
+	return items.keys().any(func(cell: Vector2i) -> bool:
+		var id := int(items[cell])
+		return BUILDINGS.has(id) and int(states.get(cell, new_state())["phase"]) < phase_count(id)
+	)
+
+
 static func state_of(item: Sprite2D) -> Dictionary:
 	return item.get_meta("grand")
 
@@ -260,6 +270,18 @@ func _pay_wages(item: Sprite2D, site: Dictionary, workers: Array[Dictionary]) ->
 	if broke and not site["broke"]:
 		_board.grand_broke.emit(_id(item))
 	site["broke"] = broke
+
+
+## Opens every building that's still being built, for free (a tester tool). Returns how many.
+func finish_all() -> int:
+	var count := 0
+	for item in _board.get_item_sprites():
+		if BUILDINGS.has(_id(item)) and not is_open(item):
+			var site := _site(item)
+			state_of(item)["phase"] = phase_count(_id(item)) - 1
+			_finish_phase(item, site)
+			count += 1
+	return count
 
 
 func _finish_phase(item: Sprite2D, site: Dictionary) -> void:

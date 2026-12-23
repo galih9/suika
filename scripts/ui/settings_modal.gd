@@ -12,8 +12,9 @@ signal skins_pressed
 signal leaderboard_pressed
 signal power_ups_pressed
 signal reset_confirmed
+signal finish_building_pressed  # Tester tool.
 
-## Shows the tester button that adds TESTER_CASH. Set to false before a public release.
+## Shows the tester buttons: one adds TESTER_CASH, one finishes every grand building. Set to false before a public release.
 const SHOW_TESTER_TOOLS := true
 const TESTER_CASH := 10000
 
@@ -32,6 +33,7 @@ var _leaderboard_button: Button
 var _power_ups_button: Button
 var _reset_button: Button
 var _tester_cash_button: Button
+var _tester_build_button: Button
 var _quit_button: Button
 var _version_label: Label
 var _confirm_title: Label
@@ -143,6 +145,13 @@ func _build_main_page(parent: Control) -> void:
 		UITheme.style_chunky_button(_tester_cash_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 24, 26)
 		_tester_cash_button.pressed.connect(_on_tester_cash_pressed)
 		_main_page.add_child(_tester_cash_button)
+
+		_tester_build_button = Button.new()
+		_tester_build_button.custom_minimum_size = Vector2(0, 72)
+		_tester_build_button.focus_mode = Control.FOCUS_NONE
+		UITheme.style_chunky_button(_tester_build_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 24, 26)
+		_tester_build_button.pressed.connect(func() -> void: finish_building_pressed.emit())
+		_main_page.add_child(_tester_build_button)
 
 	_main_page.add_child(HSeparator.new())
 
@@ -259,6 +268,11 @@ func refresh_language() -> void:
 	UITheme.set_button_content(_reset_button, "trash", Loc.t("settings.reset"), 26, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
 	if _tester_cash_button != null:
 		UITheme.set_button_content(_tester_cash_button, "coin", Loc.t("settings.tester_cash", [UITheme.format_number(TESTER_CASH)]), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+	if _tester_build_button != null:
+		UITheme.set_button_content(_tester_build_button, "sparkle", Loc.t("settings.tester_build"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+		# Faded when nothing is being built.
+		_tester_build_button.disabled = not MergeGrand.any_unfinished()
+		_tester_build_button.modulate.a = 0.5 if _tester_build_button.disabled else 1.0
 	if _quit_button != null:
 		UITheme.set_button_content(_quit_button, "close", Loc.t("menu.quit"), 24, UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 24.0)
 	_confirm_title.text = Loc.t("settings.reset_title")

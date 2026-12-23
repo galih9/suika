@@ -1192,6 +1192,11 @@ func set_workers(anchor: Vector2i, count: int) -> void:
 		_customers.get_grand().set_workers(_items[anchor], count)
 
 
+## Tester tool: opens every grand building that's still being built. Returns how many.
+func finish_grand_buildings() -> int:
+	return _customers.get_grand().finish_all()
+
+
 ## Shows an item's picture again after something about it changed.
 func refresh_item(item: Sprite2D) -> void:
 	_apply_item_visual(item, _anchor_of(item))

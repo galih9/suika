@@ -535,6 +535,7 @@ const STRINGS := {
 	"settings.best_scores": "Najlepšie skóre",
 	"settings.reset": "Vymazať postup",
 	"settings.tester_cash": "Tester: +%s peňazí",
+	"settings.tester_build": "Tester: dokončiť stavbu",
 	"settings.reset_title": "Začať odznova?",
 	"settings.reset_body": "Toto vymaže tvoj ostrov, peniaze, skóre, skiny a zbierku ovocia a hra začne od začiatku. Túto akciu nie je možné vrátiť.",
 	"settings.reset_confirm": "Vymazať",
