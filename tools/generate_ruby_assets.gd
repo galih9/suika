@@ -7,25 +7,34 @@ extends SceneTree
 ## touched up by hand; to draw some again: ... -- --only=ruby_1.png,potion_fire.png
 ##
 ## A ruby is a row of 4 frames of 32x40: still, then a glint running over it. The ground point is
-## pixel (16, 32), like every one-tile item.
+## pixel (16, 32), like every one-tile item. The gems are small 3D models, tipped over onto one side and
+## drawn from the same angle as the buildings, so they lie on the ground instead of facing the camera.
 
 const DIR := "res://assets/merge/"
 const FRAMES := 4
 
 const OUTLINE := Color("#5A0A22")
-const TOP := Color("#FFB3C0")
-const TOP_LIGHT := Color("#FFE3E8")
-## Left to right over the front of the gem.
-const CROWN := [Color("#FF7E93"), Color("#F9506C"), Color("#D92A4C"), Color("#B01A3E")]
-const BODY := [Color("#F9506C"), Color("#E8304F"), Color("#BE1D40"), Color("#8C1234")]
+## From the darkest facet to the brightest. Only the glint reaches the last one, white.
+const TONES := [Color("#7E0F30"), Color("#9C1236"), Color("#BE1A3E"), Color("#DC2A4A"), Color("#F0425C"), Color("#FB6C80"), Color("#FF9DAA"), Color("#FFDCE2"), Color("#FFFFFF")]
 const GLINT := Color("#FFFFFF")
 const SHADOW := Color(0.1, 0.12, 0.1, 0.28)
 
-## Each gem: ground point x and y, half width, crown height, height of the point under it.
+## A cut gem in 3D, point down, as rings of 6 corners: [radius, height]. The girdle is 1 wide.
+const TABLE := [0.62, 0.36]
+const GIRDLE := [1.0, 0.0]
+const POINT := -1.25
+const SIDES := 6
+## How far it leans over: 1 is flat on its side, 0 upright on its point.
+const LEAN := 0.36
+## Where the light comes from: over the viewer's left shoulder, like on the buildings.
+const LIGHT := Vector3(-0.1, 0.62, 0.78)
+
+## Each gem: where its middle lies (u, v on the ground, in the island's iso units), its size, and which
+## way it has tipped over (degrees; 0 is towards u, lower right, and 90 towards v, lower left).
 const RUBIES := {
-	1: [[16, 33, 6, 3, 8]],
-	2: [[16, 34, 9, 4, 12]],
-	3: [[16, 32, 11, 5, 15], [6, 34, 5, 2, 7], [26, 34, 5, 2, 7]],
+	1: [[0.0, 0.0, 3.1, 125.0]],
+	2: [[0.0, 0.0, 4.4, 125.0]],
+	3: [[0.6, -3.6, 2.6, -30.0], [-0.6, -0.6, 5.0, 125.0], [0.2, 3.2, 2.7, 125.0]],
 }
 
 var _only: PackedStringArray = []
@@ -68,74 +77,129 @@ func _ruby(gems: Array) -> Image:
 	var sheet := Image.create(32 * FRAMES, 40, false, Image.FORMAT_RGBA8)
 	for frame in range(FRAMES):
 		var img := Image.create(32, 40, false, Image.FORMAT_RGBA8)
-		for g in gems:
-			_ground_shadow(img, g)
-		for g in gems:
-			_gem(img, g, frame)
+		var faces: Array = gems.map(_faces)
+		for i in range(gems.size()):
+			_ground_shadow(img, faces[i], Vector2(gems[i][0], gems[i][1]))
+		for f in faces:
+			_draw_gem(img, f, frame)
 		sheet.blit_rect(img, Rect2i(0, 0, 32, 40), Vector2i(frame * 32, 0))
 	return sheet
 
 
-static func _ground_shadow(img: Image, g: Array) -> void:
-	var w := float(g[2]) * 0.8
-	for y in range(-4, 5):
-		for x in range(-12, 13):
-			if pow((x + 0.5) / w, 2.0) + pow(y / (w * 0.5), 2.0) <= 1.0:
-				_put(img, int(g[0]) + x, int(g[1]) - 1 + y, SHADOW)
+## Ground (u, v) and height to picture pixels, the same way the buildings are drawn.
+static func _iso(p: Vector3) -> Vector2:
+	return Vector2(16.0 + 2.0 * p.x - 2.0 * p.y, 32.0 + p.x + p.y - 2.45 * p.z)
 
 
-## A cut gem standing on its point, seen from above like everything on the island: its flat top (an
-## octagon), the band of facets round it, then the body narrowing down to the ground.
-func _gem(img: Image, g: Array, frame: int) -> void:
-	var cx := int(g[0])
-	var base := int(g[1])
-	var w := int(g[2])
-	var crown := int(g[3])
-	var body := int(g[4])
-	var girdle := base - body
-	var rim := maxi(w / 3, 2)  # How far the girdle bows down at the front.
+## The facets of a gem leaning over on the ground, as {"at": corners, "normal", "kind"}. Kind 0 is the
+## flat top, 1 the band round it, 2 the pointed body.
+static func _faces(gem: Array) -> Array:
+	var tip := deg_to_rad(float(gem[3]))
+	# Half a facet off, so that a facet and not an edge points down.
+	var ring := func(def: Array, i: int) -> Vector3:
+		var a := tip + TAU * (float(i) + 0.5) / SIDES
+		return Vector3(cos(a) * def[0], sin(a) * def[0], def[1])
+	var raw: Array = []
+	var top: Array = []
+	for i in range(SIDES):
+		top.append(ring.call(TABLE, i))
+		raw.append([1, [ring.call(TABLE, i), ring.call(TABLE, i + 1), ring.call(GIRDLE, i + 1), ring.call(GIRDLE, i)]])
+		raw.append([2, [ring.call(GIRDLE, i), ring.call(GIRDLE, i + 1), Vector3(0.0, 0.0, POINT)]])
+	raw.append([0, top])
+	var axis := Vector3(-sin(tip), cos(tip), 0.0)
+	var angle := atan2(-POINT, cos(PI / SIDES)) * LEAN
+	var middle := Vector3.ZERO
+	var low := INF
+	for f in raw:
+		f[1] = (f[1] as Array).map(func(p: Vector3) -> Vector3: return p.rotated(axis, angle) * float(gem[2]))
+		for p in f[1]:
+			low = minf(low, p.z)
+	# Centred on the ground it covers.
+	var box := Rect2(Vector2(raw[0][1][0].x, raw[0][1][0].y), Vector2.ZERO)
+	for f in raw:
+		for p in f[1]:
+			box = box.expand(Vector2(p.x, p.y))
+	middle = Vector3(box.get_center().x - float(gem[0]), box.get_center().y - float(gem[1]), low)
+	return raw.map(func(f: Array) -> Dictionary:
+		var at: Array = (f[1] as Array).map(func(p: Vector3) -> Vector3: return p - middle)
+		var normal: Vector3 = (at[1] - at[0]).cross(at[2] - at[0]).normalized()
+		var centre := Vector3.ZERO
+		for p in at:
+			centre += p / at.size()
+		var inside := Vector3(gem[0], gem[1], -low * 0.8)
+		if normal.dot(centre - inside) < 0.0:
+			normal = -normal
+		return {"at": at, "normal": normal, "kind": f[0]}
+	)
+
+
+## The gem's own shape laid flat on the ground, a little towards the right. Drawn a bit small, and up
+## against the gem, so the gem sits on it instead of floating over it.
+static func _ground_shadow(img: Image, faces: Array, middle: Vector2) -> void:
+	for f in faces:
+		var flat := PackedVector2Array((f["at"] as Array).map(func(p: Vector3) -> Vector2: 
+			var q := middle + (Vector2(p.x, p.y) - middle) * 0.8
+			return _iso(Vector3(q.x + p.z * 0.1, q.y - p.z * 0.25, 0.0)) + Vector2(0.0, -1.0)))
+		for y in range(40):
+			for x in range(32):
+				if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), flat):
+					_put(img, x, y, SHADOW)
+
+
+func _draw_gem(img: Image, faces: Array, frame: int) -> void:
+	var toward := Vector3(1.0, 1.0, 0.816).normalized()  # To the viewer.
 	var shape := {}
-	for y in range(girdle - crown - rim, base + 1):
-		for x in range(-w, w):
-			var ax := absf(x + 0.5)
-			var bow := float(rim) * (1.0 - clampf((ax / w - 0.35) / 0.65, 0.0, 1.0))
-			var side := clampi(int((float(x) + 0.5 + w) / (2.0 * w) * 4.0), 0, 3)
-			var c := Color.TRANSPARENT
-			# The top: an octagon squashed to half its height.
-			var tw := w * 0.72
-			var ty := float(y - (girdle - crown)) + 0.5
-			var in_top := ax <= tw and absf(ty) <= rim * minf(1.0, (tw - ax) / (tw * 0.45) + 0.25)
-			var lower := girdle + bow
-			if in_top:
-				c = TOP_LIGHT if float(x) < -tw * 0.1 - ty else TOP
-			elif y <= lower and y > girdle - crown - rim * 0.5:
-				var widening := (float(y - girdle + crown) + rim * 0.5) / (crown + rim * 0.5)
-				if ax <= lerpf(tw, float(w), clampf(widening, 0.0, 1.0)):
-					c = CROWN[side]
-			elif y > lower:
-				var down := (float(y) - lower) / maxf(base - lower, 1.0)
-				var half := w * (1.0 - clampf(float(y - girdle) / body, 0.0, 1.0)) + 0.6
-				if ax <= half:
-					var facet := clampi(int((float(x) + 0.5 + half) / (2.0 * half) * 4.0), 0, 3)
-					c = BODY[facet]
-					if down < 0.35 and facet == 1:
-						c = CROWN[0]
-			if c.a > 0.0:
-				shape[Vector2i(cx + x, y)] = c
+	for f in faces:
+		if (f["normal"] as Vector3).dot(toward) <= 0.01:
+			continue
+		var flat := PackedVector2Array((f["at"] as Array).map(_iso))
+		var tone := _tone(f, frame)
+		for y in range(40):
+			for x in range(32):
+				if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), flat):
+					shape[Vector2i(x, y)] = TONES[tone]
+	# Corners that stick out by a pixel or two look like stray dots.
+	for p in shape.keys().filter(func(q: Vector2i) -> bool: return _run(shape, q, Vector2i.RIGHT) < 3 or _run(shape, q, Vector2i.DOWN) < 3):
+		shape.erase(p)
+	var right := Vector2i(-1, 40)
 	for p in shape:
 		var edge := false
 		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			edge = edge or not shape.has(p + d)
-		var c: Color = OUTLINE if edge else shape[p]
-		if not edge and frame > 0:
-			# A slanted band of light, from the left to the right over the frames.
-			var along: int = (p.x - cx) + (p.y - girdle) / 2 + w
-			var at := int(2.0 * w * float(frame) / float(FRAMES))
-			if along == at or along == at + 1:
-				c = c.lerp(GLINT, 0.75)
-		_put(img, p.x, p.y, c)
+		_put(img, p.x, p.y, OUTLINE if edge else shape[p])
+		if p.y < right.y or (p.y == right.y and p.x > right.x):
+			right = p
 	if frame == 3:
-		_stamp(img, [".W.", "WWW", ".W."], Vector2i(cx + w - 4, girdle - crown - 2), {"W": GLINT})
+		_stamp(img, [".W.", "WWW", ".W."], right + Vector2i(-2, -1), {"W": GLINT})
+
+
+## How many filled pixels there are in a row through this one.
+static func _run(shape: Dictionary, at: Vector2i, way: Vector2i) -> int:
+	var count := 1
+	for side in [way, -way]:
+		var p: Vector2i = at + side
+		while shape.has(p):
+			count += 1
+			p += side
+	return count
+
+
+## How bright a facet is. The glint is the light moving from one facet to the next.
+static func _tone(f: Dictionary, frame: int) -> int:
+	var normal: Vector3 = f["normal"]
+	var lit := maxf(normal.dot(LIGHT.normalized()), 0.0)
+	var tone := int(lit * 6.5 - 1.6) + (3 if f["kind"] == 0 else 1 if f["kind"] == 1 else 0)
+	if f["kind"] == 2:
+		# The pointed body is turned away from the light: lighter to the left, darker to the right.
+		tone = 1 + int(clampf(0.5 - normal.x * 0.55 + normal.y * 0.25, 0.0, 0.99) * 4.0)
+	tone = clampi(tone, 0, TONES.size() - 2)
+	if frame == 1 and f["kind"] == 1 and normal.y > normal.x:
+		tone += 2
+	elif frame == 2 and f["kind"] == 0:
+		tone += 2
+	elif frame == 3 and f["kind"] == 1 and normal.x > normal.y:
+		tone += 2
+	return clampi(tone, 0, TONES.size() - 1)
 
 
 # --- Potion ------------------------------------------------------------------------------------
