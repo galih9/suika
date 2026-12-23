@@ -3001,8 +3001,13 @@ func _test_versioning() -> void:
 	_assert(AppVersion.bump_patch("") == "1.0.1", "bump_patch('') must be '1.0.1'")
 
 	# 3. Runtime ProjectSettings version helpers
-	_assert(AppVersion.get_version_string() == "1.0.0", "Expected AppVersion.get_version_string() == '1.0.0', got '%s'" % AppVersion.get_version_string())
-	_assert(AppVersion.get_display_version() == "v1.0.0", "Expected AppVersion.get_display_version() == 'v1.0.0', got '%s'" % AppVersion.get_display_version())
+	# Compared with project.godot rather than a fixed number, since every export bumps it.
+	var version_cfg := ConfigFile.new()
+	_assert(version_cfg.load("res://project.godot") == OK, "project.godot must load as ConfigFile")
+	var expected_version := str(version_cfg.get_value("application", "config/version", ""))
+	_assert(bool(AppVersion.parse_semver(expected_version).valid), "project.godot config/version must be valid SemVer, got '%s'" % expected_version)
+	_assert(AppVersion.get_version_string() == expected_version, "Expected AppVersion.get_version_string() == '%s', got '%s'" % [expected_version, AppVersion.get_version_string()])
+	_assert(AppVersion.get_display_version() == "v" + expected_version, "Expected AppVersion.get_display_version() == 'v%s', got '%s'" % [expected_version, AppVersion.get_display_version()])
 
 	# 4. ConfigFile version/code bumping helper
 	var export_plugin_script := load("res://addons/auto_version/auto_version_export_plugin.gd")
