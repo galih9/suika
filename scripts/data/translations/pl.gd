@@ -255,7 +255,7 @@ const STRINGS := {
 	"mode.boat": "Bananowy pęd",
 	"minigame.9": "Bananowy pęd",
 	"load.boat": "Pompujemy bananową łódź...",
-	"boat.prompt": "Rzeka wzywa! Zagraj rundę Bananowego pędu i zarób na swoją wyspę.",
+	"boat.prompt": "Morze wzywa! Zagraj rundę Bananowego pędu i zarób na swoją wyspę.",
 	"boat.distance": "Dystans: %s m",
 	"boat.dodged": "Ominięte przeszkody: %s",
 	"boat.tut_1": "Przesuń palcem w lewo lub w prawo albo dotknij boku ekranu, by zmienić tor.",

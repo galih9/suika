@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dm4s54yucdix7"
-path="res://.godot/imported/shore.png-f1c5b427bb366192b91f9451ec0fb1de.ctex"
+uid="uid://bcyhde65rhmen"
+path="res://.godot/imported/buoys.png-bbc8b4ec686671d75783947c93d8ffb2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/boat/shore.png"
-dest_files=["res://.godot/imported/shore.png-f1c5b427bb366192b91f9451ec0fb1de.ctex"]
+source_file="res://assets/boat/buoys.png"
+dest_files=["res://.godot/imported/buoys.png-bbc8b4ec686671d75783947c93d8ffb2.ctex"]
 
 [params]
 

@@ -255,7 +255,7 @@ const STRINGS := {
 	"mode.boat": "Banánová jazda",
 	"minigame.9": "Banánová jazda",
 	"load.boat": "Nafukujeme banánový čln...",
-	"boat.prompt": "Rieka volá! Zahraj si kolo hry Banánová jazda a zarob peniaze pre svoj ostrov.",
+	"boat.prompt": "More volá! Zahraj si kolo hry Banánová jazda a zarob peniaze pre svoj ostrov.",
 	"boat.distance": "Vzdialenosť: %s m",
 	"boat.dodged": "Obídené prekážky: %s",
 	"boat.tut_1": "Potiahni doľava alebo doprava, alebo ťukni na okraj obrazovky a zmeníš dráhu.",

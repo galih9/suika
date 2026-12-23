@@ -2,7 +2,7 @@ class_name BoatDash
 extends RefCounted
 
 ## Rules of Banana Boat Dash, the Boat Shop's endless run (scenes/boat/boat_game.gd draws it).
-## A cat rides its banana boat up a river of three lanes, faster and faster. Rocks and other banana
+## A cat rides its banana boat over the open sea in three lanes, faster and faster. Rocks and other banana
 ## boats come at it in rows that always leave a lane open, with enough water between two rows to get
 ## from any lane to any other. One crash ends the run.
 ## Lengths are in art pixels (4 screen pixels each). `travelled` is how far the boat has come. Every
@@ -89,7 +89,7 @@ func ahead(o: Dictionary) -> float:
 	return (float(o["at"]) - travelled) * PACE[int(o["kind"])]
 
 
-## One lane to the left (-1) or right (1). False at the bank.
+## One lane to the left (-1) or right (1). False in the outer lane.
 func steer(way: int) -> bool:
 	var to := clampi(lane + signi(way), 0, LANES - 1)
 	if _over or to == lane:

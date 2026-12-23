@@ -1133,8 +1133,8 @@ func _sail(game: BoatDash, seconds: float, delay: float) -> float:
 func _test_boat_dash() -> void:
 	# Lanes: one at a time, and the banks hold.
 	var game := BoatDash.new(3)
-	_assert(game.lane == 1 and game.steer(-1) and not game.steer(-1) and game.lane == 0, "The boat must stop at the left bank")
-	_assert(game.steer(1) and game.steer(1) and not game.steer(1) and game.lane == 2, "The boat must stop at the right bank")
+	_assert(game.lane == 1 and game.steer(-1) and not game.steer(-1) and game.lane == 0, "The boat must stay in the left lane")
+	_assert(game.steer(1) and game.steer(1) and not game.steer(1) and game.lane == 2, "The boat must stay in the right lane")
 	game.tick(1.0)
 	_assert(is_equal_approx(game.x, 2.0) and game.travelled > 100.0 and game.score() == game.metres(), "The boat must reach its lane and earn a point a metre")
 	# The first rock is right ahead, so sitting still ends in a crash.
@@ -1159,7 +1159,7 @@ func _test_boat_dash() -> void:
 		game = BoatDash.new(s * 31)
 		var lasted := _sail(game, 180.0, 0.25)
 		_assert(not game.is_over(), "Run %d must be possible to survive (ended after %.1f s)" % [s, lasted])
-		_assert(game.speed() > BoatDash.SPEED_TO * 0.9, "The river must get faster")
+		_assert(game.speed() > BoatDash.SPEED_TO * 0.9, "The run must get faster")
 	var rows := {}
 	var kinds := {}
 	game = BoatDash.new(8)

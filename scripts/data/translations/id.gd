@@ -255,7 +255,7 @@ const STRINGS := {
 	"mode.boat": "Balap Perahu Pisang",
 	"minigame.9": "Balap Perahu Pisang",
 	"load.boat": "Memompa perahu pisang...",
-	"boat.prompt": "Sungai sudah menunggu! Naik perahu pisang di Balap Perahu Pisang dan dapatkan uang untuk pulaumu.",
+	"boat.prompt": "Laut sudah menunggu! Naik perahu pisang di Balap Perahu Pisang dan dapatkan uang untuk pulaumu.",
 	"boat.distance": "Jarak: %s m",
 	"boat.dodged": "Rintangan dihindari: %s",
 	"boat.tut_1": "Usap ke kiri atau kanan, atau ketuk sisi layar, untuk pindah jalur.",

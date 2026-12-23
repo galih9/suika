@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b83hhaygeb27f"
-path="res://.godot/imported/water.png-419bdee8f49ebb24db0c2db4e4862abb.ctex"
+uid="uid://cq8sevt5y3ryw"
+path="res://.godot/imported/lane.png-dd0916132e9fed0e1a152d3aa7736130.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/boat/water.png"
-dest_files=["res://.godot/imported/water.png-419bdee8f49ebb24db0c2db4e4862abb.ctex"]
+source_file="res://assets/boat/lane.png"
+dest_files=["res://.godot/imported/lane.png-dd0916132e9fed0e1a152d3aa7736130.ctex"]
 
 [params]
 

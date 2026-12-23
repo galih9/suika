@@ -255,7 +255,7 @@ const STRINGS := {
 	"mode.boat": "Pecut Bot Pisang",
 	"minigame.9": "Pecut Bot Pisang",
 	"load.boat": "Mengepam bot pisang...",
-	"boat.prompt": "Sungai sudah menunggu! Main satu pusingan Pecut Bot Pisang dan dapatkan wang untuk pulau anda.",
+	"boat.prompt": "Laut sudah menunggu! Main satu pusingan Pecut Bot Pisang dan dapatkan wang untuk pulau anda.",
 	"boat.distance": "Jarak: %s m",
 	"boat.dodged": "Halangan dielak: %s",
 	"boat.tut_1": "Leret ke kiri atau kanan, atau ketik sisi skrin, untuk menukar lorong.",

@@ -12,9 +12,10 @@ extends SceneTree
 ##   rocks.png   48x40 frames, 2 columns (the foam moves) x 3 rocks.
 ##   wake.png    32x24 frames, 2 columns: the foam behind a boat.
 ##   splash.png  56x48 frames, 5 columns.
-##   water.png   48x64, repeats both ways. A lane is one picture wide.
-##   shore.png   40x96, repeats downwards: the bank on the left, water from about column 34.
-##   props.png   40x40 frames: a palm tree and a parasol on the bank.
+##   sea.png     96x128, repeats both ways: the open sea.
+##   lane.png    2x32, repeats downwards: the line between two lanes.
+##   buoys.png   14x48, repeats downwards: the buoy line down each side of the track.
+##   props.png   56x56 frames, out at sea: an islet with a palm tree, a swim ring, a turtle, fish.
 
 const OUT_DIR := "res://assets/boat/"
 const LINE := Color("#2A1F1A")
@@ -44,6 +45,9 @@ const WATER := Color("#4DB4DE")
 const WATER_LIGHT := Color("#6CC8E8")
 const WATER_DEEP := Color("#3FA3D2")
 const FOAM := Color("#E6F9FF")
+const SEA := Color("#3F9FD6")  # Out here it's deeper than round the island.
+const SEA_LIGHT := Color("#63B9E6")
+const SEA_DEEP := Color("#358FC6")
 const SAND := [Color("#DDB877"), Color("#F3D79B"), Color("#FBE8BD")]
 const GRASS := [Color("#5AB043"), Color("#7ACB55"), Color("#96DE6C")]
 
@@ -57,9 +61,10 @@ func _init() -> void:
 	_save(_make_sheet(48, 40, 2, 3, _rock), "rocks.png")
 	_save(_make_sheet(32, 24, 2, 1, _wake), "wake.png")
 	_save(_make_sheet(56, 48, 5, 1, _splash), "splash.png")
-	_save(_make_water(), "water.png")
-	_save(_make_shore(), "shore.png")
-	_save(_make_sheet(40, 40, 2, 1, _prop), "props.png")
+	_save(_make_sea(), "sea.png")
+	_save(_make_lane(), "lane.png")
+	_save(_make_buoys(), "buoys.png")
+	_save(_make_sheet(56, 56, 4, 1, _prop), "props.png")
 	print("Banana Boat Dash art written to ", OUT_DIR)
 	quit()
 
@@ -494,57 +499,64 @@ func _splash(col: int, _row: int) -> void:
 		_rect(roundi(tip.x) - 1, roundi(tip.y) - 3, roundi(tip.x) - 2 + drop, roundi(tip.y) - 4 + drop, WHITE)
 
 
-func _make_water() -> Image:
-	_canvas(48, 64)
-	_img.fill(WATER)
-	# Little waves, each a clean arc with a darker line below.
-	for w in [[8, 9], [30, 20], [14, 37], [34, 50]]:
-		var x := int(w[0])
-		var y := int(w[1])
-		_dots([[x, y + 1], [x + 1, y], [x + 2, y], [x + 3, y], [x + 4, y + 1], [x + 5, y + 1], [x + 6, y], [x + 7, y], [x + 8, y], [x + 9, y + 1]], WATER_LIGHT)
-		_rect(x + 1, y + 2, x + 8, y + 2, WATER_DEEP)
-	# The line between two lanes.
-	for y in [0, 32]:
-		_rect(0, y, 0, y + 13, WATER_LIGHT)
-		_rect(47, y, 47, y + 13, WATER_LIGHT)
+func _make_sea() -> Image:
+	_canvas(96, 128)
+	_img.fill(SEA)
+	# Long swells: a light crest with a darker trough under it.
+	for w in [[6, 10, 14], [56, 22, 20], [30, 46, 10], [70, 62, 14], [10, 78, 20], [50, 96, 14], [80, 112, 10], [22, 118, 12]]:
+		_swell(int(w[0]), int(w[1]), int(w[2]))
+	# Two small whitecaps.
+	for w in [[40, 72], [84, 36]]:
+		_rect(w[0], w[1], w[0] + 4, w[1], FOAM)
+		_dots([[w[0] - 1, w[1] + 1], [w[0] + 5, w[1] + 1]], FOAM)
 	return _img
 
 
-func _make_shore() -> Image:
-	_canvas(40, 96)
-	for y in range(96):
-		var a := TAU * float(y) / 96.0
-		var edge := roundi(31.0 + 1.8 * sin(a) + 1.2 * sin(a * 2.0 + 1.0))
-		var green := roundi(9.0 + 2.0 * sin(a + 2.0) + 1.2 * sin(a * 3.0))
-		_rect(0, y, green, y, GRASS[1])
-		_rect(green - 1, y, green, y, GRASS[0])
-		_rect(green + 1, y, edge, y, SAND[1])
-		_rect(green + 1, y, green + 1, y, SAND[0])
-		_rect(edge - 3, y, edge, y, SAND[0])  # Wet sand.
-		_rect(edge + 1, y, edge + 2, y, FOAM)
-		_rect(edge + 3, y, edge + 5, y, WATER_LIGHT)
-	for t in [[3, 12], [5, 44], [2, 70]]:  # Tufts of grass.
-		_dots([[t[0], t[1]], [t[0] + 1, t[1] + 1], [t[0] + 3, t[1] + 1], [t[0] + 4, t[1]], [t[0] + 2, t[1] + 1]], GRASS[2])
-	for p in [[16, 8], [22, 33], [15, 88]]:  # Pebbles.
-		_rect(p[0], p[1], p[0] + 2, p[1] + 1, SAND[2])
-		_rect(p[0], p[1] + 2, p[0] + 2, p[1] + 2, SAND[0])
-	# A starfish and a shell.
-	_star(21.0, 58.0, 5.0)
-	_ellipse(20.0, 76.0, 3.4, 2.8, Color("#FFB3C7"))
-	_dots([[18, 75], [18, 76], [20, 74], [20, 75], [20, 76], [22, 75], [22, 76]], Color("#E8739C"))
-	_rect(19, 78, 20, 79, Color("#E8739C"))
+func _swell(x: int, y: int, w: int) -> void:
+	for i in range(w):
+		var drop := 1 if i < 2 or i >= w - 2 else 0
+		_put(posmod(x + i, 96), y + drop, SEA_LIGHT)
+		if i >= 2 and i < w - 2:
+			_put(posmod(x + i, 96), y + 2, SEA_DEEP)
+			_put(posmod(x + i, 96), y + 3, SEA_DEEP)
+
+
+func _make_lane() -> Image:
+	_canvas(2, 32)
+	_rect(0, 0, 1, 13, SEA_LIGHT)
+	return _img
+
+
+## A red and white buoy, then small floats along the rope to the next one.
+func _make_buoys() -> Image:
+	_canvas(14, 48)
+	_rect(6, 0, 7, 47, Color("#2B78AC"))
+	for y in [22, 32, 42]:
+		_rect(5, y, 8, y + 3, WHITE)
+		_rect(5, y + 3, 8, y + 3, Color("#C6DCEA"))
+	_ellipse(7.0, 9.0, 7.0, 7.0, FOAM)
+	_ellipse(7.0, 9.0, 6.0, 6.0, SEA_DEEP)
+	_ellipse(7.0, 8.0, 5.5, 5.5, Color("#8E2430"))
+	_ellipse(7.0, 8.0, 4.5, 4.5, Color("#F2545B"))
+	_ellipse(7.0, 8.0, 2.5, 2.5, Color("#B8323F"))
+	_ellipse(7.0, 7.5, 2.0, 2.0, WHITE)
+	_dots([[4, 6], [5, 5], [4, 7]], Color("#FF9A9E"))
 	return _img
 
 
 func _prop(col: int, _row: int) -> void:
-	if col == 0:  # A palm tree: eight fronds round the coconuts.
+	if col == 0:  # An islet, all sand, with a palm tree: eight fronds round the coconuts.
+		_ellipse(28.0, 30.0, 27.0, 24.0, FOAM)
+		_ellipse(28.0, 30.0, 25.5, 22.5, WATER_LIGHT)
+		_ellipse(28.0, 30.0, 23.0, 20.0, SAND[0])
+		_ellipse(28.0, 29.0, 22.0, 18.5, SAND[1])
 		for lower in [true, false]:
 			_layer(func() -> void:
 				for k in range(4):
 					var a := TAU * (float(k) + (0.5 if lower else 0.0)) / 4.0 + 0.35
 					var dir := Vector2.from_angle(a)
 					var side := dir.orthogonal()
-					var mid := Vector2(20, 20)
+					var mid := Vector2(28, 26)
 					var points := []
 					for p in [[0.0, 1.5], [6.0, 4.0], [12.0, 3.8], [18.5, 0.3]]:
 						points.append(mid + dir * float(p[0]) + side * float(p[1]))
@@ -554,16 +566,39 @@ func _prop(col: int, _row: int) -> void:
 					_stroke([[mid.x + dir.x * 3.0, mid.y + dir.y * 3.0], [mid.x + dir.x * 16.0, mid.y + dir.y * 16.0]], 1.2, GRASS[1] if lower else GRASS[2]),
 				Color("#1F5A2C"))
 		_layer(func() -> void:
-			for p in [[18.0, 19.0], [22.5, 19.0], [20.0, 22.5]]:
+			for p in [[26.0, 25.0], [30.5, 25.0], [28.0, 28.5]]:
 				_ellipse(p[0], p[1], 2.4, 2.4, Color("#8A5A36"))
 				_put(int(p[0]) - 1, int(p[1]) - 1, Color("#C48A64")))
-	else:  # A parasol: eight panels, red and white.
+	elif col == 1:  # A swim ring, adrift.
+		_ellipse(28.0, 29.0, 12.0, 11.5, FOAM)
+		_ellipse(28.0, 29.0, 10.8, 10.3, SEA_DEEP)
 		_layer(func() -> void:
-			for k in range(8):
-				var a := TAU * float(k) / 8.0 + PI / 8.0
-				var p := Vector2(20, 20) + Vector2.from_angle(a) * 15.0
-				var q := Vector2(20, 20) + Vector2.from_angle(a + TAU / 8.0) * 15.0
-				var lit := k >= 3 and k <= 6
-				var tone := (Color("#FF6B70") if lit else Color("#D9434B")) if k % 2 == 0 else (WHITE if lit else Color("#DDE6EE"))
-				_poly([[20, 20], [p.x, p.y], [q.x, q.y]], tone)
-			_rect(19, 19, 20, 20, Color("#FFD93B")))
+			_ellipse(28.0, 28.0, 9.0, 9.0, WHITE)
+			for y in range(18, 38):
+				for x in range(18, 38):
+					var to := Vector2(float(x) + 0.5 - 28.0, float(y) + 0.5 - 28.0)
+					if to.length() <= 9.0 and posmod(floori((to.angle() + PI / 8.0) / (PI / 4.0)), 2) == 0:
+						_put(x, y, Color("#FF6B70") if to.y < 3.0 else Color("#D9434B"))
+			_ellipse(28.0, 28.0, 4.0, 4.0, SEA_DEEP))
+		_ellipse(28.0, 28.0, 3.4, 3.4, SEA)
+	elif col == 2:  # A sea turtle, swimming up the screen.
+		_layer(func() -> void:
+			for side: float in [-1.0, 1.0]:
+				_poly([[28.0 + side * 5.0, 22], [28.0 + side * 13.0, 24], [28.0 + side * 15.0, 30], [28.0 + side * 10.0, 27.5], [28.0 + side * 5.0, 27]], MOSS[1])
+				_poly([[28.0 + side * 4.0, 34], [28.0 + side * 9.0, 38], [28.0 + side * 6.0, 40], [28.0 + side * 2.0, 37]], MOSS[1])
+			_ellipse(28.0, 18.0, 3.2, 4.0, MOSS[2]))
+		_layer(func() -> void:
+			_ellipse(28.0, 29.0, 7.5, 9.0, Color("#A8743C"))
+			_ellipse(28.0, 28.5, 6.0, 7.5, Color("#C9944F"))
+			# The plates: one down the middle and three lines out to each side.
+			for y: int in [23, 28, 33]:
+				_rect(22, y, 33, y, Color("#8A5A2C"))
+			_rect(26, 23, 26, 33, Color("#8A5A2C"))
+			_rect(29, 23, 29, 33, Color("#8A5A2C")))
+		_dots([[26, 17], [29, 17]], LINE)
+	else:  # Three fish, down below: only their shadows show.
+		for f in [[22, 18], [32, 26], [23, 36]]:
+			var x := float(f[0])
+			var y := float(f[1])
+			_ellipse(x, y, 2.6, 5.5, SEA_DEEP.darkened(0.12))
+			_poly([[x - 1.0, y + 3.5], [x + 1.0, y + 3.5], [x + 3.0, y + 9.0], [x - 3.0, y + 9.0]], SEA_DEEP.darkened(0.12))

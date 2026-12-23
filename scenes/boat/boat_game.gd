@@ -1,7 +1,7 @@
 extends Control
 
 ## Banana Boat Dash: the Boat Shop's endless run (rules in BoatDash).
-## A cat rides a banana boat up a river of three lanes, seen from above. Swipe left or right, tap a
+## A cat rides a banana boat down three lanes marked out with buoys on the open sea, seen from above. Swipe left or right, tap a
 ## side of the screen or use the arrow keys (or A and D) to switch lanes, away from rocks and other
 ## cats on banana boats. One crash ends the run: the cat flies overboard and paddles about in a
 ## panic, then the summary comes up. A run pays cash like the other mini-games.
@@ -16,8 +16,9 @@ const SWIM := preload("res://assets/boat/swim.png")
 const ROCKS := preload("res://assets/boat/rocks.png")
 const WAKE := preload("res://assets/boat/wake.png")
 const SPLASH := preload("res://assets/boat/splash.png")
-const WATER := preload("res://assets/boat/water.png")
-const SHORE := preload("res://assets/boat/shore.png")
+const SEA := preload("res://assets/boat/sea.png")
+const LANE_LINE := preload("res://assets/boat/lane.png")
+const BUOYS := preload("res://assets/boat/buoys.png")
 const PROPS := preload("res://assets/boat/props.png")
 
 const PX := 4.0  # Screen pixels per art pixel, for everything.
@@ -35,9 +36,10 @@ const FLYING := 4
 const ROCK_COLUMNS := 2
 const SPLASH_FRAMES := 5
 const STERN := 30.0  # From the middle of a boat to its end, in art pixels.
-const SHORE_WATER := 38.0  # Columns of shore.png beyond the lanes.
-const GRASS := Color("#7ACB55")
-const PROP_GAP := 230.0  # Art pixels between two palms or parasols on a bank.
+const PROP_GAP := 170.0  # Art pixels between two things drifting by outside the buoys.
+## Columns of props.png in the order they come by, and how far beyond the buoys each one is.
+const PROP_ORDER := [3, 0, 1, 3, 2, 0, 3, 1, 2]
+const PROP_OFF := [140.0, 88.0, 94.0, 84.0]
 const SWIPE := 36.0  # How far a finger has to slide.
 const FLIGHT_TIME := 0.6
 const PANIC_TIME := 2.2  # How long the cat has the screen to itself before the summary.
@@ -51,9 +53,7 @@ var _last_cat := -1
 var _me_y := 1000.0
 
 var _world: Control  # Everything that shakes.
-var _grass: Array[ColorRect] = []
-var _water: TextureRect
-var _shores: Array[TextureRect] = []
+var _strips: Array[TextureRect] = []  # The sea, two lane lines and two rows of buoys.
 var _wake_layer: Node2D
 var _things: Node2D  # Rocks and boats, the ones further up behind.
 var _prop_layer: Node2D
@@ -219,7 +219,7 @@ func steer(way: int) -> void:
 	AudioManager.play_whoosh()
 
 
-# --- The river ----------------------------------------------------------------------------------
+# --- The sea ------------------------------------------------------------------------------------
 
 func _lane_x(lane: float) -> float:
 	return size.x * 0.5 + (lane - 1.0) * LANE_W
@@ -247,9 +247,9 @@ func _sprite(tex: Texture2D, columns: int, rows: int) -> Sprite2D:
 ## Puts everything where the rules say it is.
 func _draw_world() -> void:
 	var flow := game.travelled * PX
-	_water.position.y = fposmod(flow, float(WATER.get_height()) * PX) - float(WATER.get_height()) * PX - 40.0
-	for shore in _shores:
-		shore.position.y = fposmod(flow, float(SHORE.get_height()) * PX) - float(SHORE.get_height()) * PX - 40.0
+	for strip in _strips:
+		var h := float(strip.texture.get_height()) * PX
+		strip.position.y = fposmod(flow, h) - h - 40.0
 	_draw_props()
 	var step := int(_time / 0.16) % 2
 	for o in game.obstacles:
@@ -310,8 +310,8 @@ func _drop_view(id: int) -> void:
 	_views.erase(id)
 
 
-## Palms and parasols on both banks, in turns. Each has its place along the river, so there's no list
-## to keep: the sprites are moved to the places now in sight.
+## Islets, turtles and the like on both sides, in turns. Each has its place along the way, so there's
+## no list to keep: the sprites are moved to the places now in sight.
 func _draw_props() -> void:
 	var top := (_me_y + 160.0) / PX  # Art pixels in sight ahead of the boat.
 	var first := floori((game.travelled + top) / PROP_GAP)
@@ -319,8 +319,8 @@ func _draw_props() -> void:
 		var n := first - i
 		var s := _props[i]
 		var left := posmod(n, 2) == 0
-		s.frame = 1 if posmod(n * 7, 5) == 0 else 0
-		var off := LANE_W * 1.5 + 84.0 + float(posmod(n * 37, 5)) * 8.0
+		s.frame = PROP_ORDER[posmod(n, PROP_ORDER.size())]
+		var off: float = LANE_W * 1.5 + PROP_OFF[s.frame]
 		s.position = Vector2(size.x * 0.5 + (-off if left else off), _me_y - (float(n) * PROP_GAP - game.travelled) * PX)
 		s.flip_h = not left
 
@@ -423,36 +423,21 @@ func _strip(tex: Texture2D) -> TextureRect:
 	return t
 
 
-func _mirrored(tex: Texture2D) -> ImageTexture:
-	var img := tex.get_image()
-	if img.is_compressed():
-		img.decompress()
-	img.flip_x()
-	return ImageTexture.create_from_image(img)
-
-
 func _build_world() -> void:
 	_world = Control.new()
 	_world.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_world)
-	_water = _strip(WATER)
-	# Grass out to the edges of a wide screen, then the banks.
-	for i in range(2):
-		var grass := ColorRect.new()
-		grass.color = GRASS
-		grass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_world.add_child(grass)
-		_grass.append(grass)
-	_shores = [_strip(SHORE), _strip(_mirrored(SHORE))]
+	_strips = [_strip(SEA), _strip(LANE_LINE), _strip(LANE_LINE)]
+	_prop_layer = Node2D.new()
+	_world.add_child(_prop_layer)
+	_strips.append_array([_strip(BUOYS), _strip(BUOYS)])
 	_wake_layer = Node2D.new()
 	_world.add_child(_wake_layer)
 	_things = Node2D.new()
 	_world.add_child(_things)
-	_prop_layer = Node2D.new()
-	_world.add_child(_prop_layer)
-	for i in range(4):
-		var s := _sprite(PROPS, 2, 1)
+	for i in range(5):
+		var s := _sprite(PROPS, PROP_OFF.size(), 1)
 		_prop_layer.add_child(s)
 		_props.append(s)
 	var pad := Control.new()
@@ -515,20 +500,15 @@ func _layout() -> void:
 	_me_y = roundf(bottom - 290.0)
 	# Everything goes a little over the edges, for when the screen shakes.
 	var tall := ceilf(screen.y / PX) + 30.0
-	var left := screen.x * 0.5 - LANE_W * 1.5
-	_water.position.x = left - LANE_W
-	_water.size = Vector2(BoatDash.LANE * 5.0, tall + float(WATER.get_height()))
-	var shore_w := SHORE_WATER * PX
-	_shores[0].position.x = left - shore_w
-	_shores[1].position.x = screen.x - left + shore_w - float(SHORE.get_width()) * PX
-	for shore in _shores:
-		shore.size = Vector2(SHORE.get_width(), tall + float(SHORE.get_height()))
-	var edge := maxf(left - shore_w, 0.0) + 40.0
-	_grass[0].position = Vector2(-40.0, -40.0)
-	_grass[1].position = Vector2(screen.x - edge + 40.0, -40.0)
-	for grass in _grass:
-		grass.size = Vector2(edge, screen.y + 80.0)
-		grass.visible = left > shore_w
+	for strip in _strips:
+		strip.size = Vector2(strip.texture.get_width(), tall + float(strip.texture.get_height()))
+	_strips[0].position.x = -40.0
+	_strips[0].size.x = ceilf(screen.x / PX) + 20.0
+	for i in range(2):
+		var side := float(i) * 2.0 - 1.0
+		_strips[1 + i].position.x = screen.x * 0.5 + side * LANE_W * 0.5 - PX
+		# The buoys are just outside the lanes, clear of a boat in the outer one.
+		_strips[3 + i].position.x = screen.x * 0.5 + side * (LANE_W * 1.5 + 4.0 * PX) - float(BUOYS.get_width()) * PX * 0.5
 	_draw_world()
 
 
@@ -561,7 +541,7 @@ func _build_tutorial() -> void:
 func _on_water(pictures: Array) -> Control:
 	var patch := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#4DB4DE")
+	style.bg_color = Color("#3F9FD6")
 	style.set_corner_radius_all(18)
 	style.set_content_margin_all(8.0)
 	patch.add_theme_stylebox_override("panel", style)

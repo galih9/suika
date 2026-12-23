@@ -255,7 +255,7 @@ const STRINGS := {
 	"mode.boat": "Banana Boat Dash",
 	"minigame.9": "Banana Boat Dash",
 	"load.boat": "Blowing up the banana boat...",
-	"boat.prompt": "The river is calling! Take a banana boat out in Banana Boat Dash and earn cash for your island.",
+	"boat.prompt": "The sea is calling! Take a banana boat out in Banana Boat Dash and earn cash for your island.",
 	"boat.distance": "Distance: %s m",
 	"boat.dodged": "Dodged: %s",
 	"boat.tut_1": "Swipe left or right, or tap a side of the screen, to switch lanes.",
