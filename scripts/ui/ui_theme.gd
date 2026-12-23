@@ -7,6 +7,8 @@ extends RefCounted
 # --- Palette -----------------------------------------------------------------------------
 const SKY_TOP := Color("#7FD3FF")
 const SKY_BOTTOM := Color("#CFF6E4")
+const SKY_NIGHT_TOP := Color("#151A48")
+const SKY_NIGHT_BOTTOM := Color("#4A57A8")
 const CARD_WHITE := Color("#FFFFFF")
 const CARD_SHADOW := Color("#A9D4E6")
 const CARD_BORDER := Color("#E3EEF3")

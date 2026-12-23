@@ -1,6 +1,7 @@
 extends SceneTree
 
-## Generates the land looks (tile sheets) and the potions that pour them, for the Merge island.
+## Generates the land looks (tile sheets) and the potions that pour them, for the Merge island, and
+## the Day and Night Potions, which change the sky.
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_land_assets.gd
 ## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
@@ -103,6 +104,8 @@ const POTIONS := {
 	"grave": {"pal": ["#6C707B", "#989CA8", "#4B4E57", "#1F2025"], "shape": "square", "badge": [".WWWWW.", "WWWWWWW", "WkkWkkW", "WkkWkkW", "WWWkWWW", ".WWWWW.", ".W.W.W."], "colors": {"W": "#F2EFE4", "k": "#1F2025"}},
 	"ancient": {"pal": ["#3D5690", "#6C88C6", "#293C6B", "#111A38"], "shape": "square", "badge": ["...C...", "..C.C..", ".C.C.C.", "C.CCC.C", ".C.C.C.", "..C.C..", "...C..."], "colors": {"C": "#7DE3F2"}},
 	"poseidon": {"pal": ["#38A8E8", "#8FDDFB", "#1F74BE", "#0F3566"], "shape": "poseidon", "badge": [".......", ".WW....", "W..W..W", "....WW.", ".WW....", "W..W..W", "....WW."], "colors": {"W": "#F2FCFF"}},
+	"day": {"pal": ["#5CC0F5", "#A9E4FF", "#3493D2", "#174A78"], "shape": "round", "badge": ["...Y...", ".Y...Y.", "..YYY..", "Y.YYY.Y", "..YYY..", ".Y...Y.", "...Y..."], "colors": {"Y": "#FFE45C"}},
+	"night": {"pal": ["#4A3FA0", "#7D70D6", "#33297A", "#17123F"], "shape": "round", "badge": ["..MM...", ".MM..S.", "MM.....", "MM.....", "MMM...M", ".MMMMM.", "..MMM.."], "colors": {"M": "#FFF0B8", "S": "#FFFFFF"}},
 }
 
 var _only: PackedStringArray = []

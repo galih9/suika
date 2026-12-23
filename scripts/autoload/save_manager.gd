@@ -13,6 +13,8 @@ signal merge_items_changed
 signal merge_land_changed
 ## A land plot got another look (a potion was poured on it).
 signal land_looks_changed
+## Day turned into night on the island, or night into day.
+signal sky_changed
 signal progress_reset
 ## Daily missions changed (progress, claims, or a new day's set). See DailyMissions.
 signal missions_changed
@@ -74,6 +76,7 @@ const KEY_MERGE_STARTED := "started"
 const KEY_MERGE_PLOTS := "plots"
 ## Flat [x, y, look, ...] list of the plots that aren't spring (see MergeBoard.Land).
 const KEY_LAND_LOOKS := "land_looks"
+const KEY_NIGHT := "night"
 ## How many forests the player has cleared (prices and challenge targets grow with it).
 const KEY_FORESTS_CLEARED := "forests_cleared"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
@@ -119,6 +122,7 @@ var _piers := {}  # Vector2i -> 1 for each water tile with a Pier on it (items c
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _land_looks := {}  # Vector2i plot -> look; plots still in spring are left out
+var _night := false  # The sky over the island.
 var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
 var _missions := {}
@@ -174,6 +178,7 @@ func _load() -> void:
 		_grand = _unpack_grand(_config.get_value(SECTION_MERGE, KEY_GRAND, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_land_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_LAND_LOOKS, PackedInt32Array()))
+		_night = bool(_config.get_value(SECTION_MERGE, KEY_NIGHT, false))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
 		_stash.clear()
@@ -221,6 +226,7 @@ func _load() -> void:
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
 		_land_looks = {}
+		_night = false
 		_forests_cleared = 0
 		_merge_tutorial_done = false
 		_missions = {}
@@ -278,6 +284,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_GRAND, _pack_grand(_grand))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(_land_looks))
+	_config.set_value(SECTION_MERGE, KEY_NIGHT, _night)
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
@@ -344,6 +351,7 @@ func reset_progress() -> void:
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
+	_night = false
 	_forests_cleared = 0
 	_merge_tutorial_done = false
 	_missions = {}
@@ -834,10 +842,12 @@ func clear_merge_island() -> void:
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
+	_night = false
 	_forests_cleared = 0
 	_save()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
+	sky_changed.emit()
 
 
 ## Five numbers for each grand building: its anchor, phase, work done and cats hired.
@@ -965,6 +975,19 @@ func set_land_look(plot: Vector2i, look: int) -> void:
 		_land_looks[plot] = look
 	_save()
 	land_looks_changed.emit()
+
+
+## Whether it's night on the island. It stays that way until a potion changes it back.
+func is_night() -> bool:
+	return _night
+
+
+func set_night(on: bool) -> void:
+	if on == _night:
+		return
+	_night = on
+	_save()
+	sky_changed.emit()
 
 
 func _load_merge_plots(raw_value: Variant) -> void:

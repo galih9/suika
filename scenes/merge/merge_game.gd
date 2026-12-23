@@ -13,6 +13,7 @@ extends Control
 ## next to it opens Quick Play: every mini-game in one list, locked ones showing what unlocks them.
 
 @onready var _board: MergeBoard = %MergeBoard
+@onready var _sky: CasualBackground = $Background
 @onready var _top_margin: MarginContainer = %TopMargin
 @onready var _bottom_margin: MarginContainer = %BottomMargin
 @onready var _fx_layer: Control = %FxLayer
@@ -53,6 +54,8 @@ var _skin_modal: SkinModal
 var _leaderboard_modal: LeaderboardModal
 var _power_up_modal: PowerUpModal
 var _tutorial: MergeTutorial
+var _sky_tween: Tween
+const SKY_FADE := 1.4  # Seconds for night to fall, or day to break.
 var _play_item := MergeBoard.JUICE_STAND  # What opened the play popup (Juice Stand or Dojo).
 
 
@@ -96,6 +99,8 @@ func _ready() -> void:
 	SaveManager.missions_changed.connect(_refresh_missions_badge)
 	_refresh_missions_badge()
 	SaveManager.stash_changed.connect(_refresh_stash)
+	SaveManager.sky_changed.connect(_fade_sky)
+	_set_night(1.0 if SaveManager.is_night() else 0.0)
 	_refresh_stash()
 	_announce_missions.call_deferred()
 	SceneManager.forest_challenge = {}
@@ -132,6 +137,8 @@ func _exit_tree() -> void:
 		SaveManager.missions_changed.disconnect(_refresh_missions_badge)
 	if SaveManager.stash_changed.is_connected(_refresh_stash):
 		SaveManager.stash_changed.disconnect(_refresh_stash)
+	if SaveManager.sky_changed.is_connected(_fade_sky):
+		SaveManager.sky_changed.disconnect(_fade_sky)
 	if FruitRegistry.skin_changed.is_connected(_on_skin_changed):
 		FruitRegistry.skin_changed.disconnect(_on_skin_changed)
 	if AdManager.banner_height_changed.is_connected(_on_banner_height_changed):
@@ -461,6 +468,9 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	var over_bar := _stash_bar.get_global_rect().has_point(screen_pos)
 	if MergeBoard.is_potion(item_id):
 		return _pour_potion(item_id, screen_pos, over_bar)
+	if MergeBoard.is_sky_potion(item_id):
+		_board.end_stash_drag()
+		return not over_bar and _use_sky_potion(item_id, screen_pos)
 	_board.move_stash_drag(screen_pos)
 	var problem := _board.stash_drag_problem()
 	var at := MergeBoard.NO_CELL if over_bar else _board.drop_stash_drag(screen_pos)
@@ -502,6 +512,36 @@ func _pour_potion(item_id: int, screen_pos: Vector2, over_bar: bool) -> bool:
 	return true
 
 
+## Uses up a Day or Night Potion: the sky changes, and stays that way until the other one is used.
+## Returns false (and keeps the potion) if the sky is like that already.
+func _use_sky_potion(item_id: int, screen_pos: Vector2) -> bool:
+	var to_night := item_id == MergeBoard.NIGHT_POTION
+	if SaveManager.is_night() == to_night:
+		_refuse_potion(item_id, "sky.already_night" if to_night else "sky.already_day")
+		return false
+	SaveManager.take_from_stash(item_id)
+	SaveManager.set_night(to_night)
+	AudioManager.play_unlock()
+	var burst := PixelBurst.new()
+	burst.color = UITheme.SKY_NIGHT_BOTTOM if to_night else UITheme.GOLD
+	burst.count = 26
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
+	return true
+
+
+func _set_night(amount: float) -> void:
+	_sky.night = amount
+	_board.night = amount
+
+
+func _fade_sky() -> void:
+	if _sky_tween != null:
+		_sky_tween.kill()
+	_sky_tween = create_tween()
+	_sky_tween.tween_method(_set_night, _board.night, 1.0 if SaveManager.is_night() else 0.0, SKY_FADE)
+
+
 func _refuse_potion(item_id: int, why: String) -> void:
 	AudioManager.play_pop(0.6)
 	_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t(why), MergeBoard.item_texture(item_id), UITheme.ORANGE, 2.2, false)
@@ -518,6 +558,8 @@ func place_from_stash(item_id: int) -> bool:
 	if MergeBoard.is_potion(item_id):  # Which land is the player's choice.
 		_refuse_potion(item_id, "land.drag_hint")
 		return false
+	if MergeBoard.is_sky_potion(item_id):  # There is only one sky, so a tap is enough.
+		return _use_sky_potion(item_id, get_viewport_rect().size * 0.5)
 	if not MergeBoard.add_box_to_save(item_id):
 		AudioManager.play_pop(0.6)
 		var needs_water := item_id == MergeBoard.PIER or item_id == MergeBoard.BOAT_SHOP

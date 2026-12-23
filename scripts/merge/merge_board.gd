@@ -151,6 +151,8 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/pier.png"),
 	preload("res://assets/merge/boat_shop.png"),
 	preload("res://assets/merge/festival_3.png"),
+	preload("res://assets/merge/potion_day.png"),
+	preload("res://assets/merge/potion_night.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -185,7 +187,8 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## its back half on dry ground and its front half in the water (see MergeBoats).
 ## And the grand buildings, built in phases by cats the player pays (see MergeGrand): the Cat Music
 ## Festival (8x8).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87]]
+## Last, the two sky potions: used up at once, they turn the sky over the whole island to day or night.
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -233,6 +236,8 @@ const PORTAL := 82  # 2x1
 const PIER := 85  # Not in _items: piers have a layer (and a save) of their own, under the items.
 const BOAT_SHOP := 86  # 2x2
 const FESTIVAL := 87  # 8x8, a grand building (see MergeGrand)
+const DAY_POTION := 88
+const NIGHT_POTION := 89
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2}
@@ -252,7 +257,7 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS,
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
@@ -260,6 +265,16 @@ const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2,
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
+## Night: the island gets this tint, while cats, shops and everything in LIGHTS stay bright. LIGHTS is
+## how many tiles away each item still lights up the ground; an open shop does SHOP_LIGHT tiles.
+const NIGHT_TINT := Color(0.52, 0.58, 0.88)
+const LIT := 0.9  # How much of the tint lights take off themselves.
+const CAT_LIT := 0.6  # The same for cats, so they're easy to see.
+const LIGHTS := {VENDING: 1, 20: 1, 21: 1, LANTERN: 2, CAMPFIRE: 3, FAIRY_LIGHTS: 1, 75: 2, PORTAL: 2, 83: 1}
+const COLD_LIGHTS: Array[int] = [PORTAL, 83]  # The Ancient Portal and the Obelisk shine blue.
+const SHOP_LIGHT := 1
+const WARM_LIGHT := Color(1.0, 0.72, 0.32)
+const COLD_LIGHT := Color(0.35, 0.8, 1.0)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
 ## A grand building fills the screen, so dragging it looks around like empty ground does. It only
@@ -283,6 +298,13 @@ var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
 var _occ := {}  # Every covered cell -> its item's anchor cell
 var _piers := {}  # Water cell (Vector2i) -> the Sprite2D of the Pier on it
 var _items_layer: Node2D
+var _glow_layer: Node2D  # Light on the ground at night, under the items.
+var _glow := {}  # What it shows: cell -> Color.
+## How far night has fallen: 0 is day, 1 is night. The scene fades it.
+var night := 0.0:
+	set(value):
+		night = clampf(value, 0.0, 1.0)
+		_apply_night()
 var _customers: MergeCustomers
 
 var _drag_item: Sprite2D
@@ -351,6 +373,12 @@ func _ready() -> void:
 	add_child(_pier_layer)
 	_ground_layer = Node2D.new()
 	add_child(_ground_layer)
+	_glow_layer = Node2D.new()
+	var glow_material := CanvasItemMaterial.new()
+	glow_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow_layer.material = glow_material
+	_glow_layer.draw.connect(_draw_glow)
+	add_child(_glow_layer)
 	_items_layer = Node2D.new()
 	_items_layer.y_sort_enabled = true
 	add_child(_items_layer)
@@ -384,6 +412,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	_animate_items()
 	_animate_land(delta)
+	if night > 0.0:
+		_update_lights()
 	if _area_time > 0.0:
 		_area_time -= delta
 		queue_redraw()
@@ -842,6 +872,8 @@ static func _simple_style(item_id: int) -> Dictionary:
 		85: return {"fill": Color("#D3A067"), "border": Color("#7F5230")}
 		86: return {"fill": Color("#3E9BE0"), "border": Color("#1F4F80"), "glyph": "boat"}
 		87: return {"fill": Color("#7A4FC0"), "border": Color("#38215F"), "glyph": "note"}
+		88: return {"fill": Color("#5CC0F5"), "border": Color("#1C4F7C"), "glyph": "flask"}
+		89: return {"fill": Color("#4A3FA0"), "border": Color("#1C1748"), "glyph": "flask"}
 	if is_potion(item_id):
 		var col := LAND_COLORS[potion_land(item_id)]
 		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}
@@ -999,6 +1031,11 @@ static func default_bush_look(cell: Vector2i) -> int:
 
 static func is_potion(item_id: int) -> bool:
 	return item_id >= POTION and item_id < POTION + LAND_COLORS.size()
+
+
+## The Day and Night Potions: they change the sky, not a land.
+static func is_sky_potion(item_id: int) -> bool:
+	return item_id == DAY_POTION or item_id == NIGHT_POTION
 
 
 ## The Land look a potion gives.
@@ -1547,7 +1584,7 @@ static var last_added_cell := Vector2i(-1048576, -1048576)
 
 
 static func add_box_to_save(level: int) -> bool:
-	if is_potion(level):  # Poured on a plot, never put on the island.
+	if is_potion(level) or is_sky_potion(level):  # Poured on a plot or the sky, never put on the island.
 		return false
 	ensure_island_started()
 	var items := SaveManager.get_merge_items()
@@ -2051,6 +2088,7 @@ func set_simplify_mode(on: bool) -> void:
 		_apply_item_visual(_ext_drag, NO_CELL)
 	if _customers != null:
 		_customers.set_simplified(on)
+	_apply_night()
 	queue_redraw()
 
 
@@ -2243,6 +2281,77 @@ func _draw_plot_for_sale(plot: Vector2i, pulse: float) -> void:
 			draw_line(a.lerp(b, float(k) / steps), a.lerp(b, float(k + 1) / steps), Color(1.0, 1.0, 1.0, 0.85), 1.0)
 
 
+# --- Night -------------------------------------------------------------------------------------
+
+## How dark the island looks. Simplify Mode keeps its plain colours, which tell its items apart.
+func _darkness() -> float:
+	return 0.0 if _simplify_mode else night
+
+
+func _apply_night() -> void:
+	modulate = Color.WHITE.lerp(NIGHT_TINT, _darkness())
+	if _items_layer != null:
+		_update_lights()
+
+
+## Keeps lights and cats bright, and the glow on the ground where the lights are.
+func _update_lights() -> void:
+	var dark := _darkness()
+	var lit := _untinted(LIT * dark)
+	var glow := {}
+	for cell in _items.keys():
+		var item: Sprite2D = _items[cell]
+		var reach := _light_reach(item)
+		item.self_modulate = lit if reach > 0 else Color.WHITE
+		if is_grand(int(item.get_meta("level"))):  # Its stage, band and front are parts of their own.
+			for part in item.get_children():
+				(part as CanvasItem).self_modulate = item.self_modulate
+		if reach > 0 and dark > 0.0:
+			_add_glow(glow, cell, int(item.get_meta("level")), reach, dark)
+	if _customers != null:
+		for sprite in _customers.get_cat_sprites():
+			sprite.self_modulate = _untinted(CAT_LIT * dark)
+	if glow != _glow:
+		_glow = glow
+		_glow_layer.queue_redraw()
+
+
+## A self_modulate that takes `amount` (0 to 1) of the board's tint off again.
+func _untinted(amount: float) -> Color:
+	return Color.WHITE.lerp(Color(1.0 / modulate.r, 1.0 / modulate.g, 1.0 / modulate.b), amount)
+
+
+## How many tiles round it an item lights up (0: it's no light).
+func _light_reach(item: Sprite2D) -> int:
+	var id := int(item.get_meta("level"))
+	if is_grand(id):
+		return SHOP_LIGHT if MergeGrand.is_open(item) else 0
+	return int(LIGHTS.get(id, SHOP_LIGHT if is_shop(id) else 0))
+
+
+func _add_glow(glow: Dictionary, anchor: Vector2i, item_id: int, reach: int, dark: float) -> void:
+	var last := anchor + item_dims(item_id) - Vector2i.ONE
+	var light := COLD_LIGHT if COLD_LIGHTS.has(item_id) else WARM_LIGHT
+	for y in range(anchor.y - reach, last.y + reach + 1):
+		for x in range(anchor.x - reach, last.x + reach + 1):
+			var c := Vector2i(x, y)
+			if not _cell_set.has(c):
+				continue
+			var away := Vector2(c - c.clamp(anchor, last)).length()
+			var strength := 0.65 * dark * (1.0 - away / (float(reach) + 1.0))
+			if strength > 0.0 and strength > (glow.get(c, Color(0, 0, 0, 0)) as Color).a:
+				glow[c] = Color(light, strength)
+
+
+func _draw_glow() -> void:
+	for c in _glow.keys():
+		var at := cell_to_local(c)
+		_glow_layer.draw_colored_polygon(PackedVector2Array([
+			at + Vector2(0.0, -TILE_HALF.y), at + Vector2(TILE_HALF.x, 0.0),
+			at + Vector2(0.0, TILE_HALF.y), at + Vector2(-TILE_HALF.x, 0.0),
+		]), _glow[c])
+
+
 # --- Drawing -----------------------------------------------------------------------------------
 
 func _draw() -> void:
@@ -2272,7 +2381,7 @@ func _draw() -> void:
 	if _ext_drag != null and is_potion(int(_ext_drag.get_meta("level"))):
 		if _cell_set.has(_ext_cell):
 			_draw_pour_target(plot_of(_ext_cell), preview_plot != NO_CELL)
-	elif _ext_drag != null:
+	elif _ext_drag != null and not is_sky_potion(int(_ext_drag.get_meta("level"))):
 		var eid := int(_ext_drag.get_meta("level"))
 		var ok := _fits(_ext_cell, eid, [])
 		var epulse := 0.5 + 0.5 * sin(_time * 8.0)
@@ -2682,7 +2791,7 @@ func stash_drag_fits() -> bool:
 ## Drops the stash item: puts it on the island where it is if it fits. Returns the anchor it was
 ## placed at, or NO_CELL (then it stays in the stash).
 func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
-	if _ext_drag == null or is_potion(int(_ext_drag.get_meta("level"))):
+	if _ext_drag == null or is_potion(int(_ext_drag.get_meta("level"))) or is_sky_potion(int(_ext_drag.get_meta("level"))):
 		return NO_CELL
 	move_stash_drag(screen_pos)
 	var id := int(_ext_drag.get_meta("level"))

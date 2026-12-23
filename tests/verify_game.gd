@@ -79,6 +79,7 @@ func _run_all() -> void:
 	await _test_cat_furniture()
 	await _test_decorating_and_beauty()
 	await _test_land_potions()
+	await _test_sky_potions()
 	_test_land_decorations()
 	await _test_skewer_sizzle()
 	await _test_juice_jumble()
@@ -3477,7 +3478,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 88, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop and the Cat Music Festival")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 90, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival and the 2 sky potions")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4520,6 +4521,59 @@ func _test_land_potions() -> void:
 	for plot in prev_lands.keys():
 		SaveManager.set_land_look(plot, prev_lands[plot])
 	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	await get_tree().process_frame
+
+
+## The Day and Night Potions: one use each changes the sky for good (saved), and at night cats, shops
+## and lamps stay brighter than the ground.
+func _test_sky_potions() -> void:
+	var day := MergeBoard.DAY_POTION
+	var dark := MergeBoard.NIGHT_POTION
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_stash := SaveManager.get_stash()
+	var prev_night := SaveManager.is_night()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	SaveManager.set_night(false)
+	for id in [day, dark]:
+		_assert(MergeBoard.is_sky_potion(id) and not MergeBoard.is_potion(id) and Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0, "Sky potion %d must be sold in the Store" % id)
+		for key in [MergeBoard.item_name_key(id), "store.desc_%d" % id]:
+			_assert(Loc.t(key) != key, "%s must be translated" % key)
+	var lamp := Vector2i(1, 1)
+	var pine := Vector2i(6, 6)
+	SaveManager.set_merge_items({lamp: MergeBoard.LANTERN, pine: MergeBoard.PINE}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	_assert(board.night == 0.0 and board.modulate == Color.WHITE, "A new island must start by day")
+	SaveManager.add_to_stash(day)
+	SaveManager.add_to_stash(dark, 2)
+	_assert(not scene.place_from_stash(day) and SaveManager.get_stash().has(day), "A Day Potion must be kept if it's day already")
+	_assert(not MergeBoard.add_box_to_save(dark), "A sky potion must never stand on the island")
+	_assert(scene.place_from_stash(dark) and SaveManager.is_night() and SaveManager.get_stash().count(dark) == 1, "Tapping a Night Potion must use one up and make it night")
+	_assert(not scene.place_from_stash(dark) and SaveManager.get_stash().count(dark) == 1, "A Night Potion must be kept if it's night already")
+	await get_tree().create_timer(scene.SKY_FADE + 0.3).timeout
+	_assert(board.night == 1.0 and scene._sky.night == 1.0 and board.modulate.r < 0.7, "The sky and the island must get dark")
+	_assert((board._items[lamp] as Sprite2D).self_modulate.r > 1.3 and (board._items[pine] as Sprite2D).self_modulate == Color.WHITE, "Lamps must stay bright at night, trees not")
+	_assert(board._glow.has(lamp) and not board._glow.has(pine), "A lamp must light up the ground round it")
+	board.set_simplify_mode(true)
+	_assert(board.modulate == Color.WHITE and board._glow.is_empty(), "Simplify Mode must keep its colours at night")
+	board.set_simplify_mode(false)
+	SaveManager._load()
+	_assert(SaveManager.is_night(), "Night must be saved")
+	board.begin_stash_drag(day, Vector2(360, 500))
+	_assert(scene.drop_stash_item(day, Vector2(360, 500)) and not SaveManager.is_night() and not SaveManager.get_stash().has(day), "A Day Potion dragged onto the island must bring the day back")
+	await get_tree().create_timer(scene.SKY_FADE + 0.3).timeout
+	_assert(board.modulate == Color.WHITE and (board._items[lamp] as Sprite2D).self_modulate == Color.WHITE and board._glow.is_empty(), "Nothing of the night may be left by day")
+	scene.queue_free()
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	SaveManager.set_night(prev_night)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 	await get_tree().process_frame
 

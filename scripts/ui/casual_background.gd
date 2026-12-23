@@ -1,10 +1,29 @@
 class_name CasualBackground
 extends Control
 
-## Sunny sky gradient with slowly drifting pixel clouds and twinkling pixel sparkles.
+## Sunny sky gradient with slowly drifting pixel clouds and twinkling pixel sparkles. As `night` goes
+## from 0 to 1 it darkens, and the moon and more stars come out.
 ## Cheap: a handful of rects per frame, no textures.
 
 const BLOCK := 8.0
+const NIGHT_STARS := 46
+const CLOUD_NIGHT := Color("#8E9BDC")
+## The moon: L light, M shaded.
+const MOON := [
+	"...LL......",
+	"..LM.......",
+	".LLM.......",
+	"LLM........",
+	"LLM........",
+	"LLM........",
+	"LLLM.......",
+	"LLLLM......",
+	".LLLLM.....",
+	"..LLLLLLM..",
+	"...LLLLL...",
+]
+const MOON_COLORS := {"L": Color("#FFF3C4"), "M": Color("#E3CE94")}
+const MOON_AT := Vector2(0.1, 0.27)  # Its corner, as a share of the screen.
 
 @export var top_color: Color = UITheme.SKY_TOP
 @export var bottom_color: Color = UITheme.SKY_BOTTOM
@@ -12,8 +31,14 @@ const BLOCK := 8.0
 @export var sparkle_count: int = 14
 @export var animate: bool = true
 
+var night := 0.0:
+	set(value):
+		night = clampf(value, 0.0, 1.0)
+		queue_redraw()
+
 var _clouds: Array[Dictionary] = []
 var _sparkles: Array[Dictionary] = []
+var _stars: Array[Vector3] = []  # x, y, and when it twinkles.
 var _time: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -29,6 +54,7 @@ func _ready() -> void:
 func _rebuild() -> void:
 	_clouds.clear()
 	_sparkles.clear()
+	_stars.clear()
 	var w := maxf(size.x, 1.0)
 	var h := maxf(size.y, 1.0)
 	for i in range(cloud_count):
@@ -46,6 +72,8 @@ func _rebuild() -> void:
 			"phase": _rng.randf_range(0.0, TAU),
 			"speed": _rng.randf_range(1.2, 2.6),
 		})
+	for i in range(NIGHT_STARS):
+		_stars.append(Vector3(_rng.randf_range(0.0, w), _rng.randf_range(0.0, h), _rng.randf_range(0.0, TAU)))
 	queue_redraw()
 
 
@@ -68,7 +96,10 @@ func _draw() -> void:
 		var t := float(i) / float(bands - 1)
 		var y0 := floorf(h * float(i) / float(bands))
 		var y1 := floorf(h * float(i + 1) / float(bands)) + 1.0
-		draw_rect(Rect2(0.0, y0, w, y1 - y0), top_color.lerp(bottom_color, t))
+		draw_rect(Rect2(0.0, y0, w, y1 - y0), _sky_color(t))
+
+	if night > 0.0:
+		_draw_night()
 
 	for c in _clouds:
 		_draw_cloud(float(c["x"]), float(c["y"]), float(c["scale"]), float(c["alpha"]))
@@ -89,11 +120,29 @@ func _draw() -> void:
 			draw_rect(Rect2(px, py + arm, 4.0, 4.0), col)
 
 
+## The sky at height `t` (0 is the top of the screen).
+func _sky_color(t: float) -> Color:
+	return top_color.lerp(bottom_color, t).lerp(UITheme.SKY_NIGHT_TOP.lerp(UITheme.SKY_NIGHT_BOTTOM, t), night)
+
+
+## Small steady stars and the moon, which rises into place. The clouds pass in front.
+func _draw_night() -> void:
+	for star in _stars:
+		var at := (Vector2(star.x, star.y) / 4.0).floor() * 4.0
+		draw_rect(Rect2(at, Vector2(4.0, 4.0)), Color(0.86, 0.9, 1.0, night * (0.55 + 0.25 * sin(_time + star.z))))
+	var corner := ((size * MOON_AT + Vector2(0.0, 80.0 * (1.0 - night))) / BLOCK).floor() * BLOCK
+	for y in range(MOON.size()):
+		var row := String(MOON[y])
+		for x in range(row.length()):
+			if MOON_COLORS.has(row[x]):
+				draw_rect(Rect2(corner + Vector2(x, y) * BLOCK, Vector2(BLOCK, BLOCK)), Color(MOON_COLORS[row[x]], night))
+
+
 ## A blocky cloud: three overlapping pixel circles on a flat base.
 func _draw_cloud(x: float, y: float, s: float, alpha: float) -> void:
 	# Opaque colour (sky blended toward white) so overlapping blobs don't double up.
 	var t := clampf(y / maxf(size.y, 1.0), 0.0, 1.0)
-	var col := top_color.lerp(bottom_color, t).lerp(Color.WHITE, alpha)
+	var col := _sky_color(t).lerp(Color.WHITE.lerp(CLOUD_NIGHT, night), alpha * (1.0 - 0.35 * night))
 	var base_y := floorf(y / BLOCK) * BLOCK
 	var bx := floorf(x / BLOCK) * BLOCK
 	_pixel_disc(bx + 40.0 * s, base_y - 4.0 * s, 26.0 * s, col)

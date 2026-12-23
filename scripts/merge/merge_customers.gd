@@ -256,6 +256,14 @@ func setup(board: MergeBoard) -> void:
 
 
 ## Hides or shows customer sprites (and bush rustles) while keeping income running.
+func get_cat_sprites() -> Array[Sprite2D]:
+	var out: Array[Sprite2D] = []
+	for c in _customers:
+		if is_instance_valid(c["sprite"]):
+			out.append(c["sprite"])
+	return out
+
+
 func set_simplified(on: bool) -> void:
 	_simplified = on
 	for c in _customers:
