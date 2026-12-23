@@ -49,6 +49,8 @@ const WEATHER_SOUNDS := {
 	MergeWeather.Kind.RAIN: ["res://assets/audio/weather/rain_loop.wav", -15.0, 1.15],
 	MergeWeather.Kind.STORM: ["res://assets/audio/weather/rain_loop.wav", -7.0, 0.8],
 	MergeWeather.Kind.SAND: ["res://assets/audio/weather/wind_loop.wav", -8.0, 1.0],
+	MergeWeather.Kind.SNOW: ["res://assets/audio/weather/wind_loop.wav", -19.0, 0.7],
+	MergeWeather.Kind.LEAVES: ["res://assets/audio/weather/wind_loop.wav", -16.0, 1.2],
 }
 const THUNDER_PATH := "res://assets/audio/weather/thunder.wav"
 const WEATHER_FADE := 1.2

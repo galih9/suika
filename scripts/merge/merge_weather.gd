@@ -1,7 +1,7 @@
 class_name MergeWeather
 extends Node2D
 
-## Weather over the Merge island: light rain, a thunderstorm or a desert storm. It goes with day and
+## Weather over the Merge island: light rain, a thunderstorm, a desert storm, snow or falling leaves. It goes with day and
 ## with night, and stays until another potion or the Clear sky button changes it (SaveManager keeps it).
 ##
 ## Kept cheap for phones: all drops (or grains) are one draw, moved by the vertex shader; the change of
@@ -10,15 +10,18 @@ extends Node2D
 ##
 ## This node goes over the board and under the HUD. The splashes are a layer inside the board, on the ground.
 
-enum Kind { CLEAR, RAIN, STORM, SAND }
+enum Kind { CLEAR, RAIN, STORM, SAND, SNOW, LEAVES }
+## What can be left on the ground where something came down.
+enum Land { DROP, RING, SNOW, LEAF }
 
 const RAIN_SHADER := preload("res://shaders/weather_rain.gdshader")
 const SAND_SHADER := preload("res://shaders/weather_sand.gdshader")
+const DRIFT_SHADER := preload("res://shaders/weather_drift.gdshader")
 const DUST_SHADER := preload("res://shaders/weather_dust.gdshader")
 
 ## "light" is what the island's colours are multiplied by, "cover" how much of the sky its own colours
-## ("top", "bottom", "cloud") hide, "wind" how much faster the clouds go, "splashes" how many hit
-## each tile a second.
+## ("top", "bottom", "cloud") hide, "wind" how much faster the clouds go, "splashes" how many come
+## down on each tile a second, and "night" what a night does to the colours of what's in the air.
 const LOOKS := {
 	Kind.RAIN: {
 		"light": Color(0.85, 0.91, 0.97), "cover": 0.88, "top": Color("#7C9DB8"), "bottom": Color("#B9D0D6"),
@@ -31,6 +34,15 @@ const LOOKS := {
 	Kind.SAND: {
 		"light": Color(1.0, 0.86, 0.66), "cover": 1.0, "top": Color("#C98B4B"), "bottom": Color("#EFCB8C"),
 		"cloud": Color("#F7DDAA"), "wind": 7.0, "splashes": 0.0,
+		"night": Color(0.58, 0.54, 0.62),
+	},
+	Kind.SNOW: {
+		"light": Color(0.9, 0.95, 1.05), "cover": 0.9, "top": Color("#94ABC8"), "bottom": Color("#DCE6F0"),
+		"cloud": Color("#F6FAFF"), "wind": 1.2, "splashes": 0.55, "night": Color(0.8, 0.84, 1.0),
+	},
+	Kind.LEAVES: {
+		"light": Color(1.05, 0.95, 0.82), "cover": 0.8, "top": Color("#E9A766"), "bottom": Color("#FBE6BE"),
+		"cloud": Color("#FFF3DC"), "wind": 2.5, "splashes": 0.16, "night": Color(0.62, 0.58, 0.72),
 	},
 }
 const FADE := 1.4  # Seconds for weather to come or go.
@@ -38,10 +50,26 @@ const PIXEL := 3.0
 const RAIN_DROPS := 150
 const STORM_DROPS := 300
 const GRAINS := 240
+const FLAKES := 210
+const LEAVES := 70
+const LEAF_TONES: Array[Color] = [Color("#E8642C"), Color("#F2A531"), Color("#C23A2B")]
+## The frames of what sails down: # is full colour, + a darker shade. Flakes go from far to near; a leaf
+## turns over from one frame to the next.
+const FLAKE_SHAPES := [
+	[".....", ".....", "..#..", ".....", "....."],
+	[".....", ".....", "..##.", "..##.", "....."],
+	[".....", "..#..", ".###.", "..#..", "....."],
+	["..#..", ".#.#.", "#.#.#", ".#.#.", "..#.."],
+]
+const LEAF_SHAPES := [
+	[".......", "...##..", "..###+.", ".###+#.", ".##+##.", ".#+##..", "+......"],
+	[".......", ".......", ".####..", "######.", "+++++++", ".####..", "......."],
+	["+......", ".#+##..", ".##+##.", ".###+#.", "..###+.", "...##..", "......."],
+	[".......", ".......", ".......", ".#####.", "+++++++", ".......", "......."],
+]
 const NIGHT_SOFTER := 0.55  # Nights are dark already, so weather takes less light then.
-const SAND_BY_NIGHT := Color(0.58, 0.54, 0.62)
 const MAX_SPLASHES := 160
-const SPLASH_LIFE := 0.32
+const LAND_LIFE := {Land.DROP: 0.32, Land.RING: 0.32, Land.SNOW: 2.4, Land.LEAF: 5.0}  # Seconds.
 const SPLASH := Color(0.88, 0.96, 1.0, 0.75)
 ## Lightning: seconds between two strikes, how long one lights things up, and what it does to the light.
 const STRIKE_GAP := Vector2(5.0, 12.0)
@@ -53,13 +81,13 @@ const BOLT_BLOCK := 6.0
 var _board: MergeBoard
 var _sky: CasualBackground
 var _kind: int = Kind.CLEAR
-var _shown := {Kind.RAIN: 0.0, Kind.STORM: 0.0, Kind.SAND: 0.0}  # How much of each there is now.
+var _shown := {Kind.RAIN: 0.0, Kind.STORM: 0.0, Kind.SAND: 0.0, Kind.SNOW: 0.0, Kind.LEAVES: 0.0}  # How much of each there is now.
 var _layers := {}  # Kind -> its CanvasItems.
 var _materials: Array[ShaderMaterial] = []
 var _splash_layer: Node2D
 var _splashes: Array[Vector3] = []  # x, y (on the board), age.
-var _splash_wet: Array[bool] = []  # Which of them are on water.
-var _splash_due := 0.0
+var _splash_kinds: Array[int] = []  # The Land of each.
+var _splash_due := {}  # Kind -> how many it still owes.
 var _bolt_layer: Node2D
 var _bolt: Array[Rect2] = []
 var _strike_age := STRIKE_TIME
@@ -77,10 +105,20 @@ func setup(board: MergeBoard, sky: CasualBackground) -> void:
 	var storm := {"tone": Color(0.8, 0.9, 1.0, 0.66), "slant": 0.34, "drop_length": 15.0, "speed": 1500.0}
 	var sand := {"light_tone": Color("#FFE7B4"), "dark_tone": Color("#A8683A"), "speed": 1050.0}
 	var dust := {"thin_tone": Color("#E9B56C", 0.1), "thick_tone": Color("#DDA05A", 0.56), "noise": _dust_noise()}
+	var snow := {
+		"shapes": _shape_strip(FLAKE_SHAPES), "frame_size": 5.0, "speed": Vector2(26.0, 105.0), "sway": 22.0,
+		"tone_a": Color.WHITE, "tone_b": Color("#EAF4FF"), "tone_c": Color.WHITE,
+	}
+	var leaves := {
+		"shapes": _shape_strip(LEAF_SHAPES), "frame_size": 7.0, "speed": Vector2(105.0, 125.0), "sway": 46.0, "spin": 4.5,
+		"tone_a": LEAF_TONES[0], "tone_b": LEAF_TONES[1], "tone_c": LEAF_TONES[2],
+	}
 	_layers = {
 		Kind.RAIN: [_new_layer(RAIN_SHADER, rain, RAIN_DROPS)],
 		Kind.STORM: [_new_layer(RAIN_SHADER, storm, STORM_DROPS)],
 		Kind.SAND: [_new_layer(DUST_SHADER, dust, 0), _new_layer(SAND_SHADER, sand, GRAINS)],
+		Kind.SNOW: [_new_layer(DRIFT_SHADER, snow, FLAKES)],
+		Kind.LEAVES: [_new_layer(DRIFT_SHADER, leaves, LEAVES)],
 	}
 	_splash_layer = Node2D.new()
 	_splash_layer.draw.connect(_draw_splashes)
@@ -162,8 +200,7 @@ func _apply() -> void:
 			var m := layer.material as ShaderMaterial
 			m.set_shader_parameter("amount", _shown[k])
 			m.set_shader_parameter("scroll", _board.position)
-			if k == Kind.SAND:
-				layer.modulate = Color.WHITE.lerp(SAND_BY_NIGHT, _board.night)
+			layer.modulate = Color.WHITE.lerp(LOOKS[k].get("night", Color.WHITE), _board.night)
 			if layer.get_meta("area", Vector2.ZERO) != area:
 				layer.set_meta("area", area)
 				m.set_shader_parameter("area", area)
@@ -210,6 +247,19 @@ func _draw_quads(layer: Node2D, count: int) -> void:
 	RenderingServer.canvas_item_set_custom_rect(layer.get_canvas_item(), true, Rect2(Vector2.ZERO, area))
 
 
+## Shapes drawn with characters, as one picture with a frame for each.
+static func _shape_strip(shapes: Array) -> Texture2D:
+	var size: int = shapes[0].size()
+	var img := Image.create(size * shapes.size(), size, false, Image.FORMAT_RGBA8)
+	for i in range(shapes.size()):
+		for y in range(size):
+			for x in range(size):
+				var mark: String = shapes[i][y][x]
+				if mark != ".":
+					img.set_pixel(i * size + x, y, Color.WHITE if mark == "#" else Color(0.68, 0.6, 0.6))
+	return ImageTexture.create_from_image(img)
+
+
 static func _dust_noise() -> Texture2D:
 	var noise := FastNoiseLite.new()
 	noise.seed = 88
@@ -223,37 +273,60 @@ static func _dust_noise() -> Texture2D:
 func _run_splashes(delta: float) -> void:
 	for i in range(_splashes.size() - 1, -1, -1):
 		_splashes[i].z += delta
-		if _splashes[i].z >= SPLASH_LIFE:
+		if _splashes[i].z >= float(LAND_LIFE[_splash_kinds[i]]):
 			_splashes.remove_at(i)
-			_splash_wet.remove_at(i)
-	var rate := 0.0
-	for k in _shown.keys():
-		rate += float(LOOKS[k]["splashes"]) * float(_shown[k])
-	if rate > 0.0 and not _board.is_simplify_mode():
+			_splash_kinds.remove_at(i)
+	if not _board.is_simplify_mode():
 		var cells := _board.get_cells()
 		var to_screen := _board.get_global_transform_with_canvas()
 		var screen := get_viewport_rect()
-		_splash_due = minf(_splash_due + rate * float(cells.size()) * delta, 40.0)
-		while _splash_due >= 1.0:
-			_splash_due -= 1.0
-			var cell := cells[_rng.randi_range(0, cells.size() - 1)]
-			var u := _rng.randf_range(-0.45, 0.45)
-			var v := _rng.randf_range(-0.45, 0.45)
-			var at := _board.cell_to_local(cell) + Vector2((u - v) * MergeBoard.TILE_HALF.x, (u + v) * MergeBoard.TILE_HALF.y)
-			if _splashes.size() < MAX_SPLASHES and screen.has_point(to_screen * at):
-				at = at.floor()
-				_splashes.append(Vector3(at.x, at.y, 0.0))
-				_splash_wet.append(_board.is_water(cell))
+		for k in _shown.keys():
+			var rate := float(LOOKS[k]["splashes"]) * float(_shown[k])
+			if rate <= 0.0:
+				continue
+			var due := minf(float(_splash_due.get(k, 0.0)) + rate * float(cells.size()) * delta, 40.0)
+			while due >= 1.0:
+				due -= 1.0
+				var cell := cells[_rng.randi_range(0, cells.size() - 1)]
+				var u := _rng.randf_range(-0.45, 0.45)
+				var v := _rng.randf_range(-0.45, 0.45)
+				var at := _board.cell_to_local(cell) + Vector2((u - v) * MergeBoard.TILE_HALF.x, (u + v) * MergeBoard.TILE_HALF.y)
+				var kind := _landing(k, _board.is_water(cell))
+				if kind >= 0 and _splashes.size() < MAX_SPLASHES and screen.has_point(to_screen * at):
+					at = at.floor()
+					_splashes.append(Vector3(at.x, at.y, 0.0))
+					_splash_kinds.append(kind)
+			_splash_due[k] = due
 	_splash_layer.queue_redraw()
 
 
-## On land a drop bounces up in two bits; on water it leaves a ring.
+## What it leaves when it comes down, or -1 for nothing (snow is gone at once on water).
+static func _landing(kind: int, on_water: bool) -> int:
+	match kind:
+		Kind.SNOW: return -1 if on_water else Land.SNOW
+		Kind.LEAVES: return Land.LEAF
+	return Land.RING if on_water else Land.DROP
+
+
+## On land a drop bounces up in two bits; on water it leaves a ring. Snow and leaves lie there for a while.
 func _draw_splashes() -> void:
 	for i in range(_splashes.size()):
 		var s := _splashes[i]
-		var step := int(s.z / SPLASH_LIFE * 3.0)
+		var kind := _splash_kinds[i]
+		var age := s.z / float(LAND_LIFE[kind])
+		if kind == Land.SNOW:
+			var white := Color(1.0, 1.0, 1.0, 0.9 * minf((1.0 - age) * 2.0, 1.0))
+			_splash_layer.draw_rect(Rect2(s.x, s.y, 2.0 + float(posmod(int(s.x), 2)), 1.0), white)
+			continue
+		if kind == Land.LEAF:
+			var leaf: Color = LEAF_TONES[posmod(int(s.x + s.y), LEAF_TONES.size())]
+			leaf.a = minf((1.0 - age) * 3.0, 1.0)
+			_splash_layer.draw_rect(Rect2(s.x, s.y, 3.0, 1.0), leaf)
+			_splash_layer.draw_rect(Rect2(s.x + 1.0, s.y - 1.0, 2.0, 1.0), leaf.lightened(0.15))
+			continue
+		var step := int(age * 3.0)
 		var color := Color(SPLASH, SPLASH.a * (1.0 - 0.28 * float(step)))
-		if _splash_wet[i]:
+		if kind == Land.RING:
 			var r := 1.0 + float(step)
 			_splash_layer.draw_rect(Rect2(s.x - r, s.y - r * 0.5 - 0.5, r * 2.0, 1.0), color)
 			_splash_layer.draw_rect(Rect2(s.x - r, s.y + r * 0.5 + 0.5, r * 2.0, 1.0), color)

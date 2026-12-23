@@ -109,6 +109,8 @@ const POTIONS := {
 	"rain": {"pal": ["#6FA8CF", "#A8D2EC", "#4C82AB", "#1F4059"], "shape": "round", "badge": ["..WWW..", ".WWWWW.", "WWWWWWW", ".......", ".D..D..", "D..D..D", "..D..D."], "colors": {"W": "#FFFFFF", "D": "#DDF4FF"}},
 	"storm": {"pal": ["#4C5A80", "#7C8CB4", "#333E5E", "#141A2E"], "shape": "round", "badge": ["..WWW..", ".WWWWW.", "WWWWWWW", "...YY..", "..YYY..", "...Y...", "..Y...."], "colors": {"W": "#C9D3EA", "Y": "#FFE14A"}},
 	"sand": {"pal": ["#D9994F", "#F3C684", "#B07432", "#553011"], "shape": "round", "badge": ["SSSSSS.", "......S", ".SSSS.S", "S....S.", ".SSSSS.", "......S", "..SSSS."], "colors": {"S": "#FFF3D2"}},
+	"snow": {"pal": ["#8E9FE0", "#C3CEF8", "#6C7CC2", "#2C3668"], "shape": "round", "badge": ["..WWW..", ".WWWWW.", "WWWWWWW", ".......", "W..W..W", ".......", ".W...W."], "colors": {"W": "#FFFFFF"}},
+	"leaves": {"pal": ["#9C3B4A", "#CB6A70", "#762838", "#36101A"], "shape": "round", "badge": ["..WWW..", ".WWWWW.", "WWWWWWW", ".......", "OO...Y.", ".O..YY.", "...O..."], "colors": {"W": "#FFF1DC", "O": "#FF9A3C", "Y": "#FFD84A"}},
 }
 
 var _only: PackedStringArray = []
