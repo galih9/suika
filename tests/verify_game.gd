@@ -83,6 +83,7 @@ func _run_all() -> void:
 	await _test_sky_potions()
 	await _test_weather_potions()
 	await _test_rubies()
+	await _test_sand_cats()
 	await _test_land_spells()
 	_test_night_lights()
 	_test_land_decorations()
@@ -4655,6 +4656,111 @@ func _test_night_lights() -> void:
 	for id in range(MergeBoard.ITEM_TEXTURES.size()):
 		if MergeBoard.is_shop(id):
 			_assert(MergeNight.LIGHTS.has(id), "Shop %d must be lit at night" % id)
+
+
+## The easter egg on an empty land of sand: a cat comes to dig up a ruby or to scoot about. One at a time,
+## never on a land with something on it.
+func _test_sand_cats() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_lands := SaveManager.get_land_looks()
+	var prev_wait := MergeSand.wait
+	var sands: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1)]
+	for plot in sands:
+		SaveManager.add_merge_plot(plot)
+	for plot in SaveManager.get_merge_plots():
+		SaveManager.set_land_look(plot, MergeBoard.Land.DESERT if sands.has(plot) else MergeBoard.Land.SPRING)
+	var bush := {Vector2i(1, 1): MergeBoard.BUSH}
+	SaveManager.set_merge_items(bush, true)
+	MergeSand.wait = 1000000.0
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	var sand := cats.get_sand()
+	cats.set_process(false)
+
+	_assert(sand.empty_lands().size() == 2 and not sand.is_empty_sand(Vector2i.ZERO), "Only the sand lands with nothing on them are for cats")
+	var blocked := bush.duplicate()
+	blocked[Vector2i(7, 4)] = MergeBoard.GRILL  # Partly on the land next to it.
+	blocked[Vector2i(3, 12)] = MergeBoard.RUBY
+	SaveManager.set_merge_items(blocked, true)
+	await get_tree().process_frame
+	_assert(MergeBoard.item_size(MergeBoard.GRILL) < 2 or sand.empty_lands().is_empty(), "Something partly on a land, or a ruby, must keep cats away")
+	_assert(not sand.is_empty_sand(Vector2i(0, 1)), "A ruby lying there must keep cats away")
+	SaveManager.set_merge_items(bush, true)
+	await get_tree().process_frame
+
+	# Through the timer; a second cat waits until the first is gone.
+	MergeSand.wait = 0.05
+	cats.step(0.1)
+	_assert(cats.count() == 1 and not sand.try_visit(), "One cat at a time may visit the sand")
+	_assert(MergeSand.wait >= Economy.SAND_VISIT_EVERY[0], "The next visit must take a while")
+	for c in cats._customers.duplicate():
+		(c["sprite"] as Node).free()
+	cats._customers.clear()
+
+	# Digging, with and without a bush to come from, in both directions.
+	for round_no in range(12):
+		var digs := round_no % 2 == 0
+		var items: Dictionary = bush if round_no < 6 else {}
+		SaveManager.set_merge_items(items, true)
+		await get_tree().process_frame
+		var plot := sands[round_no / 2 % 2]
+		var c := sand.send_cat(plot, digs)
+		var strayed := false
+		for i in range(1500):
+			MergeSand.wait = 1000000.0
+			cats._spawn_timer = 1000000.0
+			cats._update(c, 0.1) if cats._customers.has(c) else null
+			if String(c["state"]) == "sand" and MergeBoard.plot_of(board.local_to_cell((c["sprite"] as Sprite2D).position)) != plot:
+				strayed = true
+			if cats._customers.is_empty():
+				break
+		_assert(cats._customers.is_empty(), "A cat must go home after its visit")
+		_assert(not strayed, "A cat must stay on its land of sand")
+		var rubies := SaveManager.get_merge_items().keys().filter(func(at: Vector2i) -> bool: return SaveManager.get_merge_items()[at] == MergeBoard.RUBY)
+		_assert(rubies.size() == (1 if digs else 0), "Digging must leave one saved ruby, scooting none")
+		if digs and rubies.size() == 1:
+			_assert(MergeBoard.plot_of(rubies[0]) == plot, "The ruby must lie on the land where it was dug up")
+
+	# Something put on the land sends the cat away before it finds anything.
+	SaveManager.set_merge_items(bush, true)
+	await get_tree().process_frame
+	var guest := sand.send_cat(Vector2i(1, 0), true)
+	for i in range(600):
+		cats._update(guest, 0.1)
+		if String(guest["state"]) == "sand" and float(guest["t"]) > 3.0:
+			break
+	_assert(String(guest["state"]) == "sand", "The cat must get to the sand")
+	var built := bush.duplicate()
+	built[Vector2i(12, 3)] = MergeBoard.PINE
+	SaveManager.set_merge_items(built, true)
+	await get_tree().process_frame
+	cats._update(guest, 0.1)
+	_assert(String(guest["state"]) == "leave" and board.rubies_on_island() == 0, "A cat must leave a land that isn't empty any more")
+
+	# With enough rubies about nobody digs.
+	var many := {}
+	for i in range(Economy.RUBY_DROP_LIMIT):
+		many[Vector2i(i, 0)] = MergeBoard.RUBY
+	SaveManager.set_merge_items(many, true)
+	await get_tree().process_frame
+	for i in range(100):
+		for c in cats._customers.duplicate():
+			(c["sprite"] as Node).free()
+		cats._customers.clear()
+		_assert(sand.try_visit() and not cats._customers[0]["digs"], "No cat may dig while enough rubies lie around")
+
+	scene.queue_free()
+	await get_tree().process_frame
+	MergeSand.wait = prev_wait
+	SaveManager.set_merge_plots(prev_plots)
+	for plot in prev_plots:
+		SaveManager.set_land_look(plot, int(prev_lands.get(plot, MergeBoard.Land.SPRING)))
+	SaveManager.set_merge_items(prev_items, true, prev_looks)
 
 
 ## The Day and Night Potions: one use each changes the sky for good (saved), and at night cats, shops

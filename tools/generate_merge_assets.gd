@@ -93,6 +93,8 @@ func _init() -> void:
 	_save_if_missing(_make_cat_meals(), "cat_meals.png")
 	_save_if_missing(_make_cat_play(), "cat_play.png")
 	_save_if_missing(_make_cat_props(), "cat_props.png")
+	_save_if_missing(_make_cat_sand(), "cat_sand.png")
+	_save_if_missing(_make_sand_marks(), "sand_marks.png")
 	_save_if_missing(_make_cat_orchard(), "cat_orchard.png")
 	_save_if_missing(_make_orchard_props(), "orchard_props.png")
 	# Cat furniture and seasonal decorations: drawn only when missing, so hand touch-ups stay.
@@ -2116,6 +2118,135 @@ func _cat_head(img: Image, p: Dictionary, hx: int, hy: int, eyes: String, flick 
 			_put(img, hx + 5, hy + 3, lid)
 	_rect(img, hx + 1, hy + 6, hx + 4, hy + 6, p["collar"])
 	_put(img, hx + 3, hy + 7, Color("#FFD84A"))
+
+
+# --- Cats on sand -------------------------------------------------------------------------------
+# cat_sand.png: cat poses for an empty land of sand, laid out like cat_actions.png. Columns: 0-3
+# digging, 4 nose down in the hole, 5-8 scooting along on its bottom, the rest empty.
+# sand_marks.png: what they leave in the sand, flat on the ground, as 4 frames of 24x14 with the
+# middle at (12, 7): a hole in 3 sizes, and a piece of the track of a scooting cat going right.
+
+const SAND_HEAP := Color("#FBE9BD")
+const SAND_RIM := Color("#D9B56B")
+const SAND_HOLE := Color("#A87C48")
+const SAND_DEEP := Color("#7E5731")
+
+
+func _make_cat_sand() -> Image:
+	var sheet := Image.create(CAT_W * CAT_COLUMNS, CAT_H * CATS.size(), false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for row in range(CATS.size()):
+		for col in range(9):
+			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0, 0, 0, 0))
+			var p := _cat_palette(CATS[row])
+			if col < 5:
+				_cat_dig(img, p, col)
+			else:
+				_cat_scoot(img, p, col - 5)
+			sheet.blit_rect(_cat_finish(img), Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
+	return sheet
+
+
+## Rump up, chest down, the front paws scooping by turns. step 4: head right down in the hole.
+func _cat_dig(img: Image, p: Dictionary, step: int) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var pad: Color = Color(p["belly"]).lightened(0.25)
+	var bob: int = [0, 1, 0, 1, 1][step]
+	_cat_tail_up(img, p, 7, 8, [0, 1, 0, -1, 1][step])
+	_rect(img, 6, 11, 7, 16, dark)
+	_rect(img, 9, 11, 10, 16, fur)
+	_rect(img, 9, 16, 10, 16, p["belly"])
+	for x in range(6, 16):
+		var y := 7 + (x - 6) * 4 / 9
+		_rect(img, x, y, x, mini(y + 5, 14), fur)
+	_cat_marks(img, p, 8, 9)
+	# The far paw, then the near one: out in front, or pulled back under the chest.
+	var near_out := step < 2
+	if step == 4:
+		_rect(img, 14, 14, 15, 16, dark)
+		_rect(img, 17, 15, 20, 16, fur)
+		_rect(img, 20, 15, 20, 16, pad)
+	else:
+		if near_out:
+			_rect(img, 12, 14, 13, 16, dark)
+		else:
+			_rect(img, 16, 15, 20, 15, dark)
+			_put(img, 21, 16, pad)
+	_cat_head(img, p, 14 if step < 4 else 15, 7 + bob if step < 4 else 9, "shut" if step == 4 else "open")
+	if step < 4:
+		if near_out:
+			_rect(img, 15, 15, 20, 16, fur)
+			_rect(img, 20, 15 + step, 21, 16, pad)
+		else:
+			_rect(img, 13, 14, 14, 16, fur)
+			_rect(img, 12, 16, 13, 16, pad)
+
+
+## Sitting on its bottom with the hind feet stuck out in front, pulling itself along with the front
+## paws: they reach out (0), pull (1, 2), and the body has caught up with them (3).
+func _cat_scoot(img: Image, p: Dictionary, step: int) -> void:
+	var fur: Color = p["fur"]
+	var dark: Color = p["dark"]
+	var belly: Color = p["belly"]
+	var pad: Color = Color(belly).lightened(0.25)
+	var lean: int = [1, 0, 0, 1][step]  # The body leans over its paws, then back.
+	var reach: int = [3, 2, 1, 0][step]
+	_cat_tail_up(img, p, 6, 13, [0, 1, 0, -1][step])
+	# The far hind foot, up in the air.
+	_rect(img, 14, 14, 18, 14, dark)
+	_rect(img, 19, 11, 19, 13, dark)
+	# Bottom flat on the ground, back sloping up to the neck.
+	var left := [11, 10, 9, 8, 7, 6, 6, 6]
+	for i in range(left.size()):
+		_rect(img, left[i] + (lean if i < 5 else 0), 9 + i, 15, 9 + i, fur)
+	_rect(img, 14, 10, 16, 13, belly)
+	# The near hind leg along the ground, its foot turned up.
+	_rect(img, 9, 14, 18, 16, fur)
+	_rect(img, 10, 13, 13, 13, dark)
+	var kick: int = [0, 1, 1, 0][step]
+	_rect(img, 18, 12 - kick, 20, 15, fur)
+	_rect(img, 20, 12 - kick, 20, 14, pad)
+	_put(img, 20, 13 - kick, p["pink"])
+	# The near front leg comes down over it, paw on the ground.
+	_rect(img, 14 + reach / 2, 12, 15 + reach / 2, 14, dark)
+	_rect(img, 14 + reach, 14, 15 + reach, 16, dark)
+	_rect(img, 14 + reach, 16, 15 + reach, 16, pad)
+	match String(p["style"]):
+		"tabby":
+			for pt in [Vector2i(10, 11), Vector2i(11, 11), Vector2i(8, 13), Vector2i(8, 15), Vector2i(12, 15)]:
+				_put(img, pt.x, pt.y, p["mark"])
+		"calico":
+			_rect(img, 7, 13, 9, 15, p["mark"])
+			_rect(img, 11, 10, 12, 11, Color("#3A3A48"))
+	_cat_head(img, p, 11 + lean, 3 + lean, "smile" if step < 2 else "open")
+
+
+func _make_sand_marks() -> Image:
+	var sheet := Image.create(24 * 4, 14, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0, 0, 0, 0))
+	for i in range(3):
+		var r: float = [4.0, 5.5, 7.0][i]
+		for y in range(14):
+			for x in range(24):
+				var at := Vector2(float(x) + 0.5 - 12.0, (float(y) + 0.5 - 7.0) * 2.0)
+				var d := at.length() / r
+				# A rim of thrown-up sand, higher at the back, where its top catches the light.
+				if d <= 1.45:
+					sheet.set_pixel(x + i * 24, y, SAND_HEAP if at.y < 0.0 or at.x < -r else SAND_RIM)
+				if d <= 1.0:
+					# The far wall of the hole is what you see; the near one hides the bottom's edge.
+					sheet.set_pixel(x + i * 24, y, SAND_HOLE if at.y > r * 0.1 or i == 0 else SAND_DEEP)
+	# Two shallow grooves side by side along u (1 px down for every 2 across), a tile's quarter long.
+	for x in range(8):
+		var y := 5 + x / 2
+		for groove in range(2):
+			var gx := 8 + x - groove * 4
+			var gy := y + groove * 2
+			sheet.set_pixel(72 + gx, gy, SAND_RIM)
+			sheet.set_pixel(72 + gx, gy + 1, SAND_HEAP)
+	return sheet
 
 
 # --- More decorations ---------------------------------------------------------------------------

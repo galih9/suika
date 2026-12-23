@@ -12,6 +12,7 @@ extends Node
 ## at a Fountain or from a Vending Machine, a go at the fish in a Pond, or a butterfly to chase at
 ## a Flowerbed (see REST_SPOTS and rest_pose), or a ride from the Boat Shop (see MergeBoats). Cat furniture gives it more to do: climbing the Cat
 ## Tree, dancing by the Speaker, toasting marshmallows at the Campfire... (see fun_pose).
+## Now and then one goes to play on an empty land of sand instead (see MergeSand).
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
@@ -247,12 +248,14 @@ var _tips := 0.0  # The same for coins that go in a Tip Jar.
 var _simplified := false
 var _boats: MergeBoats
 var _grand: MergeGrand
+var _sand: MergeSand
 
 
 func setup(board: MergeBoard) -> void:
 	_board = board
 	_boats = MergeBoats.new(board, self)
 	_grand = MergeGrand.new(board, self)
+	_sand = MergeSand.new(board, self)
 
 
 ## Hides or shows customer sprites (and bush rustles) while keeping income running.
@@ -274,6 +277,7 @@ func set_simplified(on: bool) -> void:
 			(c["front"] as Sprite2D).visible = not _simplified
 	_boats.set_simplified(on)
 	_grand.set_simplified(on)
+	_sand.set_simplified(on)
 
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
@@ -350,6 +354,7 @@ func step(delta: float) -> void:
 		_update(c, delta)
 	_boats.update_boats(delta)
 	_grand.update_sites(delta)
+	_sand.update(delta)
 
 
 func get_boats() -> MergeBoats:
@@ -360,6 +365,10 @@ func get_grand() -> MergeGrand:
 	return _grand
 
 
+func get_sand() -> MergeSand:
+	return _sand
+
+
 ## Cats at this Boat Shop or on their way to it (at most one per seat of its boat).
 func boat_guests(shop: Sprite2D) -> int:
 	return _customers.filter(func(c: Dictionary) -> bool: return c.get("rest_item") == shop and ["to_rest", "boat"].has(c["state"])).size()
@@ -367,7 +376,7 @@ func boat_guests(shop: Sprite2D) -> int:
 
 ## Sends one customer from a bush to a free seat. Returns false if there's no bush or no seat.
 func try_spawn() -> bool:
-	if _customers.filter(func(c: Dictionary) -> bool: return not c.get("grand", false)).size() >= MAX_CUSTOMERS:
+	if _customers.filter(func(c: Dictionary) -> bool: return not c.get("grand", false) and not c.has("sand")).size() >= MAX_CUSTOMERS:
 		return false
 	var bushes := _bushes()
 	if bushes.is_empty():
@@ -400,6 +409,16 @@ func try_spawn() -> bool:
 ## Makes a cat jump out of the bush nearest to `item` and head for this seat (or post) there. Without
 ## a bush it turns up at the entrance; only grand buildings ask for that.
 func send_cat(item: Sprite2D, seat: int) -> Dictionary:
+	var c := new_cat({"item": item, "seat": seat, "grand": MergeBoard.is_grand(int(item.get_meta("level")))}, item.position)
+	if String(c["state"]) == "walk_in":
+		c["home"] = item.position + _grand.entrance(c)
+		(c["sprite"] as Sprite2D).position = c["home"]
+	return c
+
+
+## A cat that jumps out of the bush nearest to `goal`, with `info` about where it's going. Without a bush it
+## stands at `goal`, ready to walk in from wherever the caller puts it.
+func new_cat(info: Dictionary, goal: Vector2) -> Dictionary:
 	var bushes := _bushes()
 	var sprite := Sprite2D.new()
 	sprite.texture = SHEET
@@ -411,15 +430,15 @@ func send_cat(item: Sprite2D, seat: int) -> Dictionary:
 	sprite.frame = variant * COLUMNS + STAND
 	sprite.visible = not _simplified
 	_board.get_items_layer().add_child(sprite)
-	var c := {"sprite": sprite, "item": item, "seat": seat, "variant": variant, "t": 0.0, "grand": MergeBoard.is_grand(int(item.get_meta("level")))}
+	var c := {"sprite": sprite, "variant": variant, "t": 0.0}
+	c.merge(info)
 	_customers.append(c)
 	if bushes.is_empty():
 		c["state"] = "walk_in"
-		c["home"] = item.position
-		c["home"] = item.position + _grand.entrance(c)
-		sprite.position = c["home"]
+		c["home"] = goal
+		sprite.position = goal
 		return c
-	var bush := _nearest(bushes, item.position)
+	var bush := _nearest(bushes, goal)
 	# Starts just behind the bush (hidden by its leaves), then jumps out over the front.
 	var from := bush.position - Vector2(0.0, 1.0)
 	var to := bush.position + Vector2(randf_range(-8.0, 8.0), HOP_LAND)
@@ -649,6 +668,8 @@ func _update(c: Dictionary, delta: float) -> void:
 			var t := minf(float(c["t"]) / HOP_TIME, 1.0)
 			_hop(s, c, t)
 			s.scale = Vector2.ONE * lerpf(1.0, 0.5, maxf(0.0, (t - 0.6) / 0.4))
+			if c.has("sand") and c.get("bush") == null:
+				s.modulate.a = 1.0 - t
 			if t >= 1.0:
 				_customers.erase(c)
 				var bush: Variant = c.get("bush")
@@ -656,6 +677,12 @@ func _update(c: Dictionary, delta: float) -> void:
 					_rustle(bush)
 				s.queue_free()
 		"walk_in":
+			if c.has("sand"):
+				if not _sand.still_ok(c):
+					_leave(c, s.position)
+				elif _follow(c, s, c["target"], delta):
+					_sand.arrive(c, s)
+				return
 			if not _item_ok(c) or c.get("worker_gone", false):
 				_leave(c, s.position)
 				return
@@ -717,6 +744,8 @@ func _update(c: Dictionary, delta: float) -> void:
 			_boats.update_cat(c, s, delta)
 		"grand":
 			_grand.update_cat(c, s, delta)
+		"sand":
+			_sand.update_cat(c, s)
 		"rest":
 			var t := float(c["t"])
 			if not _rest_ok(c) or t >= float(c.get("rest_time", REST_TIME)):

@@ -1958,6 +1958,16 @@ func get_items_layer() -> Node2D:
 	return _items_layer
 
 
+## Under the items, where the paths are.
+func get_ground_layer() -> Node2D:
+	return _ground_layer
+
+
+## Whether nothing stands on any tile of a plot, not even partly.
+func is_plot_empty(plot: Vector2i) -> bool:
+	return not plot_cells(plot).any(func(c: Vector2i) -> bool: return _occ.has(c))
+
+
 func get_customers() -> MergeCustomers:
 	return _customers
 
@@ -3165,10 +3175,16 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 ## Throws a ruby from the building at `anchor` onto the nearest free tile, in front of it if there is
 ## one. Without a free tile it goes straight into the wallet. Returns its tile, or NO_CELL.
 func drop_ruby(anchor: Vector2i) -> Vector2i:
-	var from := footprint_center(anchor, int(_items[anchor].get_meta("level")))
+	return throw_ruby(footprint_center(anchor, int(_items[anchor].get_meta("level"))), 12.0)
+
+
+## The same from any point (board-local), `height` pixels above the ground, and not onto the tiles in `skip`.
+func throw_ruby(from: Vector2, height: float, skip: Array = []) -> Vector2i:
 	var best := NO_CELL
 	var least := INF
 	for c in get_empty_cells():
+		if skip.has(c):
+			continue
 		var way := cell_to_local(c) - from
 		# In tiles; those behind the building count as further away, because it hides them.
 		var far := Vector2(way.x / TILE_HALF.x, way.y / TILE_HALF.y).length() + (4.0 if way.y < 0.0 else 0.0)
@@ -3183,7 +3199,7 @@ func drop_ruby(anchor: Vector2i) -> Vector2i:
 	_save_board()
 	# It flies there in a bow. Only its picture moves: the item is on its tile already.
 	var rest := ruby.offset
-	var way := from - Vector2(0.0, 12.0) - ruby.position
+	var way := from - Vector2(0.0, height) - ruby.position
 	var fly := func(t: float) -> void:
 		ruby.offset = (rest + way * (1.0 - t) - Vector2(0.0, 26.0 * sin(PI * t))).round() if t < 1.0 else -item_anchor(ruby.texture)
 	fly.call(0.0)

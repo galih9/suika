@@ -110,6 +110,10 @@ const RUBY_PAY: Array[int] = [1, 3, 7]
 ## MergeCustomers.at_full_tilt), and how many may lie on the island before no more do.
 const RUBY_DROP_CHANCE := 0.03
 const RUBY_DROP_LIMIT := 5
+## A cat visits an empty sand land (see MergeSand) every so many seconds, at least and at most, however many
+## such lands there are, and this is the chance that it digs up a ruby instead of just scooting about.
+const SAND_VISIT_EVERY: Array[float] = [120.0, 240.0]
+const SAND_RUBY_CHANCE := 0.2
 ## What the Ruby Shop sells, and for how many rubies.
 const RUBY_PRICES := {98: 5, 99: 5, 100: 10}  # Fire Hazard, Teleportation and Purgatory Potions
 ## Rubies the Purgatory Potion leaves for each building it destroys, whatever its level: with one for every
