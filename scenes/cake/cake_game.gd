@@ -67,6 +67,7 @@ var _fx: Control
 
 var _home_button: Button
 var _help_button: Button
+var _music_button: MusicButton
 var _score_label: Label
 var _streak_label: Label
 var _height_pill: PanelContainer
@@ -508,6 +509,8 @@ func _build_hud() -> void:
 	_help_button.focus_mode = Control.FOCUS_NONE
 	_help_button.pressed.connect(_on_help_pressed)
 	add_child(_help_button)
+	_music_button = MusicButton.make_icon()
+	add_child(_music_button)
 	_score_label = _hud_label("0", 64, Color.WHITE, 16)
 	_streak_label = _hud_label("", 28, UITheme.GOLD, 10)
 	_height_pill = PanelContainer.new()
@@ -550,11 +553,14 @@ func _layout() -> void:
 	var bottom := UITheme.get_safe_bottom(vp)
 	_home_button.position = Vector2(24.0, top)
 	_help_button.position = Vector2(116.0, top)
+	_music_button.position = Vector2(208.0, top)
+	# In the middle of the screen, unless that would put a long score under the buttons.
+	var score_x := maxf(screen.x * 0.5, 422.0)
 	_height_pill.reset_size()
 	_height_pill.position = Vector2(screen.x - _height_pill.get_combined_minimum_size().x - 24.0, top + 4.0)
-	_score_label.position = Vector2(screen.x * 0.5 - 130.0, top - 6.0)
+	_score_label.position = Vector2(score_x - 130.0, top - 6.0)
 	_score_label.size = Vector2(260.0, 80.0)
-	_streak_label.position = Vector2(screen.x * 0.5 - 200.0, top + 76.0)
+	_streak_label.position = Vector2(score_x - 200.0, top + 76.0)
 	_streak_label.size = Vector2(400.0, 40.0)
 	_challenge_label.position = Vector2(40.0, top + 116.0)
 	_challenge_label.size = Vector2(screen.x - 80.0, 36.0)

@@ -490,6 +490,8 @@ const STRINGS := {
 	"game.restart": "Od nowa",
 	"game.sound_on": "Dźwięk wł.",
 	"game.sound_off": "Dźwięk wył.",
+	"game.music_on": "Muzyka wł.",
+	"game.music_off": "Muzyka wył.",
 	"game.home": "Wyspa",
 	"game.view_board": "Zobacz planszę",
 	"game.show_results": "Pokaż wyniki",

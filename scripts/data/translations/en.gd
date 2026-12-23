@@ -490,6 +490,8 @@ const STRINGS := {
 	"game.restart": "Restart",
 	"game.sound_on": "Sound on",
 	"game.sound_off": "Sound off",
+	"game.music_on": "Music on",
+	"game.music_off": "Music off",
 	"game.home": "Home",
 	"game.view_board": "See the board",
 	"game.show_results": "Show results",

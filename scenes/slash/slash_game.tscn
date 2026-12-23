@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/slash/slash_arena.gd" id="2_arena"]
 [ext_resource type="Script" path="res://scripts/ui/casual_background.gd" id="3_bg"]
 [ext_resource type="Script" path="res://scripts/ui/toast_stack.gd" id="4_toast"]
+[ext_resource type="Script" path="res://scripts/ui/music_button.gd" id="music_btn"]
 
 [node name="SlashGameScene" type="Control"]
 layout_mode = 3
@@ -202,11 +203,24 @@ custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
 focus_mode = 0
 
-[node name="PauseSoundButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+[node name="PauseSmallRow" type="HBoxContainer" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PauseSoundButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox/PauseSmallRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
+
+[node name="PauseMusicButton" type="Button" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox/PauseSmallRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+script = ExtResource("music_btn")
 
 [node name="PauseCustomRow" type="HBoxContainer" parent="PauseOverlay/PauseCenter/PauseCard/PauseVBox"]
 layout_mode = 2

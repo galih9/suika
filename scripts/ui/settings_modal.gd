@@ -2,7 +2,7 @@ class_name SettingsModal
 extends Control
 
 ## Settings popup for the Merge island (the game's home screen). Holds what used to live on
-## the Main Menu: sound, language, skins, leaderboards, power-up info and best scores, plus a
+## the Main Menu: sound, music, language, skins, leaderboards, power-up info and best scores, plus a
 ## "Reset progress" action guarded by a confirmation page. The other popups (language, skins,
 ## ...) are owned by the scene; this one just asks for them through signals.
 
@@ -25,6 +25,7 @@ var _title_label: Label
 var _scores_title: Label
 var _best_row: HFlowContainer
 var _sound_button: Button
+var _music_button: MusicButton
 var _language_button: Button
 var _skins_button: Button
 var _leaderboard_button: Button
@@ -114,6 +115,11 @@ func _build_main_page(parent: Control) -> void:
 	UITheme.style_secondary_button(_sound_button, 26, 24)
 	_sound_button.pressed.connect(_on_sound_pressed)
 
+	_music_button = MusicButton.new()
+	_music_button.custom_minimum_size = Vector2(278, 80)
+	_music_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(_music_button)
+
 	_language_button = _make_grid_button(grid)
 	UITheme.style_secondary_button(_language_button, 26, 24)
 	_language_button.pressed.connect(func() -> void: language_pressed.emit())
@@ -126,12 +132,9 @@ func _build_main_page(parent: Control) -> void:
 	UITheme.style_chunky_button(_leaderboard_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 24, 26)
 	_leaderboard_button.pressed.connect(func() -> void: leaderboard_pressed.emit())
 
-	_power_ups_button = Button.new()
-	_power_ups_button.custom_minimum_size = Vector2(0, 80)
-	_power_ups_button.focus_mode = Control.FOCUS_NONE
+	_power_ups_button = _make_grid_button(grid)
 	UITheme.style_secondary_button(_power_ups_button, 26, 24)
 	_power_ups_button.pressed.connect(func() -> void: power_ups_pressed.emit())
-	_main_page.add_child(_power_ups_button)
 
 	if SHOW_TESTER_TOOLS:
 		_tester_cash_button = Button.new()

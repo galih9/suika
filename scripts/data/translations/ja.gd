@@ -490,6 +490,8 @@ const STRINGS := {
 	"game.restart": "やり直す",
 	"game.sound_on": "音 オン",
 	"game.sound_off": "音 オフ",
+	"game.music_on": "音楽 オン",
+	"game.music_off": "音楽 オフ",
 	"game.home": "ホーム",
 	"game.view_board": "盤面を見る",
 	"game.show_results": "結果を見る",

@@ -84,7 +84,7 @@ var _last_toast_ms: int = -100000
 var _island_player: AudioStreamPlayer
 var _game_player: AudioStreamPlayer
 var _music_tweens := {}  # AudioStreamPlayer -> Tween
-## The mode whose music belongs on screen now (also while the sound is off), or NO_MUSIC.
+## The mode whose music belongs on screen now (also while the music is off), or NO_MUSIC.
 var _music_mode: int = NO_MUSIC
 
 
@@ -103,7 +103,7 @@ func _ready() -> void:
 	_island_player = _make_player(MUSIC_SILENT_DB)
 	_island_player.stream = _load_audio(MUSIC_PATHS[GameMode.Mode.MERGE])
 	_game_player = _make_player(MUSIC_SILENT_DB)
-	SaveManager.sfx_enabled_changed.connect(func(_enabled: bool) -> void: _refresh_music())
+	SaveManager.music_enabled_changed.connect(func(_enabled: bool) -> void: _refresh_music())
 
 
 func _exit_tree() -> void:
@@ -458,9 +458,9 @@ func stop_music(mode: GameMode.Mode) -> void:
 		_refresh_music()
 
 
-## The Sound button switches the music too.
+## The Music button decides; the Sound button is for the effects only.
 func _refresh_music() -> void:
-	var on := SaveManager.is_sfx_enabled()
+	var on := SaveManager.is_music_enabled()
 	_fade_player(_island_player, on and _music_mode == GameMode.Mode.MERGE)
 	_fade_player(_game_player, on and _music_mode != GameMode.Mode.MERGE and _music_mode != NO_MUSIC)
 

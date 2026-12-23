@@ -490,6 +490,8 @@ const STRINGS := {
 	"game.restart": "Заново",
 	"game.sound_on": "Звук вкл",
 	"game.sound_off": "Звук выкл",
+	"game.music_on": "Музыка вкл",
+	"game.music_off": "Музыка выкл",
 	"game.home": "Остров",
 	"game.view_board": "Посмотреть поле",
 	"game.show_results": "Показать итоги",

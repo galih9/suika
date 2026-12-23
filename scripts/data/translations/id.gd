@@ -490,6 +490,8 @@ const STRINGS := {
 	"game.restart": "Ulangi",
 	"game.sound_on": "Suara nyala",
 	"game.sound_off": "Suara mati",
+	"game.music_on": "Musik nyala",
+	"game.music_off": "Musik mati",
 	"game.home": "Pulau",
 	"game.view_board": "Lihat papan",
 	"game.show_results": "Tampilkan hasil",

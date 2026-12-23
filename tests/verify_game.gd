@@ -1152,6 +1152,7 @@ func _test_reset_progress() -> void:
 	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
 	var lang_before := SaveManager.get_language()
 	var sfx_before := SaveManager.is_sfx_enabled()
+	SaveManager.set_music_enabled(false)
 	SaveManager.add_cash(500)
 	SaveManager.try_update_high_score(999999, GameMode.Mode.SLASH)
 	SaveManager.set_merge_items({Vector2i(2, 2): 3}, false)
@@ -1170,7 +1171,7 @@ func _test_reset_progress() -> void:
 	_assert(SaveManager.get_merge_plots() == [Vector2i.ZERO], "Reset must keep only the starting plot")
 	_assert(not SaveManager.is_discovered(4) and SaveManager.is_discovered(0), "Reset must clear the fruit collection")
 	_assert(not SaveManager.is_merge_tutorial_done(), "Reset must bring the tutorial back")
-	_assert(SaveManager.get_language() == lang_before and SaveManager.is_sfx_enabled() == sfx_before, "Reset must keep language and sound settings")
+	_assert(SaveManager.get_language() == lang_before and SaveManager.is_sfx_enabled() == sfx_before and not SaveManager.is_music_enabled(), "Reset must keep language, sound and music settings")
 	# The reset also hits the disk, not just memory.
 	SaveManager._load()
 	_assert(SaveManager.get_cash() == 0 and SaveManager.get_merge_items().is_empty(), "Reset must be saved to disk")
@@ -1688,12 +1689,12 @@ func _test_combo_splash_chance() -> void:
 		prev = c
 
 
-## Every mode has its own looping track, which follows the Sound button and stops with its scene.
+## Every mode has its own looping track, which follows the Music button and stops with its scene.
 ## The island theme resumes where it was.
 func _test_music() -> void:
-	var sfx_before := SaveManager.is_sfx_enabled()
+	var music_before := SaveManager.is_music_enabled()
 	var mode_before := SceneManager.selected_mode
-	SaveManager.set_sfx_enabled(true)
+	SaveManager.set_music_enabled(true)
 	var island: AudioStreamPlayer = AudioManager._island_player
 	var game: AudioStreamPlayer = AudioManager._game_player
 	var seen := {}
@@ -1712,12 +1713,17 @@ func _test_music() -> void:
 	await get_tree().create_timer(1.0).timeout
 	_assert(island.playing and not island.stream_paused, "The island must play its theme")
 	_assert(is_equal_approx(island.volume_db, AudioManager.MUSIC_VOLUME_DB), "The theme must fade in fully")
+	SaveManager.set_music_enabled(false)
+	await get_tree().create_timer(0.6).timeout
+	_assert(island.stream_paused, "Music off must silence the theme")
+	SaveManager.set_music_enabled(true)
+	await get_tree().create_timer(0.3).timeout
+	_assert(not island.stream_paused, "Music on must bring the theme back")
+	var sfx_before := SaveManager.is_sfx_enabled()
 	SaveManager.set_sfx_enabled(false)
 	await get_tree().create_timer(0.6).timeout
-	_assert(island.stream_paused, "Sound off must silence the theme")
-	SaveManager.set_sfx_enabled(true)
-	await get_tree().create_timer(0.3).timeout
-	_assert(not island.stream_paused, "Sound on must bring the theme back")
+	_assert(not island.stream_paused, "The Sound button must leave the music alone")
+	SaveManager.set_sfx_enabled(sfx_before)
 	home.queue_free()
 	await get_tree().create_timer(0.6).timeout
 	_assert(island.stream_paused, "Leaving the island must pause the theme")
@@ -1732,6 +1738,15 @@ func _test_music() -> void:
 		await get_tree().create_timer(0.2).timeout
 		_assert(game.playing and not game.stream_paused and game.stream.resource_path == AudioManager.MUSIC_PATHS[mode], "Mode %d must play its own track" % mode)
 		_assert(island.stream_paused, "The island theme must stay quiet in mode %d" % mode)
+		var buttons := scene.find_children("*", "MusicButton", true, false)
+		_assert(buttons.size() == 1, "Mode %d must have one Music button, got %d" % [mode, buttons.size()])
+		for btn: MusicButton in buttons:
+			btn.pressed.emit()
+			_assert(not SaveManager.is_music_enabled(), "Mode %d: the Music button must switch the music off" % mode)
+			await get_tree().create_timer(0.5).timeout
+			_assert(game.stream_paused, "Mode %d: music off must silence its track" % mode)
+			btn.pressed.emit()
+			_assert(SaveManager.is_music_enabled() and not game.stream_paused, "Mode %d: the Music button must bring its track back" % mode)
 		get_tree().paused = false
 		scene.queue_free()
 		await get_tree().create_timer(0.5).timeout
@@ -1743,7 +1758,7 @@ func _test_music() -> void:
 	AudioManager.stop_music(GameMode.Mode.MERGE)
 	await get_tree().create_timer(0.6).timeout
 	SceneManager.selected_mode = mode_before
-	SaveManager.set_sfx_enabled(sfx_before)
+	SaveManager.set_music_enabled(music_before)
 
 
 func _test_edge_splatter_layout_and_edges() -> void:

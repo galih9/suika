@@ -72,6 +72,7 @@ var _over_home_button: Button
 var _best_badge: Label
 
 var _help_button: Button
+var _music_button: MusicButton
 var _goal_label: Label
 ## Forest challenge ({"cell", "target", "mode"}), empty for a normal run.
 var _challenge := {}
@@ -239,6 +240,8 @@ func _build_ui() -> void:
 	_help_button = UITheme.make_icon_button("question")
 	_help_button.pressed.connect(_on_help_pressed)
 	add_child(_help_button)
+	_music_button = MusicButton.make_icon()
+	add_child(_music_button)
 	_level_label = UITheme.make_label("", 30, UITheme.TEXT_DARK, true)
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_level_label)
@@ -548,9 +551,12 @@ func _layout() -> void:
 	var bottom := UITheme.get_safe_bottom(vp) + 20.0
 	_home_button.position = Vector2(24.0, top)
 	_help_button.position = Vector2(116.0, top)
+	_music_button.position = Vector2(208.0, top)
+	# In the middle of the screen, unless that would put a long score under the buttons.
+	var score_x := maxf(size_vp.x * 0.5, 422.0)
 	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
 	_level_label.size = Vector2(200.0, 40.0)
-	_score_label.position = Vector2(size_vp.x * 0.5 - 160.0, top - 6.0)
+	_score_label.position = Vector2(score_x - 160.0, top - 6.0)
 	_score_label.size = Vector2(320.0, 80.0)
 	_timer_back.position = Vector2(40.0, top + 100.0)
 	_timer_back.size = Vector2(size_vp.x - 80.0, 28.0)

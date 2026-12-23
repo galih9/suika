@@ -6,8 +6,8 @@ extends Node
 
 signal fruit_discovered(level: int)
 signal skin_unlocked(skin_id: String)
-## The player switched the game's sound on or off.
-signal sfx_enabled_changed(enabled: bool)
+## The player switched the music on or off.
+signal music_enabled_changed(enabled: bool)
 signal cash_changed(cash: int)
 signal merge_items_changed
 signal merge_land_changed
@@ -37,6 +37,7 @@ const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
 const KEY_SFX_ENABLED := "sfx_enabled"
+const KEY_MUSIC_ENABLED := "music_enabled"
 const SECTION_SETTINGS := "settings"
 const KEY_LANGUAGE := "language"
 const KEY_SKIN := "skin"
@@ -83,6 +84,7 @@ var _basket_high_score: int = 0
 var _cake_high_score: int = 0
 var _cafe_high_score: int = 0
 var _sfx_enabled: bool = true
+var _music_enabled: bool = true
 var _discovered_mask: int = 1
 var _seen_powerups_mask: int = 0
 var _total_merges: int = 0
@@ -131,6 +133,8 @@ func _load() -> void:
 		_total_merges = int(_config.get_value(SECTION_STATS, KEY_TOTAL_MERGES, 0))
 		_games_played = int(_config.get_value(SECTION_STATS, KEY_GAMES_PLAYED, 0))
 		_sfx_enabled = bool(_config.get_value(SECTION_AUDIO, KEY_SFX_ENABLED, true))
+		# Players who had muted the game before the music switch existed keep a silent game.
+		_music_enabled = bool(_config.get_value(SECTION_AUDIO, KEY_MUSIC_ENABLED, _sfx_enabled))
 		_discovered_mask = int(_config.get_value(SECTION_COLLECTION, KEY_DISCOVERED, 1))
 		_seen_powerups_mask = int(_config.get_value(SECTION_COLLECTION, KEY_SEEN_POWERUPS, 0))
 		_language = String(_config.get_value(SECTION_SETTINGS, KEY_LANGUAGE, ""))
@@ -172,6 +176,7 @@ func _load() -> void:
 		_total_merges = 0
 		_games_played = 0
 		_sfx_enabled = true
+		_music_enabled = true
 		_discovered_mask = 1
 		_seen_powerups_mask = 0
 		_skin_id = SkinCatalog.DEFAULT_SKIN_ID
@@ -220,6 +225,7 @@ func _save() -> void:
 	_config.set_value(SECTION_STATS, KEY_TOTAL_MERGES, _total_merges)
 	_config.set_value(SECTION_STATS, KEY_GAMES_PLAYED, _games_played)
 	_config.set_value(SECTION_AUDIO, KEY_SFX_ENABLED, _sfx_enabled)
+	_config.set_value(SECTION_AUDIO, KEY_MUSIC_ENABLED, _music_enabled)
 	_config.set_value(SECTION_COLLECTION, KEY_DISCOVERED, _discovered_mask)
 	_config.set_value(SECTION_COLLECTION, KEY_SEEN_POWERUPS, _seen_powerups_mask)
 	_config.set_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray(_unlocked_skins))
@@ -264,11 +270,12 @@ func _try_load_legacy_save() -> Error:
 # --- Reset ----------------------------------------------------------------------------------
 
 ## Wipes all progress (scores, stats, cash, the island, skins, collection, tutorial and intro
-## flags) and starts the game over. Only the language and sound preferences are kept.
+## flags) and starts the game over. Only the language, sound and music preferences are kept.
 
 func reset_progress() -> void:
 	var keep_language := _language
 	var keep_sfx := _sfx_enabled
+	var keep_music := _music_enabled
 	_config = ConfigFile.new()
 	_high_score = 0
 	_frenzy_high_score = 0
@@ -305,6 +312,7 @@ func reset_progress() -> void:
 	_stash.clear()
 	_language = keep_language
 	_sfx_enabled = keep_sfx
+	_music_enabled = keep_music
 	_save()
 	cash_changed.emit(_cash)
 	merge_land_changed.emit()
@@ -551,7 +559,19 @@ func set_sfx_enabled(enabled: bool) -> void:
 		return
 	_sfx_enabled = enabled
 	_save()
-	sfx_enabled_changed.emit(enabled)
+
+
+func is_music_enabled() -> bool:
+	return _music_enabled
+
+
+## The music has its own switch: the sound effects can stay on without it, and the other way round.
+func set_music_enabled(enabled: bool) -> void:
+	if _music_enabled == enabled:
+		return
+	_music_enabled = enabled
+	_save()
+	music_enabled_changed.emit(enabled)
 
 
 # --- Fruit collection -----------------------------------------------------------------------

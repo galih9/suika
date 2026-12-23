@@ -490,6 +490,8 @@ const STRINGS := {
 	"game.restart": "Reštart",
 	"game.sound_on": "Zvuk zap.",
 	"game.sound_off": "Zvuk vyp.",
+	"game.music_on": "Hudba zap.",
+	"game.music_off": "Hudba vyp.",
 	"game.home": "Domov",
 	"game.view_board": "Pozrieť pole",
 	"game.show_results": "Ukázať výsledky",
