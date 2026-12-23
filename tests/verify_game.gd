@@ -80,6 +80,7 @@ func _run_all() -> void:
 	await _test_decorating_and_beauty()
 	await _test_land_potions()
 	await _test_sky_potions()
+	await _test_weather_potions()
 	_test_night_lights()
 	_test_land_decorations()
 	await _test_skewer_sizzle()
@@ -3479,7 +3480,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 90, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival and the 2 sky potions")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 93, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival and the 5 sky potions")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4591,6 +4592,72 @@ func _test_sky_potions() -> void:
 	for id in prev_stash:
 		SaveManager.add_to_stash(id)
 	SaveManager.set_night(prev_night)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	await get_tree().process_frame
+
+
+## The weather potions: one use brings their weather, on top of day or night, until another one or the
+## Clear sky button ends it (saved).
+func _test_weather_potions() -> void:
+	var kinds := {MergeBoard.RAIN_POTION: MergeWeather.Kind.RAIN, MergeBoard.STORM_POTION: MergeWeather.Kind.STORM, MergeBoard.SAND_POTION: MergeWeather.Kind.SAND}
+	var rain := MergeBoard.RAIN_POTION
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_stash := SaveManager.get_stash()
+	var prev_night := SaveManager.is_night()
+	var prev_weather := SaveManager.get_weather()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	SaveManager.set_night(false)
+	SaveManager.set_weather(MergeWeather.Kind.CLEAR)
+	SaveManager.set_merge_items({Vector2i(1, 1): MergeBoard.LANTERN, Vector2i(6, 6): MergeBoard.PINE}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	var weather: MergeWeather = scene._weather
+	_assert(board.modulate == Color.WHITE and not scene._clear_button.visible and scene._sky.cover == 0.0, "A new island must have clear weather")
+	for id in kinds.keys():
+		var kind: int = kinds[id]
+		_assert(MergeBoard.is_sky_potion(id) and MergeBoard.potion_weather(id) == kind and Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0, "Weather potion %d must be sold in the Store" % id)
+		_assert(ResourceLoader.exists(AudioManager.WEATHER_SOUNDS[kind][0]) and MergeWeather.LOOKS.has(kind), "Weather %d must have a sound and a look" % kind)
+		for key in [MergeBoard.item_name_key(id), "store.desc_%d" % id]:
+			_assert(Loc.t(key) != key, "%s must be translated" % key)
+		_assert(not MergeBoard.add_box_to_save(id), "A weather potion must never stand on the island")
+		SaveManager.add_to_stash(id, 2)
+		_assert(scene.place_from_stash(id) and SaveManager.get_weather() == kind and SaveManager.get_stash().count(id) == 1, "Tapping weather potion %d must use one up" % id)
+		_assert(not scene.place_from_stash(id) and SaveManager.get_stash().count(id) == 1, "Weather potion %d must be kept if the weather is like that already" % id)
+		await get_tree().create_timer(MergeWeather.FADE + 0.3).timeout
+		for other in kinds.values():
+			_assert(weather.amount_of(other) == (1.0 if other == kind else 0.0), "Only one weather may be left once it has changed")
+		_assert(board.modulate != Color.WHITE and scene._sky.cover > 0.5 and scene._clear_button.visible, "Weather %d must change the light and the sky" % kind)
+	_assert(ResourceLoader.exists(AudioManager.THUNDER_PATH), "Thunder must have a sound")
+	SaveManager.set_night(true)
+	await get_tree().create_timer(scene.SKY_FADE + 0.3).timeout
+	_assert(board.night == 1.0 and SaveManager.get_weather() == MergeWeather.Kind.SAND and board.moon_tint().is_equal_approx(MergeNight.MOONLIGHT), "Weather must stay when night falls")
+	var ground: Color = board._night._ground.modulate * board.modulate
+	_assert(is_equal_approx(ground.r, 1.0) and is_equal_approx(ground.b, 1.0), "The light map must not be tinted twice")
+	board.set_simplify_mode(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(board.modulate == Color.WHITE and not weather._layers[MergeWeather.Kind.SAND][0].visible, "Simplify Mode must show no weather on the island")
+	board.set_simplify_mode(false)
+	SaveManager._load()
+	_assert(SaveManager.get_weather() == MergeWeather.Kind.SAND, "The weather must be saved")
+	board.begin_stash_drag(rain, Vector2(360, 500))
+	_assert(scene.drop_stash_item(rain, Vector2(360, 500)) and SaveManager.get_weather() == MergeWeather.Kind.RAIN and not SaveManager.get_stash().has(rain), "A weather potion dragged onto the island must work too")
+	scene._clear_button.pressed.emit()
+	_assert(SaveManager.get_weather() == MergeWeather.Kind.CLEAR and not scene._clear_button.visible, "Clear sky must end the weather")
+	SaveManager.set_night(false)
+	await get_tree().create_timer(scene.SKY_FADE + 0.4).timeout
+	_assert(board.modulate.is_equal_approx(Color.WHITE) and scene._sky.cover == 0.0 and not weather._layers[MergeWeather.Kind.RAIN][0].visible, "Nothing of the weather may be left once it's clear")
+	scene.queue_free()
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	SaveManager.set_night(prev_night)
+	SaveManager.set_weather(prev_weather)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 	await get_tree().process_frame
 

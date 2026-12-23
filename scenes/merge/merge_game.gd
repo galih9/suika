@@ -55,6 +55,8 @@ var _leaderboard_modal: LeaderboardModal
 var _power_up_modal: PowerUpModal
 var _tutorial: MergeTutorial
 var _sky_tween: Tween
+var _weather: MergeWeather
+var _clear_button: Button  # Ends the weather; only there while there is some.
 const SKY_FADE := 1.4  # Seconds for night to fall, or day to break.
 var _play_item := MergeBoard.JUICE_STAND  # What opened the play popup (Juice Stand or Dojo).
 
@@ -101,6 +103,13 @@ func _ready() -> void:
 	SaveManager.stash_changed.connect(_refresh_stash)
 	SaveManager.sky_changed.connect(_fade_sky)
 	_set_night(1.0 if SaveManager.is_night() else 0.0)
+	_weather = MergeWeather.new()
+	_weather.setup(_board, _sky)
+	add_child(_weather)
+	move_child(_weather, _board.get_parent().get_index() + 1)  # Over the island, under the HUD.
+	SaveManager.weather_changed.connect(_on_weather_changed)
+	_weather.show_weather(SaveManager.get_weather(), true)
+	_refresh_clear_button()
 	_refresh_stash()
 	_announce_missions.call_deferred()
 	SceneManager.forest_challenge = {}
@@ -129,6 +138,9 @@ func start_tutorial() -> void:
 
 func _exit_tree() -> void:
 	AudioManager.stop_music(GameMode.Mode.MERGE)
+	AudioManager.play_weather(MergeWeather.Kind.CLEAR)
+	if SaveManager.weather_changed.is_connected(_on_weather_changed):
+		SaveManager.weather_changed.disconnect(_on_weather_changed)
 	if SaveManager.cash_changed.is_connected(_on_cash_changed):
 		SaveManager.cash_changed.disconnect(_on_cash_changed)
 	if Loc.language_changed.is_connected(_on_language_changed):
@@ -202,6 +214,18 @@ func _build_hud() -> void:
 	simplify_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	simplify_row.alignment = BoxContainer.ALIGNMENT_END
 	top_col.add_child(simplify_row)
+
+	# Clear sky: weather lasts until the player has had enough of it.
+	_clear_button = Button.new()
+	_clear_button.custom_minimum_size = Vector2(0.0, 56.0)
+	_clear_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_chunky_button(_clear_button, UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 21, 22, false)
+	_clear_button.pressed.connect(_on_clear_weather_pressed)
+	simplify_row.add_child(_clear_button)
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	simplify_row.add_child(gap)
 
 	_simplify_button = Button.new()
 	_simplify_button.custom_minimum_size = Vector2(0.0, 56.0)
@@ -282,6 +306,8 @@ func _refresh_texts() -> void:
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_refresh_simplify_button(false)
+	var clear_label := UITheme.set_button_content(_clear_button, "sun", Loc.t("sky.clear"), 21, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 26.0)
+	_clear_button.custom_minimum_size.x = ceilf(clear_label.get_combined_minimum_size().x) + 84.0
 	_refresh_expand_texts()
 	UITheme.set_button_content(_store_button, "cart", Loc.t("store.title"), 34, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 34.0)
 
@@ -512,22 +538,49 @@ func _pour_potion(item_id: int, screen_pos: Vector2, over_bar: bool) -> bool:
 	return true
 
 
-## Uses up a Day or Night Potion: the sky changes, and stays that way until the other one is used.
-## Returns false (and keeps the potion) if the sky is like that already.
+## Uses up a sky potion: day, night or weather. It stays that way until another potion (or, for weather,
+## the Clear sky button) changes it. Returns false (and keeps the potion) if the sky is like that already.
 func _use_sky_potion(item_id: int, screen_pos: Vector2) -> bool:
+	var kind := MergeBoard.potion_weather(item_id)
+	if kind != MergeWeather.Kind.CLEAR:
+		if SaveManager.get_weather() == kind:
+			_refuse_potion(item_id, "sky.already_weather")
+			return false
+		SaveManager.take_from_stash(item_id)
+		SaveManager.set_weather(kind)
+		_sky_burst(MergeWeather.LOOKS[kind]["bottom"], screen_pos)
+		return true
 	var to_night := item_id == MergeBoard.NIGHT_POTION
 	if SaveManager.is_night() == to_night:
 		_refuse_potion(item_id, "sky.already_night" if to_night else "sky.already_day")
 		return false
 	SaveManager.take_from_stash(item_id)
 	SaveManager.set_night(to_night)
+	_sky_burst(UITheme.SKY_NIGHT_BOTTOM if to_night else UITheme.GOLD, screen_pos)
+	return true
+
+
+func _sky_burst(color: Color, screen_pos: Vector2) -> void:
 	AudioManager.play_unlock()
 	var burst := PixelBurst.new()
-	burst.color = UITheme.SKY_NIGHT_BOTTOM if to_night else UITheme.GOLD
+	burst.color = color
 	burst.count = 26
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	return true
+
+
+func _on_weather_changed() -> void:
+	_weather.show_weather(SaveManager.get_weather())
+	_refresh_clear_button()
+
+
+func _refresh_clear_button() -> void:
+	_clear_button.visible = SaveManager.get_weather() != MergeWeather.Kind.CLEAR
+
+
+func _on_clear_weather_pressed() -> void:
+	AudioManager.play_click()
+	SaveManager.set_weather(MergeWeather.Kind.CLEAR)
 
 
 func _set_night(amount: float) -> void:

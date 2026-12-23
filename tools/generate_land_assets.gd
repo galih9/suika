@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Generates the land looks (tile sheets) and the potions that pour them, for the Merge island, and
-## the Day and Night Potions, which change the sky.
+## the Day, Night and weather potions, which change the sky.
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_land_assets.gd
 ## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
@@ -106,6 +106,9 @@ const POTIONS := {
 	"poseidon": {"pal": ["#38A8E8", "#8FDDFB", "#1F74BE", "#0F3566"], "shape": "poseidon", "badge": [".......", ".WW....", "W..W..W", "....WW.", ".WW....", "W..W..W", "....WW."], "colors": {"W": "#F2FCFF"}},
 	"day": {"pal": ["#5CC0F5", "#A9E4FF", "#3493D2", "#174A78"], "shape": "round", "badge": ["...Y...", ".Y...Y.", "..YYY..", "Y.YYY.Y", "..YYY..", ".Y...Y.", "...Y..."], "colors": {"Y": "#FFE45C"}},
 	"night": {"pal": ["#4A3FA0", "#7D70D6", "#33297A", "#17123F"], "shape": "round", "badge": ["..MM...", ".MM..S.", "MM.....", "MM.....", "MMM...M", ".MMMMM.", "..MMM.."], "colors": {"M": "#FFF0B8", "S": "#FFFFFF"}},
+	"rain": {"pal": ["#6FA8CF", "#A8D2EC", "#4C82AB", "#1F4059"], "shape": "round", "badge": ["..WWW..", ".WWWWW.", "WWWWWWW", ".......", ".D..D..", "D..D..D", "..D..D."], "colors": {"W": "#FFFFFF", "D": "#DDF4FF"}},
+	"storm": {"pal": ["#4C5A80", "#7C8CB4", "#333E5E", "#141A2E"], "shape": "round", "badge": ["..WWW..", ".WWWWW.", "WWWWWWW", "...YY..", "..YYY..", "...Y...", "..Y...."], "colors": {"W": "#C9D3EA", "Y": "#FFE14A"}},
+	"sand": {"pal": ["#D9994F", "#F3C684", "#B07432", "#553011"], "shape": "round", "badge": ["SSSSSS.", "......S", ".SSSS.S", "S....S.", ".SSSSS.", "......S", "..SSSS."], "colors": {"S": "#FFF3D2"}},
 }
 
 var _only: PackedStringArray = []

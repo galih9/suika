@@ -8,6 +8,7 @@ signal fruit_discovered(level: int)
 signal skin_unlocked(skin_id: String)
 ## The player switched the music on or off.
 signal music_enabled_changed(enabled: bool)
+signal sfx_enabled_changed(enabled: bool)
 signal cash_changed(cash: int)
 signal merge_items_changed
 signal merge_land_changed
@@ -15,6 +16,8 @@ signal merge_land_changed
 signal land_looks_changed
 ## Day turned into night on the island, or night into day.
 signal sky_changed
+## Another weather over the island (see MergeWeather.Kind).
+signal weather_changed
 signal progress_reset
 ## Daily missions changed (progress, claims, or a new day's set). See DailyMissions.
 signal missions_changed
@@ -77,6 +80,7 @@ const KEY_MERGE_PLOTS := "plots"
 ## Flat [x, y, look, ...] list of the plots that aren't spring (see MergeBoard.Land).
 const KEY_LAND_LOOKS := "land_looks"
 const KEY_NIGHT := "night"
+const KEY_WEATHER := "weather"
 ## How many forests the player has cleared (prices and challenge targets grow with it).
 const KEY_FORESTS_CLEARED := "forests_cleared"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
@@ -123,6 +127,7 @@ var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _land_looks := {}  # Vector2i plot -> look; plots still in spring are left out
 var _night := false  # The sky over the island.
+var _weather: int = MergeWeather.Kind.CLEAR
 var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
 var _missions := {}
@@ -179,6 +184,7 @@ func _load() -> void:
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_land_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_LAND_LOOKS, PackedInt32Array()))
 		_night = bool(_config.get_value(SECTION_MERGE, KEY_NIGHT, false))
+		_weather = clampi(int(_config.get_value(SECTION_MERGE, KEY_WEATHER, 0)), 0, MergeWeather.Kind.size() - 1)
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
 		_stash.clear()
@@ -227,6 +233,7 @@ func _load() -> void:
 		_merge_plots = [Vector2i.ZERO]
 		_land_looks = {}
 		_night = false
+		_weather = MergeWeather.Kind.CLEAR
 		_forests_cleared = 0
 		_merge_tutorial_done = false
 		_missions = {}
@@ -285,6 +292,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(_land_looks))
 	_config.set_value(SECTION_MERGE, KEY_NIGHT, _night)
+	_config.set_value(SECTION_MERGE, KEY_WEATHER, _weather)
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
@@ -352,6 +360,7 @@ func reset_progress() -> void:
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
 	_night = false
+	_weather = MergeWeather.Kind.CLEAR
 	_forests_cleared = 0
 	_merge_tutorial_done = false
 	_missions = {}
@@ -643,6 +652,7 @@ func set_sfx_enabled(enabled: bool) -> void:
 		return
 	_sfx_enabled = enabled
 	_save()
+	sfx_enabled_changed.emit(enabled)
 
 
 func is_music_enabled() -> bool:
@@ -843,11 +853,13 @@ func clear_merge_island() -> void:
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
 	_night = false
+	_weather = MergeWeather.Kind.CLEAR
 	_forests_cleared = 0
 	_save()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
 	sky_changed.emit()
+	weather_changed.emit()
 
 
 ## Five numbers for each grand building: its anchor, phase, work done and cats hired.
@@ -988,6 +1000,19 @@ func set_night(on: bool) -> void:
 	_night = on
 	_save()
 	sky_changed.emit()
+
+
+## The weather over the island (MergeWeather.Kind). It stays until something changes it.
+func get_weather() -> int:
+	return _weather
+
+
+func set_weather(kind: int) -> void:
+	if kind == _weather:
+		return
+	_weather = kind
+	_save()
+	weather_changed.emit()
 
 
 func _load_merge_plots(raw_value: Variant) -> void:

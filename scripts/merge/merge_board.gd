@@ -153,6 +153,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/festival_3.png"),
 	preload("res://assets/merge/potion_day.png"),
 	preload("res://assets/merge/potion_night.png"),
+	preload("res://assets/merge/potion_rain.png"),
+	preload("res://assets/merge/potion_storm.png"),
+	preload("res://assets/merge/potion_sand.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -187,8 +190,9 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## its back half on dry ground and its front half in the water (see MergeBoats).
 ## And the grand buildings, built in phases by cats the player pays (see MergeGrand): the Cat Music
 ## Festival (8x8).
-## Last, the two sky potions: used up at once, they turn the sky over the whole island to day or night.
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89]]
+## Last, the sky potions: used up at once, they turn the sky over the whole island to day or night, or
+## bring rain, a thunderstorm or a desert storm (see MergeWeather).
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -238,6 +242,9 @@ const BOAT_SHOP := 86  # 2x2
 const FESTIVAL := 87  # 8x8, a grand building (see MergeGrand)
 const DAY_POTION := 88
 const NIGHT_POTION := 89
+const RAIN_POTION := 90  # The weather potions, in the order of MergeWeather.Kind.
+const STORM_POTION := 91
+const SAND_POTION := 92
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2}
@@ -257,7 +264,7 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS,
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night", 90: "merge.potion_rain", 91: "merge.potion_storm", 92: "merge.potion_sand"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
@@ -295,6 +302,14 @@ var night := 0.0:
 	set(value):
 		night = clampf(value, 0.0, 1.0)
 		_apply_night()
+## What the weather does to the island's colours (see MergeWeather, which changes it).
+var weather_light := Color.WHITE:
+	set(value):
+		if value == weather_light:
+			return
+		weather_light = value
+		_apply_tint()
+var _moon_tint := Color.WHITE
 var _customers: MergeCustomers
 
 var _drag_item: Sprite2D
@@ -863,6 +878,9 @@ static func _simple_style(item_id: int) -> Dictionary:
 		87: return {"fill": Color("#7A4FC0"), "border": Color("#38215F"), "glyph": "note"}
 		88: return {"fill": Color("#5CC0F5"), "border": Color("#1C4F7C"), "glyph": "flask"}
 		89: return {"fill": Color("#4A3FA0"), "border": Color("#1C1748"), "glyph": "flask"}
+		90: return {"fill": Color("#6FA8CF"), "border": Color("#274A66"), "glyph": "flask"}
+		91: return {"fill": Color("#4C5A80"), "border": Color("#1B2238"), "glyph": "flask"}
+		92: return {"fill": Color("#D9994F"), "border": Color("#6A3E17"), "glyph": "flask"}
 	if is_potion(item_id):
 		var col := LAND_COLORS[potion_land(item_id)]
 		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}
@@ -1022,9 +1040,16 @@ static func is_potion(item_id: int) -> bool:
 	return item_id >= POTION and item_id < POTION + LAND_COLORS.size()
 
 
-## The Day and Night Potions: they change the sky, not a land.
+## The Day and Night Potions and the weather potions: they change the sky, not a land.
 static func is_sky_potion(item_id: int) -> bool:
-	return item_id == DAY_POTION or item_id == NIGHT_POTION
+	return item_id == DAY_POTION or item_id == NIGHT_POTION or potion_weather(item_id) != MergeWeather.Kind.CLEAR
+
+
+## The weather a potion brings (MergeWeather.Kind), CLEAR if it isn't one of those.
+static func potion_weather(item_id: int) -> int:
+	if item_id < RAIN_POTION or item_id > SAND_POTION:
+		return MergeWeather.Kind.CLEAR
+	return item_id - RAIN_POTION + MergeWeather.Kind.RAIN
 
 
 ## The Land look a potion gives.
@@ -2283,12 +2308,21 @@ func _darkness() -> float:
 func _apply_night() -> void:
 	if _night == null or _night.get_halo_layer() == null:
 		return
-	modulate = Color.WHITE.lerp(MergeNight.MOONLIGHT, _darkness())
+	_moon_tint = Color.WHITE.lerp(MergeNight.MOONLIGHT, _darkness())
+	_apply_tint()
 	self_modulate = untinted(1.0)
 	_pier_layer.modulate = self_modulate
 	_ground_layer.modulate = self_modulate
 	_night.amount = _darkness()
 	_light_grand_parts()
+
+
+## The weather's light goes over everything on the board, on top of the moonlight. Simplify Mode keeps its
+## plain colours here too.
+func _apply_tint() -> void:
+	modulate = _moon_tint * (Color.WHITE if _simplify_mode else weather_light)
+	if _night != null:
+		_night.tint_changed()
 
 
 func _update_night(delta: float) -> void:
@@ -2311,9 +2345,19 @@ func _light_grand_parts() -> void:
 				(part as CanvasItem).self_modulate = lit
 
 
-## A colour that takes `share` (0 to 1) of the board's tint off again.
+## A colour that takes `share` (0 to 1) of the moonlight off again. The light of the weather stays.
 func untinted(share: float) -> Color:
-	return Color.WHITE.lerp(Color(1.0 / modulate.r, 1.0 / modulate.g, 1.0 / modulate.b), share)
+	return Color.WHITE.lerp(Color(1.0 / _moon_tint.r, 1.0 / _moon_tint.g, 1.0 / _moon_tint.b), share)
+
+
+func moon_tint() -> Color:
+	return _moon_tint
+
+
+## Puts a layer on the ground: over the tiles and paths and their night, under the items.
+func add_ground_layer(layer: Node2D) -> void:
+	add_child(layer)
+	move_child(layer, _night.get_index() + 1)
 
 
 ## Everything that stands on the island (not the paths, which are part of the ground): [sprite, cell].

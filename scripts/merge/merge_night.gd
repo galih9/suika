@@ -127,7 +127,7 @@ func setup(board: MergeBoard) -> void:
 	_ground = Sprite2D.new()
 	_ground.centered = false
 	_ground.material = _new_material(GROUND_SHADER)
-	_ground.modulate = _board.untinted(1.0)
+	tint_changed()
 	(_ground.material as ShaderMaterial).set_shader_parameter("ambient", Vector3(MOONLIGHT.r, MOONLIGHT.g, MOONLIGHT.b))
 	add_child(_ground)
 	_halos = Node2D.new()
@@ -152,11 +152,18 @@ static func is_light(item: Sprite2D) -> bool:
 	return LIGHTS.has(id) and (not MergeBoard.is_grand(id) or MergeGrand.is_open(item))
 
 
+## The light map multiplies ground that has the board's colours already, so it takes all of them off itself.
+func tint_changed() -> void:
+	if _ground != null:
+		var all := _board.modulate
+		_ground.modulate = Color(1.0 / all.r, 1.0 / all.g, 1.0 / all.b)
+
+
 func _apply_amount() -> void:
 	visible = amount > 0.0
 	_halos.visible = visible
 	(_ground.material as ShaderMaterial).set_shader_parameter("night", amount)
-	_ground.modulate = _board.untinted(1.0)
+	tint_changed()
 	for m in _materials.values():
 		_tune(m)
 	if amount > 0.0:
@@ -242,7 +249,8 @@ func _tune(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("map_origin", _rect.position)
 	m.set_shader_parameter("map_size", _rect.size.max(Vector2.ONE))
 	m.set_shader_parameter("ambient", Vector3(MOONLIGHT.r, MOONLIGHT.g, MOONLIGHT.b))
-	m.set_shader_parameter("tint", Vector3(_board.modulate.r, _board.modulate.g, _board.modulate.b))
+	var tint := _board.moon_tint()
+	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	m.set_shader_parameter("night", amount)
 
 
@@ -448,7 +456,7 @@ func _cat_light(s: Sprite2D) -> Color:
 		at = parent.position + s.position
 	var light: Color = cell_light.get(_board.local_to_cell(at), Color.BLACK)
 	var full := MOONLIGHT.lerp(Color.WHITE, CAT_FLOOR) + light * 0.8
-	var tint := _board.modulate
+	var tint := _board.moon_tint()
 	var out := Color(minf(full.r, 1.0) / tint.r, minf(full.g, 1.0) / tint.g, minf(full.b, 1.0) / tint.b)
 	return Color.WHITE.lerp(out, amount)
 

@@ -44,6 +44,14 @@ const MUSIC_PATHS := {
 	GameMode.Mode.DJ: "res://assets/audio/music/festival_dj_loop.wav",
 	GameMode.Mode.BAND: "res://assets/audio/music/festival_band_loop.wav",
 }
+## The sound of each weather over the island: its loop, how loud, and its pitch.
+const WEATHER_SOUNDS := {
+	MergeWeather.Kind.RAIN: ["res://assets/audio/weather/rain_loop.wav", -15.0, 1.15],
+	MergeWeather.Kind.STORM: ["res://assets/audio/weather/rain_loop.wav", -7.0, 0.8],
+	MergeWeather.Kind.SAND: ["res://assets/audio/weather/wind_loop.wav", -8.0, 1.0],
+}
+const THUNDER_PATH := "res://assets/audio/weather/thunder.wav"
+const WEATHER_FADE := 1.2
 const NO_MUSIC := -1
 const MUSIC_VOLUME_DB := 0.0
 const MUSIC_SILENT_DB := -50.0
@@ -88,6 +96,10 @@ var _last_toast_ms: int = -100000
 ## The island has its own player, so its theme can wait, paused, while a mini-game's loop plays.
 var _island_player: AudioStreamPlayer
 var _game_player: AudioStreamPlayer
+var _weather_player: AudioStreamPlayer
+var _thunder_player: AudioStreamPlayer
+var _weather: int = MergeWeather.Kind.CLEAR
+var _weather_tween: Tween
 var _music_tweens := {}  # AudioStreamPlayer -> Tween
 ## The mode whose music belongs on screen now (also while the music is off), or NO_MUSIC.
 var _music_mode: int = NO_MUSIC
@@ -109,11 +121,14 @@ func _ready() -> void:
 	_island_player = _make_player(MUSIC_SILENT_DB)
 	_island_player.stream = _load_audio(MUSIC_PATHS[GameMode.Mode.MERGE])
 	_game_player = _make_player(MUSIC_SILENT_DB)
+	_weather_player = _make_player(MUSIC_SILENT_DB)
+	_thunder_player = _make_player(0.0)
+	SaveManager.sfx_enabled_changed.connect(func(_enabled: bool) -> void: _refresh_weather())
 	SaveManager.music_enabled_changed.connect(func(_enabled: bool) -> void: _refresh_music())
 
 
 func _exit_tree() -> void:
-	for player in [_island_player, _game_player]:
+	for player in [_island_player, _game_player, _weather_player, _thunder_player]:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null
@@ -454,6 +469,50 @@ func play_toast(important: bool = false) -> void:
 	_last_toast_ms = now
 	_toast_player.stream = _stream_toast
 	_toast_player.play()
+
+
+# --- Weather ----------------------------------------------------------------------------------
+
+## The sound of the weather (a MergeWeather.Kind) while the island is open; CLEAR fades it out. It's an
+## effect, so the Sound button switches it.
+func play_weather(kind: int) -> void:
+	_weather = kind
+	_refresh_weather()
+
+
+## Thunder after lightning; `far` goes from 0 (right here) to 1.
+func play_thunder(far: float) -> void:
+	if not SaveManager.is_sfx_enabled():
+		return
+	_thunder_player.stream = _load_audio(THUNDER_PATH)
+	_thunder_player.volume_db = lerpf(-3.0, -11.0, far)
+	_thunder_player.pitch_scale = lerpf(1.05, 0.78, far)
+	_thunder_player.play()
+
+
+func _refresh_weather() -> void:
+	if _weather_tween != null:
+		_weather_tween.kill()
+	if _weather == MergeWeather.Kind.CLEAR or not SaveManager.is_sfx_enabled():
+		_thunder_player.stop()
+		if _weather_player.playing:
+			_weather_tween = create_tween()
+			_weather_tween.tween_property(_weather_player, "volume_db", MUSIC_SILENT_DB, MUSIC_FADE_OUT)
+			_weather_tween.tween_callback(_weather_player.stop)
+		return
+	var sound: Array = WEATHER_SOUNDS[_weather]
+	var loop := _load_audio(sound[0]) as AudioStreamWAV
+	if loop == null:
+		return
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = int(loop.get_length() * float(loop.mix_rate))
+	if _weather_player.stream != loop or not _weather_player.playing:
+		_weather_player.stream = loop
+		_weather_player.volume_db = -30.0
+		_weather_player.play()
+	_weather_player.pitch_scale = sound[2]
+	_weather_tween = create_tween()
+	_weather_tween.tween_property(_weather_player, "volume_db", sound[1], WEATHER_FADE)
 
 
 # --- Music ------------------------------------------------------------------------------------
