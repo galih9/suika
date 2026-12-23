@@ -1,6 +1,7 @@
 extends SceneTree
 
-## Generates the decorations made for each land look of the Merge island (three per look).
+## Generates the decorations made for each land look of the Merge island (three per look), and the
+## Pier and Boat Shop that go on water.
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_land_decor.gd
 ## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
@@ -50,6 +51,9 @@ func _init() -> void:
 	_save(_make_portal, "decor_portal.png")
 	_save(_make_obelisk, "decor_obelisk.png")
 	_save(_make_columns, "decor_columns.png")
+	_save(_make_pier, "pier.png")
+	_save(_make_boat_shop, "boat_shop.png")
+	_save(_make_banana_boat, "banana_boat.png")
 	print("Land decorations written to ", DIR)
 	quit()
 
@@ -1222,4 +1226,313 @@ func _make_columns() -> Image:
 	_ellipse(cut, 9.0, 36.0, 5.0, 2.4, PALE[0])
 	_add(img, cut, RUIN_LINE)
 	_ellipse(img, 9.0, 36.2, 3.0, 1.2, PALE[1])
+	return img
+
+
+# --- Water -------------------------------------------------------------------------------------
+
+const DECK := [Color("#E3B57C"), Color("#D3A067"), Color("#B9834E")]  # Two board shades, the gaps.
+const DECK_RIM := Color("#F2CD97")
+const DECK_SIDE := [Color("#A66F40"), Color("#7F5230")]  # Left, right.
+const SEA_SHADE := Color(0.06, 0.24, 0.46, 0.45)
+const SEA_FOAM := Color("#E9FAFF")
+const SEA_LINE := Color("#23406B")
+const BANANA := [Color("#FFF3A0"), Color("#FFD93B"), Color("#E8A91F")]
+const BANANA_LINE := Color("#7A4A12")
+
+
+## Fills the slanted panel spanned by ex and ey from its corner `o` (all on screen).
+## paint(s, t) gives the colour s (0..1) along ex and t along ey; a clear one leaves a gap.
+static func _panel(img: Image, o: Vector2, ex: Vector2, ey: Vector2, paint: Callable) -> void:
+	var det := ex.x * ey.y - ex.y * ey.x
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - o
+			var s := (q.x * ey.y - q.y * ey.x) / det
+			var t := (ex.x * q.y - ex.y * q.x) / det
+			if s < 0.0 or s >= 1.0 or t < 0.0 or t >= 1.0:
+				continue
+			var col: Color = paint.call(s, t)
+			if col.a > 0.0:
+				_put(img, x, y, col)
+
+
+## Sixteen 32x40 pieces in a 4x4 sheet, picked by which sides carry on as pier or land (north 1,
+## east 2, south 4, west 8). The deck lies level with the land; its open front sides hang down to the
+## water, over the tiles in front, so there are 8 px below the footprint (MergeBoard.PIER_DROP).
+func _make_pier() -> Image:
+	var sheet := Image.create(128, 160, false, Image.FORMAT_RGBA8)
+	for mask in range(16):
+		sheet.blit_rect(_pier_piece(mask), Rect2i(0, 0, 32, 40), Vector2i(mask % 4 * 32, mask / 4 * 40))
+	return sheet
+
+
+func _pier_piece(mask: int) -> Image:
+	var img := Image.create(32, 40, false, Image.FORMAT_RGBA8)
+	_c = Vector2(16.0, 24.0)
+	var open_n := mask & 1 == 0
+	var open_e := mask & 2 == 0
+	var open_s := mask & 4 == 0
+	var open_w := mask & 8 == 0
+	# Boards lie across the way you walk: turned round where the pier only runs east to west.
+	var turned := (not open_e or not open_w) and open_n and open_s
+	# The open front sides: a beam under the deck, then posts standing in the water.
+	for x in range(32):
+		var left := x < 16
+		if not (open_s if left else open_e):
+			continue
+		var along := x if left else 31 - x
+		var edge := 23 + (along + 1) / 2  # The last deck row of this column.
+		for k in range(1, 8):
+			var col := Color(DECK_SIDE[0 if left else 1])
+			if k == 3:
+				col = WOOD_LINE
+			elif k > 3:
+				var post := along % 8 >= 2 and along % 8 <= 4
+				if not post:
+					if k > 5:
+						continue
+					col = SEA_SHADE
+				elif k == 7:
+					col = SEA_FOAM
+				elif along % 8 == 4:
+					col = col.darkened(0.25)
+			_put(img, x, edge + k, col)
+	for y in range(16, 32):
+		for x in range(32):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - _c
+			var u := (q.x * 0.5 + q.y) * 0.5
+			var v := (q.y - q.x * 0.5) * 0.5
+			if absf(u) > 4.0 or absf(v) > 4.0:
+				continue
+			var w := (u if turned else v) + 4.0
+			var board := int(w / 4.0)
+			var col := Color(DECK[board])
+			if fposmod(w, 4.0) >= 3.0:
+				col = DECK[2]
+			var d := 9.0  # To the nearest open side.
+			for side in [[open_n, v + 4.0], [open_e, 4.0 - u], [open_s, 4.0 - v], [open_w, u + 4.0]]:
+				if side[0]:
+					d = minf(d, side[1])
+			if d < 0.5:
+				col = WOOD_LINE
+			elif d < 1.5:
+				col = DECK_RIM
+			_put(img, x, y, col)
+	# A mooring post in every outer corner, back to front.
+	for corner in [[open_n and open_w, -3.2, -3.2], [open_s and open_w, -3.2, 3.2], [open_n and open_e, 3.2, -3.2], [open_s and open_e, 3.2, 3.2]]:
+		if corner[0]:
+			_post(img, _p(corner[1], corner[2]), 5)
+	return img
+
+
+## A round post h px tall standing at `at`, with a rope tied round it.
+static func _post(img: Image, at: Vector2, h: int) -> void:
+	var one := _layer(img)
+	var x := floori(at.x) - 1
+	var y := floori(at.y)
+	_rect(one, x, y - h, x + 1, y, WOOD[1])
+	_rect(one, x + 1, y - h + 1, x + 1, y, WOOD[2])
+	_rect(one, x, y - h, x + 1, y - h, Color("#F2CD97"))
+	_rect(one, x, y - 2, x + 1, y - 2, Color("#FFF6E0"))
+	_add(img, one, WOOD_LINE)
+
+
+## Four 64x80 pictures: water towards the lower left, then towards the lower right; with the banana
+## boat at its jetty in the top row, without it (it's out) in the bottom one.
+func _make_boat_shop() -> Image:
+	var sheet := Image.create(128, 160, false, Image.FORMAT_RGBA8)
+	for row in range(2):
+		for side in range(2):
+			var img := _boat_shop(side == 1, row == 0)
+			if side == 1:
+				img.flip_x()
+			sheet.blit_rect(img, Rect2i(0, 0, 64, 80), Vector2i(side * 64, row * 80))
+	return sheet
+
+
+## Water is on the +v half here. A mirrored one is flipped afterwards, so its left and right shades
+## trade places first and the light still comes from the left.
+func _boat_shop(mirrored: bool, with_boat: bool) -> Image:
+	var img := _canvas(2, 2, 80)
+	var l := 1 if mirrored else 0  # Which shade a face on the left takes.
+	var r := 1 - l
+	var white := [Color("#FFF8E8"), Color("#DCD3C6")]
+	var blue := [Color("#3E9BE0"), Color("#2A6FB4")]
+	var trim := [Color("#2F6FB8"), Color("#214F8C")]
+	var deck_pal := [DECK[0], DECK_SIDE[l], DECK_SIDE[r]]
+	var boards := func(across: bool) -> Callable:
+		return func(u: float, v: float) -> Color:
+			var w := fposmod(u if across else v, 3.0)
+			return DECK[2] if w >= 2.25 else DECK[0]
+
+	# The jetty on its posts, then the floor of the land half, in one piece with it.
+	var deck := _layer(img)
+	for leg in [[4.6, 6.6], [7.2, 6.6], [7.2, 2.4]]:
+		var at := _p(leg[0], leg[1], -2.0)
+		_rect(deck, floori(at.x) - 1, floori(at.y) - 3, floori(at.x), mini(floori(at.y), 78), WOOD[2])
+	_box(deck, 6.0, 3.5, 0.0, 3.4, 7.4, 2, deck_pal, boards.call(false))
+	_box(deck, 0.0, -4.0, 0.0, 15.4, 7.6, 2, deck_pal, boards.call(true))
+	_add(img, deck, WOOD_LINE)
+
+	# A surfboard standing at the back of the porch.
+	var gear := _layer(img)
+	var g := _p(5.2, -6.0, 2.0)
+	_ball(gear, g.x + 3.0, g.y - 8.0, 2.6, 8.5, [Color("#FF9A8A"), Color("#F2584E"), Color("#C23A3E")])
+	_rect(gear, floori(g.x) + 2, floori(g.y) - 15, floori(g.x) + 2, floori(g.y) - 2, Color("#FFF3D8"))
+	_add(img, gear, SEA_LINE)
+
+	# The hut: closed walls all round, a window and a life ring towards the water, the door on the porch.
+	var u0 := -7.0
+	var u1 := 3.4
+	var v0 := -7.2
+	var v1 := -0.8
+	var h := 17.0
+	var hut := _layer(img)
+	var up := Vector2(0.0, -h)
+	_panel(hut, _p(u0, v1, 2.0), _p(u1, v1) - _p(u0, v1), up, func(_s: float, t: float) -> Color:
+		return trim[l] if t < 0.14 else (Color(white[l]).darkened(0.09) if fposmod(t * h, 4.0) < 1.0 else white[l]))
+	_panel(hut, _p(u1, v1, 2.0), _p(u1, v0) - _p(u1, v1), up, func(_s: float, t: float) -> Color:
+		return trim[r] if t < 0.14 else (Color(white[r]).darkened(0.09) if fposmod(t * h, 4.0) < 1.0 else white[r]))
+	# The gable over the door.
+	var rise := 8.0
+	_panel(hut, _p(u1, v1, 2.0 + h), _p(u1, v0) - _p(u1, v1), Vector2(0.0, -rise), func(s: float, t: float) -> Color:
+		return white[r] if t < 1.0 - absf(s - 0.5) * 2.0 else Color.TRANSPARENT)
+	_add(img, hut, SEA_LINE)
+	var front := _p(u1, v1) - _p(u0, v1)
+	var glass := func(s: float, t: float) -> Color:
+		if s < 0.12 or s > 0.88 or t < 0.12 or t > 0.88:
+			return trim[l]
+		if absf(s - 0.5) < 0.06:
+			return trim[l]
+		return Color("#D8F6FF") if fposmod(s * 2.0 + t, 1.0) < 0.35 else Color("#86D3F2")
+	_panel(img, _p(u0, v1, 7.0) + front * 0.09, front * 0.42, Vector2(0.0, -9.0), glass)
+	var sill := _p(u0, v1, 6.0) + front * 0.06
+	_panel(img, sill, front * 0.48, Vector2(0.0, -2.0), func(_s: float, _t: float) -> Color: return DECK_RIM)
+	# The ring hangs flat on the slanted wall: each pair of columns sits a pixel lower.
+	var ring := _p(u0, v1, 9.0) + front * 0.77 - Vector2(4.0, 6.0)
+	var ring_colors := {"K": SEA_LINE, "R": Color("#F2584E"), "W": Color("#FFFFFF")}
+	var ring_rows := ["..KKKK..", ".KRRWWK.", "KRRKKWWK", "KRK..KWK", "KWK..KRK", "KWWKKRRK", ".KWWRRK.", "..KKKK.."]
+	for x in range(8):
+		_stamp(img, ring_rows.map(func(row: String) -> String: return row[x]), floori(ring.x) + x, floori(ring.y) + x / 2, ring_colors)
+	var side_wall := _p(u1, v0) - _p(u1, v1)
+	_panel(img, _p(u1, v1, 2.0) + side_wall * 0.24, side_wall * 0.54, Vector2(0.0, -13.0), func(s: float, t: float) -> Color:
+		if s < 0.15 or s > 0.85 or t > 0.92:
+			return SEA_LINE
+		if t > 0.5 and t < 0.8 and s > 0.32 and s < 0.7:
+			return Color("#BDEBFA")
+		if t > 0.36 and t < 0.46 and s < 0.35:
+			return Color("#FFD93B")
+		return Color("#F2584E") if r == 0 else Color("#D8443F"))
+
+	# A striped gable roof: only the slope towards the water shows.
+	var roof := _layer(img)
+	var ridge := (v0 + v1) * 0.5
+	var out := 0.9  # How far the roof sticks out.
+	var top := _p(u0 - out, ridge, 2.0 + h + rise + 1.5)
+	var eave := _p(u0 - out, v1 + out, 1.5 + h - 1.0)
+	var along := _p(u1 + out, 0.0) - _p(u0 - out, 0.0)
+	_panel(roof, top, along, eave - top, func(s: float, t: float) -> Color:
+		var stripe := int(s * 7.0) % 2 == 0
+		var col: Color = blue[l] if stripe else white[l]
+		return col.lightened(0.25) if t < 0.12 else (col.darkened(0.12) if t > 0.8 else col))
+	# The edge of the far slope, seen from the gable end.
+	var tip := top + along
+	var back := _p(u1 + out, v0 - 0.2, 3.0 + h)
+	_line(roof, tip, back, blue[r], 2)
+	_line(roof, tip + Vector2(0, 1), back + Vector2(0, 1), blue[r], 2)
+	_line(roof, tip, eave + along, blue[r], 2)
+	_add(img, roof, SEA_LINE)
+
+	# The sign: a big banana on a little stand on the ridge.
+	var mid := top + along * 0.5
+	var sign_layer := _layer(img)
+	_rect(sign_layer, floori(mid.x) - 3, floori(mid.y) - 3, floori(mid.x) - 2, floori(mid.y) + 1, WOOD[1])
+	_rect(sign_layer, floori(mid.x) + 2, floori(mid.y) - 1, floori(mid.x) + 3, floori(mid.y) + 3, WOOD[2])
+	_add(img, sign_layer, SEA_LINE)
+	_banana(img, mid + Vector2(0.0, -17.0), 12.5, 0.12 * PI, 0.88 * PI, 4.0)
+
+	# Mooring posts at the end of the jetty.
+	if with_boat:
+		var at := _p(-1.8, 4.6) - Vector2(24.0, 24.0)
+		img.blend_rect(_boat_frame(true, 0), Rect2i(0, 0, 48, 36), Vector2i(at.round()))
+	_post(img, _p(4.9, 6.6, 2.0), 5)
+	_post(img, _p(7.1, 6.6, 2.0), 5)
+	return img
+
+
+## A banana lying along an arc of radius `rad` round `c`, from angle a0 to a1, w px thick each side
+## in the middle.
+static func _banana(img: Image, c: Vector2, rad: float, a0: float, a1: float, w: float) -> void:
+	var one := _layer(img)
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			var a := q.angle()
+			if a < a0 or a > a1:
+				continue
+			var k := (a - a0) / (a1 - a0) * 2.0 - 1.0
+			var half := w * sqrt(maxf(1.0 - pow(absf(k), 2.6), 0.0)) + 0.6
+			var d := (q.length() - rad) / half
+			if absf(d) > 1.0:
+				continue
+			var col: Color = BANANA[0] if d < -0.45 else (BANANA[2] if d > 0.4 else BANANA[1])
+			if absf(k) > 0.93:
+				col = Color("#6E8B2E") if k < 0.0 else Color("#7A4A12")
+			_put(one, x, y, col)
+	_add(img, one, BANANA_LINE)
+
+
+## Four 48x36 pictures: coming towards the lower right (2 frames of ripples), then going towards the
+## upper left. The boat floats on pixel (24, 24).
+func _make_banana_boat() -> Image:
+	var sheet := Image.create(192, 36, false, Image.FORMAT_RGBA8)
+	for i in range(4):
+		sheet.blit_rect(_boat_frame(i < 2, i % 2), Rect2i(0, 0, 48, 36), Vector2i(i * 48, 0))
+	return sheet
+
+
+## A blow-up banana lying along u with both ends curling up. Its stem is the bow.
+static func _boat_frame(coming: bool, ripple: int) -> Image:
+	var img := Image.create(48, 36, false, Image.FORMAT_RGBA8)
+	var c := Vector2(24.0, 24.0)
+	var bow := 1.0 if coming else -1.0
+	# Its shade on the water, with foam round it and a wake behind.
+	var steps := 160
+	for i in range(steps + 1):
+		var k := float(i) / float(steps) * 2.0 - 1.0
+		var at := c + Vector2(2.0, 1.0) * 5.0 * k + Vector2(0.0, 2.0)
+		var half := 4.6 * sqrt(maxf(1.0 - pow(absf(k), 3.0), 0.0))
+		for y in range(floori(at.y - half * 0.6), ceili(at.y + half * 0.75)):
+			_put(img, floori(at.x), y, Color(0.05, 0.25, 0.5, 0.4))
+	for i in range(9):
+		var k := (float(i) - 4.0) / 4.0
+		if (i + ripple) % 3 == 0:
+			continue
+		var at := c + Vector2(2.0, 1.0) * 4.6 * k + Vector2(-3.0, 5.0 - absf(k))
+		_rect(img, floori(at.x), floori(at.y), floori(at.x) + 1, floori(at.y), SEA_FOAM)
+	for i in range(3):
+		var at := c - Vector2(2.0, 1.0) * bow * (6.2 + 1.2 * float(i) + 0.6 * float(ripple)) + Vector2(0.0, 2.0)
+		for s in [-1.0, 1.0]:
+			var p: Vector2 = at + Vector2(-2.0, 1.0) * s * (0.8 + 0.7 * float(i))
+			if (i + ripple) % 2 == 0 or i == 0:
+				_rect(img, floori(p.x), floori(p.y), floori(p.x) + 1, floori(p.y), SEA_FOAM)
+	# The banana, drawn as discs from the far end to the near one.
+	var one := _layer(img)
+	for shade in range(3):
+		for i in range(steps + 1):
+			var k := float(i) / float(steps) * 2.0 - 1.0
+			var at := c + Vector2(2.0, 1.0) * 5.6 * k + Vector2(0.0, -1.0 - 6.0 * pow(absf(k), 2.6))
+			var rad := 4.2 * sqrt(maxf(1.0 - pow(absf(k), 3.2), 0.0)) + 0.9
+			match shade:
+				0: _ellipse(one, at.x, at.y, rad, rad, BANANA[2])
+				1: _ellipse(one, at.x - 0.2, at.y - 0.9, rad * 0.95, maxf(rad - 1.0, 0.8), BANANA[1])
+				2:
+					if absf(k) < 0.8:
+						_ellipse(one, at.x - 0.6, at.y - rad * 0.55, rad * 0.5, 0.9, BANANA[0])
+	for end in [-1.0, 1.0]:
+		var at: Vector2 = c + Vector2(2.0, 1.0) * 5.8 * end + Vector2(0.0, -7.5)
+		var col := Color("#7FA23A") if end == bow else Color("#7A4A12")
+		_rect(one, floori(at.x) - 1, floori(at.y) - (3 if end == bow else 1), floori(at.x), floori(at.y), col)
+	_add(img, one, BANANA_LINE)
 	return img

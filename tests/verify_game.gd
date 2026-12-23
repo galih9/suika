@@ -86,6 +86,7 @@ func _run_all() -> void:
 	await _test_cake_stack()
 	await _test_cafe_rush()
 	await _test_quick_play()
+	await _test_pier_and_boat_shop()
 	await _test_simplify_mode()
 	await _test_reset_progress()
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
@@ -3282,7 +3283,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 85, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions and 24 land decorations")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 87, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier and a Boat Shop")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4037,7 +4038,7 @@ func _test_cat_stops() -> void:
 		MergeBoard.VENDING + 1: [MergeCustomers.MEALS, MergeCustomers.BITE],
 		MergeBoard.VENDING + 2: [MergeCustomers.MEALS, MergeCustomers.BITE],
 	}
-	_assert(must_show.size() + MergeCustomers.FUN_ITEMS.size() == MergeCustomers.REST_SPOTS.size(), "Every stop must be tested")
+	_assert(must_show.size() + MergeCustomers.FUN_ITEMS.size() == MergeCustomers.REST_SPOTS.size() - 1, "Every stop must be tested (the Boat Shop has its own test)")
 	for id in must_show.keys():  # _test_cat_fun_poses covers the others.
 		for idle in range(6):
 			for length in [MergeCustomers.REST_TIME * 0.8, MergeCustomers.REST_TIME * 1.3]:
@@ -4358,6 +4359,164 @@ func _test_land_decorations() -> void:
 					if img.get_pixel(x, y).a > 0.0 and (q.y + q.x * 0.5 > float(d.x) * 8.0 + 1.0 or q.y - q.x * 0.5 > float(d.y) * 8.0 + 1.0):
 						spill += 1
 			_assert(spill == 0, "Land decoration %d must stay on its tiles" % id)
+
+
+## Piers go on water and carry other items; the Boat Shop needs land behind and water in front, and
+## takes up to two cats out on its banana boat.
+func _test_pier_and_boat_shop() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_lands := SaveManager.get_land_looks()
+	var prev_piers := SaveManager.get_piers()
+	var prev_stash := SaveManager.get_stash()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, MergeBoard.Land.SPRING)
+	var pier := MergeBoard.PIER
+	var shop := MergeBoard.BOAT_SHOP
+	for id in [pier, shop]:
+		_assert(Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0 and Economy.store_tab_of(id) == 2, "Item %d must be sold with the decorations" % id)
+	_assert(MergeBoard.footprint(Vector2i.ZERO, pier).size() == 1 and MergeBoard.item_dims(shop) == Vector2i(2, 2), "A Pier is one tile, a Boat Shop 2x2")
+
+	# Land on the left, water to its east (+x) and south (+y).
+	var plots: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)]
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_merge_items({Vector2i(4, 4): MergeBoard.BENCH}, true)
+	SaveManager.set_piers({})
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.WATER)
+	SaveManager.set_land_look(Vector2i(0, 1), MergeBoard.Land.WATER)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)
+	var at := func(cell: Vector2i) -> Vector2: return board.get_global_transform_with_canvas() * board.cell_to_local(cell)
+	var drop := func(id: int, cell: Vector2i) -> bool:
+		SaveManager.add_to_stash(id)
+		var center: Vector2 = board.get_global_transform_with_canvas() * board.footprint_center(cell, id)
+		board.begin_stash_drag(id, center)
+		var placed: bool = scene.drop_stash_item(id, center)
+		if not placed:
+			SaveManager.take_from_stash(id)
+		return placed
+
+	_assert(not drop.call(pier, Vector2i(5, 2)), "A Pier must not go on land")
+	_assert(drop.call(pier, Vector2i(8, 2)) and drop.call(pier, Vector2i(9, 2)) and board.has_pier(Vector2i(8, 2)), "A Pier must go on water")
+	_assert(not drop.call(pier, Vector2i(8, 2)), "Two Piers can't share a tile")
+	_assert(board.autotile_mask(Vector2i(8, 2), pier) == 2 + 8 and board.autotile_mask(Vector2i(9, 2), pier) == 8, "Piers must join up with each other and with land")
+	_assert(not drop.call(MergeBoard.PINE, Vector2i(10, 2)) and drop.call(MergeBoard.PINE, Vector2i(9, 2)), "Items stand on Piers, not on water")
+	_assert(not drop.call(MergeBoard.FOUNTAIN, Vector2i(8, 2)), "A 2x2 item needs Piers under all of it")
+	_assert(drop.call(pier, Vector2i(12, 4)) and drop.call(pier, Vector2i(13, 4)) and drop.call(pier, Vector2i(12, 5)) and drop.call(pier, Vector2i(13, 5)) and drop.call(MergeBoard.FOUNTAIN, Vector2i(12, 4)), "A 2x2 item must fit on 2x2 Piers")
+	_assert(MergeBoard.saved_empty_cells().has(Vector2i(8, 2)) and not MergeBoard.saved_empty_cells().has(Vector2i(10, 2)), "A free Pier counts as free ground")
+	_assert(board.pour_problem(MergeBoard.POTION + MergeBoard.Land.FALL, Vector2i(1, 0)) == "land.has_pier", "Water with Piers on it must stay water")
+
+	# Dragging on the board: a free pier moves, one with an item on it stays under the item.
+	var click := func(cell: Vector2i, pressed: bool) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = at.call(cell)
+		board._unhandled_input(e)
+	var move := func(cell: Vector2i) -> void:
+		var e := InputEventMouseMotion.new()
+		e.position = at.call(cell)
+		board._unhandled_input(e)
+	board.zoom_at(at.call(Vector2i(8, 2)), 3.0)  # Tiles far enough apart to count as a drag.
+	click.call(Vector2i(8, 2), true)
+	move.call(Vector2i(8, 6))
+	click.call(Vector2i(8, 6), false)
+	_assert(SaveManager.get_piers().has(Vector2i(8, 6)) and not SaveManager.get_piers().has(Vector2i(8, 2)), "A Pier must move to another water tile")
+	click.call(Vector2i(8, 6), true)
+	move.call(Vector2i(6, 6))
+	click.call(Vector2i(6, 6), false)
+	_assert(SaveManager.get_piers().has(Vector2i(8, 6)) and not board.has_pier(Vector2i(6, 6)), "A Pier dropped on land must go back")
+	click.call(Vector2i(9, 2), true)
+	move.call(Vector2i(5, 1))
+	click.call(Vector2i(5, 1), false)
+	_assert(SaveManager.get_merge_items().get(Vector2i(5, 1), -1) == MergeBoard.PINE and SaveManager.get_piers().has(Vector2i(9, 2)), "Taking an item off a Pier must leave the Pier")
+
+	# The Boat Shop: half on land or piers, half on open water, facing either way.
+	_assert(not drop.call(shop, Vector2i(2, 2)) and not drop.call(shop, Vector2i(10, 0)), "A Boat Shop needs both land and water")
+	_assert(not board._fits(Vector2i(7, 7), shop, []), "A corner with one dry tile and three wet ones must not do")
+	_assert(board._fits(Vector2i(7, 4), shop, []) and board._fits(Vector2i(2, 7), shop, []), "A Boat Shop must fit on both shores")
+	_assert(MergeBoard.boat_side(Vector2i(7, 4), board.is_water) == 1 and MergeBoard.boat_side(Vector2i(2, 7), board.is_water) == 0, "A Boat Shop must face its water")
+	SaveManager.set_piers({Vector2i(10, 1): 1, Vector2i(11, 1): 1})
+	_assert(board._fits(Vector2i(10, 1), shop, []), "Piers must do for the land half of a Boat Shop")
+	SaveManager.set_piers({})
+	_assert(drop.call(shop, Vector2i(2, 7)), "A Boat Shop must go on the shore")
+	_assert(not drop.call(pier, Vector2i(2, 8)), "A Pier must not go under the Boat Shop's jetty")
+	_assert(board.pour_problem(MergeBoard.POTION, Vector2i(0, 1)) == "land.has_pier" and board.pour_problem(MergeBoard.POTION + MergeBoard.Land.FALL, Vector2i.ZERO).is_empty(), "Only the water under a Boat Shop must stay as it is")
+
+	# Three cats want a ride: two get on, and the boat keeps to open water until it's back.
+	var cats := board.get_customers()
+	SaveManager.set_merge_items({Vector2i(2, 7): shop, Vector2i(0, 0): MergeBoard.BUSH, Vector2i(3, 4): MergeBoard.JUICE_STAND, Vector2i(5, 4): MergeBoard.JUICE_STAND, Vector2i(1, 4): MergeBoard.JUICE_STAND}, true)
+	SaveManager.set_piers({Vector2i(0, 9): 1, Vector2i(5, 10): 1})
+	cats._spawn_timer = INF
+	for i in range(3):
+		_assert(cats.try_spawn(), "Three cats must come")
+	for c in cats._customers:
+		c["state"] = "leave"
+		cats._maybe_rest(c, 2.0)
+	_assert(cats._customers.filter(func(c: Dictionary) -> bool: return c["state"] == "to_rest").size() == 2, "Only two cats at a time may use the Boat Shop")
+	var boats := cats.get_boats()
+	var most := 0
+	var tiles := {}
+	var dry := false
+	var steps := 0
+	while steps < 3000 and cats._customers.any(func(c: Dictionary) -> bool: return ["to_rest", "boat"].has(c["state"])):
+		cats.step(0.05)
+		cats._spawn_timer = INF
+		steps += 1
+		most = maxi(most, boats.riding_count())
+		for b in boats.get_boats():
+			if b["state"] == "out":
+				var cell := board.local_to_cell((b["sprite"] as Sprite2D).position)
+				tiles[cell] = true
+				dry = dry or not (board.is_open_water(cell) or MergeBoard.footprint(Vector2i(2, 7), shop).has(cell))
+	_assert(most == 2, "Both cats must ride the banana boat together (saw %d)" % most)
+	_assert(tiles.size() >= 6 and not dry, "The boat must go round the open water only (%d tiles)" % tiles.size())
+	_assert(steps < 3000 and boats.get_boats().is_empty(), "The cats must get back from their ride")
+	_assert(cats._customers.all(func(c: Dictionary) -> bool: return (c["sprite"] as Sprite2D).visible and (c["sprite"] as Sprite2D).get_parent() == board.get_items_layer()), "The cats must go home on foot afterwards")
+
+	# Selling up mid-ride: the cats are put ashore instead of getting lost.
+	for c in cats._customers.duplicate():
+		c["state"] = "leave"
+		cats._maybe_rest(c, 2.0)
+	steps = 0
+	while steps < 2000 and not boats.get_boats().any(func(b: Dictionary) -> bool: return b["state"] == "out"):
+		cats.step(0.05)
+		cats._spawn_timer = INF
+		steps += 1
+	_assert(boats.riding_count() > 0, "The boat must go out again")
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	cats.step(0.05)
+	_assert(boats.get_boats().is_empty() and cats._customers.all(func(c: Dictionary) -> bool: return c["state"] == "leave" and not board.is_water(board.local_to_cell((c["sprite"] as Sprite2D).position))), "Without its shop the boat must put its cats ashore")
+
+	# Piers are saved, and tapping one in the stash finds it a free water tile.
+	SaveManager.set_piers({Vector2i(8, 1): 1})
+	SaveManager._load()
+	_assert(SaveManager.get_piers() == {Vector2i(8, 1): 1}, "Piers must be saved")
+	SaveManager.add_to_stash(pier)
+	_assert(scene.place_from_stash(pier) and SaveManager.get_piers().size() == 2, "Tapping a Pier must put it on the water")
+	SaveManager.add_to_stash(shop)
+	_assert(scene.place_from_stash(shop) and MergeBoard.boat_side(MergeBoard.last_added_cell, board.is_water) >= 0, "Tapping a Boat Shop must put it on the shore")
+
+	scene.queue_free()
+	for id in SaveManager.get_stash():
+		SaveManager.take_from_stash(id)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	for plot in SaveManager.get_land_looks().keys():
+		SaveManager.set_land_look(plot, MergeBoard.Land.SPRING)
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, prev_lands[plot])
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_piers(prev_piers)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	await get_tree().process_frame
 
 
 ## Simplify Mode: flat isometric shapes on the island, exact footprint picking, hidden customers,

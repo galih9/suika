@@ -63,6 +63,7 @@ const KEY_MISSIONS := "daily"
 const KEY_MERGE_ITEMS := "items"
 const KEY_BUSH_LOOKS := "bush_looks"
 const KEY_TIP_JARS := "tip_jars"
+const KEY_PIERS := "piers"
 const KEY_MERGE_STARTED := "started"
 ## Flat [x, y, x, y, ...] list of the 8x8 land plots the player owns (plot (0, 0) is free).
 const KEY_MERGE_PLOTS := "plots"
@@ -104,6 +105,7 @@ var _cash: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
 var _tip_jars := {}  # Vector2i -> coins waiting in the Tip Jar there
+var _piers := {}  # Vector2i -> 1 for each water tile with a Pier on it (items can stand on them)
 var _merge_started: bool = false
 var _merge_plots: Array[Vector2i] = [Vector2i.ZERO]
 var _land_looks := {}  # Vector2i plot -> look; plots still in spring are left out
@@ -153,6 +155,7 @@ func _load() -> void:
 		_merge_items = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
 		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
 		_tip_jars = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_TIP_JARS, PackedInt32Array()))
+		_piers = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_PIERS, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
 		_land_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_LAND_LOOKS, PackedInt32Array()))
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
@@ -193,6 +196,7 @@ func _load() -> void:
 		_merge_items = {}
 		_bush_looks = {}
 		_tip_jars = {}
+		_piers = {}
 		_merge_started = false
 		_merge_plots = [Vector2i.ZERO]
 		_land_looks = {}
@@ -244,6 +248,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
 	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
 	_config.set_value(SECTION_MERGE, KEY_TIP_JARS, _pack_merge_items(_tip_jars))
+	_config.set_value(SECTION_MERGE, KEY_PIERS, _pack_merge_items(_piers))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
 	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(_land_looks))
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
@@ -303,6 +308,7 @@ func reset_progress() -> void:
 	_merge_items = {}
 	_bush_looks = {}
 	_tip_jars = {}
+	_piers = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}
@@ -716,11 +722,25 @@ func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant
 		merge_items_changed.emit()
 
 
+## Water tiles with a Pier on them: Vector2i cell -> 1. They're kept apart from the items because an
+## item can stand on a pier.
+func get_piers() -> Dictionary:
+	return _piers.duplicate()
+
+
+func set_piers(piers: Dictionary, notify: bool = true) -> void:
+	_piers = piers.duplicate()
+	_save()
+	if notify:
+		merge_items_changed.emit()
+
+
 ## Forgets the island entirely, so the next visit starts again with the free starter boxes.
 func clear_merge_island() -> void:
 	_merge_items = {}
 	_bush_looks = {}
 	_tip_jars = {}
+	_piers = {}
 	_merge_started = false
 	_merge_plots = [Vector2i.ZERO]
 	_land_looks = {}

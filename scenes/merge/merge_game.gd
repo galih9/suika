@@ -451,13 +451,13 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	if MergeBoard.is_potion(item_id):
 		return _pour_potion(item_id, screen_pos, over_bar)
 	_board.move_stash_drag(screen_pos)
-	var on_water := _board.stash_drag_on_water()
+	var problem := _board.stash_drag_problem()
 	var at := MergeBoard.NO_CELL if over_bar else _board.drop_stash_drag(screen_pos)
 	_board.end_stash_drag()
 	if at == MergeBoard.NO_CELL:
 		if not over_bar:
 			AudioManager.play_pop(0.6)
-			_toasts.show_toast(Loc.t("land.no_building" if on_water else "merge.no_room_here"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.4, false)
+			_toasts.show_toast(Loc.t(problem), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
 		return false
 	SaveManager.take_from_stash(item_id)
 	AudioManager.play_unlock()
@@ -507,7 +507,8 @@ func place_from_stash(item_id: int) -> bool:
 		return false
 	if not MergeBoard.add_box_to_save(item_id):
 		AudioManager.play_pop(0.6)
-		_toasts.show_toast(Loc.t("merge.no_room"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
+		var needs_water := item_id == MergeBoard.PIER or item_id == MergeBoard.BOAT_SHOP
+		_toasts.show_toast(Loc.t(MergeBoard.ground_hint(item_id) if needs_water else "merge.no_room"), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
 		return false
 	SaveManager.take_from_stash(item_id)
 	AudioManager.play_unlock()
@@ -592,6 +593,8 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		var sub := Loc.t("merge." + kind, [n]) if n > 0 else Loc.t("merge." + kind + "_none")
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id) + "
 " + sub, PixelIcons.get_icon("land"), UITheme.GREEN if n > 0 else UITheme.ORANGE, 2.2)
+	elif item_id == MergeBoard.PIER:
+		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id), MergeBoard.item_texture(item_id), UITheme.GREEN, 2.2)
 	elif Economy.DECOR_BEAUTY.has(item_id):
 		# How pretty it makes the stands around it.
 		var pts := int(Economy.DECOR_BEAUTY[item_id])

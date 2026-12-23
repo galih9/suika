@@ -69,6 +69,7 @@ const DECOR_BEAUTY := {
 	44: 2, 49: 2,  # Cardboard Box, Snowman
 	46: 3, 47: 3, 48: 3,  # Hammock, Picnic Blanket, Swing
 	43: 8,  # Campfire
+	86: 8,  # Boat Shop
 	# Made for the land looks (from MergeBoard.LAND_DECOR on): 1x1, then 2x1, then 2x2 ones.
 	62: 2, 63: 2, 65: 2, 66: 2, 68: 2, 69: 2, 71: 2, 72: 2, 74: 2, 75: 2, 77: 2, 78: 2, 80: 2, 81: 2, 83: 2, 84: 2,
 	73: 3, 76: 3, 82: 3,
@@ -84,7 +85,7 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 420, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 420, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[int] = [3, 5]
 ## Cash a customer pays for a skewer at the Grill Stall.
@@ -104,11 +105,11 @@ const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13, 38, 39, 40, 41, 42]},  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
 	# Decorations come in groups, chosen with a second row of chips under the tabs.
-	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], "groups": [
+	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], "groups": [
 		{"key": "store.group_nature", "items": [15, 23, 22, 28]},  # Hedge, Flower Bed, Pine, Bamboo
 		{"key": "store.group_paths", "items": [14, 24]},  # Pathway, Fence
 		{"key": "store.group_furniture", "items": [25, 27, 19, 20, 21]},  # Bench, Stone Lantern, Vending Machines
-		{"key": "store.group_water", "items": [26, 18]},  # Fountain, Fishpond
+		{"key": "store.group_water", "items": [26, 18, 85, 86]},  # Fountain, Fishpond, Pier, Boat Shop
 		{"key": "store.group_cats", "items": [43, 44, 45, 46, 47, 48]},  # Campfire, Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing
 		{"key": "store.group_festive", "items": [49, 50]},  # Snowman, Fairy Lights
 		{"key": "store.group_potions", "items": [51, 52, 53, 54, 55, 56, 57, 58, 59, 60]},  # Potions, in the order of MergeBoard.Land
@@ -126,7 +127,7 @@ const STORE_TABS: Array[Dictionary] = [
 	]},
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84]
 
 
 ## Index of the Store tab selling this item (-1 if none).

@@ -11,7 +11,8 @@ extends Node2D
 ## Land: the island is made of 8x8 plots. Plot (0, 0) is free; more are bought in expand mode,
 ## one plot to the north (-y), south (+y), east (+x) or west (-x) of land already owned.
 ## Each plot has a look (see LAND_SHEETS), saved in SaveManager. Potions change it: dragged out of the
-## stash and let go over a plot, they're used up. Nothing can stand on a plot of water.
+## stash and let go over a plot, they're used up. Water only holds Piers, and the front half of a Boat
+## Shop. A tile with a Pier counts as dry ground: anything can stand on it.
 
 ## new_level is the merged item's id (see ITEM_TEXTURES); tier_of() gives its level in its line.
 signal merged(new_level: int, screen_pos: Vector2)
@@ -141,6 +142,8 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/decor_portal.png"),
 	preload("res://assets/merge/decor_obelisk.png"),
 	preload("res://assets/merge/decor_columns.png"),
+	preload("res://assets/merge/pier.png"),
+	preload("res://assets/merge/boat_shop.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -170,8 +173,10 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Cat, Speaker, Signpost, Tip Jar), decorations cats play with on their way home (Campfire,
 ## Cardboard Box, Yarn Ball, Hammock, Picnic Blanket, Swing) and the festive Snowman and Fairy Lights.
 ## Then the potions: never on the island themselves, they give a land plot another look.
-## Last, decorations made to go with each land look, three for each (they can stand on any land).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84]]
+## Then decorations made to go with each land look, three for each (they can stand on any land).
+## Last, two for the water: the Pier, a deck other items stand on, and the Boat Shop (2x2), which has
+## its back half on dry ground and its front half in the water (see MergeBoats).
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -216,8 +221,11 @@ const POTION := 51  # 51 to 60: one for each Land look, in the same order.
 ## none). Their pictures come from tools/generate_land_decor.gd.
 const LAND_DECOR := 61
 const PORTAL := 82  # 2x1
+const PIER := 85  # Not in _items: piers have a layer (and a save) of their own, under the items.
+const BOAT_SHOP := 86  # 2x2
+const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
-const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4}
+const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2}
 ## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
 ## move when a cat plays with them, or as a Tip Jar fills up.)
 const ITEM_LOOPS := {
@@ -229,16 +237,16 @@ const ITEM_LOOPS := {
 }
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
-const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS]
+const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS, PIER]
 ## Flat items drawn under everything else.
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -260,6 +268,7 @@ var _cells: Array[Vector2i] = []
 var _cell_set := {}
 var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
 var _occ := {}  # Every covered cell -> its item's anchor cell
+var _piers := {}  # Water cell (Vector2i) -> the Sprite2D of the Pier on it
 var _items_layer: Node2D
 var _customers: MergeCustomers
 
@@ -281,6 +290,7 @@ var _press_fixed := Vector2i(-1048576, -1048576)  # A fixed item (forest) presse
 var _press_cell := Vector2i(-1048576, -1048576)
 var _press_local := Vector2.ZERO
 var _ground_layer: Node2D  # Flat items (paths), under everything on the items layer.
+var _pier_layer: Node2D  # Piers, under the paths.
 var _tex_images := {}  # Texture -> Image, for pixel-exact picking.
 var _area_anchor := Vector2i(-1048576, -1048576)  # Support item whose area is shown after a tap.
 var _area_time := 0.0
@@ -321,6 +331,9 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for id in range(ITEM_TEXTURES.size()):
 		_item_images.append(item_texture(id).get_image())
+	_pier_layer = Node2D.new()
+	_pier_layer.y_sort_enabled = true
+	add_child(_pier_layer)
 	_ground_layer = Node2D.new()
 	add_child(_ground_layer)
 	_items_layer = Node2D.new()
@@ -708,6 +721,13 @@ const SIMPLE_GLYPHS := {
 		"XYYYX",
 		".XXX.",
 	],
+	"boat": [
+		"..X..",
+		"..XX.",
+		"..XXX",
+		"XXXXX",
+		".XXX.",
+	],
 	"hedge": [
 		".....",
 		".XXX.",
@@ -804,6 +824,8 @@ static func _simple_style(item_id: int) -> Dictionary:
 		82: return {"fill": Color("#3FA6E0"), "border": Color("#1E4F6B"), "glyph": "ball"}
 		83: return {"fill": Color("#7285B4"), "border": Color("#363F56"), "glyph": "lantern"}
 		84: return {"fill": Color("#9499AE"), "border": Color("#474953"), "glyph": "bamboo"}
+		85: return {"fill": Color("#D3A067"), "border": Color("#7F5230")}
+		86: return {"fill": Color("#3E9BE0"), "border": Color("#1F4F80"), "glyph": "boat"}
 	if is_potion(item_id):
 		var col := LAND_COLORS[potion_land(item_id)]
 		return {"fill": col.darkened(0.1), "border": col.darkened(0.55), "glyph": "flask"}
@@ -916,7 +938,8 @@ static func simple_item_texture(item_id: int) -> Texture2D:
 
 ## The image for an item. Decorations take the frame for their connections (see AUTOTILE_ITEMS);
 ## mask 0 is the lone piece, used for icons. For bushes `mask` is the look (0..BUSH_LOOKS - 1).
-## `frame` picks the frame of a moving item (see ITEM_FRAMES).
+## For a Boat Shop it's the side its water is on (see boat_side), a column each. `frame` picks the
+## frame of a moving item (see ITEM_FRAMES).
 static func item_texture(item_id: int, mask: int = 0, frame: int = 0) -> Texture2D:
 	var sheet := ITEM_TEXTURES[clamp_item(item_id)]
 	var bush := is_bush(item_id)
@@ -932,6 +955,9 @@ static func item_texture(item_id: int, mask: int = 0, frame: int = 0) -> Texture
 			var fw := sheet.get_width() / 4
 			var fh := sheet.get_height() if bush else sheet.get_height() / (4 * frames)
 			at.region = Rect2((mask % 4) * fw, (mask / 4 + frame * 4) * fh, fw, fh)
+		elif item_id == BOAT_SHOP:
+			var size := sheet.get_size() / 2.0
+			at.region = Rect2(Vector2(mask, frame) * size, size)
 		else:
 			var w := sheet.get_width() / frames
 			at.region = Rect2(frame * w, 0, w, sheet.get_height())
@@ -1420,14 +1446,27 @@ static func buy_plot(plot: Vector2i) -> bool:
 	return true
 
 
-## Free tiles on the saved island (water doesn't count).
+## Free tiles on the saved island (water doesn't count, piers on it do).
 static func saved_empty_cells() -> Array[Vector2i]:
 	var occ := occupied_cells(SaveManager.get_merge_items())
-	var looks := SaveManager.get_land_looks()
+	var water := saved_water_cells()
 	var out: Array[Vector2i] = []
 	for c in island_cells():
-		if not occ.has(c) and int(looks.get(plot_of(c), Land.SPRING)) != Land.WATER:
+		if not occ.has(c) and not water.has(c):
 			out.append(c)
+	return out
+
+
+## Water tiles without a pier on the saved island, as a set.
+static func saved_water_cells() -> Dictionary:
+	var looks := SaveManager.get_land_looks()
+	var piers := SaveManager.get_piers()
+	var out := {}
+	for plot in SaveManager.get_merge_plots():
+		if int(looks.get(plot, Land.SPRING)) == Land.WATER:
+			for c in plot_cells(plot):
+				if not piers.has(c):
+					out[c] = true
 	return out
 
 
@@ -1441,23 +1480,56 @@ static func add_box_to_save(level: int) -> bool:
 	if is_potion(level):  # Poured on a plot, never put on the island.
 		return false
 	ensure_island_started()
-	var empty := saved_empty_cells()
-	if empty.is_empty():
-		return false
 	var items := SaveManager.get_merge_items()
 	var id := clamp_item(level)
-	empty.shuffle()
+	var occ := occupied_cells(items)
+	var water := saved_water_cells()
 	var free := {}
-	for c in empty:
-		free[c] = true
-	for c in empty:
-		if footprint(c, id).all(func(f: Vector2i) -> bool: return free.has(f)):
-			items[c] = id
+	for c in island_cells():
+		if not occ.has(c):
+			free[c] = true
+	var spots := free.keys()
+	spots.shuffle()
+	if id == PIER:
+		# Next to land or another pier if it can be, so a pier grows out from the shore.
+		var by_shore := func(c: Vector2i) -> bool:
+			return PLOT_DIRS.any(func(d: Vector2i) -> bool: return free.has(c + d) and not water.has(c + d))
+		spots = spots.filter(by_shore) + spots
+	var wet := func(c: Vector2i) -> bool: return water.has(c)
+	for c in spots:
+		if footprint(c, id).all(func(f: Vector2i) -> bool: return free.has(f)) and ground_suits(c, id, wet):
 			last_added_cell = c
-			SaveManager.set_merge_items(items)
+			if id == PIER:
+				var piers := SaveManager.get_piers()
+				piers[c] = 1
+				SaveManager.set_piers(piers)
+			else:
+				items[c] = id
+				SaveManager.set_merge_items(items)
 			return true
 	return false
-	return true
+
+
+## Whether the ground at `anchor` is right for an item. `wet` tells if a cell is water without a pier.
+## A Pier needs water, a Boat Shop needs half of each (see boat_side), all the others dry ground.
+static func ground_suits(anchor: Vector2i, item_id: int, wet: Callable) -> bool:
+	if item_id == PIER:
+		return wet.call(anchor)
+	if item_id == BOAT_SHOP:
+		return boat_side(anchor, wet) >= 0
+	return not footprint(anchor, item_id).any(wet)
+
+
+## Which way a Boat Shop at `anchor` faces the water: 0 with it in the y + 1 row (lower left on
+## screen), 1 with it in the x + 1 column (lower right), -1 if it can't stand there.
+static func boat_side(anchor: Vector2i, wet: Callable) -> int:
+	if wet.call(anchor) or not wet.call(anchor + Vector2i.ONE):
+		return -1
+	var right: bool = wet.call(anchor + Vector2i.RIGHT)
+	var down: bool = wet.call(anchor + Vector2i.DOWN)
+	if right == down:
+		return -1
+	return 0 if down else 1
 
 
 func _on_land_changed() -> void:
@@ -1526,6 +1598,14 @@ static func ensure_island_started() -> void:
 ## Makes the sprites match the saved island. With animate, newly added boxes pop in.
 func _sync_from_save(animate: bool) -> void:
 	_cancel_drag()
+	var piers := SaveManager.get_piers()
+	for cell in _piers.keys():
+		if not piers.has(cell):
+			(_piers[cell] as Sprite2D).queue_free()
+			_piers.erase(cell)
+	for cell in piers.keys():
+		if not _piers.has(cell) and has_cell(cell):
+			_make_pier(cell, animate)
 	var saved := SaveManager.get_merge_items()
 	for cell in _items.keys():
 		var item: Sprite2D = _items[cell]
@@ -1540,11 +1620,28 @@ func _sync_from_save(animate: bool) -> void:
 			continue
 		var item := _make_item(id, c)
 		if animate:
-			item.scale = Vector2(0.2, 0.2)
-			var tw := item.create_tween()
-			tw.tween_property(item, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_pop_in(item)
 	_refresh_autotiles()
+	if _customers != null:
+		_customers.forget_routes()
 	queue_redraw()
+
+
+func _pop_in(item: Sprite2D) -> void:
+	item.scale = Vector2(0.2, 0.2)
+	item.create_tween().tween_property(item, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _make_pier(cell: Vector2i, animate: bool) -> void:
+	var pier := Sprite2D.new()
+	pier.centered = false
+	pier.position = cell_to_local(cell)
+	pier.set_meta("level", PIER)
+	_apply_item_visual(pier, cell)
+	_pier_layer.add_child(pier)
+	_piers[cell] = pier
+	if animate:
+		_pop_in(pier)
 
 
 func _on_save_changed() -> void:
@@ -1567,13 +1664,25 @@ func _save_board() -> void:
 	_refresh_autotiles()
 
 
-## Neighbour mask (see AUTOTILE_ITEMS) of a decoration at `cell`.
+func _save_piers() -> void:
+	var out := {}
+	for cell in _piers.keys():
+		out[cell] = 1
+	SaveManager.set_piers(out, false)
+	_refresh_autotiles()
+	_customers.forget_routes()
+
+
+## Neighbour mask (see AUTOTILE_ITEMS) of a decoration at `cell`. A pier joins up with dry ground too.
 func autotile_mask(cell: Vector2i, item_id: int) -> int:
 	var mask := 0
 	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 	for i in range(4):
 		var n: Vector2i = cell + dirs[i]
-		if _items.has(n) and int(_items[n].get_meta("level")) == item_id:
+		if item_id == PIER:
+			if has_cell(n) and not is_water(n):
+				mask |= 1 << i
+		elif _items.has(n) and int(_items[n].get_meta("level")) == item_id:
 			mask |= 1 << i
 	return mask
 
@@ -1590,6 +1699,11 @@ func _refresh_autotiles() -> void:
 			var mask := autotile_mask(cell, id)
 			_items[cell].set_meta("mask", mask)
 			(_items[cell] as Sprite2D).texture = item_texture(id, mask, int(_items[cell].get_meta("frame", 0)))
+		elif id == BOAT_SHOP:
+			_apply_item_visual(_items[cell], cell)
+	for cell in _piers.keys():
+		_apply_item_visual(_piers[cell], cell)
+
 
 func cell_to_local(cell: Vector2i) -> Vector2:
 	return Vector2(float(cell.x - cell.y) * TILE_HALF.x, float(cell.x + cell.y) * TILE_HALF.y)
@@ -1633,9 +1747,9 @@ func _rebuild_occ() -> void:
 			_occ[c] = a
 
 
-## True if an item can go at `anchor`: free tiles, and none of them water.
+## True if an item can go at `anchor`: free tiles, with the right ground under them.
 func _fits(anchor: Vector2i, item_id: int, ignore: Array) -> bool:
-	return _is_free(anchor, item_id, ignore) and not touches_water(anchor, item_id)
+	return _is_free(anchor, item_id, ignore) and ground_suits(anchor, item_id, is_water)
 
 
 ## True if every tile the item covers at `anchor` is on the island and free (or held by `ignore`).
@@ -1646,10 +1760,6 @@ func _is_free(anchor: Vector2i, item_id: int, ignore: Array) -> bool:
 		if _occ.has(c) and not ignore.has(_occ[c]):
 			return false
 	return true
-
-
-func touches_water(anchor: Vector2i, item_id: int) -> bool:
-	return footprint(anchor, item_id).any(is_water)
 
 
 ## Board-local centre of an item's footprint.
@@ -1671,9 +1781,13 @@ func _apply_item_visual(item: Sprite2D, cell: Vector2i = NO_CELL) -> void:
 		item.texture = item_texture(id, int(item.get_meta("look", 0)))
 	else:
 		var mask := autotile_mask(cell, id) if AUTOTILE_ITEMS.has(id) and cell != NO_CELL else 0
+		if id == BOAT_SHOP:
+			mask = maxi(boat_side(cell, is_water), 0)
 		item.set_meta("mask", mask)
 		item.texture = item_texture(id, mask, int(item.get_meta("frame", 0)))
 	item.offset = -item_anchor(item.texture)
+	if id == PIER and not _simplify_mode:
+		item.offset.y += PIER_DROP
 
 
 ## `look` picks a bush's variation; -1 takes the saved one.
@@ -1854,6 +1968,8 @@ func set_simplify_mode(on: bool) -> void:
 	_cancel_drag()
 	for cell in _items.keys():
 		_apply_item_visual(_items[cell], cell)
+	for cell in _piers.keys():
+		_apply_item_visual(_piers[cell], cell)
 	if _ext_drag != null:
 		_apply_item_visual(_ext_drag, NO_CELL)
 	if _customers != null:
@@ -1895,13 +2011,36 @@ func land_of(plot: Vector2i) -> int:
 	return int(_lands.get(plot, Land.SPRING))
 
 
+## Whether a tile is water you can't walk or build on (one with a pier isn't).
 func is_water(cell: Vector2i) -> bool:
-	return land_of(plot_of(cell)) == Land.WATER
+	return land_of(plot_of(cell)) == Land.WATER and not _piers.has(cell)
+
+
+func has_pier(cell: Vector2i) -> bool:
+	return _piers.has(cell)
+
+
+## The middle of the dry tile nearest to `p` (board-local), or `p` itself if there is none.
+func nearest_dry(p: Vector2) -> Vector2:
+	var best := p
+	var least := INF
+	for c in _cells:
+		var at := cell_to_local(c)
+		if not is_water(c) and at.distance_squared_to(p) < least:
+			least = at.distance_squared_to(p)
+			best = at
+	return best
+
+
+## Whether a boat can go here: water on the island with nothing on it.
+func is_open_water(cell: Vector2i) -> bool:
+	return has_cell(cell) and is_water(cell) and not _occ.has(cell)
 
 
 func _on_land_looks_changed() -> void:
 	_lands = SaveManager.get_land_looks()
 	_walk_grid = null
+	_refresh_autotiles()
 	if _customers != null:
 		_customers.forget_routes()
 	queue_redraw()
@@ -1915,6 +2054,9 @@ func pour_problem(potion: int, plot: Vector2i) -> String:
 		return "land.same"
 	if potion_land(potion) == Land.WATER and plot_cells(plot).any(func(c: Vector2i) -> bool: return _occ.has(c)):
 		return "land.not_empty"
+	# Piers and boat shops need their water.
+	if land_of(plot) == Land.WATER and plot_cells(plot).any(func(c: Vector2i) -> bool: return _occ.has(c) or _piers.has(c)):
+		return "land.has_pier"
 	return ""
 
 
@@ -2159,6 +2301,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						_press_cell = cell
 						_press_local = p
+				elif _piers.has(cell):
+					_press_cell = cell
+					_press_local = p
 			if _press_cell == NO_CELL:
 				# Pressed on empty space (or on something that can't move): look around instead.
 				_panning = true
@@ -2167,7 +2312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var is_tap := (event as InputEventMouse).position.distance_to(_press_screen) <= TAP_SLOP
 			if _drag_item != null:
 				_drop(p, is_tap)
-			elif is_tap and _items.has(_press_cell):
+			elif is_tap and (_items.has(_press_cell) or _piers.has(_press_cell)):
 				_tap_item(_press_cell)
 			elif is_tap and _items.has(_press_fixed):
 				_tap_item(_press_fixed)
@@ -2175,7 +2320,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_press_cell = NO_CELL
 			_panning = false
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _drag_item == null and _items.has(_press_cell):
+	elif event is InputEventMouseMotion and _drag_item == null and (_items.has(_press_cell) or _piers.has(_press_cell)):
 		# Only now, once the finger has really moved, does the item lift and follow it.
 		if (event as InputEventMouse).position.distance_to(_press_screen) > TAP_SLOP:
 			_try_pick(_press_local)
@@ -2191,6 +2336,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if cell != _hover_cell or target != _hover_target:
 			_hover_cell = cell
 			_hover_target = target
+			_face_water(_drag_item, cell, [_drag_from])
 			queue_redraw()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _panning:
@@ -2202,7 +2348,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## A tap on an item (pressed and let go without moving): a little squash, then the scene decides
 ## what it does (play popup, forest popup, cash for a box...). The item stays put.
 func _tap_item(cell: Vector2i) -> void:
-	var item: Sprite2D = _items[cell]
+	var item: Sprite2D = _items[cell] if _items.has(cell) else _piers[cell]
 	var id := int(item.get_meta("level"))
 	item.scale = Vector2(1.08, 0.92)
 	item.create_tween().tween_property(item, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -2211,12 +2357,12 @@ func _tap_item(cell: Vector2i) -> void:
 
 func _try_pick(p: Vector2) -> void:
 	var cell := _pick_cell(p)
-	if not _items.has(cell):
+	if not _items.has(cell) and not _piers.has(cell):
 		return
-	if is_fixed(int(_items[cell].get_meta("level"))):
+	if _items.has(cell) and is_fixed(int(_items[cell].get_meta("level"))):
 		_press_fixed = cell  # Can't be dragged; a tap on it still counts (see release).
 		return
-	_drag_item = _items[cell]
+	_drag_item = _items[cell] if _items.has(cell) else _piers[cell]
 	_drag_from = cell
 	_hover_cell = cell
 	_hover_target = cell
@@ -2291,6 +2437,17 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 	_hover_target = NO_CELL
 	item.z_index = 0
 
+	if id == PIER:
+		if not is_tap and to != from and _fits(to, id, []):
+			_piers.erase(from)
+			_piers[to] = item
+			AudioManager.play_drop()
+		else:
+			to = from
+		_settle(item, to)
+		_save_piers()
+		queue_redraw()
+		return
 	if is_tap:
 		_settle(item, from)
 		item_tapped.emit(id, get_global_transform_with_canvas() * (footprint_center(from, id) - Vector2(0.0, 16.0)), from)
@@ -2406,12 +2563,33 @@ func move_stash_drag(screen_pos: Vector2) -> void:
 	var p := get_global_transform_with_canvas().affine_inverse() * screen_pos
 	_ext_drag.position = p + (Vector2(0.0, -4.0) if _simplify_mode else Vector2(0.0, 4.0))
 	_ext_cell = _drop_anchor(p, int(_ext_drag.get_meta("level")))
+	_face_water(_ext_drag, _ext_cell, [])
 	queue_redraw()
 
 
-## Whether the stash item being dragged is over water.
-func stash_drag_on_water() -> bool:
-	return _ext_drag != null and touches_water(_ext_cell, int(_ext_drag.get_meta("level")))
+## Turns a Boat Shop being dragged to face the water where it would land.
+func _face_water(item: Sprite2D, cell: Vector2i, ignore: Array) -> void:
+	if int(item.get_meta("level")) == BOAT_SHOP and not _simplify_mode and _fits(cell, BOAT_SHOP, ignore):
+		_apply_item_visual(item, cell)
+
+
+## Why the stash item being dragged doesn't fit where it is now, as a translation key.
+func stash_drag_problem() -> String:
+	if _ext_drag != null and _cell_set.has(_ext_cell):
+		var id := int(_ext_drag.get_meta("level"))
+		if not ground_suits(_ext_cell, id, is_water):
+			return ground_hint(id)
+	return "merge.no_room_here"
+
+
+## What ground an item needs, as a translation key.
+static func ground_hint(item_id: int) -> String:
+	match item_id:
+		PIER:
+			return "land.pier_hint"
+		BOAT_SHOP:
+			return "land.boat_hint"
+	return "land.no_building"
 
 
 ## Whether the stash item being dragged would fit where it is now.
@@ -2429,7 +2607,11 @@ func drop_stash_drag(screen_pos: Vector2) -> Vector2i:
 	var look := int(_ext_drag.get_meta("look", 0))
 	var at := _ext_cell if _fits(_ext_cell, id, []) else NO_CELL
 	end_stash_drag()
-	if at != NO_CELL:
+	if at != NO_CELL and id == PIER:
+		var piers := SaveManager.get_piers()
+		piers[at] = 1
+		SaveManager.set_piers(piers)
+	elif at != NO_CELL:
 		var items := SaveManager.get_merge_items()
 		items[at] = id
 		var looks := SaveManager.get_bush_looks()

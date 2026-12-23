@@ -10,7 +10,7 @@ extends Node
 ## (The earlier human sheet, customers.png, has a different layout and isn't used any more.)
 ## After paying, a cat may stop on its way home: a nap on a Bench or under a Cherry Tree, a drink
 ## at a Fountain or from a Vending Machine, a go at the fish in a Pond, or a butterfly to chase at
-## a Flowerbed (see REST_SPOTS and rest_pose). Cat furniture gives it more to do: climbing the Cat
+## a Flowerbed (see REST_SPOTS and rest_pose), or a ride from the Boat Shop (see MergeBoats). Cat furniture gives it more to do: climbing the Cat
 ## Tree, dancing by the Speaker, toasting marshmallows at the Campfire... (see fun_pose).
 ## Customers aren't saved: they only come by while Merge Mode is open.
 
@@ -139,6 +139,8 @@ const REST_SPOTS := {
 	MergeBoard.HAMMOCK: [[0.3, 0.0, 9.0, 1.5, 5.0]],
 	MergeBoard.PICNIC: [[-3.0, 4.0, 1.0, -5.0, 8.0], [4.0, -3.0, 1.0, 8.0, -5.0]],
 	MergeBoard.SWING: [[0.0, 0.0, 8.0, 0.0, 6.0]],
+	# Its porch, with the water towards the lower left. The rest of the visit is up to MergeBoats.
+	MergeBoard.BOAT_SHOP: [[6.0, -4.0, 0.0, 6.0, -4.0], [6.0, -4.0, 0.0, 6.0, -4.0]],
 }
 ## Stops in fun_pose: cats hop up to those off the ground (and down again).
 const FUN_ITEMS: Array[int] = [MergeBoard.CAT_TREE, MergeBoard.SPEAKER, MergeBoard.CAMPFIRE, MergeBoard.CAT_BOX, MergeBoard.YARN, MergeBoard.HAMMOCK, MergeBoard.PICNIC, MergeBoard.SWING]
@@ -243,10 +245,12 @@ var _spawn_timer := 2.0
 var _carry := 0.0  # Fractions of cash from juice bonuses, paid once they add up to 1.
 var _tips := 0.0  # The same for coins that go in a Tip Jar.
 var _simplified := false
+var _boats: MergeBoats
 
 
 func setup(board: MergeBoard) -> void:
 	_board = board
+	_boats = MergeBoats.new(board, self)
 
 
 ## Hides or shows customer sprites (and bush rustles) while keeping income running.
@@ -255,9 +259,10 @@ func set_simplified(on: bool) -> void:
 	for c in _customers:
 		var sprite: Variant = c.get("sprite")
 		if is_instance_valid(sprite) and not (sprite as Node).is_queued_for_deletion():
-			(sprite as Sprite2D).visible = (not _simplified) and (String(c["state"]) != "inside")
+			(sprite as Sprite2D).visible = (not _simplified) and (String(c["state"]) != "inside") and not bool(c.get("hidden", false))
 		if is_instance_valid(c.get("front")):
 			(c["front"] as Sprite2D).visible = not _simplified
+	_boats.set_simplified(on)
 
 
 ## Cash a customer pays after drinking at this Juice Stand tier.
@@ -328,6 +333,16 @@ func step(delta: float) -> void:
 		try_spawn()
 	for c in _customers.duplicate():
 		_update(c, delta)
+	_boats.update_boats(delta)
+
+
+func get_boats() -> MergeBoats:
+	return _boats
+
+
+## Cats at this Boat Shop or on their way to it (at most one per seat of its boat).
+func boat_guests(shop: Sprite2D) -> int:
+	return _customers.filter(func(c: Dictionary) -> bool: return c.get("rest_item") == shop and ["to_rest", "boat"].has(c["state"])).size()
 
 
 ## Sends one customer from a bush to a free seat. Returns false if there's no bush or no seat.
@@ -478,7 +493,7 @@ func _hop(s: Sprite2D, c: Dictionary, t: float) -> void:
 
 func _rest_taken(item: Sprite2D, spot: int) -> bool:
 	for c in _customers:
-		if c.get("rest_item") == item and int(c.get("rest_spot", -1)) == spot and ["to_rest", "rest"].has(c["state"]):
+		if c.get("rest_item") == item and int(c.get("rest_spot", -1)) == spot and ["to_rest", "rest", "boat"].has(c["state"]):
 			return true
 	return false
 
@@ -513,7 +528,11 @@ func _rest_ok(c: Dictionary) -> bool:
 
 
 func _rest_spot(c: Dictionary) -> Array:
-	return REST_SPOTS[int((c["rest_item"] as Sprite2D).get_meta("level"))][int(c["rest_spot"])]
+	var item: Sprite2D = c["rest_item"]
+	var spot: Array = REST_SPOTS[int(item.get_meta("level"))][int(c["rest_spot"])]
+	if int(item.get_meta("level")) == MergeBoard.BOAT_SHOP and MergeBoard.boat_side(_board.anchor_of(item), _board.is_water) == 1:
+		return [spot[1], spot[0], spot[2], spot[4], spot[3]]  # It faces the other way.
+	return spot
 
 
 static func _iso(u: float, v: float, z: float = 0.0) -> Vector2:
@@ -629,7 +648,12 @@ func _update(c: Dictionary, delta: float) -> void:
 			var item: Sprite2D = c["rest_item"]
 			var spot := _rest_spot(c)
 			if _follow(c, s, item.position + _iso(spot[3], spot[4]), delta):
-				_settle_rest(c, s)
+				if int(item.get_meta("level")) == MergeBoard.BOAT_SHOP:
+					_boats.arrive(c, s)
+				else:
+					_settle_rest(c, s)
+		"boat":
+			_boats.update_cat(c, s, delta)
 		"rest":
 			var t := float(c["t"])
 			if not _rest_ok(c) or t >= float(c.get("rest_time", REST_TIME)):
