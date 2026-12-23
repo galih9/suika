@@ -1007,6 +1007,10 @@ static func is_cafe(item_id: int) -> bool:
 	return item_id == CAFE
 
 
+static func is_boat_shop(item_id: int) -> bool:
+	return item_id == BOAT_SHOP
+
+
 static func is_support(item_id: int) -> bool:
 	return Economy.SUPPORT_RADIUS.has(item_id)
 
@@ -1343,6 +1347,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.CAKE_SCENE
 		GameMode.Mode.CAFE:
 			return SceneManager.CAFE_SCENE
+		GameMode.Mode.BOAT:
+			return SceneManager.BOAT_SCENE
 	return SceneManager.GAME_SCENE
 
 

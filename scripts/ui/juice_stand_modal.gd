@@ -5,7 +5,7 @@ extends Control
 ## mini-game: a Juice Stand offers the falling-fruit game (Play, or Frenzy with power-up fruits),
 ## a Dojo offers Fruit Slash, a Grill Stall offers Skewer Sizzle, a Fruit Shop offers Juice Jumble, an
 ## Apple Orchard offers Fruit Basket, a Bakery offers Cake Stack, a Cat
-## Café offers Café Rush. Confirming emits play_confirmed / frenzy_confirmed; the scene
+## Café offers Café Rush, a Boat Shop offers Banana Boat Dash. Confirming emits play_confirmed / frenzy_confirmed; the scene
 ## starts the game.
 
 signal play_confirmed
@@ -118,7 +118,7 @@ func _build() -> void:
 
 
 func refresh_language() -> void:
-	_icon.texture = MergeBoard.ITEM_TEXTURES[MergeBoard.clamp_item(_item_id)]
+	_icon.texture = MergeBoard.item_texture(_item_id)
 	_title_label.text = Loc.t(MergeBoard.item_name_key(_item_id))
 	var prompt := "juice.prompt"
 	if MergeBoard.is_dojo(_item_id):
@@ -133,6 +133,8 @@ func refresh_language() -> void:
 		prompt = "bakery.prompt"
 	elif MergeBoard.is_cafe(_item_id):
 		prompt = "cafe.prompt"
+	elif MergeBoard.is_boat_shop(_item_id):
+		prompt = "boat.prompt"
 	_body_label.text = Loc.t(prompt)
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)

@@ -85,6 +85,7 @@ func _run_all() -> void:
 	await _test_fruit_basket()
 	await _test_cake_stack()
 	await _test_cafe_rush()
+	await _test_boat_dash()
 	await _test_quick_play()
 	await _test_pier_and_boat_shop()
 	await _test_simplify_mode()
@@ -1095,6 +1096,192 @@ func _test_cafe_rush() -> void:
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
 	SaveManager.set_cafe_tutorial_seen(seen)
+
+
+## Banana Boat Dash (scripts/boat, scenes/boat) and the Boat Shop that opens it.
+func _boat_scene() -> Control:
+	var scene: Control = (load("res://scenes/boat/boat_game.tscn") as PackedScene).instantiate()
+	scene.set_meta("instant", true)
+	get_tree().root.add_child(scene)
+	return scene
+
+
+## Steers for `seconds`, `delay` seconds late each time: once a row is behind, to the nearest lane
+## that's free in the next one. Returns how long the boat lasted.
+func _sail(game: BoatDash, seconds: float, delay: float) -> float:
+	var t := 0.0
+	var wait := 0.0
+	while t < seconds and not game.is_over():
+		var next: Array = game.obstacles.filter(func(o: Dictionary) -> bool: return not o["passed"])
+		var blocked: Array = next.filter(func(o: Dictionary) -> bool: return o["at"] == next[0]["at"]).map(func(o: Dictionary) -> int: return o["lane"])
+		if blocked.has(game.lane):
+			wait += 1.0 / 60.0
+			if wait > delay:
+				var best := -9
+				for l in range(BoatDash.LANES):
+					if not blocked.has(l) and absi(l - game.lane) < absi(best - game.lane):
+						best = l
+				while game.lane != best:
+					game.steer(best - game.lane)
+		else:
+			wait = 0.0
+		game.tick(1.0 / 60.0)
+		t += 1.0 / 60.0
+	return t
+
+
+func _test_boat_dash() -> void:
+	# Lanes: one at a time, and the banks hold.
+	var game := BoatDash.new(3)
+	_assert(game.lane == 1 and game.steer(-1) and not game.steer(-1) and game.lane == 0, "The boat must stop at the left bank")
+	_assert(game.steer(1) and game.steer(1) and not game.steer(1) and game.lane == 2, "The boat must stop at the right bank")
+	game.tick(1.0)
+	_assert(is_equal_approx(game.x, 2.0) and game.travelled > 100.0 and game.score() == game.metres(), "The boat must reach its lane and earn a point a metre")
+	# The first rock is right ahead, so sitting still ends in a crash.
+	game = BoatDash.new(4)
+	_assert(int(game.obstacles[0]["lane"]) == 1 and int(game.obstacles[0]["kind"]) == BoatDash.ROCK, "The run must open with a rock right ahead")
+	var events := game.tick(20.0)
+	_assert(game.is_over() and events[-1]["type"] == "crash" and int(events[-1]["obstacle"]["id"]) == 0, "Hitting a rock must end the run")
+	var stopped := game.travelled
+	_assert(game.tick(1.0).is_empty() and game.travelled == stopped and not game.steer(1), "Nothing may move after a crash")
+	# A boat comes on faster than a rock laid out at the same place.
+	game = BoatDash.new(5)
+	game.obstacles.clear()
+	game.obstacles.append({"id": 900, "lane": 0, "kind": BoatDash.BOAT, "look": 0, "at": 200.0, "passed": false})
+	_assert(game.ahead(game.obstacles[0]) > 200.0, "A boat must come from further up than a rock")
+	events = game.tick(2.4)
+	_assert(events.any(func(e: Dictionary) -> bool: return e["type"] == "pass") and game.passed == 1 and game.score() == game.metres() + BoatDash.PASS_POINTS, "An obstacle left behind must pay")
+	game.obstacles.append({"id": 901, "lane": 1, "kind": BoatDash.BOAT, "look": 0, "at": game.travelled + 80.0, "passed": false})
+	_assert(game.tick(2.0)[-1]["type"] == "crash", "Hitting another boat must end the run")
+	# Every row leaves a way through, no lane is safe for long, and there's always time to get there,
+	# even for somebody who steers a quarter of a second late.
+	for s in range(1, 13):
+		game = BoatDash.new(s * 31)
+		var lasted := _sail(game, 180.0, 0.25)
+		_assert(not game.is_over(), "Run %d must be possible to survive (ended after %.1f s)" % [s, lasted])
+		_assert(game.speed() > BoatDash.SPEED_TO * 0.9, "The river must get faster")
+	var rows := {}
+	var kinds := {}
+	game = BoatDash.new(8)
+	for i in range(400):
+		game._lay_row(1000.0 + 200.0 * i)
+	for o in game.obstacles:
+		if float(o["at"]) >= 1000.0:
+			rows[o["at"]] = (rows.get(o["at"], []) as Array) + [int(o["lane"])]
+			kinds[o["kind"]] = true
+	var idle := [0, 0, 0]
+	for at in rows:
+		_assert((rows[at] as Array).size() <= 2, "Every row must leave a lane open")
+		for l in range(3):
+			idle[l] = 0 if rows[at].has(l) else idle[l] + 1
+			_assert(idle[l] <= BoatDash.MAX_IDLE + 1, "No lane may stay free for long")
+	_assert(kinds.size() == 2, "There must be both rocks and boats")
+
+	# The scene: how-to card, swipes and taps, the crash, the summary.
+	var seen := SaveManager.is_boat_tutorial_seen()
+	SaveManager.set_boat_tutorial_seen(false)
+	var scene := _boat_scene()
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "The how-to card must open the first time Banana Boat Dash is played")
+	scene._process(1.0)
+	_assert(scene.game.travelled == 0.0, "The boat must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_boat_tutorial_seen(), "Closing the how-to card must remember it was seen")
+	scene.start_run(6)
+	scene.set_process(false)
+	_assert(not scene.is_tutorial_open(), "The how-to card must not open by itself once seen")
+	var press := func(at: Vector2, down: bool) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = at
+		scene._on_pad_input(e)
+	var slide := func(at: Vector2) -> void:
+		var e := InputEventMouseMotion.new()
+		e.position = at
+		scene._on_pad_input(e)
+	var right := Vector2(scene.size.x * 0.8, 900.0)
+	press.call(right, true)
+	_assert(scene.game.lane == 1, "A press must wait to see if it's a swipe")
+	press.call(right + Vector2(2.0, 0.0), false)
+	_assert(scene.game.lane == 2, "A tap on the right must go right")
+	press.call(right, true)
+	slide.call(right - Vector2(60.0, 5.0))
+	slide.call(right - Vector2(100.0, 5.0))
+	_assert(scene.game.lane == 1, "A swipe must go one lane")
+	press.call(right - Vector2(100.0, 5.0), false)
+	_assert(scene.game.lane == 1, "Lifting the finger after a swipe must not count as a tap")
+	scene._process(0.5)
+	_assert(absf(scene._me.position.x - scene.size.x * 0.5) < 0.5 and scene._views.size() == scene.game.obstacles.size(), "The scene must show the boat and every obstacle where the rules have them")
+	var cats := {}
+	for v in scene._views.values():
+		if int(v["obstacle"]["kind"]) == BoatDash.BOAT:
+			cats[v["cat"]] = true
+	_assert(not cats.has(scene._cat), "The other boats must have other cats")
+	var cash := SaveManager.get_cash()
+	scene.game.obstacles.append({"id": 950, "lane": 1, "kind": BoatDash.BOAT, "look": 0, "at": scene.game.travelled + 60.0, "passed": false})
+	scene._process(0.01)
+	scene._process(1.0)
+	var score: int = scene.game.score()
+	_assert(scene.is_over() and scene._over_layer.visible, "A crash must end the run and show the summary")
+	_assert(scene._me.frame % scene.BOAT_COLUMNS == scene.EMPTY and scene._swimmer.frame % scene.SWIM_COLUMNS == scene.FLYING, "The cat must be thrown off its boat")
+	_assert(scene._views[950]["sprite"].frame % scene.BOAT_COLUMNS == scene.STARTLED, "The other cat must be startled")
+	_assert(SaveManager.get_cash() == cash + Economy.cash_for_run(score) and SaveManager.get_high_score(GameMode.Mode.BOAT) >= score, "The run must pay cash and count for the best score")
+	await get_tree().create_timer(scene.FLIGHT_TIME + 0.2).timeout
+	_assert(scene._swim_time >= 0.0, "The cat must end up in the water")
+	var strokes := {}
+	for i in range(60):
+		scene._process(0.03)
+		strokes[scene._swimmer.frame % scene.SWIM_COLUMNS] = true
+		_assert(scene._swimmer.position.y < scene.size.y and scene._swimmer.position.x > 0.0 and scene._swimmer.position.x < scene.size.x, "The swimming cat must stay on the screen")
+	_assert(strokes.size() == 4 and not strokes.has(scene.FLYING), "The cat must paddle in a panic")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.game.score() == 0 and scene._swimmer == null, "Play Again must start a fresh run")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(GameMode.Mode.BOAT) and Economy.FOREST_CHALLENGE_TARGETS.has(GameMode.Mode.BOAT) and MergeBoard.challenge_scene(GameMode.Mode.BOAT) == SceneManager.BOAT_SCENE, "Forests must sometimes ask for Banana Boat Dash")
+	_assert(GameMode.get_minigame_name(GameMode.Mode.BOAT) == Loc.t("minigame.9"), "Banana Boat Dash needs its mini-game name")
+	var island := SaveManager.get_merge_items()
+	var forest_cell := Vector2i(40, 40)
+	var with_forest := island.duplicate()
+	with_forest[forest_cell] = MergeBoard.FOREST
+	SaveManager.set_merge_items(with_forest)
+	SceneManager.forest_challenge = {"cell": forest_cell, "target": 20, "mode": GameMode.Mode.BOAT}
+	var ch := _boat_scene()
+	await get_tree().process_frame
+	_assert(ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.game.passed = 4
+	ch._process(20.0)
+	_assert(not SaveManager.get_merge_items().has(forest_cell) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Beating the target in Banana Boat Dash must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The Boat Shop opens it, in its popup, in Quick Play and in the missions.
+	var id := MergeBoard.BOAT_SHOP
+	for owned in [true, false]:
+		SaveManager.set_merge_items({Vector2i(0, 0): id if owned else MergeBoard.BOX})
+		_assert(QuickPlayModal.is_unlocked(GameMode.Mode.BOAT) == owned, "Banana Boat Dash must be in Quick Play only with a Boat Shop")
+		var saw := false
+		for d in range(80):
+			for m in DailyMissions.generate("2027-04-%02d" % (d % 28 + 1) + str(d)):
+				if int(m["mode"]) == GameMode.Mode.BOAT:
+					saw = true
+		_assert(saw == owned, "Banana Boat Dash missions must only come up with a Boat Shop")
+	SaveManager.set_merge_items(island)
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	home._on_item_tapped(id, Vector2.ZERO, Vector2i(2, 2))
+	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping a Boat Shop must open the play popup")
+	_assert(home._juice_modal._icon.texture == MergeBoard.item_texture(id), "The popup must show one Boat Shop, not all its facings")
+	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("boat.prompt"), "The Boat Shop popup must offer Banana Boat Dash only")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager.set_merge_items(island)
+	SaveManager.set_boat_tutorial_seen(seen)
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.

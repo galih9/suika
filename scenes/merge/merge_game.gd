@@ -570,7 +570,7 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		burst.position = screen_pos
 		_fx_layer.add_child(burst)
 		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
-	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id) or MergeBoard.is_fruit_shop(item_id) or MergeBoard.is_orchard(item_id) or MergeBoard.is_bakery(item_id) or MergeBoard.is_cafe(item_id):
+	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id) or MergeBoard.is_fruit_shop(item_id) or MergeBoard.is_orchard(item_id) or MergeBoard.is_bakery(item_id) or MergeBoard.is_cafe(item_id) or MergeBoard.is_boat_shop(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))
 	elif item_id == MergeBoard.FOREST:
@@ -656,7 +656,7 @@ func _on_forest_challenge(cell: Vector2i) -> void:
 	var mode := MergeBoard.forest_challenge_mode(cell)
 	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
 	SceneManager.selected_mode = mode as GameMode.Mode
-	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe"}.get(mode, "load.filling") as String
+	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat"}.get(mode, "load.filling") as String
 	SceneManager.goto_scene_with_loading(MergeBoard.challenge_scene(mode), Loc.t(hint))
 
 
@@ -683,7 +683,7 @@ func _on_juice_frenzy_confirmed() -> void:
 
 ## Play in a production item's popup: the Dojo plays Slash, the Grill Stall Skewer Sizzle, the
 ## Fruit Shop Juice Jumble, the Apple Orchard Fruit Basket, the Bakery Cake Stack, the
-## Cat Café Café Rush and a Juice Stand the falling-fruit game.
+## Cat Café Café Rush, the Boat Shop Banana Boat Dash and a Juice Stand the falling-fruit game.
 func _on_juice_play_confirmed() -> void:
 	var mode := GameMode.Mode.NORMAL
 	if MergeBoard.is_dojo(_play_item):
@@ -696,6 +696,8 @@ func _on_juice_play_confirmed() -> void:
 		mode = GameMode.Mode.CAKE
 	elif MergeBoard.is_cafe(_play_item):
 		mode = GameMode.Mode.CAFE
+	elif MergeBoard.is_boat_shop(_play_item):
+		mode = GameMode.Mode.BOAT
 	elif MergeBoard.is_grill(_play_item):
 		mode = GameMode.Mode.SKEWER
 	launch_minigame(mode)

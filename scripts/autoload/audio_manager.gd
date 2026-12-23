@@ -39,6 +39,7 @@ const MUSIC_PATHS := {
 	GameMode.Mode.BASKET: "res://assets/audio/music/basket_loop.wav",
 	GameMode.Mode.CAKE: "res://assets/audio/music/cake_loop.wav",
 	GameMode.Mode.CAFE: "res://assets/audio/music/cafe_loop.wav",
+	GameMode.Mode.BOAT: "res://assets/audio/music/boat_loop.wav",
 }
 const NO_MUSIC := -1
 const MUSIC_VOLUME_DB := 0.0
@@ -65,6 +66,7 @@ var _stream_pop: AudioStreamWAV
 var _stream_whoosh: AudioStreamWAV
 var _stream_slice: AudioStreamWAV
 var _stream_heart_loss: AudioStreamWAV
+var _stream_splash: AudioStreamWAV
 var _last_whoosh_ms: int = -100000
 var _stream_splash_combo: AudioStream
 var _splash_player: AudioStreamPlayer
@@ -132,6 +134,7 @@ func _exit_tree() -> void:
 	_stream_whoosh = null
 	_stream_slice = null
 	_stream_heart_loss = null
+	_stream_splash = null
 	_stream_splash_combo = null
 	_land_streams.clear()
 	_stream_toast = null
@@ -163,6 +166,7 @@ func _build_streams() -> void:
 	_stream_whoosh = _synth_explosion(920.0, 340.0, 0.11, 0.24, 0.72)
 	_stream_slice = _synth_slice(0.13, 0.40)
 	_stream_heart_loss = _synth_chime([330.0, 220.0], 0.22, 0.36)
+	_stream_splash = _synth_explosion(260.0, 90.0, 0.42, 0.42, 0.88)
 
 
 func _synth_tone(start_hz: float, end_hz: float, duration: float, volume: float) -> AudioStreamWAV:
@@ -330,6 +334,16 @@ func play_slice(combo: int = 1) -> void:
 
 func play_heart_loss() -> void:
 	_play_stream(_stream_heart_loss, 1.0)
+
+
+## Something falls into the water.
+func play_splash() -> void:
+	_play_stream(_stream_splash, randf_range(0.92, 1.05))
+
+
+## A paw slaps the water: the splash, short and high.
+func play_paddle() -> void:
+	_play_stream(_stream_splash, randf_range(2.1, 2.6))
 
 
 # --- Asset-based sounds -----------------------------------------------------------------------

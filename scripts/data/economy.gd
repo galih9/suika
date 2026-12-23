@@ -32,7 +32,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -42,6 +42,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	6: [300, 75, 1200],  # Fruit Basket (10 to 20 points a fruit)
 	7: [250, 50, 900],  # Cake Stack (20 points a layer, up to 70 for perfect drops in a row)
 	8: [300, 75, 1200],  # Café Rush (10 to 40 points a cat)
+	9: [300, 75, 1200],  # Banana Boat Dash (a point a metre, 5 for each rock or boat)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice

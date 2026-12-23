@@ -22,6 +22,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.BASKET, "item": MergeBoard.ORCHARD, "hint": "load.basket"},
 	{"mode": GameMode.Mode.CAKE, "item": MergeBoard.BAKERY, "hint": "load.cake"},
 	{"mode": GameMode.Mode.CAFE, "item": MergeBoard.CAFE, "hint": "load.cafe"},
+	{"mode": GameMode.Mode.BOAT, "item": MergeBoard.BOAT_SHOP, "hint": "load.boat"},
 ]
 
 var _dim: ColorRect
@@ -73,6 +74,8 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.CAKE_SCENE
 		GameMode.Mode.CAFE:
 			return SceneManager.CAFE_SCENE
+		GameMode.Mode.BOAT:
+			return SceneManager.BOAT_SCENE
 	return SceneManager.GAME_SCENE
 
 
