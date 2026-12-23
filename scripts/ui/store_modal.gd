@@ -4,6 +4,7 @@ extends Control
 ## The Store: spend cash earned from mini-game runs on items for the Merge Mode island.
 ## Bought items go to the stash (SaveManager.get_stash); the player taps them there to put them
 ## on the island. Boxes aren't sold: they come from daily mission rewards.
+## The Ruby Shop is one of its tabs: what it sells is paid for with rubies.
 
 signal closed
 signal purchased(level: int)
@@ -19,6 +20,7 @@ var _title_label: Label
 var _subtitle_label: Label
 var _status_label: Label
 var _cash_chip: CashChip
+var _ruby_chip: CashChip  # In the place of the cash while the Ruby Shop is open.
 var _done_button: Button
 var _rows: Array[Dictionary] = []
 var _row_of := {}  # Item id -> its row
@@ -45,12 +47,15 @@ func _ready() -> void:
 	offset_bottom = 0.0
 	_build()
 	SaveManager.cash_changed.connect(_on_wallet_changed)
+	SaveManager.rubies_changed.connect(_on_wallet_changed)
 	SaveManager.merge_items_changed.connect(_refresh_rows)
 
 
 func _exit_tree() -> void:
 	if SaveManager.cash_changed.is_connected(_on_wallet_changed):
 		SaveManager.cash_changed.disconnect(_on_wallet_changed)
+	if SaveManager.rubies_changed.is_connected(_on_wallet_changed):
+		SaveManager.rubies_changed.disconnect(_on_wallet_changed)
 	if SaveManager.merge_items_changed.is_connected(_refresh_rows):
 		SaveManager.merge_items_changed.disconnect(_refresh_rows)
 
@@ -88,6 +93,10 @@ func _build() -> void:
 	_cash_chip = CashChip.new()
 	_cash_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(_cash_chip)
+	_ruby_chip = CashChip.new()
+	_ruby_chip.rubies = true
+	_ruby_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(_ruby_chip)
 	var close_btn := UITheme.make_icon_button("close", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_MUTED, 60.0, 26.0)
 	close_btn.pressed.connect(close)
 	header.add_child(close_btn)
@@ -112,7 +121,7 @@ func _build() -> void:
 			AudioManager.play_click()
 			select_tab(i)
 		)
-		tabs.add_child(tb)
+		(col if _is_ruby_tab(i) else tabs).add_child(tb)
 		_tab_buttons.append(tb)
 	_group_row = HFlowContainer.new()  # Wraps onto a second line when they don't fit on one.
 	_group_row.add_theme_constant_override("h_separation", 6)
@@ -184,7 +193,10 @@ func _make_row(level: int) -> Dictionary:
 	buy.custom_minimum_size = Vector2(170.0, 72.0)
 	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	buy.focus_mode = Control.FOCUS_NONE
-	UITheme.style_chunky_button(buy, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 24)
+	if Economy.costs_rubies(level):
+		UITheme.style_chunky_button(buy, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 28, 24)
+	else:
+		UITheme.style_chunky_button(buy, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 24)
 	buy.pressed.connect(_on_buy_pressed.bind(level))
 	row.add_child(buy)
 
@@ -192,13 +204,13 @@ func _make_row(level: int) -> Dictionary:
 
 
 func _refresh_rows() -> void:
-	var cash := SaveManager.get_cash()
 	for r in _rows:
 		var level: int = r["lvl"]
 		var price := Economy.item_price(level)
+		var rubies := Economy.costs_rubies(level)
 		var buy: Button = r["buy"]
-		UITheme.set_button_content(buy, "coin", UITheme.format_number(price), 28, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
-		buy.disabled = cash < price
+		UITheme.set_button_content(buy, "ruby" if rubies else "coin", UITheme.format_number(price), 28, Color.WHITE, (UITheme.RUBY_SHADOW if rubies else UITheme.GOLD_SHADOW).darkened(0.2), 28.0)
+		buy.disabled = (SaveManager.get_rubies() if rubies else SaveManager.get_cash()) < price
 		(r["name"] as Label).text = Loc.t(MergeBoard.item_name_key(level))
 		(r["level"] as Label).text = _row_detail(level)
 
@@ -207,26 +219,27 @@ func _refresh_rows() -> void:
 static func _row_detail(level: int) -> String:
 	if Economy.DECOR_BEAUTY.has(level):
 		return Loc.t("store.desc_%d" % level) + " · " + Loc.t("beauty.deco", [int(Economy.DECOR_BEAUTY[level])])
-	if Economy.ITEM_PRICES.has(level):
+	if Economy.ITEM_PRICES.has(level) or Economy.costs_rubies(level):
 		return Loc.t("store.desc_%d" % level)
 	return Loc.t("store.level", [MergeBoard.tier_of(level) + 1])
 
 
-func _on_wallet_changed(_cash: int) -> void:
+func _on_wallet_changed(_amount: int) -> void:
 	_refresh_rows()
 
 
 func _on_buy_pressed(level: int) -> void:
 	var price := Economy.item_price(level)
-	if not SaveManager.spend_cash(price):
-		_set_status(Loc.t("store.not_enough"), UITheme.DANGER_SHADOW)
+	var rubies := Economy.costs_rubies(level)
+	if not (SaveManager.spend_rubies(price) if rubies else SaveManager.spend_cash(price)):
+		_set_status(Loc.t("store.not_enough_rubies" if rubies else "store.not_enough"), UITheme.DANGER_SHADOW)
 		AudioManager.play_pop(0.6)
 		return
 	SaveManager.add_to_stash(level)
 	AudioManager.play_unlock()
 	_set_status(Loc.t("store.to_stash", [Loc.t(MergeBoard.item_name_key(level))]), UITheme.GREEN_SHADOW)
 	var burst := PixelBurst.new()
-	burst.color = UITheme.GOLD
+	burst.color = UITheme.RUBY if rubies else UITheme.GOLD
 	burst.position = get_buy_button(level).get_global_rect().get_center() - get_global_rect().position
 	add_child(burst)
 	purchased.emit(level)
@@ -243,9 +256,15 @@ func select_tab(index: int, group: int = 0) -> void:
 	_build_group_chips(groups)
 	for item_id in _row_of.keys():
 		(_row_of[item_id]["panel"] as Control).visible = shown.has(item_id)
+	_cash_chip.visible = not _is_ruby_tab(_tab)
+	_ruby_chip.visible = _is_ruby_tab(_tab)
+	_refresh_subtitle()
 	var font_size := _tab_font_size()
 	for i in range(_tab_buttons.size()):
 		var tb := _tab_buttons[i]
+		if _is_ruby_tab(i):
+			_style_ruby_tab(tb, i == _tab)
+			continue
 		tb.remove_theme_constant_override("outline_size")  # Left over from when it was selected.
 		if i == _tab:
 			UITheme.style_blue_button(tb, 22, font_size)
@@ -260,14 +279,34 @@ func select_tab(index: int, group: int = 0) -> void:
 		_scroll.scroll_vertical = 0
 
 
-## The biggest size at which every tab's name fits on its button, in the current language.
+static func _is_ruby_tab(index: int) -> bool:
+	return bool(Economy.STORE_TABS[index].get("rubies", false))
+
+
+## The Ruby Shop's tab: a wide button in ruby red, pale while another tab is open.
+func _style_ruby_tab(tb: Button, selected: bool) -> void:
+	var text := Loc.t("store.tab_ruby")
+	if selected:
+		UITheme.style_chunky_button(tb, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 22, 24)
+		UITheme.set_button_content(tb, "ruby", text, 24, Color.WHITE, UITheme.RUBY_SHADOW.darkened(0.2), 28.0)
+	else:
+		UITheme.style_chunky_button(tb, Color("#FFE3E8"), Color("#F0AEBB"), UITheme.RUBY_SHADOW, 22, 24)
+		UITheme.set_button_content(tb, "ruby", text, 24, UITheme.RUBY_SHADOW, Color(0, 0, 0, 0), 28.0)
+
+
+func _refresh_subtitle() -> void:
+	_subtitle_label.text = Loc.t("store.ruby_subtitle" if _is_ruby_tab(_tab) else "store.subtitle")
+
+
+## The biggest size at which the name of every tab in the row fits on its button, in the current language.
 func _tab_font_size() -> int:
-	var count := Economy.STORE_TABS.size()
+	var in_row := Economy.STORE_TABS.filter(func(tab: Dictionary) -> bool: return not tab.get("rubies", false))
+	var count := in_row.size()
 	var room := (CARD_WIDTH - 2.0 * CARD_PADDING - TAB_GAP * float(count - 1)) / float(count) - 2.0 * TAB_PADDING
 	var font := UITheme.get_font(true)
 	for font_size in range(22, 13, -1):
 		var fits := true
-		for tab in Economy.STORE_TABS:
+		for tab in in_row:
 			fits = fits and font.get_string_size(Loc.t(tab["key"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= room
 		if fits:
 			return font_size
@@ -344,7 +383,6 @@ func _set_status(text: String, color: Color = UITheme.TEXT_MUTED) -> void:
 
 func refresh_language() -> void:
 	_title_label.text = Loc.t("store.title")
-	_subtitle_label.text = Loc.t("store.subtitle")
 	_done_button.text = Loc.t("skin.done")
 	select_tab(_tab, _group)
 	_refresh_rows()

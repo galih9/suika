@@ -10,6 +10,7 @@ signal skin_unlocked(skin_id: String)
 signal music_enabled_changed(enabled: bool)
 signal sfx_enabled_changed(enabled: bool)
 signal cash_changed(cash: int)
+signal rubies_changed(rubies: int)
 signal merge_items_changed
 signal merge_land_changed
 ## A land plot got another look (a potion was poured on it).
@@ -64,6 +65,7 @@ const KEY_SEEN_POWERUPS := "seen_powerups_mask"
 const KEY_UNLOCKED_SKINS := "unlocked_skins"
 const SECTION_WALLET := "wallet"
 const KEY_CASH := "cash"
+const KEY_RUBIES := "rubies"
 const SECTION_MERGE := "merge"
 ## Today's daily missions: {"day": "YYYY-MM-DD", "list": [{...}, ...]} (see DailyMissions).
 const SECTION_MISSIONS := "missions"
@@ -118,6 +120,7 @@ var _cafe_tutorial_seen: bool = false
 var _boat_tutorial_seen: bool = false
 var _festival_tutorials := {}  # Mode -> true once its how-to card was seen
 var _cash: int = 0
+var _rubies: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
 var _tip_jars := {}  # Vector2i -> coins waiting in the Tip Jar there
@@ -175,6 +178,7 @@ func _load() -> void:
 		_boat_tutorial_seen = bool(_config.get_value(SECTION_SETTINGS, KEY_BOAT_TUTORIAL_SEEN, false))
 		_load_unlocked_skins(_config.get_value(SECTION_COLLECTION, KEY_UNLOCKED_SKINS, PackedStringArray([SkinCatalog.DEFAULT_SKIN_ID])))
 		_cash = maxi(int(_config.get_value(SECTION_WALLET, KEY_CASH, 0)), 0)
+		_rubies = maxi(int(_config.get_value(SECTION_WALLET, KEY_RUBIES, 0)), 0)
 		_merge_started = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_STARTED, false))
 		_merge_items = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
 		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
@@ -224,6 +228,7 @@ func _load() -> void:
 		_cafe_tutorial_seen = false
 		_boat_tutorial_seen = false
 		_cash = 0
+		_rubies = 0
 		_merge_items = {}
 		_bush_looks = {}
 		_tip_jars = {}
@@ -283,6 +288,7 @@ func _save() -> void:
 	_config.set_value(SECTION_SETTINGS, KEY_CAFE_TUTORIAL_SEEN, _cafe_tutorial_seen)
 	_config.set_value(SECTION_SETTINGS, KEY_BOAT_TUTORIAL_SEEN, _boat_tutorial_seen)
 	_config.set_value(SECTION_WALLET, KEY_CASH, _cash)
+	_config.set_value(SECTION_WALLET, KEY_RUBIES, _rubies)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, _merge_started)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
 	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
@@ -351,6 +357,7 @@ func reset_progress() -> void:
 	_cafe_tutorial_seen = false
 	_boat_tutorial_seen = false
 	_cash = 0
+	_rubies = 0
 	_merge_items = {}
 	_bush_looks = {}
 	_tip_jars = {}
@@ -370,6 +377,7 @@ func reset_progress() -> void:
 	_music_enabled = keep_music
 	_save()
 	cash_changed.emit(_cash)
+	rubies_changed.emit(_rubies)
 	merge_land_changed.emit()
 	merge_items_changed.emit()
 	missions_changed.emit()
@@ -754,6 +762,30 @@ func spend_cash(amount: int) -> bool:
 	_cash -= amount
 	_save()
 	cash_changed.emit(_cash)
+	return true
+
+
+## Rubies are the rare currency: from the daily ruby mission and from rubies collected on the island,
+## spent in the Store's Ruby Shop.
+func get_rubies() -> int:
+	return _rubies
+
+
+func add_rubies(amount: int) -> void:
+	if amount <= 0:
+		return
+	_rubies += amount
+	_save()
+	rubies_changed.emit(_rubies)
+
+
+## Takes rubies from the wallet. Returns false (and changes nothing) if there aren't enough.
+func spend_rubies(amount: int) -> bool:
+	if amount < 0 or amount > _rubies:
+		return false
+	_rubies -= amount
+	_save()
+	rubies_changed.emit(_rubies)
 	return true
 
 

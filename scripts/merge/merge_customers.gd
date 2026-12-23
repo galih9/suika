@@ -589,6 +589,29 @@ func _is_taken(item: Sprite2D, seat: int) -> bool:
 	return false
 
 
+## Whether the shop at `anchor` is as productive as it can be: the top level of its line, with a customer
+## on every seat. A grand building only has to be open (it never fills all of its places).
+func at_full_tilt(anchor: Vector2i) -> bool:
+	var shop: Sprite2D = null
+	for item in _board.get_item_sprites():
+		if _board.anchor_of(item) == anchor:
+			shop = item
+	if shop == null:
+		return false
+	var id := int(shop.get_meta("level"))
+	if MergeBoard.is_grand(id):
+		return MergeGrand.is_open(shop)
+	var seats := seats_for(id)
+	if seats.is_empty() or not MergeBoard.is_max_tier(id):
+		return false
+	return range(seats.size()).all(func(i: int) -> bool: return _is_served(shop, i))
+
+
+## Whether a customer sits at (or is inside for) this seat, not just on its way there.
+func _is_served(item: Sprite2D, seat: int) -> bool:
+	return _customers.any(func(c: Dictionary) -> bool: return c["item"] == item and int(c["seat"]) == seat and ["drink", "inside"].has(c["state"]))
+
+
 func _seat(c: Dictionary) -> Array:
 	return seats_for(int((c["item"] as Sprite2D).get_meta("level")))[int(c["seat"])]
 
@@ -727,6 +750,7 @@ func _pay(shop: Sprite2D, amount: int, at: Vector2) -> void:
 		lucky.emit(at)
 	SaveManager.add_cash(amount)
 	paid.emit(amount, at)
+	_board.maybe_drop_ruby(anchor)
 	var tip := _tips + float(amount) * Economy.TIP_SHARE
 	# Without a jar in range (or room in it) nothing is saved up for later.
 	if tip < 1.0:

@@ -103,6 +103,26 @@ const BAKERY_PAY := 3
 ## Cash a customer pays for a drink or a slice of cake at the Cat Café.
 const CAFE_PAY := 4
 
+## Rubies, the second currency. What one pays when collected, by level: a merged ruby is worth more than
+## the two that went into it.
+const RUBY_PAY: Array[int] = [1, 3, 7]
+## The chance of a ruby turning up when a customer pays at a shop that is as productive as it can be (see
+## MergeCustomers.at_full_tilt), and how many may lie on the island before no more do.
+const RUBY_DROP_CHANCE := 0.03
+const RUBY_DROP_LIMIT := 5
+## What the Ruby Shop sells, and for how many rubies.
+const RUBY_PRICES := {98: 5}  # Fire Hazard Potion
+
+
+static func ruby_pay(tier: int) -> int:
+	return RUBY_PAY[clampi(tier, 0, RUBY_PAY.size() - 1)]
+
+
+## Whether an item is paid for with rubies, not cash.
+static func costs_rubies(item_id: int) -> bool:
+	return RUBY_PRICES.has(item_id)
+
+
 ## Grand buildings (see MergeGrand). How much work each phase is, in seconds for one cat: 8 cats build
 ## the Cat Music Festival in 5 + 10 minutes.
 const GRAND_WORK := {87: [2400, 4800]}
@@ -143,9 +163,11 @@ const STORE_TABS: Array[Dictionary] = [
 		{"key": "store.land_grave", "items": [79, 80, 81]},  # Crypt, Tombstone, Dead Tree
 		{"key": "store.land_ancient", "items": [82, 83, 84]},  # Ancient Portal, Obelisk, Ruined Columns
 	]},
+	# Paid for with rubies (see RUBY_PRICES). It gets a wide button of its own under the others.
+	{"key": "store.tab_ruby", "items": [98], "rubies": true},  # Fire Hazard Potion
 ]
 ## Everything the Store sells, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 98]
 
 
 ## Index of the Store tab selling this item (-1 if none).
@@ -176,8 +198,10 @@ static func box_tap_pay(level: int) -> int:
 	return BOX_TAP_PAY[clampi(level, 0, BOX_TAP_PAY.size() - 1)]
 
 
-## Store price of any Merge Mode item id (boxes, or a Juice Stand tier).
+## Store price of any Merge Mode item id (boxes, or a Juice Stand tier). In rubies if it costs_rubies.
 static func item_price(item_id: int) -> int:
+	if RUBY_PRICES.has(item_id):
+		return RUBY_PRICES[item_id]
 	if ITEM_PRICES.has(item_id):
 		return ITEM_PRICES[item_id]
 	if item_id < BOX_PRICES.size():

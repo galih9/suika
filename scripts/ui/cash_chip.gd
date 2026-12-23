@@ -1,13 +1,15 @@
 class_name CashChip
 extends Button
 
-## Gold pill showing the player's cash (coin icon + amount). Keeps itself up to date and,
+## Gold pill showing the player's cash (coin icon + amount), or a red one with their rubies. Keeps itself up to date and,
 ## when pressed, emits `pressed` like any Button (screens use it to open the Store).
 
 ## Set before adding to the tree: icon shown next to the amount, and a solid gold look (for the
 ## menu's Store button) instead of the white pill.
 var icon_name: String = "coin"
 var solid: bool = false
+## Set before adding to the tree: shows rubies instead of cash.
+var rubies: bool = false
 var font_size: int = 26
 
 var _label: Label
@@ -21,11 +23,14 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	if rubies:
+		icon_name = "ruby"
+	var edge := UITheme.RUBY if rubies else UITheme.GOLD
 	var text_col := Color.WHITE if solid else UITheme.TEXT_DARK
 	if solid:
 		UITheme.style_chunky_button(self, UITheme.GOLD, UITheme.GOLD_SHADOW, text_col, font_size, 30, false)
 	else:
-		UITheme.style_chunky_button(self, UITheme.CARD_WHITE, UITheme.GOLD, text_col, font_size, 24, false)
+		UITheme.style_chunky_button(self, UITheme.CARD_WHITE, edge, text_col, font_size, 24, false)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -35,7 +40,7 @@ func _ready() -> void:
 	row.offset_right = -16.0
 	row.offset_bottom = -4.0
 	add_child(row)
-	var coin := PixelIcons.make_rect(icon_name, float(font_size) + 6.0, Color.WHITE if solid else UITheme.GOLD_SHADOW)
+	var coin := PixelIcons.make_rect(icon_name, float(font_size) + 6.0, Color.WHITE if solid else UITheme.RUBY if rubies else UITheme.GOLD_SHADOW)
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(coin)
 	if solid:
@@ -44,15 +49,19 @@ func _ready() -> void:
 		_label = UITheme.make_label("0", font_size, text_col, true)
 	_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_label)
-	_target = SaveManager.get_cash()
+	_target = SaveManager.get_rubies() if rubies else SaveManager.get_cash()
 	_shown = float(_target)
 	_refresh_text()
-	SaveManager.cash_changed.connect(_on_cash_changed)
+	_wallet_signal().connect(_on_cash_changed)
 
 
 func _exit_tree() -> void:
-	if SaveManager.cash_changed.is_connected(_on_cash_changed):
-		SaveManager.cash_changed.disconnect(_on_cash_changed)
+	if _wallet_signal().is_connected(_on_cash_changed):
+		_wallet_signal().disconnect(_on_cash_changed)
+
+
+func _wallet_signal() -> Signal:
+	return SaveManager.rubies_changed if rubies else SaveManager.cash_changed
 
 
 func _process(delta: float) -> void:

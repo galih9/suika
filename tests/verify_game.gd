@@ -81,6 +81,7 @@ func _run_all() -> void:
 	await _test_land_potions()
 	await _test_sky_potions()
 	await _test_weather_potions()
+	await _test_rubies()
 	_test_night_lights()
 	_test_land_decorations()
 	await _test_skewer_sizzle()
@@ -3480,7 +3481,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 95, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival and the 7 sky potions")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 99, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies and the Fire Hazard Potion")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -4540,6 +4541,157 @@ func _test_night_lights() -> void:
 
 ## The Day and Night Potions: one use each changes the sky for good (saved), and at night cats, shops
 ## and lamps stay brighter than the ground.
+## Rubies: the daily ruby mission, those dropped by building merges and by full top-level shops, merging
+## and collecting them, the Ruby Shop, and the Fire Hazard Potion it sells.
+func _test_rubies() -> void:
+	var ruby := MergeBoard.RUBY
+	var fire := MergeBoard.FIRE_POTION
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_stash := SaveManager.get_stash()
+	var prev_missions := SaveManager.get_daily_missions()
+	var prev_rubies := SaveManager.get_rubies()
+	var prev_cash := SaveManager.get_cash()
+	for id in prev_stash:
+		SaveManager.take_from_stash(id)
+	SaveManager.spend_rubies(prev_rubies)
+	_assert(not SaveManager.spend_rubies(1) and SaveManager.get_rubies() == 0, "Rubies that aren't there can't be spent")
+	for id in [ruby, ruby + 1, ruby + 2, fire]:
+		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Item %d must have a name" % id)
+		_assert(not Economy.ITEM_PRICES.has(id), "Item %d must not be sold for cash" % id)
+	for tier in range(2):
+		_assert(Economy.ruby_pay(tier + 1) > 2 * Economy.ruby_pay(tier), "A merged ruby must pay more than the two that went into it")
+
+	# The mission.
+	for d in range(1, 29):
+		var day := "2027-06-%02d" % d
+		var list := DailyMissions.generate(day)
+		var m := DailyMissions.generate_ruby(day, list)
+		_assert(str(m) == str(DailyMissions.generate_ruby(day, list)) and int(m["rubies"]) == 3 and int(m["goal"]) > 1, "A day must have one ruby mission worth 3 rubies")
+		var normal: Array = DailyMissions.SCORE_GOALS[m["mode"]] if m["type"] == DailyMissions.SCORE_MODE else DailyMissions.GOALS[m["type"]]
+		_assert(int(m["goal"]) > int(normal.max()), "The ruby mission must be harder than the others (%s)" % str(m))
+	var easy := {"type": DailyMissions.MERGE_ITEMS, "goal": 5, "mode": -1, "progress": 2, "reward": 40, "claimed": false}
+	SaveManager.set_daily_missions({"day": DailyMissions.today(), "list": [easy, easy.duplicate(), easy.duplicate()]})
+	_assert(DailyMissions.get_ruby_mission()["type"] != DailyMissions.MERGE_ITEMS and int(DailyMissions.get_missions()[0]["progress"]) == 2, "A day begun before there were rubies must get its ruby mission and keep its progress")
+	var data := SaveManager.get_daily_missions()
+	data["ruby"] = {"type": DailyMissions.PLAY_ANY, "goal": 2, "mode": -1, "progress": 0, "rubies": 3, "claimed": false}
+	SaveManager.set_daily_missions(data)
+	DailyMissions.take_completed()
+	DailyMissions.record_run(GameMode.Mode.NORMAL, 10)
+	_assert(DailyMissions.claim_ruby() == 0, "An unfinished ruby mission can't be claimed")
+	DailyMissions.record_run(GameMode.Mode.NORMAL, 10)
+	_assert(DailyMissions.claimable_count() == 1 and DailyMissions.take_completed().size() == 1, "Finishing the ruby mission must be announced")
+	var modal := MissionsModal.new()
+	add_child(modal)
+	modal.open()
+	modal._on_claim(-1, modal._done_button)
+	_assert(SaveManager.get_rubies() == 3 and DailyMissions.claim_ruby() == 0, "The ruby mission must pay 3 rubies, once")
+	modal.queue_free()
+
+	# The Ruby Shop.
+	SaveManager.add_rubies(4)
+	var store := StoreModal.new()
+	add_child(store)
+	await get_tree().process_frame
+	store.select_tab(Economy.store_tab_of(fire))
+	_assert((store._row_of[fire]["panel"] as Control).visible and store._ruby_chip.visible and not store._cash_chip.visible, "The Ruby Shop must show its potion and the player's rubies")
+	store._on_buy_pressed(fire)
+	_assert(SaveManager.get_rubies() == 2 and SaveManager.get_cash() == prev_cash and SaveManager.get_stash() == [fire], "The Fire Hazard Potion must cost 5 rubies and no cash")
+	store._on_buy_pressed(fire)
+	_assert(SaveManager.get_rubies() == 2 and SaveManager.get_stash() == [fire], "It can't be bought without enough rubies")
+	store.queue_free()
+	SaveManager._load()
+	_assert(SaveManager.get_rubies() == 2, "Rubies must be saved")
+
+	# Buildings drop a ruby when they level up, nothing else does.
+	var table := MergeBoard.JUICE_STAND
+	SaveManager.add_merge_plot(Vector2i(1, 0))
+	var there := {Vector2i(1, 1): table, Vector2i(2, 1): table, Vector2i(4, 4): 0, Vector2i(5, 4): 0, Vector2i(0, 6): MergeBoard.FOREST, Vector2i(6, 6): MergeBoard.FOREST, Vector2i(8, 0): MergeBoard.FOREST, Vector2i(12, 2): MergeBoard.PINE}
+	SaveManager.set_merge_items(there, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	board._merge(board._items[Vector2i(4, 4)], Vector2i(4, 4), board._items[Vector2i(5, 4)], Vector2i(5, 4))
+	_assert(board.rubies_on_island() == 0, "Merging boxes must not drop a ruby")
+	board._merge(board._items[Vector2i(1, 1)], Vector2i(1, 1), board._items[Vector2i(2, 1)], Vector2i(2, 1))
+	_assert(board.rubies_on_island() == 1 and SaveManager.get_merge_items().values().count(ruby) == 1 and SaveManager.get_rubies() == 2, "Merging a building must drop one ruby on the ground, and save it")
+	var at := board.drop_ruby(Vector2i(2, 1))
+	_assert(maxi(absi(at.x - 2), absi(at.y - 1)) <= 2, "A ruby must land near its building")
+	var cells := SaveManager.get_merge_items().keys().filter(func(c: Vector2i) -> bool: return SaveManager.get_merge_items()[c] == ruby)
+	board._merge(board._items[cells[0]], cells[0], board._items[cells[1]], cells[1])
+	_assert(board.rubies_on_island() == 1 and int(board._items[cells[1]].get_meta("level")) == ruby + 1, "Two rubies must merge into the next level, without dropping another")
+	board._tap_item(cells[1])
+	_assert(SaveManager.get_rubies() == 2 + Economy.ruby_pay(1) and board.rubies_on_island() == 0, "Tapping a ruby must collect it")
+
+	# A shop at its best: top level, every seat taken.
+	var grill := Vector2i(2, 4)
+	SaveManager.set_merge_items({grill: MergeBoard.GRILL, Vector2i(6, 1): MergeBoard.BUSH, Vector2i(5, 6): table}, true)
+	await get_tree().process_frame
+	var cats := board.get_customers()
+	cats.set_process(false)
+	for c in cats._customers.duplicate():
+		(c["sprite"] as Node).free()
+	cats._customers.clear()
+	for seat in range(2):
+		_assert(not cats.at_full_tilt(grill), "A shop with a free seat isn't as productive as it can be")
+		cats.send_cat(board._items[grill], seat)["state"] = "drink"
+	_assert(cats.at_full_tilt(grill), "A top-level shop with every seat taken is as productive as it can be")
+	cats.send_cat(board._items[Vector2i(5, 6)], 0)["state"] = "drink"
+	_assert(not cats.at_full_tilt(Vector2i(5, 6)), "A shop that can still level up isn't")
+	for i in range(6000):
+		board.maybe_drop_ruby(Vector2i(5, 6))
+	_assert(board.rubies_on_island() == 0, "Only a shop at its best may drop rubies")
+	for i in range(6000):
+		board.maybe_drop_ruby(grill)
+	_assert(board.rubies_on_island() == Economy.RUBY_DROP_LIMIT, "Drops must stop while enough rubies lie around")
+
+	# Without a free tile the ruby isn't lost.
+	var full := {grill: MergeBoard.GRILL}
+	for c in MergeBoard.island_cells():
+		if not MergeBoard.footprint(grill, MergeBoard.GRILL).has(c):
+			full[c] = MergeBoard.PINE
+	SaveManager.set_merge_items(full, true)
+	await get_tree().process_frame
+	var had := SaveManager.get_rubies()
+	_assert(board.drop_ruby(grill) == MergeBoard.NO_CELL and SaveManager.get_rubies() == had + 1, "With no room a ruby must go into the wallet")
+
+	# The Fire Hazard Potion.
+	SaveManager.set_merge_items(there, true)
+	await get_tree().process_frame
+	var price := MergeBoard.forest_price()
+	_assert(not scene.place_from_stash(fire) and not MergeBoard.add_box_to_save(fire) and SaveManager.get_stash() == [fire], "The Fire Hazard Potion must be dragged onto a land")
+	_assert(board.burn_problem(Vector2i(5, 5)) != "" and board.burn_problem(Vector2i.ZERO) == "", "It only works on the player's land")
+	var spot := board.plot_screen_center(Vector2i.ZERO)
+	board.begin_stash_drag(fire, spot)
+	_assert(scene.drop_stash_item(fire, spot), "The Fire Hazard Potion must work on a land with forests")
+	var left := there.duplicate()
+	left.erase(Vector2i(0, 6))
+	left.erase(Vector2i(6, 6))
+	_assert(SaveManager.get_merge_items() == left, "It must remove every forest of that land, and nothing else")
+	_assert(SaveManager.get_stash().is_empty() and MergeBoard.forest_price() == price, "It must be used up, and not make other forests dearer")
+	SaveManager.add_to_stash(fire)
+	board.begin_stash_drag(fire, spot)
+	_assert(not scene.drop_stash_item(fire, spot) and SaveManager.get_stash() == [fire], "On a land without forests it must be kept")
+	await get_tree().create_timer(1.2).timeout
+	scene.queue_free()
+
+	SaveManager.take_from_stash(fire)
+	for id in prev_stash:
+		SaveManager.add_to_stash(id)
+	SaveManager.spend_rubies(SaveManager.get_rubies())
+	SaveManager.add_rubies(prev_rubies)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_daily_missions(prev_missions)
+	SaveManager._merge_plots = prev_plots
+	SaveManager.merge_land_changed.emit()
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	DailyMissions.take_completed()
+	await get_tree().process_frame
+
+
 func _test_sky_potions() -> void:
 	var day := MergeBoard.DAY_POTION
 	var dark := MergeBoard.NIGHT_POTION

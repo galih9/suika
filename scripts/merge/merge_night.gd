@@ -76,7 +76,7 @@ const GLOW_FILES := {
 	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3",
 }
 ## Too low or too thin to stand in the way of a light.
-const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85]
+const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85, 95, 96, 97]
 const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87]
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
 const MARGIN := 48.0  # Map pixels round the land.

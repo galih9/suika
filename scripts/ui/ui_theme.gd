@@ -28,6 +28,8 @@ const BLUE := Color("#53B6F5")
 const BLUE_SHADOW := Color("#2E86C8")
 const GOLD := Color("#FFCC33")
 const GOLD_SHADOW := Color("#E09A10")
+const RUBY := Color("#E8304F")
+const RUBY_SHADOW := Color("#A3153A")
 const DANGER_RED := Color("#FF5468")
 const DANGER_SHADOW := Color("#C92F45")
 

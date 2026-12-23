@@ -43,6 +43,7 @@ var _simplify_knob: Panel
 var _simplify_tween: Tween
 var _plot_buttons := {}  # Vector2i plot -> Button
 var _cash_chip: CashChip
+var _ruby_chip: CashChip
 var _store_modal: StoreModal
 var _juice_modal: JuiceStandModal
 var _forest_modal: ForestModal
@@ -71,6 +72,8 @@ func _ready() -> void:
 	_board.merge_blocked.connect(_on_merge_blocked)
 	_board.customer_paid.connect(_on_customer_paid)
 	_board.customer_lucky.connect(_on_customer_lucky)
+	_board.ruby_dropped.connect(_on_ruby_dropped)
+	_board.forest_burnt.connect(_on_forest_burnt)
 	_board.wages_paid.connect(_on_wages_paid)
 	_board.grand_phase_done.connect(_on_grand_phase_done)
 	_board.grand_broke.connect(_on_grand_broke)
@@ -205,6 +208,11 @@ func _build_hud() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(spacer)
 
+	_ruby_chip = CashChip.new()
+	_ruby_chip.rubies = true
+	_ruby_chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_ruby_chip.pressed.connect(_on_ruby_chip_pressed)
+	top_row.add_child(_ruby_chip)
 	_cash_chip = CashChip.new()
 	_cash_chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_cash_chip.pressed.connect(_on_store_pressed)
@@ -304,6 +312,7 @@ func _refresh_texts() -> void:
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_quick_button.tooltip_text = Loc.t("quick.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
+	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_refresh_simplify_button(false)
 	var clear_label := UITheme.set_button_content(_clear_button, "sun", Loc.t("sky.clear"), 21, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 26.0)
@@ -355,10 +364,12 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	var colors := [UITheme.GOLD, UITheme.ORANGE, UITheme.PINK, UITheme.GREEN, UITheme.BLUE, UITheme.GOLD] if juice else [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
 	var burst := PixelBurst.new()
 	burst.color = colors[clampi(tier, 0, colors.size() - 1)]
+	if MergeBoard.is_ruby(new_level):
+		burst.color = UITheme.RUBY
 	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level):
+	if MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level) or MergeBoard.is_fruit_shop(new_level) or MergeBoard.is_ruby(new_level):
 		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
 	elif juice and tier >= 2:
@@ -494,6 +505,8 @@ func drop_stash_item(item_id: int, screen_pos: Vector2) -> bool:
 	var over_bar := _stash_bar.get_global_rect().has_point(screen_pos)
 	if MergeBoard.is_potion(item_id):
 		return _pour_potion(item_id, screen_pos, over_bar)
+	if item_id == MergeBoard.FIRE_POTION:
+		return _burn_land(screen_pos, over_bar)
 	if MergeBoard.is_sky_potion(item_id):
 		_board.end_stash_drag()
 		return not over_bar and _use_sky_potion(item_id, screen_pos)
@@ -536,6 +549,31 @@ func _pour_potion(item_id: int, screen_pos: Vector2, over_bar: bool) -> bool:
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
 	return true
+
+
+## Lets go of the Fire Hazard Potion: every forest on the land under it burns down and the potion is used
+## up. Returns false (and says why) if it does nothing there.
+func _burn_land(screen_pos: Vector2, over_bar: bool) -> bool:
+	if over_bar:
+		_board.end_stash_drag()
+		return false
+	var problem := _board.burn_stash_drag(screen_pos)
+	if not problem.is_empty():
+		_refuse_potion(MergeBoard.FIRE_POTION, problem)
+		return false
+	SaveManager.take_from_stash(MergeBoard.FIRE_POTION)
+	AudioManager.play_unlock()
+	_toasts.show_toast(Loc.t("forest.burnt"), "", MergeBoard.item_texture(MergeBoard.FIRE_POTION), UITheme.ORANGE, 1.8, true)
+	_announce_missions()
+	return true
+
+
+func _on_forest_burnt(screen_pos: Vector2) -> void:
+	var burst := PixelBurst.new()
+	burst.color = UITheme.ORANGE
+	burst.count = 14
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
 
 
 ## Uses up a sky potion: day, night or weather. It stays that way until another potion (or, for weather,
@@ -608,7 +646,7 @@ func get_stash_button(item_id: int) -> Button:
 func place_from_stash(item_id: int) -> bool:
 	if not SaveManager.get_stash().has(item_id):
 		return false
-	if MergeBoard.is_potion(item_id):  # Which land is the player's choice.
+	if MergeBoard.is_potion(item_id) or item_id == MergeBoard.FIRE_POTION:  # Which land is the player's choice.
 		_refuse_potion(item_id, "land.drag_hint")
 		return false
 	if MergeBoard.is_sky_potion(item_id):  # There is only one sky, so a tap is enough.
@@ -645,6 +683,42 @@ func _announce_missions() -> void:
 	for text in DailyMissions.take_completed():
 		_toasts.show_toast(Loc.t("missions.complete_toast"), text, PixelIcons.get_icon("trophy"), UITheme.GOLD, 2.2, true)
 		AudioManager.play_toast(true)
+
+
+# --- Rubies ------------------------------------------------------------------------------------
+
+## A ruby fell on the island, or into the wallet if there was no room for it.
+func _on_ruby_dropped(screen_pos: Vector2, landed: bool) -> void:
+	AudioManager.play_pop(1.9)
+	if landed:
+		_ruby_burst(screen_pos, 10)
+	else:
+		_float_text("+%d" % Economy.ruby_pay(0), UITheme.RUBY.lightened(0.2), screen_pos)
+
+
+## Tapping a ruby puts it in the wallet.
+func _collect_ruby(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
+	if not _board.consume_item(cell):
+		return
+	var tier := MergeBoard.tier_of(item_id)
+	var amount := Economy.ruby_pay(tier)
+	SaveManager.add_rubies(amount)
+	_ruby_burst(screen_pos, 14 + tier * 6)
+	_float_text("+%d" % amount, UITheme.RUBY.lightened(0.2), screen_pos)
+	AudioManager.play_pop(1.4 + float(tier) * 0.2)
+
+
+func _ruby_burst(screen_pos: Vector2, count: int) -> void:
+	var burst := PixelBurst.new()
+	burst.color = UITheme.RUBY
+	burst.count = count
+	burst.position = screen_pos
+	_fx_layer.add_child(burst)
+
+
+func _on_ruby_chip_pressed() -> void:
+	_store_modal.open()
+	_store_modal.select_tab(Economy.store_tab_of(MergeBoard.FIRE_POTION))
 
 
 ## The cats building something got paid: a small red "-cash" at the site.
@@ -708,6 +782,8 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		burst.position = screen_pos
 		_fx_layer.add_child(burst)
 		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
+	elif MergeBoard.is_ruby(item_id):
+		_collect_ruby(item_id, screen_pos, cell)
 	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id) or MergeBoard.is_fruit_shop(item_id) or MergeBoard.is_orchard(item_id) or MergeBoard.is_bakery(item_id) or MergeBoard.is_cafe(item_id) or MergeBoard.is_boat_shop(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))

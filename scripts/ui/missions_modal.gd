@@ -11,6 +11,7 @@ var _card: PanelContainer
 var _title_label: Label
 var _timer_label: Label
 var _list: VBoxContainer
+var _ruby_box: VBoxContainer  # The ruby mission, under a heading of its own.
 var _status_label: Label
 var _done_button: Button
 var _is_open := false
@@ -81,6 +82,9 @@ func _build() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 10)
 	col.add_child(_list)
+	_ruby_box = VBoxContainer.new()
+	_ruby_box.add_theme_constant_override("separation", 10)
+	col.add_child(_ruby_box)
 
 	_status_label = UITheme.make_label("", 20, UITheme.GREEN_SHADOW, true)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -115,16 +119,24 @@ func _refresh() -> void:
 		_list.add_child(_make_row(m, i))
 		if not bool(m.get("claimed", false)):
 			all_claimed = false
+	for child in _ruby_box.get_children():
+		child.queue_free()
+	var ruby := DailyMissions.get_ruby_mission()
+	_ruby_box.add_child(UITheme.make_label(Loc.t("missions.ruby_title"), 24, UITheme.RUBY_SHADOW, true))
+	_ruby_box.add_child(_make_row(ruby, -1))
+	all_claimed = all_claimed and bool(ruby["claimed"])
 	_status_label.text = Loc.t("missions.all_done") if all_claimed else ""
 	_status_label.visible = all_claimed
 
 
+## `index` is the mission's place in the list, or -1 for the ruby mission.
 func _make_row(m: Dictionary, index: int) -> Control:
+	var ruby := index < 0
 	var done := DailyMissions.is_complete(m)
 	var claimed := bool(m.get("claimed", false))
 	var panel := PanelContainer.new()
-	var bg := Color("#EAF8E4") if done else Color("#F4FAFD")
-	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(bg, Color("#D3E6EE"), 24, false, 16, 10))
+	var bg := Color("#EAF8E4") if done else Color("#FFF0F3") if ruby else Color("#F4FAFD")
+	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(bg, Color("#F3C3CE") if ruby else Color("#D3E6EE"), 24, false, 16, 10))
 	panel.modulate = Color(1, 1, 1, 0.65) if claimed else Color.WHITE
 
 	var row := HBoxContainer.new()
@@ -152,7 +164,7 @@ func _make_row(m: Dictionary, index: int) -> Control:
 	back.bg_color = Color("#DCE8EE")
 	back.set_corner_radius_all(10)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = UITheme.GREEN if done else UITheme.BLUE
+	fill.bg_color = UITheme.GREEN if done else UITheme.RUBY if ruby else UITheme.BLUE
 	fill.set_corner_radius_all(10)
 	bar.add_theme_stylebox_override("background", back)
 	bar.add_theme_stylebox_override("fill", fill)
@@ -163,7 +175,31 @@ func _make_row(m: Dictionary, index: int) -> Control:
 	bar.add_child(count)
 	text_col.add_child(bar)
 
-	# The box that comes with the cash.
+	if not ruby:
+		row.add_child(_make_box(m))
+
+	var claim := Button.new()
+	claim.custom_minimum_size = Vector2(150, 72)
+	claim.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	claim.focus_mode = Control.FOCUS_NONE
+	if claimed:
+		UITheme.style_secondary_button(claim, 22, 22)
+		UITheme.set_button_content(claim, "check", Loc.t("missions.claimed"), 22, UITheme.GREEN_SHADOW, Color(0, 0, 0, 0), 24.0)
+		claim.disabled = true
+	else:
+		var face := UITheme.RUBY if ruby else UITheme.GOLD
+		var shadow := UITheme.RUBY_SHADOW if ruby else UITheme.GOLD_SHADOW
+		UITheme.style_chunky_button(claim, face, shadow, Color.WHITE, 24, 26)
+		UITheme.set_button_content(claim, "ruby" if ruby else "coin", "+%s" % UITheme.format_number(int(m["rubies" if ruby else "reward"])), 26, Color.WHITE, shadow.darkened(0.2), 26.0)
+		claim.disabled = not done
+		claim.modulate = Color.WHITE if done else Color(1, 1, 1, 0.55)
+		claim.pressed.connect(_on_claim.bind(index, claim))
+	row.add_child(claim)
+	return panel
+
+
+## The box that comes with a mission's cash.
+func _make_box(m: Dictionary) -> Control:
 	var box_col := VBoxContainer.new()
 	box_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box_col.add_theme_constant_override("separation", 0)
@@ -178,33 +214,17 @@ func _make_row(m: Dictionary, index: int) -> Control:
 	var plus := UITheme.make_label("+1", 16, UITheme.TEXT_MUTED, true)
 	plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box_col.add_child(plus)
-	row.add_child(box_col)
-
-	var claim := Button.new()
-	claim.custom_minimum_size = Vector2(150, 72)
-	claim.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	claim.focus_mode = Control.FOCUS_NONE
-	if claimed:
-		UITheme.style_secondary_button(claim, 22, 22)
-		UITheme.set_button_content(claim, "check", Loc.t("missions.claimed"), 22, UITheme.GREEN_SHADOW, Color(0, 0, 0, 0), 24.0)
-		claim.disabled = true
-	else:
-		UITheme.style_chunky_button(claim, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 24, 26)
-		UITheme.set_button_content(claim, "coin", "+%s" % UITheme.format_number(int(m["reward"])), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 26.0)
-		claim.disabled = not done
-		claim.modulate = Color.WHITE if done else Color(1, 1, 1, 0.55)
-		claim.pressed.connect(_on_claim.bind(index, claim))
-	row.add_child(claim)
-	return panel
+	return box_col
 
 
 func _on_claim(index: int, btn: Button) -> void:
-	var paid := DailyMissions.claim(index)
+	var ruby := index < 0
+	var paid := DailyMissions.claim_ruby() if ruby else DailyMissions.claim(index)
 	if paid <= 0:
 		return
 	AudioManager.play_unlock()
 	var burst := PixelBurst.new()
-	burst.color = UITheme.GOLD
+	burst.color = UITheme.RUBY if ruby else UITheme.GOLD
 	burst.position = btn.get_global_rect().get_center() - get_global_rect().position
 	add_child(burst)
 

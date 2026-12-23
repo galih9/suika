@@ -8,6 +8,8 @@ extends RefCounted
 ## each mission is {"type", "goal", "mode", "progress", "reward", "box", "claimed"}: `reward` is
 ## cash and `box` the box tier (0-2) that also goes to the Merge stash. Boxes aren't sold in the
 ## Store, so missions are where they come from.
+## On top of those there is one harder ruby mission a day, kept next to the list as "ruby": it pays
+## `rubies` instead of cash and a box.
 
 const COUNT := 3
 
@@ -36,6 +38,15 @@ const BOX_REWARDS := {SCORE_MODE: 1, CLEAR_FOREST: 1, CUSTOMER_CASH: 1}
 const REWARDS := {
 	PLAY_ANY: 60, PLAY_MODE: 60, SCORE_MODE: 90, FRUIT_MERGES: 60,
 	MERGE_ITEMS: 60, CLEAR_FOREST: 75, CUSTOMER_CASH: 75,
+}
+## The ruby mission: how many rubies it pays, and its goals, well above those of the others. The score to
+## reach is the hardest forest challenge of that game (see hard_score).
+const RUBY_REWARD := 3
+const RUBY_GOALS := {
+	PLAY_ANY: [8, 10],
+	FRUIT_MERGES: [120, 150],
+	CLEAR_FOREST: [4, 5],
+	CUSTOMER_CASH: [150, 200],
 }
 const MINIGAMES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
 ## Skewer Sizzle joins the mini-game missions once the island has a Grill Stall to play it at.
@@ -76,9 +87,79 @@ static func get_missions() -> Array:
 
 static func ensure_today() -> void:
 	var data := SaveManager.get_daily_missions()
-	if String(data.get("day", "")) == today() and (data.get("list", []) as Array).size() == COUNT:
+	if String(data.get("day", "")) != today() or (data.get("list", []) as Array).size() != COUNT:
+		data = {"day": today(), "list": generate(today())}
+	elif data.has("ruby"):
 		return
-	SaveManager.set_daily_missions({"day": today(), "list": generate(today())})
+	data["ruby"] = generate_ruby(today(), data["list"])
+	SaveManager.set_daily_missions(data)
+
+
+## Today's ruby mission.
+static func get_ruby_mission() -> Dictionary:
+	ensure_today()
+	return SaveManager.get_daily_missions()["ruby"]
+
+
+## A day's ruby mission: always the same for the same day, and of another kind than the day's other
+## missions (`list`) if there is one.
+static func generate_ruby(day: String, list: Array) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("ruby-mission-" + day)
+	var items: Array = SaveManager.get_merge_items().values()
+	var kinds: Array = [PLAY_ANY, SCORE_MODE, FRUIT_MERGES]
+	if items.count(MergeBoard.FOREST) >= int((RUBY_GOALS[CLEAR_FOREST] as Array).max()):
+		kinds.append(CLEAR_FOREST)
+	if _has_customers(items):
+		kinds.append(CUSTOMER_CASH)
+	var others := kinds.filter(func(kind: String) -> bool: return not list.any(func(m: Dictionary) -> bool: return m["type"] == kind))
+	if not others.is_empty():
+		kinds = others
+	var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+	var m := {"type": kind, "goal": 1, "mode": -1, "progress": 0, "rubies": RUBY_REWARD, "claimed": false}
+	if kind == SCORE_MODE:
+		var games := _open_games(items)
+		m["mode"] = games[rng.randi_range(0, games.size() - 1)]
+		m["goal"] = hard_score(m["mode"])
+	else:
+		var goals: Array = RUBY_GOALS[kind]
+		m["goal"] = int(goals[rng.randi_range(0, goals.size() - 1)])
+	return m
+
+
+static func hard_score(mode: int) -> int:
+	return int(Economy.FOREST_CHALLENGE_TARGETS[mode][2])
+
+
+## Whether customers can earn the player cash: there is a bush and a place for them to go.
+static func _has_customers(items: Array) -> bool:
+	var has_venue := MergeGrand.any_open()
+	for id in items:
+		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)) or MergeBoard.is_grill(int(id)) or MergeBoard.is_fruit_shop(int(id)) or MergeBoard.is_orchard(int(id)) or MergeBoard.is_bakery(int(id)) or MergeBoard.is_cafe(int(id)):
+			has_venue = true
+	return has_venue and items.any(func(id: Variant) -> bool: return MergeBoard.is_bush(int(id)))
+
+
+## The mini-games that can be played with these items on the island.
+static func _open_games(items: Array) -> Array[int]:
+	var games: Array[int] = MINIGAMES.duplicate()
+	if items.has(MergeBoard.GRILL):
+		games.append(GRILL_MINIGAME)
+	if items.has(MergeBoard.ORCHARD):
+		games.append(ORCHARD_MINIGAME)
+	if items.has(MergeBoard.BAKERY):
+		games.append(BAKERY_MINIGAME)
+	if items.has(MergeBoard.CAFE):
+		games.append(CAFE_MINIGAME)
+	if items.has(MergeBoard.BOAT_SHOP):
+		games.append(BOAT_MINIGAME)
+	if MergeGrand.any_open(MergeBoard.FESTIVAL):
+		games.append_array(FESTIVAL_MINIGAMES)
+	for id in items:
+		if MergeBoard.is_fruit_shop(int(id)):
+			games.append(FRUIT_MINIGAME)
+			break
+	return games
 
 
 ## A day's missions: random but the same for the same day, from kinds that make sense for the
@@ -91,11 +172,7 @@ static func generate(day: String) -> Array:
 	var items: Array = SaveManager.get_merge_items().values()
 	if items.has(MergeBoard.FOREST):
 		kinds.append(CLEAR_FOREST)
-	var has_venue := MergeGrand.any_open()
-	for id in items:
-		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)) or MergeBoard.is_grill(int(id)) or MergeBoard.is_fruit_shop(int(id)) or MergeBoard.is_orchard(int(id)) or MergeBoard.is_bakery(int(id)) or MergeBoard.is_cafe(int(id)):
-			has_venue = true
-	if has_venue and items.any(func(id: Variant) -> bool: return MergeBoard.is_bush(int(id))):
+	if _has_customers(items):
 		kinds.append(CUSTOMER_CASH)
 	# Shuffle with the day's RNG so the set is stable for the day.
 	for i in range(kinds.size() - 1, 0, -1):
@@ -107,23 +184,7 @@ static func generate(day: String) -> Array:
 	for kind in kinds.slice(0, COUNT):
 		var m := {"type": kind, "goal": 1, "mode": -1, "progress": 0, "reward": int(REWARDS[kind]), "box": int(BOX_REWARDS.get(kind, 0)), "claimed": false}
 		if kind == SCORE_MODE or kind == PLAY_MODE:
-			var games: Array[int] = MINIGAMES.duplicate()
-			if items.has(MergeBoard.GRILL):
-				games.append(GRILL_MINIGAME)
-			if items.has(MergeBoard.ORCHARD):
-				games.append(ORCHARD_MINIGAME)
-			if items.has(MergeBoard.BAKERY):
-				games.append(BAKERY_MINIGAME)
-			if items.has(MergeBoard.CAFE):
-				games.append(CAFE_MINIGAME)
-			if items.has(MergeBoard.BOAT_SHOP):
-				games.append(BOAT_MINIGAME)
-			if MergeGrand.any_open(MergeBoard.FESTIVAL):
-				games.append_array(FESTIVAL_MINIGAMES)
-			for id in items:
-				if MergeBoard.is_fruit_shop(int(id)):
-					games.append(FRUIT_MINIGAME)
-					break
+			var games := _open_games(items)
 			m["mode"] = games[rng.randi_range(0, games.size() - 1)]
 		if kind == SCORE_MODE:
 			var goals: Array = SCORE_GOALS[m["mode"]]
@@ -142,7 +203,7 @@ static func is_complete(m: Dictionary) -> bool:
 ## Missions finished but not claimed yet (for the badge on the Missions button).
 static func claimable_count() -> int:
 	var n := 0
-	for m in get_missions():
+	for m in get_missions() + [get_ruby_mission()]:
 		if is_complete(m) and not bool(m.get("claimed", false)):
 			n += 1
 	return n
@@ -158,7 +219,7 @@ static func add(kind: String, amount: int, mode: int = -1, best: bool = false) -
 	var list: Array = data.get("list", [])
 	var done: Array = []
 	var changed := false
-	for m in list:
+	for m in list + [data["ruby"]]:
 		if String(m["type"]) != kind or is_complete(m):
 			continue
 		if int(m.get("mode", -1)) >= 0 and int(m["mode"]) != mode:
@@ -203,6 +264,19 @@ static func claim(index: int) -> int:
 	SaveManager.add_cash(int(m["reward"]))
 	SaveManager.add_to_stash(reward_box(m))
 	return int(m["reward"])
+
+
+## Pays the finished ruby mission's rubies. Returns how many (0 if not claimable).
+static func claim_ruby() -> int:
+	ensure_today()
+	var data := SaveManager.get_daily_missions()
+	var m: Dictionary = data["ruby"]
+	if not is_complete(m) or bool(m["claimed"]):
+		return 0
+	m["claimed"] = true
+	SaveManager.set_daily_missions(data)
+	SaveManager.add_rubies(int(m["rubies"]))
+	return int(m["rubies"])
 
 
 ## The box a mission gives besides its cash (older saved missions give the smallest one).
