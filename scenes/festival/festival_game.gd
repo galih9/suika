@@ -319,7 +319,7 @@ func _span(shift: float = 0.0) -> Vector2:
 	return Vector2(-_left() / PX - shift, (size.x - _left()) / PX - shift)
 
 
-## Rows rom to rom + rows of a 240 px wide sheet on both sides of it, mirrored again and again so
+## Rows `from` to `from + rows` of a 240 px wide sheet on both sides of it, mirrored again and again so
 ## it runs on without a seam. keep is how much of the sheet, counted from its edge, is repeated.
 func _sides(sheet: Texture2D, from: int, rows: int, y: float, keep: int = 240, shift: float = 0.0) -> void:
 	if not _wide:
