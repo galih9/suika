@@ -4952,6 +4952,7 @@ func _test_sand_cats() -> void:
 	var prev_plots := SaveManager.get_merge_plots()
 	var prev_lands := SaveManager.get_land_looks()
 	var prev_wait := MergeSand.wait
+	var prev_seen_wait := MergeSand.seen_wait
 	var sands: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1)]
 	for plot in sands:
 		SaveManager.add_merge_plot(plot)
@@ -4987,6 +4988,52 @@ func _test_sand_cats() -> void:
 	for c in cats._customers.duplicate():
 		(c["sprite"] as Node).free()
 	cats._customers.clear()
+
+	# While an empty land of sand is on screen, cats come to scoot there far more often, and never dig.
+	var clear_cats := func() -> void:
+		for c in cats._customers:
+			(c["sprite"] as Node).free()
+		cats._customers.clear()
+	var home := [board._view_center, board._base_scale, board._avail_size]
+	for screen: Vector2 in [Vector2(720, 1280), Vector2(2048, 1280)]:  # A phone and a tablet on its side.
+		for zoom: float in [1.0, MergeBoard.MAX_ZOOM]:
+			var free := screen - Vector2(40.0, 500.0)
+			board.set_view_base(screen * 0.5, minf(free.x / MergeBoard.get_plot_size().x, free.y / MergeBoard.get_plot_size().y), free)
+			board._zoom = zoom
+			for plot in sands:
+				board._pan = Vector2.ZERO
+				board._apply_view()
+				board.pan_by(screen * 0.5 - (board.position + board.plot_local_center(plot) * board.scale))
+				_assert(sand.seen_lands().has(plot), "A land of sand in the middle of the screen must count as seen")
+				MergeSand.wait = 1000000.0
+				MergeSand.seen_wait = 0.4
+				cats._spawn_timer = 1000000.0
+				cats.step(MergeSand.LOOK_EVERY)
+				_assert(cats.count() == 1 and MergeSand.seen_wait >= Economy.SAND_SEEN_EVERY[0], "A cat must come to scoot where the player looks")
+				if cats.count() == 1:
+					var c: Dictionary = cats._customers[0]
+					var from: Vector2 = c["target"]
+					_assert(not bool(c["digs"]), "Watching the sand must not bring rubies")
+					_assert(board.is_in_view(from) and board.is_in_view(from + MergeSand._scoot_way(c["left"])), "The whole scoot must be on screen")
+				# A visit that comes due meanwhile waits for this cat, but no longer than that.
+				MergeSand.wait = 0.1
+				cats.step(0.2)
+				_assert(cats.count() == 1 and MergeSand.wait == 0.0, "A visit must wait until the sand is free")
+				clear_cats.call()
+				cats.step(0.01)
+				_assert(cats.count() == 1 and MergeSand.wait >= Economy.SAND_VISIT_EVERY[0], "The visit must follow once the sand is free")
+				clear_cats.call()
+	MergeSand.wait = 1000000.0
+	MergeSand.seen_wait = 0.4
+	board.position += Vector2(9000.0, 0.0)
+	cats.step(MergeSand.LOOK_EVERY)
+	_assert(cats.count() == 0 and MergeSand.seen_wait == 0.4, "Sand out of sight must bring no extra cats")
+	board._zoom = 1.0
+	board._pan = Vector2.ZERO
+	board.set_view_base(home[0], home[1], home[2])
+	board.set_simplify_mode(true)
+	_assert(sand.seen_lands().is_empty(), "Nobody sees the cats in the simple view")
+	board.set_simplify_mode(false)
 
 	# Digging, with and without a bush to come from, in both directions.
 	for round_no in range(12):
@@ -5053,6 +5100,7 @@ func _test_sand_cats() -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 	MergeSand.wait = prev_wait
+	MergeSand.seen_wait = prev_seen_wait
 	SaveManager.set_merge_plots(prev_plots)
 	for plot in prev_plots:
 		SaveManager.set_land_look(plot, int(prev_lands.get(plot, MergeBoard.Land.SPRING)))

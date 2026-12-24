@@ -2083,6 +2083,11 @@ static func get_plot_size() -> Vector2:
 	return Vector2(float(GRID_SIZE * 2) * TILE_HALF.x, float(GRID_SIZE * 2) * TILE_HALF.y + 12.0)
 
 
+## Whether a board-local point is on the part of the screen the bars at the top and bottom leave free.
+func is_in_view(p: Vector2) -> bool:
+	return Rect2(_view_center - _avail_size * 0.5, _avail_size).has_point(position + p * scale)
+
+
 func get_zoom() -> float:
 	return _zoom
 

@@ -6,6 +6,7 @@ extends RefCounted
 ## sand on its bottom, leaving a track. It pays nothing, and goes home afterwards like any customer.
 ## Only one comes at a time however many sand lands there are, and a ruby left lying on a land keeps the
 ## next cat away from it, so more sand doesn't mean more rubies.
+## While the player is looking at such a land, cats that only scoot come far more often (see seen_wait).
 ## The cat is one of MergeCustomers' own, with its land's plot in "sand".
 
 const SHEET := preload("res://assets/merge/cat_sand.png")
@@ -43,13 +44,18 @@ const FADE_AFTER := 4.0  # How long holes and tracks stay, and how long they tak
 const FADE_TIME := 3.0
 const SAND_COLORS := [Color("#FBE9BD"), Color("#E7C983"), Color("#CDA95F")]
 const RETRY := 20.0
+const LOOK_EVERY := 0.5  # Seconds between checks of what the player can see.
 
 ## Seconds until the next visit. Shared, so coming back from a mini-game doesn't start the wait again.
 static var wait := -1.0
+## Seconds until a cat comes just to scoot. Only runs while the player can see an empty land of sand and
+## no cat is out on one.
+static var seen_wait := -1.0
 
 var _board: MergeBoard
 var _cats: MergeCustomers
 var _marks: Node2D
+var _look_time := 0.0
 
 
 func _init(board: MergeBoard, cats: MergeCustomers) -> void:
@@ -59,10 +65,16 @@ func _init(board: MergeBoard, cats: MergeCustomers) -> void:
 	board.get_ground_layer().add_child(_marks)
 	if wait < 0.0:
 		wait = _next_wait()
+	if seen_wait < 0.0:
+		seen_wait = _next_seen_wait()
 
 
 static func _next_wait() -> float:
 	return randf_range(Economy.SAND_VISIT_EVERY[0], Economy.SAND_VISIT_EVERY[1])
+
+
+static func _next_seen_wait() -> float:
+	return randf_range(Economy.SAND_SEEN_EVERY[0], Economy.SAND_SEEN_EVERY[1])
 
 
 func set_simplified(on: bool) -> void:
@@ -70,9 +82,28 @@ func set_simplified(on: bool) -> void:
 
 
 func update(delta: float) -> void:
-	wait -= delta
+	# A visit that comes due while a cat is out follows as soon as that one is gone, so the extra scooting
+	# cats don't cost the player any rubies.
+	wait = maxf(wait - delta, 0.0)
+	if is_cat_out():
+		return
 	if wait <= 0.0:
 		wait = _next_wait() if try_visit() else RETRY
+		return
+	_look_time += delta
+	if _look_time < LOOK_EVERY:
+		return
+	var lands := seen_lands()
+	if not lands.is_empty():
+		seen_wait -= _look_time
+		if seen_wait <= 0.0:
+			seen_wait = _next_seen_wait()
+			send_cat(lands.pick_random(), false)
+	_look_time = 0.0
+
+
+func is_cat_out() -> bool:
+	return _cats._customers.any(func(c: Dictionary) -> bool: return c.has("sand"))
 
 
 ## Lands of sand with nothing at all on them.
@@ -84,11 +115,38 @@ func is_empty_sand(plot: Vector2i) -> bool:
 	return _board.land_of(plot) == MergeBoard.Land.DESERT and _board.is_plot_empty(plot)
 
 
-## Sends a cat to one of the empty sand lands. Returns false if there is none, or a cat is still out.
+## The empty lands of sand where the player would see a cat scoot by. None while cats are hidden.
+func seen_lands() -> Array[Vector2i]:
+	if _board.is_simplify_mode():
+		return []
+	return empty_lands().filter(func(plot: Vector2i) -> bool: return not _scoots(plot, true).is_empty())
+
+
+## The ways a cat can scoot over a land, as [faces left, first cell], far enough from the edge it's heading
+## for. With `seen`, only those that are on screen from start to end.
+func _scoots(plot: Vector2i, seen: bool) -> Array:
+	var out := []
+	for along in range(2, 6):
+		for edge in range(1, 3):
+			for left: bool in [true, false]:
+				var cell := Vector2i(along, edge) if left else Vector2i(edge, along)
+				var from := _board.cell_to_local(plot * MergeBoard.GRID_SIZE + cell)
+				if not seen or (_board.is_in_view(from) and _board.is_in_view(from + _scoot_way(left))):
+					out.append([left, cell])
+	return out
+
+
+static func _scoot_way(left: bool) -> Vector2:
+	return MergeBoard.TILE_HALF * Vector2(-1.0 if left else 1.0, 1.0) * SCOOT_TILES
+
+
+## Sends a cat to one of the empty sand lands, one the player can see if possible. Returns false if there is none, or a cat is still out.
 func try_visit() -> bool:
-	if _cats._customers.any(func(c: Dictionary) -> bool: return c.has("sand")):
+	if is_cat_out():
 		return false
-	var lands := empty_lands()
+	var lands := seen_lands()
+	if lands.is_empty():
+		lands = empty_lands()
 	if lands.is_empty():
 		return false
 	var digs := randf() < Economy.SAND_RUBY_CHANCE and _board.rubies_on_island() < Economy.RUBY_DROP_LIMIT
@@ -100,8 +158,10 @@ func send_cat(plot: Vector2i, digs: bool) -> Dictionary:
 	var left := randf() < 0.5  # Which way it faces: down along v, or along u.
 	var cell := Vector2i(randi_range(2, 5), randi_range(2, 5))
 	if not digs:
-		# Far enough from the edge it's heading for.
-		cell = Vector2i(randi_range(2, 5), randi_range(1, 2)) if left else Vector2i(randi_range(1, 2), randi_range(2, 5))
+		var ways := _scoots(plot, true)
+		var pick: Array = (_scoots(plot, false) if ways.is_empty() else ways).pick_random()
+		left = pick[0]
+		cell = pick[1]
 	var target := _board.cell_to_local(plot * MergeBoard.GRID_SIZE + cell)
 	var c := _cats.new_cat({"item": null, "seat": 0, "grand": false, "sand": plot, "digs": digs, "left": left, "target": target}, target)
 	if String(c["state"]) == "walk_in":
@@ -164,7 +224,7 @@ func _update_dig(c: Dictionary, s: Sprite2D, t: float) -> void:
 
 
 func _update_scoot(c: Dictionary, s: Sprite2D, t: float) -> void:
-	var way := (MergeBoard.TILE_HALF * Vector2(-1.0 if s.flip_h else 1.0, 1.0)) * SCOOT_TILES
+	var way := _scoot_way(s.flip_h)
 	var done := scoot_distance(t)
 	s.position = ((c["target"] as Vector2) + way * done).round()
 	var steps := int(done * TRACK_PIECES + 0.001)

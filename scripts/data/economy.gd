@@ -114,6 +114,9 @@ const RUBY_DROP_LIMIT := 5
 ## such lands there are, and this is the chance that it digs up a ruby instead of just scooting about.
 const SAND_VISIT_EVERY: Array[float] = [120.0, 240.0]
 const SAND_RUBY_CHANCE := 0.2
+## While the player can see such a land, a cat also comes to scoot there this many seconds after the last
+## one went home. These cats never dig, so watching the sand is fun but earns no extra rubies.
+const SAND_SEEN_EVERY: Array[float] = [15.0, 30.0]
 ## What the Ruby Shop sells, and for how many rubies.
 const RUBY_PRICES := {98: 5, 99: 5, 100: 10}  # Fire Hazard, Teleportation and Purgatory Potions
 ## Rubies the Purgatory Potion leaves for each building it destroys, whatever its level: with one for every
