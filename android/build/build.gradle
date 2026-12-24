@@ -56,6 +56,9 @@ dependencies {
     // Google Play Games Services v2 SDK
     implementation "com.google.android.gms:play-services-games-v2:22.1.0"
 
+    // Google Play in-app updates (UpdatePlugin)
+    implementation "com.google.android.play:app-update:2.1.0"
+
     // Check if we have an exported project AAR to be used as the app core.
     // This is mostly used for development. See https://docs.godotengine.org/en/latest/engine_details/development/configuring_an_ide/android_studio.html#building-debugging-the-app-module
     String exportedProjectAARDirPath = "libs/exportedProjectAAR"
