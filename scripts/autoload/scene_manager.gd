@@ -42,6 +42,7 @@ var _pending_swap: Callable = Callable()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	WideLayout.apply_orientation()
 	_fade_layer = CanvasLayer.new()
 	_fade_layer.layer = 120
 	add_child(_fade_layer)

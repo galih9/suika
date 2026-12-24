@@ -28,6 +28,9 @@ const SOLO_COMBO := 15
 const PLACES := [Vector2(42, 167), Vector2(90, 154), Vector2(139, 167)]
 ## The crowd's heads, the nearest last: x, y (from the top of the neck) and which cat.
 const CROWD := [[40, 74, 3], [140, 74, 2], [6, 84, 1], [176, 84, 0], [20, 124, 4], [161, 124, 3], [6, 172, 2], [174, 172, 1]]
+## More of the crowd, on wide screens: they only cheer.
+const MORE_CROWD := [[-38, 78, 0], [218, 78, 1], [-82, 88, 4], [262, 88, 3], [-126, 80, 2], [306, 80, 0], [-22, 126, 1], [202, 126, 4], [-64, 134, 3], [244, 134, 2], [-108, 128, 0], [288, 128, 1], [-40, 174, 4], [220, 174, 0], [-86, 178, 1], [266, 178, 3]]
+const SPEAKERS := Rect2(3, 105, 32, 68)  # In stage.png.
 ## Which fruit of fruits.png goes with each row of splats.png.
 const FRUIT_FOR := [2, 7, 5, 6]
 
@@ -219,10 +222,13 @@ func _chest(member: int) -> Vector2:
 func _paint() -> void:
 	var beat := int(_beats())
 	var blink := beat % 2
-	_box(-60, 0, 300, _tall, Color("#2A1A48"))
+	var edge := _span().x if _wide else -60.0
+	var across := _span().y - edge if _wide else 300.0
+	_box(edge, 0, across, _tall, Color("#2A1A48"))
 	_backdrop(STAGE, 208, blink, _up, maxi(-_up, 0))
+	_paint_wings(blink)
 	for y in range(208 + _up, _tall, 24):
-		_box(-60, y, 300, 1, Color("#342258"))
+		_box(edge, y, across, 1, Color("#342258"))
 	for s in _splats:  # On the stage behind them.
 		_art(SPLATS, 32, 32, 0 if s["age"] < 0.12 else (1 if s["age"] < 2.0 else 2), s["fruit"], s["at"].x - 16, s["at"].y + _up - 16)
 	for member: int in [1, 0, 2]:
@@ -250,8 +256,27 @@ func _paint() -> void:
 		_fruit(t["fruit"], at, int(float(t["age"]) / 0.1) % 4)
 
 
+## The stage goes on past its picture on wide screens: sky, the front of the stage and more speakers.
+func _paint_wings(blink: int) -> void:
+	if not _wide:
+		return
+	if _up > 0:
+		_stretch_sides(STAGE, blink * 208, 1, 0, _up)
+	_stretch_sides(STAGE, blink * 208, 172, _up)
+	_sides(STAGE, blink * 208 + 172, 36, 172 + _up)
+	var region := Rect2(SPEAKERS.position + Vector2(0, blink * 208), SPEAKERS.size)
+	for i in range(4):
+		for x: float in [-30.0 - 37.0 * float(i + 1), 210.0 + 5.0 + 37.0 * float(i)]:
+			_canvas.draw_texture_rect_region(STAGE, Rect2(Vector2(x, SPEAKERS.position.y + _up) * PX, SPEAKERS.size * PX), region)
+
+
 func _paint_crowd(beat: int) -> void:
 	var gloomy := run.life < float(LIFE["most"]) * 0.3
+	if _wide:
+		for i in range(MORE_CROWD.size()):
+			var more: Array = MORE_CROWD[i]
+			var mood := 3 if _over or (gloomy and (beat + i) % 4 == 0) else (2 if run.combo >= 10 and (beat + i) % 4 > 1 else (beat + i) % 2)
+			_art(FANS, 64, 72, mood, more[2], int(more[0]) - 32, _neck_y + int(more[1]) - 68)
 	for i in range(CROWD.size()):
 		var spot: Array = CROWD[i]
 		var pose := (beat + i) % 2

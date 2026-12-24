@@ -33,6 +33,7 @@ const BUBBLE_W := 224.0
 const SEAT_GAP := 240.0
 const TILE_H := 128.0
 const TILE_GAP := 12.0
+const WIDE_COLUMNS := 5  # On wide screens the ingredients take two rows, to leave the cats more room.
 ## Columns of guests.png.
 const CALM := 0
 const BLINK := 1
@@ -580,12 +581,18 @@ func _layout() -> void:
 	_challenge_label.position = Vector2(40.0, top + 116.0)
 	_challenge_label.size = Vector2(screen.x - 80.0, 36.0)
 
-	# From the bottom up: three rows of ingredients, the counter, the cats, their bubbles.
-	var grid_w := minf(screen.x - 40.0, 760.0)
-	var tile_w := (grid_w - 2.0 * TILE_GAP) / 3.0
-	var grid_top := bottom - 3.0 * TILE_H - 2.0 * TILE_GAP
+	# From the bottom up: the rows of ingredients, the counter, the cats, their bubbles.
+	var wide := WideLayout.is_wide(vp)
+	var columns := WIDE_COLUMNS if wide else 3
+	var rows := ceili(float(_tiles.size()) / float(columns))
+	var grid_w := minf(screen.x - 40.0, 1260.0 if wide else 760.0)
+	var tile_w := (grid_w - float(columns - 1) * TILE_GAP) / float(columns)
+	var grid_top := bottom - float(rows) * TILE_H - float(rows - 1) * TILE_GAP
 	for i in range(_tiles.size()):
-		_tiles[i].position = Vector2(screen.x * 0.5 - grid_w * 0.5 + float(i % 3) * (tile_w + TILE_GAP), grid_top + float(i / 3) * (TILE_H + TILE_GAP))
+		var row := i / columns
+		var in_row := mini(_tiles.size() - row * columns, columns)
+		var row_w := float(in_row) * (tile_w + TILE_GAP) - TILE_GAP
+		_tiles[i].position = Vector2(screen.x * 0.5 - row_w * 0.5 + float(i % columns) * (tile_w + TILE_GAP), grid_top + float(row) * (TILE_H + TILE_GAP))
 		_tiles[i].size = Vector2(tile_w, TILE_H)
 	_counter_y = roundf(grid_top - COUNTER_LIP * PX - 18.0)
 	# A little over the edges, for when the screen shakes.
@@ -673,7 +680,7 @@ func _overlay() -> Control:
 
 
 func _card(layer: Control, width: float) -> PanelContainer:
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
 	var card := PanelContainer.new()

@@ -8,6 +8,9 @@ const COMBO_WINDOW := 1.1
 const SCORE_MILESTONES := [1000, 2500, 5000, 10000, 20000, 50000]
 const BIG_FRUIT_TOAST_LEVEL := 9
 const BOARD_HEIGHT := 860.0
+## On wide screens the score, the next fruit and the fruit guide stay close around the jar.
+const WIDE_WIDTH := 1180.0
+const WIDE_GUIDE_WIDTH := 250.0
 
 @onready var _board: GameBoard = %GameBoard
 @onready var _board_layer: Node2D = $BoardLayer
@@ -362,9 +365,18 @@ func _layout_board() -> void:
 	_top_margin.add_theme_constant_override("margin_top", int(roundf(top_pad + safe_top + banner_top)))
 	_bottom_margin.add_theme_constant_override("margin_bottom", int(18.0 + safe_bottom))
 
+	# A wide screen is short: the fruit guide stands beside the jar there, not under it.
+	var wide := WideLayout.is_wide(vp)
+	_fruit_guide.set_upright(wide)
+	var side := WideLayout.side_margin(vp, WIDE_WIDTH, 22.0)
+	_top_margin.add_theme_constant_override("margin_left", side)
+	_top_margin.add_theme_constant_override("margin_right", side)
+	_bottom_margin.add_theme_constant_override("margin_left", side if wide else 18)
+	_bottom_margin.add_theme_constant_override("margin_right", int(vp_size.x - WIDE_GUIDE_WIDTH) - side if wide else 18)
+
 	_top_hud_bottom = maxf(_top_margin.get_combined_minimum_size().y, 150.0 + banner_top)
 	_top_margin.offset_bottom = _top_hud_bottom
-	_bottom_bar_height = maxf(_bottom_margin.get_combined_minimum_size().y, 110.0)
+	_bottom_bar_height = 18.0 + safe_bottom if wide else maxf(_bottom_margin.get_combined_minimum_size().y, 110.0)
 	var avail_h := maxf(vp_size.y - _top_hud_bottom - _bottom_bar_height, 420.0)
 
 	# Keep the RigidBody2D parent at unit scale so physics stays rock-solid.
@@ -907,6 +919,9 @@ func hide_results() -> void:
 		var r := _fruit_guide.get_global_rect()
 		_show_results_button.position = r.position - get_global_rect().position
 		_show_results_button.size = r.size
+		if WideLayout.is_wide(get_viewport()):  # The guide is a tall panel beside the jar there.
+			_show_results_button.position.y += r.size.y - 110.0
+			_show_results_button.size.y = 110.0
 		_fruit_guide.modulate.a = 0.0
 		_show_results_button.visible = true
 		_show_results_button.pivot_offset = _show_results_button.size * 0.5

@@ -128,6 +128,8 @@ func finish() -> void:
 	SaveManager.set_merge_tutorial_done(true)
 	_step = -1
 	resume_step = -1
+	_game._store_modal.set_bottom_room(0.0)
+	_game._potion_modal.set_bottom_room(0.0)
 	finished.emit()
 	queue_free()
 
@@ -309,6 +311,9 @@ func _place_card() -> void:
 	var h := _card.size.y
 	var targets := _targets()
 	var y := view.y - h - 150.0  # Above the Store / Expand buttons.
+	# A wide screen is short: the open shop moves up, so this doesn't cover its buttons.
+	_game._store_modal.set_bottom_room(h + 12.0 if _store_open() else 0.0)
+	_game._potion_modal.set_bottom_room(h + 12.0 if _game._potion_modal.is_open() else 0.0)
 	if _store_open() or _game._potion_modal.is_open():
 		y = view.y - h - 12.0
 	elif not targets.is_empty() and targets[0].y > view.y * 0.55:

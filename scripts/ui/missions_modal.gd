@@ -49,7 +49,7 @@ func _build() -> void:
 	)
 	add_child(_dim)
 
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)

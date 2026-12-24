@@ -31,6 +31,7 @@ var _stash_bar: PanelContainer
 var _stash_title: Label
 var _stash_row: GridContainer
 var _stash_buttons := {}  # item id -> Button
+var _wide := false  # Whether the bars at the bottom are arranged for a wide screen.
 var _stash_press := {}  # The stash button being pressed: {"id", "at", "dragging"}
 const STASH_DRAG_SLOP := 14.0
 var _store_button: Button  # The Building Shop
@@ -330,6 +331,8 @@ func _build_hud() -> void:
 
 const NAV_GAP := 12.0
 const NAV_HEIGHT := 92.0
+const NAV_MARGIN := 36.0
+const NAV_WIDTH := 960.0  # On wide screens.
 
 
 func _make_nav_button(face: Color, shadow: Color, on_pressed: Callable) -> Button:
@@ -468,6 +471,14 @@ func _layout() -> void:
 	var safe_top := UITheme.get_safe_top(vp)
 	var safe_bottom := UITheme.get_safe_bottom(vp)
 	var banner_top := AdManager.get_banner_height_in_viewport(vp)
+	# On a wide screen the buttons stay together in the middle instead of stretching across it.
+	var nav_margin := WideLayout.side_margin(vp, NAV_WIDTH, NAV_MARGIN)
+	_bottom_margin.add_theme_constant_override("margin_left", nav_margin)
+	_bottom_margin.add_theme_constant_override("margin_right", nav_margin)
+	if WideLayout.is_wide(vp) != _wide:
+		_wide = not _wide
+		_refresh_texts()
+		_refresh_stash()
 	_top_margin.add_theme_constant_override("margin_top", int(roundf((12.0 if banner_top > 0.0 else 22.0) + safe_top + banner_top)))
 	_bottom_margin.add_theme_constant_override("margin_bottom", int(roundf(28.0 + safe_bottom)))
 
@@ -524,6 +535,8 @@ func _on_customer_paid(amount: int, screen_pos: Vector2) -> void:
 
 const STASH_COLUMNS := 6
 const STASH_MAX_KINDS := 18  # Three rows.
+const WIDE_STASH_COLUMNS := 12
+const WIDE_STASH_MAX_KINDS := 24  # Two rows, as wide screens are short.
 
 
 func _build_stash_bar() -> void:
@@ -552,6 +565,8 @@ func _refresh_stash() -> void:
 		(child as Control).visible = false  # Out of the bar's size at once; it's only freed later.
 		child.queue_free()
 	_stash_buttons.clear()
+	_stash_row.columns = WIDE_STASH_COLUMNS if _wide else STASH_COLUMNS
+	var most := WIDE_STASH_MAX_KINDS if _wide else STASH_MAX_KINDS
 	var counts := {}
 	var order: Array[int] = []
 	for id in SaveManager.get_stash():
@@ -560,8 +575,8 @@ func _refresh_stash() -> void:
 			counts[id] = 0
 		counts[id] += 1
 	# More kinds than fit: a button at the end turns to the next page.
-	var paged := order.size() > STASH_MAX_KINDS
-	var per_page := STASH_MAX_KINDS - 1 if paged else STASH_MAX_KINDS
+	var paged := order.size() > most
+	var per_page := most - 1 if paged else most
 	var pages := maxi(ceili(float(order.size()) / float(per_page)), 1)
 	_stash_page = mini(_stash_page, pages - 1)
 	for id in order.slice(_stash_page * per_page, (_stash_page + 1) * per_page):
@@ -1212,7 +1227,10 @@ func _position_plot_buttons() -> void:
 		# Keep the price tag on screen even when the plot itself is off the edge.
 		var view := get_viewport().get_visible_rect().size
 		pos.x = clampf(pos.x, 8.0, maxf(8.0, view.x - btn_size.x - 8.0))
-		pos.y = clampf(pos.y, 8.0, maxf(8.0, view.y - btn_size.y - 8.0))
+		# (On a wide screen also clear of the ad and the bars.)
+		var top := 8.0 + (_top_margin.get_combined_minimum_size().y if _wide else 0.0)
+		var bottom := 8.0 + (_bottom_margin.get_combined_minimum_size().y if _wide else 0.0)
+		pos.y = clampf(pos.y, top, maxf(top, view.y - btn_size.y - bottom))
 		btn.position = pos.round()
 
 

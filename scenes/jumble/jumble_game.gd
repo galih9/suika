@@ -31,7 +31,9 @@ const DRY_LIGHT := Color("#FFF0C2")
 ## Wet tiles: dark damp wood with a juice stain on top.
 const WET_A := Color("#8E5C3A")
 const WET_B := Color("#845335")
-const MAX_PX := 5.0  # Small boards don't blow up past this scale.
+const MAX_PX := 5.0  # Small boards don't blow up past this scale...
+const WIDE_MAX_PX := 7.0  # ...or this one on a wide screen.
+const SIDE_W := 440.0  # The column with the score, bars and hint on a wide screen.
 ## Juice colour of each fruit kind (index = Fruit Drop level), for splashes.
 const JUICE: Array[Color] = [
 	Color("#4C6EDC"), Color("#E02838"), Color("#F23A52"), Color("#8E4CCC"), Color("#8CC63F"),
@@ -192,7 +194,7 @@ func _build_ui() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	# Soft diagonal-free stripes, like a shop awning.
-	for i in range(14):
+	for i in range(24):  # Enough for a wide screen.
 		var stripe := ColorRect.new()
 		stripe.color = BG_STRIPE
 		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -273,7 +275,7 @@ func _build_tutorial() -> void:
 	dim.color = Color(0.1, 0.06, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_tutorial_layer.add_child(dim)
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_tutorial_layer.add_child(center)
 	_tutorial_card = PanelContainer.new()
@@ -422,7 +424,7 @@ func _build_over_card() -> void:
 	dim.color = Color(0.1, 0.06, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over_layer.add_child(dim)
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over_layer.add_child(center)
 	_over_card = PanelContainer.new()
@@ -470,6 +472,8 @@ func _layout() -> void:
 	_home_button.position = Vector2(24.0, top)
 	_help_button.position = Vector2(116.0, top)
 	_music_button.position = Vector2(208.0, top)
+	var wide := WideLayout.is_wide(vp)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if wide else HORIZONTAL_ALIGNMENT_RIGHT
 	# In the middle of the screen, unless that would put a long score under the buttons.
 	var score_x := maxf(size_vp.x * 0.5, 422.0)
 	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
@@ -487,15 +491,32 @@ func _layout() -> void:
 	_hud_bottom = top + (236.0 if _challenge_label.visible else 200.0)
 	_hint.position = Vector2(40.0, size_vp.y - bottom - 90.0)
 	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
+	if wide:
+		_score_label.position = Vector2(24.0, top + 110.0)
+		_score_label.size = Vector2(SIDE_W, 80.0)
+		_level_label.position = Vector2(24.0, top + 200.0)
+		_level_label.size = Vector2(SIDE_W, 40.0)
+		_timer_back.position = Vector2(24.0, top + 262.0)
+		_timer_back.size.x = SIDE_W
+		_goal_back.position = Vector2(24.0, top + 304.0)
+		_goal_back.size.x = SIDE_W
+		_goal_label.size = _goal_back.size
+		_challenge_label.position = Vector2(24.0, top + 362.0)
+		_challenge_label.size = Vector2(SIDE_W, 36.0)
+		_hud_bottom = top
+		_hint.position = Vector2(24.0, top + 430.0)
+		_hint.size = Vector2(SIDE_W, 120.0)
 
 	# Fit the board at a whole-pixel scale when it fits.
 	var grid := Vector2(puzzle.cols, puzzle.rows) * TILE + Vector2(BOARD_PAD, BOARD_PAD) * 2.0
-	var avail := Vector2(size_vp.x - 32.0, size_vp.y - _hud_bottom - bottom - 100.0)
-	_px = minf(minf(avail.x / grid.x, avail.y / grid.y), MAX_PX)
+	var side := SIDE_W + 48.0 if wide else 0.0
+	var avail := Vector2(size_vp.x - side - 32.0, size_vp.y - _hud_bottom - bottom - (0.0 if wide else 100.0))
+	_px = minf(minf(avail.x / grid.x, avail.y / grid.y), WIDE_MAX_PX if wide else MAX_PX)
 	if _px >= 2.0:
 		_px = floorf(_px)
 	_board.size = grid * _px
-	_board.position = Vector2((size_vp.x - _board.size.x) * 0.5, _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
+	# In the middle of the screen, or as near to it as the column on the left lets it.
+	_board.position = Vector2(maxf((size_vp.x - _board.size.x) * 0.5, side), _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
 	_tiles_layer.position = Vector2(BOARD_PAD, BOARD_PAD) * _px
 	_tiles_layer.size = Vector2(puzzle.cols, puzzle.rows) * TILE * _px
 	_build_cells()

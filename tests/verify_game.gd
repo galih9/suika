@@ -95,6 +95,7 @@ func _run_all() -> void:
 	await _test_boat_dash()
 	await _test_festival_games()
 	await _test_quick_play()
+	await _test_wide_screens()
 	await _test_pier_and_boat_shop()
 	await _test_grand_building()
 	await _test_simplify_mode()
@@ -6228,4 +6229,104 @@ func _test_simplify_mode() -> void:
 	SaveManager.set_merge_items(prev_items, true)
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
+	await get_tree().process_frame
+
+## Landscape tablets: the wide arrangement, popups clear of the ad, and back again when it's turned.
+func _test_wide_screens() -> void:
+	_assert(WideLayout.is_tablet(Vector2i(2560, 1600), 280) and WideLayout.is_tablet(Vector2i(1536, 2048), 264), "Tablets must be told apart from phones")
+	_assert(not WideLayout.is_tablet(Vector2i(1080, 2400), 420) and not WideLayout.is_tablet(Vector2i(1440, 3200), 515) and not WideLayout.is_tablet(Vector2i(800, 1280), 0), "Phones (and unknown screens) must stay upright")
+	var root := get_tree().root
+	var before := root.size
+	for wide_size: Vector2i in [Vector2i(1280, 800), Vector2i(1024, 768)]:
+		root.size = Vector2i(450, 800)
+		await get_tree().process_frame
+		var home: Node = load("res://scenes/merge/merge_game.tscn").instantiate()
+		add_child(home)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert(not WideLayout.is_wide(root), "An upright phone must not count as wide")
+		var phone_store: Rect2 = home._store_button.get_global_rect()
+		root.size = wide_size
+		AdManager.set_simulated_banner_height_pixels(90)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var view := root.get_visible_rect()
+		var free := Rect2(0.0, WideLayout.top_inset(root), view.size.x, view.size.y - WideLayout.top_inset(root))
+		_assert(WideLayout.is_wide(root) and free.position.y > 100.0, "A landscape tablet must count as wide, with room kept for the ad")
+		_assert(home._box_button.get_global_rect().end.x - home._store_button.get_global_rect().position.x <= home.NAV_WIDTH + 1.0, "The island's buttons must stay together on a wide screen")
+		var popups := {home._store_modal: [], home._potion_modal: [], home._quick_modal: [], home._settings_modal: [], home._language_modal: [], home._skin_modal: [], home._leaderboard_modal: [], home._power_up_modal: [], home._missions_modal: [], home._juice_modal: [MergeBoard.JUICE_STAND, 0], home._festival_modal: ["grand.show_rock"], home._box_modal: []}
+		for popup: Control in popups:
+			popup.callv("open", popups[popup])
+			await get_tree().create_timer(0.4).timeout
+			var card: Rect2 = popup._card.get_global_rect()
+			_assert(free.grow(1.0).encloses(card), "%s must fit under the ad on a %s screen, got %s in %s" % [popup.get_script().get_global_name(), wide_size, card, free])
+			_assert(absf(card.get_center().x - view.size.x * 0.5) < 2.0, "%s must be in the middle" % popup.get_script().get_global_name())
+			popup.close()
+			await get_tree().create_timer(0.2).timeout
+		_assert(home._store_modal._list.columns == 2 and home._quick_modal._list.columns == 2, "Shops and Quick Play must use two columns on a wide screen")
+		root.size = Vector2i(450, 800)
+		AdManager.set_simulated_banner_height_pixels(-1)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		home._festival_modal.open("grand.show_rock")
+		root.size = Vector2i(768, 1024)
+		AdManager.set_simulated_banner_height_pixels(90)
+		await get_tree().create_timer(0.4).timeout
+		_assert(home._festival_modal._card.get_global_rect().position.y >= WideLayout.top_inset(root), "The ad must not cover a tall popup on an upright tablet")
+		home._festival_modal.close()
+		root.size = Vector2i(450, 800)
+		AdManager.set_simulated_banner_height_pixels(-1)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert(home._store_button.get_global_rect().is_equal_approx(phone_store) and home._store_modal._list.columns == 1, "Turned back upright, the island must look as before")
+		home.queue_free()
+		await get_tree().process_frame
+
+		# Frenzy has the tallest top bar: the jar must still fit, clear of the fruit guide.
+		SceneManager.selected_mode = GameMode.Mode.FRENZY
+		var game: Node = load("res://scenes/game/game.tscn").instantiate()
+		add_child(game)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var strip: Rect2 = game._fruit_guide.get_global_rect()
+		root.size = wide_size
+		AdManager.set_simulated_banner_height_pixels(90)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var jar_left: float = game._board.global_position.x - JarContainer.INNER_HALF_WIDTH - 24.0  # The glass drawn around the inside.
+		_assert(game._board.global_position.y + JarContainer.FLOOR_Y < view.size.y, "The whole Frenzy jar must be on a %s screen" % wide_size)
+		var guide: Rect2 = game._fruit_guide.get_global_rect()
+		_assert(guide.end.x < jar_left and view.encloses(guide) and guide.position.y > game._pause_button.get_global_rect().end.y, "The fruit guide must stand beside the jar, got %s" % guide)
+		root.size = Vector2i(450, 800)
+		AdManager.set_simulated_banner_height_pixels(-1)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert(game._fruit_guide.get_global_rect().is_equal_approx(strip), "Turned back upright, the fruit guide must be a strip again")
+		get_tree().paused = false
+		game.queue_free()
+		await get_tree().process_frame
+
+		root.size = wide_size
+		AdManager.set_simulated_banner_height_pixels(90)
+		await get_tree().process_frame
+		for path in [SceneManager.JUMBLE_SCENE, SceneManager.SKEWER_SCENE]:
+			var puzzle_game: Node = load(path).instantiate()
+			add_child(puzzle_game)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var board: Rect2 = puzzle_game._board.get_global_rect()
+			_assert(free.encloses(board) and board.position.x > puzzle_game._timer_back.get_global_rect().end.x, "%s must have its board beside the timer, got %s" % [path, board])
+			puzzle_game.queue_free()
+			await get_tree().process_frame
+		var dance: Node = load(SceneManager.DANCE_SCENE).instantiate()
+		add_child(dance)
+		await get_tree().process_frame
+		var first: Vector2 = dance._to_screen(dance._corner(Vector2i.ZERO))
+		var last: Vector2 = dance._to_screen(dance._corner(Vector2i(6, 6)) + Vector2(24, 24))
+		_assert(free.has_point(first) and free.has_point(last), "The whole dance floor must be on a %s screen" % wide_size)
+		dance.queue_free()
+		await get_tree().process_frame
+		AdManager.set_simulated_banner_height_pixels(-1)
+	SceneManager.selected_mode = GameMode.Mode.NORMAL
+	root.size = before
 	await get_tree().process_frame

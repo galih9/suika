@@ -33,7 +33,7 @@ var _dim: ColorRect
 var _card: PanelContainer
 var _title_label: Label
 var _subtitle_label: Label
-var _list: VBoxContainer
+var _list: GridContainer
 var _scroll: TouchScroll
 var _done_button: Button
 var _is_open := false
@@ -115,7 +115,7 @@ func _build() -> void:
 	)
 	add_child(_dim)
 
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
@@ -145,8 +145,9 @@ func _build() -> void:
 	_subtitle_label = UITheme.make_label("", 20, UITheme.TEXT_MUTED)
 	col.add_child(_subtitle_label)
 
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 10)
+	_list = GridContainer.new()
+	_list.add_theme_constant_override("h_separation", 12)
+	_list.add_theme_constant_override("v_separation", 10)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll = TouchScroll.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -161,6 +162,10 @@ func _build() -> void:
 	col.add_child(_done_button)
 
 	refresh_language()
+	resized.connect(func() -> void:
+		if _is_open:
+			_fit_list()
+	)
 
 
 func refresh_language() -> void:
@@ -180,11 +185,16 @@ func _refresh() -> void:
 
 
 ## The whole list when it fits between the ad and the bottom of the screen; it scrolls when not.
+## Two columns on a wide screen.
 func _fit_list() -> void:
 	var vp := get_viewport()
+	var wide := WideLayout.is_wide(vp)
+	_card.custom_minimum_size.x = 1200.0 if wide else 620.0
+	_list.columns = 2 if wide else 1
 	var edge := UITheme.get_safe_top(vp) + AdManager.get_banner_height_in_viewport(vp) + 16.0
 	var rest := _card.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
-	var room := get_viewport_rect().size.y - 2.0 * edge - rest
+	# On a wide screen the card is in the middle of what the ad leaves, not of the whole screen.
+	var room := get_viewport_rect().size.y - (edge + 16.0 if wide else 2.0 * edge) - rest
 	_scroll.custom_minimum_size.y = clampf(room, 200.0, maxf(_list.get_combined_minimum_size().y, 200.0))
 	_card.reset_size()
 
@@ -194,6 +204,7 @@ func _make_row(g: Dictionary) -> Control:
 	var item_id := int(g["item"])
 	var open := is_unlocked(mode)
 	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg := Color("#F4FAFD") if open else Color("#ECEFF2")
 	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(bg, Color("#D3E6EE"), 24, false, 16, 10))
 

@@ -626,7 +626,7 @@ func _overlay() -> Control:
 
 
 func _card(layer: Control, width: float) -> PanelContainer:
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
 	var card := PanelContainer.new()

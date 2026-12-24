@@ -27,6 +27,10 @@ const MOVES_PER_CAT := 7
 var board := DanceBoard.new()
 var time_left := RUN_TIME
 var _floor_y := 170
+## On wide screens the floor is on the right and the cats dance on the left of it.
+var _floor_x := 0
+var _cats_x := 0
+var _cats_up := 0
 var _whites: Array[Dictionary] = []  # {"cells", "age"}
 var _rising := {}  # Vector2i -> seconds since it got its new colour
 var _cheer := 0.0
@@ -68,11 +72,21 @@ func _build_more_hud() -> void:
 
 
 func _place() -> void:
+	_floor_x = 0
+	_cats_x = 0
+	if _wide:
+		_floor_x = clampi(int(size.x / PX / 4.0), 104, 118)
+		_cats_x = -_floor_x
+		_put_score(_to_screen(Vector2(90 + _cats_x, 0)).x + 150.0, float(_inset) * PX + 20.0)
 	var back: Panel = _timer["back"]
 	back.size = Vector2(250.0 if _compact else 340.0, 46.0)
 	back.position = _gauge_at - back.size * 0.5
 	var spare := maxi(_tall - _foot - _inset - 360, 0)
 	_floor_y = _tall - _foot - 190 - spare / 2
+	_cats_up = _floor_y - 170
+	if _wide:  # Both in the middle of what the ad leaves.
+		_floor_y = _inset + maxi((_tall - _foot - _inset - 188) / 2, 0)
+		_cats_up = _tall - _foot - 214
 
 
 func _play(delta: float) -> void:
@@ -134,7 +148,7 @@ func _pointer_moved(at: Vector2, finger: int) -> void:
 
 
 func _corner(cell: Vector2i) -> Vector2:
-	return Vector2(6 + cell.x * TILE, _floor_y + 8 + cell.y * TILE)
+	return Vector2(_floor_x + 6 + cell.x * TILE, _floor_y + 8 + cell.y * TILE)
 
 
 func _touch(at: Vector2, grip: float) -> void:
@@ -173,9 +187,12 @@ func _show_count() -> void:
 # --- Painting ------------------------------------------------------------------------------------
 
 func _paint() -> void:
-	var up := _floor_y - 170
+	var up := _cats_up
 	var blink := int(_beats()) % 2
+	# The club and its cats, moved to the left on wide screens.
+	_canvas.draw_set_transform(Vector2(_left() + _cats_x * PX, 0.0))
 	_backdrop(CLUB, 176, blink, up - 8, 8 if up <= 0 else 0)
+	_paint_wings(blink, up - 8)
 	var frame := int(_beats() * 4.0)
 	for spot: Array in DANCE_SPOTS:
 		var move := (frame / 16) % MOVES
@@ -193,7 +210,8 @@ func _paint() -> void:
 		_small(FX_SIGH, 136, 54 + up)
 	else:
 		_paint_notes([FX_NOTE, FX_NOTE + 1], [38, 78, 104, 140], 104.0 + up)
-	_art(FLOOR, 184, 188, blink, 0, -2, _floor_y)
+	_canvas.draw_set_transform(Vector2(_left(), 0.0))
+	_art(FLOOR, 184, 188, blink, 0, _floor_x - 2, _floor_y)
 	var tint := Color(0.62, 0.58, 0.72) if _over else Color.WHITE
 	for cell: Vector2i in board.tiles:
 		var tone := int(board.tiles[cell])
@@ -213,6 +231,20 @@ func _paint() -> void:
 		for cell: Vector2i in w["cells"]:
 			var at := _corner(cell)
 			_art(TILES_FX, 32, 32, int(float(w["age"]) / 0.12) % 2, 0, at.x - 4, at.y - 4)
+
+
+func _art_row(sheet: Texture2D, row: int, y: int) -> void:
+	_canvas.draw_texture_rect_region(sheet, Rect2(-30 * PX, y * PX, 240 * PX, PX), Rect2(0, row, 240, 1))
+	_sides(sheet, row, 1, y, 240, _cats_x)
+
+
+## The club goes on to both sides and further down on wide screens.
+func _paint_wings(blink: int, y: int) -> void:
+	if not _wide:
+		return
+	_sides(CLUB, blink * 176, 176, y, 240, _cats_x)
+	for below in range(y + 176, _tall):  # The floor's last row, on to the bottom of the screen.
+		_art_row(CLUB, blink * 176 + 175, below)
 
 
 func _tutorial_rows() -> Array:

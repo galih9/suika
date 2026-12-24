@@ -25,6 +25,7 @@ const FRUIT_PIXEL_SCALE := 3.0
 const BOMB_PIXEL_SCALE := 6.0
 const BOMB_RADIUS := 48.0
 const GRAVITY := 1280.0
+const MAX_FIELD := 1200.0
 const COMBO_WINDOW := 0.22
 const MIN_WHOOSH_DIST := 16.0
 
@@ -354,7 +355,8 @@ func _compute_launch_kinematics(radius: float, custom_pos: Vector2, custom_vel: 
 	if custom_pos != Vector2.INF and custom_vel != Vector2.INF:
 		return {"pos": custom_pos, "vel": custom_vel}
 
-	var margin := clampf(radius + 26.0, 76.0, _play_size.x * 0.28)
+	# On wide screens fruit is thrown in the middle, close enough together for combos.
+	var margin := maxf(clampf(radius + 26.0, 76.0, _play_size.x * 0.28), (_play_size.x - MAX_FIELD) * 0.5)
 	var start_x := _rng.randf_range(margin, maxf(_play_size.x - margin, margin + 10.0))
 	var start_y := _play_size.y + radius + _rng.randf_range(24.0, 56.0)
 	var pos := Vector2(start_x, start_y) if custom_pos == Vector2.INF else custom_pos

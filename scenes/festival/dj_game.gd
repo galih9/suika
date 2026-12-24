@@ -209,6 +209,9 @@ func _paint() -> void:
 	var beat := int(_beats())
 	var blink := beat % 2
 	_backdrop(FIELD, 176, blink, _top - 6, 6 if _top <= 0 else 0)
+	if _top > 6:
+		_stretch_sides(FIELD, blink * 176, 1, 0, _top - 6)
+	_sides(FIELD, blink * 176, 176, _top - 6)
 	# The ones going or coming are far off, behind the others.
 	for i in range(PLACES.size()):
 		var c := _crowd[i]
@@ -250,11 +253,15 @@ func _paint() -> void:
 	var deck := 164 + _top
 	for y in range(deck, _desk_y, 24):
 		_art(LANES, 240, 24, 0, 0, -30, y)
+		_sides(LANES, 0, 24, y, 36)
 	if not _over:
 		_paint_beats(deck)
 	_art(STAGE_EDGE, 240, 16, 0, blink, -30, deck - 12)
-	_box(-30, _desk_y + 60, 240, _tall - _desk_y, Color("#24143C"))
+	_sides(STAGE_EDGE, blink * 16, 16, deck - 12)
+	var span := _span()
+	_box(span.x if _wide else -30.0, _desk_y + 60, span.y - span.x if _wide else 240.0, _tall - _desk_y, Color("#24143C"))
 	_art(DESK, 240, 72, 0, 0, -30, _desk_y)
+	_stretch_sides(DESK, 0, 72, _desk_y)
 	for i in range(4):
 		var col := 2 if _hit[i] < PRESS_TIME else (1 if _pressed[i] < PRESS_TIME else 0)
 		_art(PADS, 40, 24, col, i, 10 + i * 40, _desk_y + 6)

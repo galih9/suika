@@ -11,6 +11,7 @@ signal closed
 signal purchased(level: int)
 
 const CARD_WIDTH := 620.0
+const WIDE_CARD_WIDTH := 1200.0  # Two columns, on landscape screens.
 const CARD_PADDING := 26.0
 const TAB_GAP := 8.0
 const TAB_PADDING := 8.0
@@ -32,6 +33,8 @@ var _group_row: HFlowContainer  # Chips for the tab's groups (only tabs with "gr
 var _group_buttons: Array[Button] = []
 var _group := 0
 var _scroll: TouchScroll
+var _list: GridContainer
+var _center: PopupCenter
 var _is_open: bool = false
 
 
@@ -70,10 +73,11 @@ func _build() -> void:
 	_dim.gui_input.connect(_on_dim_input)
 	add_child(_dim)
 
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
+	_center = center
 
 	_card = PanelContainer.new()
 	_card.custom_minimum_size = Vector2(CARD_WIDTH, 0)
@@ -135,16 +139,17 @@ func _build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(0.0, 520.0)
 	col.add_child(_scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 10)
-	_scroll.add_child(list)
+	_list = GridContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("h_separation", 12)
+	_list.add_theme_constant_override("v_separation", 10)
+	_scroll.add_child(_list)
 	_rows.clear()
 	_row_of.clear()
 	for i in Economy.tabs_of(_shop):
 		for item_id in Economy.STORE_TABS[i]["items"]:
 			var row := _make_row(item_id)
-			list.add_child(row["panel"])
+			_list.add_child(row["panel"])
 			_rows.append(row)
 			_row_of[item_id] = row
 	select_tab(Economy.tabs_of(_shop)[0])
@@ -164,10 +169,32 @@ func _build() -> void:
 	col.add_child(_done_button)
 
 	_refresh_rows()
+	_fit_width()
+	resized.connect(_fit_width)
+
+
+func _card_width() -> float:
+	return WIDE_CARD_WIDTH if WideLayout.is_wide(get_viewport()) else CARD_WIDTH
+
+
+## One column of items on an upright screen, two on a wide one.
+func _fit_width() -> void:
+	if not is_inside_tree() or _card.custom_minimum_size.x == _card_width():
+		return
+	_card.custom_minimum_size.x = _card_width()
+	_list.columns = 2 if _card_width() > CARD_WIDTH else 1
+	_card.reset_size()
+	select_tab(_tab, _group)  # The tabs' texts have more or less room now.
+
+
+## Keeps the card off the bottom of a wide screen, for the walkthrough's own card.
+func set_bottom_room(room: float) -> void:
+	_center.bottom_room = room
 
 
 func _make_row(level: int) -> Dictionary:
 	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(Color("#F4FAFD"), Color("#D3E6EE"), 24, false, 16, 10))
 
 	var row := HBoxContainer.new()
@@ -313,7 +340,7 @@ static func title_text(shop: int) -> String:
 func _tab_font_size() -> int:
 	var in_row := _tab_buttons.keys().filter(func(i: int) -> bool: return not _is_ruby_tab(i))
 	var count := in_row.size()
-	var room := (CARD_WIDTH - 2.0 * CARD_PADDING - TAB_GAP * float(count - 1)) / float(count) - 2.0 * TAB_PADDING
+	var room := (_card_width() - 2.0 * CARD_PADDING - TAB_GAP * float(count - 1)) / float(count) - 2.0 * TAB_PADDING
 	var font := UITheme.get_font(true)
 	for font_size in range(22, 13, -1):
 		var fits := true

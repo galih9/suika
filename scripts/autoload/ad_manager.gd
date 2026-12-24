@@ -34,6 +34,7 @@ var _banner_visible: bool = false
 var _banner_loading: bool = false
 var _banner_retry_scheduled: bool = false
 var _banner_height_pixels: int = 0
+var _banner_is_wide := false
 var _simulated_banner_height_px: int = -1
 
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 		return
 	_configure_editor_mocks_for_pause()
 	_initialize_sdk()
+	get_viewport().size_changed.connect(_on_screen_turned)
 
 
 func _exit_tree() -> void:
@@ -136,8 +138,22 @@ func _ensure_banner_loaded() -> void:
 		_banner_view.load_ad(AdRequest.new())
 
 
+## The banner is made for the screen's width: turning a tablet needs a new one.
+func _on_screen_turned() -> void:
+	var wide := WideLayout.is_wide(get_viewport())
+	if wide == _banner_is_wide:
+		return
+	_banner_is_wide = wide
+	if _banner_view == null:
+		return
+	_destroy_banner()
+	if _banner_wanted:
+		_ensure_banner_loaded()
+
+
 func _create_and_load_banner() -> void:
 	_destroy_banner()
+	_banner_is_wide = WideLayout.is_wide(get_viewport())
 	var ad_size := AdSize.get_current_orientation_anchored_adaptive_banner_ad_size(AdSize.FULL_WIDTH)
 	if ad_size == null or ad_size.height <= 0:
 		ad_size = AdSize.BANNER

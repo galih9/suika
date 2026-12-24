@@ -9,6 +9,10 @@ extends PanelContainer
 
 const SLOT_W := 42.0
 const SLOT_H := 50.0
+## Beside the jar on wide screens: rows of three, with bigger fruits.
+const UPRIGHT_COLUMNS := 3
+const UPRIGHT_SLOT := Vector2(68.0, 72.0)
+const UPRIGHT_ZOOM := 1.4
 
 var _slots: Array[Control] = []
 var _icons: Array[TextureRect] = []
@@ -17,6 +21,9 @@ var _made_this_run: Dictionary = {}
 var _count_label: Label
 var _title_label: Label
 var _row: HBoxContainer
+var _grid: GridContainer
+var _header: BoxContainer
+var _upright := false
 var _goal_level: int = -1
 var _goal_hint: TextureRect
 var _time: float = 0.0
@@ -35,7 +42,8 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 2)
 	add_child(col)
 
-	var header := HBoxContainer.new()
+	var header := BoxContainer.new()
+	_header = header
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(header)
 	_title_label = UITheme.make_label(Loc.t("guide.title"), 18, UITheme.TEXT_MUTED, true)
@@ -50,6 +58,14 @@ func _build() -> void:
 	_row.add_theme_constant_override("separation", 0)
 	col.add_child(_row)
 
+	_grid = GridContainer.new()
+	_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_grid.columns = UPRIGHT_COLUMNS
+	_grid.add_theme_constant_override("h_separation", 0)
+	_grid.add_theme_constant_override("v_separation", 0)
+	_grid.visible = false
+	col.add_child(_grid)
+
 	var catalog := FruitRegistry.catalog
 	var count := catalog.get_count()
 	for i in range(count):
@@ -59,8 +75,7 @@ func _build() -> void:
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_row.add_child(slot)
 
-		var t := float(i) / float(maxi(count - 1, 1))
-		var px := lerpf(22.0, 44.0, t)
+		var px := _icon_px(i, count)
 		var icon := UITheme.make_fruit_icon(i, px)
 		icon.size = Vector2(px, px)
 		var mat := UITheme.make_icon_material()
@@ -71,6 +86,28 @@ func _build() -> void:
 		_slots.append(slot)
 		_icons.append(icon)
 		_materials.append(mat)
+
+
+func _icon_px(level: int, count: int) -> float:
+	var px := lerpf(22.0, 44.0, float(level) / float(maxi(count - 1, 1)))
+	return roundf(px * UPRIGHT_ZOOM) if _upright else px
+
+
+## A tall panel with rows of three instead of one long strip.
+func set_upright(on: bool) -> void:
+	if on == _upright or _row == null:
+		return
+	_upright = on
+	_header.vertical = on
+	_row.visible = not on
+	_grid.visible = on
+	for i in range(_slots.size()):
+		var px := _icon_px(i, _slots.size())
+		_icons[i].custom_minimum_size = Vector2(px, px)
+		_icons[i].size = Vector2(px, px)
+		_slots[i].custom_minimum_size = UPRIGHT_SLOT if on else Vector2(SLOT_W, SLOT_H)
+		_slots[i].reparent(_grid if on else _row, false)
+		_center_icon(_slots[i], _icons[i])
 
 
 func _center_icon(slot: Control, icon: TextureRect) -> void:

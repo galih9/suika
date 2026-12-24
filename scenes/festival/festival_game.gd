@@ -43,6 +43,9 @@ var _foot := 0
 ## would cover the cats.
 var _gauge_at := Vector2.ZERO
 var _compact := false
+## Landscape screens: the scenery goes on to both sides, and the score and gauge are in the top right.
+var _wide := false
+const SIDE_W := 440.0
 
 var _canvas: Control
 var _pad: Control
@@ -311,6 +314,41 @@ func _backdrop(sheet: Texture2D, h: int, blink: int, y: int, from: int) -> void:
 	_art(sheet, 240, h, 0, blink, -30, y)
 
 
+## The art pixels on the screen: from x to x (shift is how far what's painted is moved).
+func _span(shift: float = 0.0) -> Vector2:
+	return Vector2(-_left() / PX - shift, (size.x - _left()) / PX - shift)
+
+
+## Rows rom to rom + rows of a 240 px wide sheet on both sides of it, mirrored again and again so
+## it runs on without a seam. keep is how much of the sheet, counted from its edge, is repeated.
+func _sides(sheet: Texture2D, from: int, rows: int, y: float, keep: int = 240, shift: float = 0.0) -> void:
+	if not _wide:
+		return
+	var span := _span(shift)
+	var tall := float(rows) * PX
+	var left := -30.0
+	var right := 210.0
+	var flipped := true
+	while left > span.x or right < span.y:
+		left -= keep
+		# A negative width mirrors the picture.
+		var turn := -1.0 if flipped else 1.0
+		_canvas.draw_texture_rect_region(sheet, Rect2(left * PX, roundf(y) * PX, keep * PX * turn, tall), Rect2(0, from, keep, rows))
+		_canvas.draw_texture_rect_region(sheet, Rect2(right * PX, roundf(y) * PX, keep * PX * turn, tall), Rect2(240 - keep, from, keep, rows))
+		right += keep
+		flipped = not flipped
+
+
+## One row of a sheet's edge, drawn out to both sides and over ows rows.
+func _stretch_sides(sheet: Texture2D, from: int, rows: int, y: float, high: float = 0.0) -> void:
+	if not _wide:
+		return
+	var span := _span()
+	var tall := (high if high > 0.0 else float(rows)) * PX
+	_canvas.draw_texture_rect_region(sheet, Rect2(span.x * PX, roundf(y) * PX, (-30.0 - span.x) * PX, tall), Rect2(0, from, 1, rows))
+	_canvas.draw_texture_rect_region(sheet, Rect2(210.0 * PX, roundf(y) * PX, (span.y - 210.0) * PX, tall), Rect2(239, from, 1, rows))
+
+
 ## One of the cats of cats.png with its feet at (x, y).
 func _cat(look: int, pose: int, x: float, y: float, tint := Color.WHITE) -> void:
 	_art(SHEETS["cats"], 64, 72, pose, look, x - 32, y - 68, tint)
@@ -424,9 +462,22 @@ func _layout() -> void:
 	_gauge_at = Vector2(minf(screen.x - 24.0, 740.0) - 134.0, top + 40.0) if _compact else Vector2(middle, top + 100.0)
 	_challenge_label.position = Vector2(40.0, top + 140.0)
 	_challenge_label.size = Vector2(screen.x - 80.0, 36.0)
+	_wide = WideLayout.is_wide(vp)
+	if _wide:
+		_compact = false
+		_put_score(screen.x - 24.0 - SIDE_W * 0.5, top)
 	_banner.position = Vector2(30.0, screen.y * 0.5)
 	_banner.size = Vector2(screen.x - 60.0, 220.0)
 	_place()
+
+
+## The score with the gauge and the goal under it, around middle (for wide screens).
+func _put_score(middle: float, top: float) -> void:
+	_score_label.position = Vector2(middle - 190.0, top - 12.0)
+	_score_label.size = Vector2(380.0, 80.0)
+	_gauge_at = Vector2(middle, top + 100.0)
+	_challenge_label.position = Vector2(middle - SIDE_W * 0.5, top + 136.0)
+	_challenge_label.size = Vector2(SIDE_W, 36.0)
 
 
 # --- How-to card ---------------------------------------------------------------------------------
@@ -487,7 +538,7 @@ func _overlay() -> Control:
 
 
 func _card(layer: Control, width: float) -> PanelContainer:
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
 	var card := PanelContainer.new()

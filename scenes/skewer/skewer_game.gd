@@ -25,6 +25,7 @@ const BADGE := 13.0  # Source px across a badge.
 const GIMMICK_COLORS: Array[Color] = [Color("#4FB84E"), Color("#F0679A"), Color("#E8503A"), Color("#6E7684")]
 
 const COLUMNS := SkewerPuzzle.GRID_COLUMNS
+const SIDE_W := 440.0  # The column with the score, timer and hint on a wide screen.
 const POT_SIZE := Vector2(72.0, 62.0)  # Source pixels.
 const PLATE_SIZE := Vector2(72.0, 22.0)
 const SKEWER_SIZE := Vector2(16.0, 56.0)
@@ -283,7 +284,7 @@ func _build_tutorial() -> void:
 	dim.color = Color(0.1, 0.06, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_tutorial_layer.add_child(dim)
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_tutorial_layer.add_child(center)
 	_tutorial_card = PanelContainer.new()
@@ -397,7 +398,7 @@ func _build_gimmick_card() -> void:
 	dim.color = Color(0.1, 0.06, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_gimmick_layer.add_child(dim)
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_gimmick_layer.add_child(center)
 	_gimmick_card = PanelContainer.new()
@@ -483,7 +484,7 @@ func _build_over_card() -> void:
 	dim.color = Color(0.1, 0.06, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over_layer.add_child(dim)
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over_layer.add_child(center)
 	_over_card = PanelContainer.new()
@@ -552,6 +553,8 @@ func _layout() -> void:
 	_home_button.position = Vector2(24.0, top)
 	_help_button.position = Vector2(116.0, top)
 	_music_button.position = Vector2(208.0, top)
+	var wide := WideLayout.is_wide(vp)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if wide else HORIZONTAL_ALIGNMENT_RIGHT
 	# In the middle of the screen, unless that would put a long score under the buttons.
 	var score_x := maxf(size_vp.x * 0.5, 422.0)
 	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
@@ -565,18 +568,32 @@ func _layout() -> void:
 	_hud_bottom = top + (186.0 if _goal_label.visible else 146.0)
 	_hint.position = Vector2(40.0, size_vp.y - bottom - 90.0)
 	_hint.size = Vector2(size_vp.x - 80.0, 80.0)
+	if wide:
+		_score_label.position = Vector2(24.0, top + 110.0)
+		_score_label.size = Vector2(SIDE_W, 80.0)
+		_level_label.position = Vector2(24.0, top + 200.0)
+		_level_label.size = Vector2(SIDE_W, 40.0)
+		_timer_back.position = Vector2(24.0, top + 262.0)
+		_timer_back.size.x = SIDE_W
+		_goal_label.position = Vector2(24.0, top + 304.0)
+		_goal_label.size = Vector2(SIDE_W, 36.0)
+		_hud_bottom = top
+		_hint.position = Vector2(24.0, top + 370.0)
+		_hint.size = Vector2(SIDE_W, 120.0)
 
 	# Fit the grid: COLUMNS pots across, as many rows as needed, at a whole-pixel scale when it fits.
 	var count := puzzle.pots.size()
 	var rows := int(ceil(float(count) / float(COLUMNS)))
 	var cell := Vector2(POT_SIZE.x, POT_SIZE.y + PLATE_GAP + PLATE_SIZE.y)
 	var grid := Vector2(cell.x * COLUMNS + CELL_GAP.x * (COLUMNS - 1), cell.y * rows + CELL_GAP.y * maxi(rows - 1, 0))
-	var avail := Vector2(size_vp.x - 32.0, size_vp.y - _hud_bottom - bottom - 100.0)
+	var side := SIDE_W + 48.0 if wide else 0.0
+	var avail := Vector2(size_vp.x - side - 32.0, size_vp.y - _hud_bottom - bottom - (0.0 if wide else 100.0))
 	_px = minf(avail.x / grid.x, avail.y / grid.y)
 	if _px >= 2.0:
 		_px = floorf(_px)
 	_board.size = grid * _px
-	_board.position = Vector2((size_vp.x - _board.size.x) * 0.5, _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
+	# In the middle of the screen, or as near to it as the column on the left lets it.
+	_board.position = Vector2(maxf((size_vp.x - _board.size.x) * 0.5, side), _hud_bottom + maxf((avail.y - _board.size.y) * 0.5, 0.0))
 	_cell_origin.clear()
 	for p in range(count):
 		var r := p / COLUMNS

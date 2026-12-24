@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/ui/casual_background.gd" id="3_bg"]
 [ext_resource type="Script" path="res://scripts/ui/toast_stack.gd" id="4_toast"]
 [ext_resource type="Script" path="res://scripts/ui/music_button.gd" id="music_btn"]
+[ext_resource type="Script" path="res://scripts/ui/popup_center.gd" id="popup_center"]
 
 [node name="SlashGameScene" type="Control"]
 layout_mode = 3
@@ -175,6 +176,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+script = ExtResource("popup_center")
 
 [node name="PauseCard" type="PanelContainer" parent="PauseOverlay/PauseCenter"]
 unique_name_in_owner = true
@@ -274,6 +276,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+script = ExtResource("popup_center")
 
 [node name="GameOverCard" type="PanelContainer" parent="GameOverOverlay/GameOverCenter"]
 unique_name_in_owner = true

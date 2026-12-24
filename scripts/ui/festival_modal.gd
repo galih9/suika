@@ -20,6 +20,8 @@ var _info_label: Label
 var _names := {}  # Mode -> Label
 var _bests := {}
 var _buttons := {}
+var _games: GridContainer
+var _pictures: Array[TextureRect] = []
 var _is_open := false
 
 
@@ -48,7 +50,7 @@ func _ready() -> void:
 			close()
 	)
 	add_child(_dim)
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
@@ -72,17 +74,35 @@ func _ready() -> void:
 	header.add_child(close_btn)
 	_subtitle_label = UITheme.make_label("", 22, UITheme.TEXT_MUTED, true)
 	col.add_child(_subtitle_label)
+	_games = GridContainer.new()
+	_games.add_theme_constant_override("h_separation", 12)
+	_games.add_theme_constant_override("v_separation", 10)
+	col.add_child(_games)
 	for mode in GameMode.FESTIVAL:
-		col.add_child(_make_game(mode))
+		_games.add_child(_make_game(mode))
 	_info_label = UITheme.make_label("", 19, UITheme.TEXT_MUTED)
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_info_label)
 	refresh_language()
+	_fit_width()
+	resized.connect(_fit_width)
+
+
+## The games under each other, or side by side with smaller pictures on a wide screen.
+func _fit_width() -> void:
+	if not is_inside_tree():
+		return
+	var wide := WideLayout.is_wide(get_viewport())
+	_games.columns = GameMode.FESTIVAL.size() if wide else 1
+	for pic in _pictures:
+		pic.custom_minimum_size = Vector2(PICTURE.x, CARD_ROWS) * (3.0 if wide else 4.0)
+	_card.reset_size()
 
 
 func _make_game(mode: int) -> Control:
 	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(Color("#F4FAFD"), Color("#D3E6EE"), 26, false, 14, 10))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -97,6 +117,7 @@ func _make_game(mode: int) -> Control:
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(pic)
+	_pictures.append(pic)
 	var row := HBoxContainer.new()
 	col.add_child(row)
 	var texts := VBoxContainer.new()

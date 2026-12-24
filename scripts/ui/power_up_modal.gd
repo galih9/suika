@@ -27,6 +27,8 @@ var _ok_button: Button
 var _row_entries: Array[Dictionary] = []
 var _preview_icons: Array[TextureRect] = []
 var _is_open: bool = false
+var _scroll: TouchScroll
+var _list: GridContainer
 
 
 func _init() -> void:
@@ -52,7 +54,7 @@ func _build() -> void:
 	_dim.gui_input.connect(_on_dim_input)
 	add_child(_dim)
 
-	var center := CenterContainer.new()
+	var center := PopupCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
@@ -93,10 +95,13 @@ func _build() -> void:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
 
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
+	var list := GridContainer.new()
+	list.add_theme_constant_override("h_separation", 12)
+	list.add_theme_constant_override("v_separation", 10)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
+	_scroll = scroll
+	_list = list
 
 	_row_entries.clear()
 	for prop in ENTRIES:
@@ -109,11 +114,32 @@ func _build() -> void:
 	UITheme.style_primary_button(_ok_button, 28, 32)
 	_ok_button.pressed.connect(close)
 	col.add_child(_ok_button)
+	_fit_width()
+	resized.connect(_fit_width)
+	_list.minimum_size_changed.connect(_fit_height)
+
+
+## Two columns on a wide screen, where the list can be shorter than its window.
+func _fit_width() -> void:
+	if not is_inside_tree():
+		return
+	var wide := WideLayout.is_wide(get_viewport())
+	_card.custom_minimum_size.x = 1200.0 if wide else 620.0
+	_list.columns = 2 if wide else 1
+	_fit_height()
+
+
+func _fit_height() -> void:
+	var tall := minf(_list.get_combined_minimum_size().y, 560.0) if _list.columns > 1 else 560.0
+	if _scroll.custom_minimum_size.y != tall:
+		_scroll.custom_minimum_size.y = tall
+		_card.reset_size()
 
 
 func _make_row(prop: FruitProperty.Type, desc: String) -> Control:
 	var accent := FruitProperty.get_color(prop)
 	var row_panel := PanelContainer.new()
+	row_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row_panel.add_theme_stylebox_override(
 		"panel",
 		UITheme.make_panel_style(accent.lerp(Color.WHITE, 0.82), accent.lerp(Color.WHITE, 0.4), 22, 0, 14, 10)
