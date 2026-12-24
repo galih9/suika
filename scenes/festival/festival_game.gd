@@ -339,7 +339,7 @@ func _sides(sheet: Texture2D, from: int, rows: int, y: float, keep: int = 240, s
 		flipped = not flipped
 
 
-## One row of a sheet's edge, drawn out to both sides and over ows rows.
+## One row of a sheet's edge, drawn out to both sides and over `rows` rows.
 func _stretch_sides(sheet: Texture2D, from: int, rows: int, y: float, high: float = 0.0) -> void:
 	if not _wide:
 		return
