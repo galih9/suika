@@ -155,6 +155,17 @@ const FESTIVAL_VISITOR_EVERY := 4.0
 const FESTIVAL_VISIT_TIME := 20.0
 const SHOW_TIME := 30.0
 
+## The island goes on while it isn't on screen (see AwayClock and MergeAway): at normal speed during a
+## mini-game, and at AWAY_SPEED while the game is closed or in the background, for at most AWAY_LIMIT seconds.
+const AWAY_SPEED := 0.5
+const AWAY_LIMIT := 7200.0
+## The share of its estimated earnings that is paid, so that watching the island is never the worse deal.
+const AWAY_SHARE := 0.9
+## Away for this many seconds or more, the player is welcomed back with a card instead of a small popup.
+const AWAY_CARD_AFTER := 180.0
+## Less time than this (an ad, say) is paid for without a word.
+const AWAY_TOAST_AFTER := 15.0
+
 ## The two shops (see StoreModal): everything that stands on the island, and the potions.
 enum Shop { BUILDINGS, POTIONS }
 ## The shops' tabs, left to right: a name (translation key) and the item ids it sells, top to bottom.

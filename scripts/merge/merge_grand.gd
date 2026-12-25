@@ -12,7 +12,8 @@ extends RefCounted
 ##
 ## How far a building is lives on its sprite, as the meta "grand": {"phase", "work", "hired"} (phase
 ## counts from 0; equal to the number of phases = open). It's saved with the island, see
-## SaveManager.get_grand. Like customers, the cats only work while Merge Mode is open.
+## SaveManager.get_grand. While Merge Mode isn't open, MergeAway works out how far
+## they get.
 
 const WORKERS := preload("res://assets/merge/cat_workers.png")
 const RESTING := 12  # 2 frames in WORKERS: sitting down, waiting to be paid.
@@ -282,6 +283,17 @@ func finish_all() -> int:
 			_finish_phase(item, site)
 			count += 1
 	return count
+
+
+## The cats went on while the island wasn't on screen: shows the site as far as they got (see MergeAway).
+func catch_up(item: Sprite2D, to: Dictionary) -> void:
+	var state := state_of(item)
+	if int(to["phase"]) > int(state["phase"]):
+		var site := _site(item)
+		state["phase"] = int(to["phase"]) - 1
+		_finish_phase(item, site)
+	state.merge(to, true)
+	_save(item)
 
 
 func _finish_phase(item: Sprite2D, site: Dictionary) -> void:

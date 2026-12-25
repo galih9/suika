@@ -726,4 +726,11 @@ const STRINGS := {
 	"cloud.keep": "Оставить этот",
 	"cloud.later": "Решить позже",
 	"cloud.description": "Деньги: %s, земли: %s",
+	# While the player was away
+	"away.title": "С возвращением!",
+	"away.body": "Пока тебя не было, котики заботились об острове.",
+	"away.earned": "Заработано монет: %s",
+	"away.wages": "Выплачено зарплаты: %s",
+	"away.limit": "Пока игра закрыта, они работают до %d ч.",
+	"away.toast": "Остров не скучал!",
 }

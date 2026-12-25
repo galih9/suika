@@ -30,6 +30,7 @@ Loc="*res://scripts/autoload/localization.gd"
 AdManager="*res://scripts/autoload/ad_manager.gd"
 PlayGamesManager="*res://scripts/autoload/play_games_manager.gd"
 CloudSave="*res://scripts/autoload/cloud_save.gd"
+AwayClock="*res://scripts/autoload/away_clock.gd"
 
 [display]
 

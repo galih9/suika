@@ -726,4 +726,11 @@ const STRINGS := {
 	"cloud.keep": "Keep this one",
 	"cloud.later": "Decide later",
 	"cloud.description": "%s cash, %s lands",
+	# While the player was away
+	"away.title": "Welcome back!",
+	"away.body": "Your cats kept the island going while you were away.",
+	"away.earned": "Earned: %s cash",
+	"away.wages": "Wages paid: %s cash",
+	"away.limit": "They go on for up to %d hours while the game is closed.",
+	"away.toast": "The island was busy!",
 }

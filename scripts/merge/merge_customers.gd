@@ -13,7 +13,8 @@ extends Node
 ## a Flowerbed (see REST_SPOTS and rest_pose), or a ride from the Boat Shop (see MergeBoats). Cat furniture gives it more to do: climbing the Cat
 ## Tree, dancing by the Speaker, toasting marshmallows at the Campfire... (see fun_pose).
 ## Now and then one goes to play on an empty land of sand instead (see MergeSand).
-## Customers aren't saved: they only come by while Merge Mode is open.
+## Customers aren't saved: they only come by while Merge Mode is open. What they would have paid in the
+## meantime is worked out by MergeAway.
 
 ## A customer finished their juice. local_pos is in MergeBoard-local pixels.
 signal paid(amount: int, local_pos: Vector2)
@@ -348,13 +349,23 @@ func step(delta: float) -> void:
 		return
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
-		_spawn_timer = maxf(MIN_SPAWN_GAP, SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost() / _cat_tree_boost()) * randf_range(0.8, 1.2)
+		_spawn_timer = spawn_every() * randf_range(0.8, 1.2)
 		try_spawn()
 	for c in _customers.duplicate():
 		_update(c, delta)
 	_boats.update_boats(delta)
 	_grand.update_sites(delta)
 	_sand.update(delta)
+
+
+## Seconds between two customers, on average.
+func spawn_every() -> float:
+	return maxf(MIN_SPAWN_GAP, SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost() / _cat_tree_boost())
+
+
+## How many customers may be on the island at once (grand buildings' visitors and workers come on top).
+func customer_limit() -> int:
+	return MAX_CUSTOMERS
 
 
 func get_boats() -> MergeBoats:
@@ -376,7 +387,7 @@ func boat_guests(shop: Sprite2D) -> int:
 
 ## Sends one customer from a bush to a free seat. Returns false if there's no bush or no seat.
 func try_spawn() -> bool:
-	if _customers.filter(func(c: Dictionary) -> bool: return not c.get("grand", false) and not c.has("sand")).size() >= MAX_CUSTOMERS:
+	if _customers.filter(func(c: Dictionary) -> bool: return not c.get("grand", false) and not c.has("sand")).size() >= customer_limit():
 		return false
 	var bushes := _bushes()
 	if bushes.is_empty():

@@ -726,4 +726,11 @@ const STRINGS := {
 	"cloud.keep": "Zachovat tento",
 	"cloud.later": "Rozhodnout později",
 	"cloud.description": "Peníze: %s, pozemky: %s",
+	# While the player was away
+	"away.title": "Vítej zpět!",
+	"away.body": "Kočky se mezitím staraly o ostrov.",
+	"away.earned": "Vydělané peníze: %s",
+	"away.wages": "Vyplacené mzdy: %s",
+	"away.limit": "Když je hra zavřená, pracují nejvýš %d h.",
+	"away.toast": "Na ostrově bylo rušno!",
 }

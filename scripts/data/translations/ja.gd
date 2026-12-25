@@ -726,4 +726,11 @@ const STRINGS := {
 	"cloud.keep": "こちらを残す",
 	"cloud.later": "あとで決める",
 	"cloud.description": "お金 %s、土地 %s",
+	# While the player was away
+	"away.title": "おかえりなさい！",
+	"away.body": "るすの間も、ネコたちが島を動かしてくれました。",
+	"away.earned": "かせいだお金：%s",
+	"away.wages": "払った賃金：%s",
+	"away.limit": "ゲームを閉じている間は、最大%d時間まで働きます。",
+	"away.toast": "島は大にぎわい！",
 }

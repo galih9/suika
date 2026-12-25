@@ -28,79 +28,103 @@ func _assert(cond: bool, msg: String) -> void:
 		push_error("ASSERT FAILED: " + msg)
 
 
+## Every test, in the order they run. To run only some of them, name them (with or without "_test_") on the
+## command line: godot --headless res://tests/verify_runner.tscn -- --only=rubies,cloud_save
+const TESTS: Array[String] = [
+	"_test_scenes_load_and_instantiate",
+	"_test_fruit_catalog_and_extension",
+	"_test_sprite_assets_and_power_up_visuals",
+	"_test_fruit_pool_reuse",
+	"_test_game_board_merge_logic",
+	"_test_spawn_progression_unlocks",
+	"_test_spawn_phases_scale_with_progress",
+	"_test_continuous_merge_sweep_and_clusters",
+	"_test_dropper_input_and_no_teleport",
+	"_test_no_stale_contact_teleport",
+	"_test_danger_detector_rules",
+	"_test_combo_splash_chance",
+	"_test_music",
+	"_test_edge_splatter_layout_and_edges",
+	"_test_modes_and_save_manager",
+	"_test_frenzy_sticky_property",
+	"_test_frenzy_bomb_property",
+	"_test_frenzy_nuclear_property",
+	"_test_frenzy_concrete_property",
+	"_test_frenzy_charged_property",
+	"_test_frenzy_waves_and_obstacle_progression",
+	"_test_frenzy_intro_modal",
+	"_test_frenzy_low_gravity_property",
+	"_test_frenzy_shadow_property",
+	"_test_skin_system",
+	"_test_ad_manager_and_banner_layout",
+	"_test_localization_and_language_modal",
+	"_test_splash_and_loading_config",
+	"_test_versioning",
+	"_test_play_games_leaderboards",
+	"_test_slash_mode",
+	"_test_cash_store_and_merge_island",
+	"_test_touch_scroll",
+	"_test_store_tabs_and_merge_tutorial",
+	"_test_daily_missions_and_random_challenges",
+	"_test_new_decorations_and_tester_tools",
+	"_test_stash_and_box_rewards",
+	"_test_shops_and_cardboard_box",
+	"_test_bush_levels_and_looks",
+	"_test_cat_walk_frames",
+	"_test_cat_sitting",
+	"_test_cat_stops",
+	"_test_cat_fun_poses",
+	"_test_cat_furniture",
+	"_test_decorating_and_beauty",
+	"_test_land_potions",
+	"_test_sky_potions",
+	"_test_weather_potions",
+	"_test_rubies",
+	"_test_sand_cats",
+	"_test_land_spells",
+	"_test_night_lights",
+	"_test_land_decorations",
+	"_test_skewer_sizzle",
+	"_test_juice_jumble",
+	"_test_fruit_basket",
+	"_test_cake_stack",
+	"_test_cafe_rush",
+	"_test_boat_dash",
+	"_test_festival_games",
+	"_test_quick_play",
+	"_test_wide_screens",
+	"_test_pier_and_boat_shop",
+	"_test_grand_building",
+	"_test_simplify_mode",
+	"_test_away_earnings",
+	"_test_reset_progress",
+	"_test_cloud_save",
+]
+
+
+func _chosen_tests() -> Array[String]:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--only="):
+			continue
+		var out: Array[String] = []
+		for part in arg.trim_prefix("--only=").split(",", false):
+			var test := part if part.begins_with("_test_") else "_test_" + part
+			_assert(TESTS.has(test), "There is no test called %s" % test)
+			if TESTS.has(test):
+				out.append(test)
+		return out
+	return TESTS
+
+
 func _run_all() -> void:
 	await get_tree().process_frame
 	# The Merge Mode tutorial tops up cash when it starts: keep it out of the other tests.
 	var tutorial_was_done := SaveManager.is_merge_tutorial_done()
 	SaveManager.set_merge_tutorial_done(true)
+	AwayClock.enabled = false  # Nor may the island earn between them.
 
-	_test_scenes_load_and_instantiate()
-	_test_fruit_catalog_and_extension()
-	_test_sprite_assets_and_power_up_visuals()
-	_test_fruit_pool_reuse()
-	await _test_game_board_merge_logic()
-	await _test_spawn_progression_unlocks()
-	_test_spawn_phases_scale_with_progress()
-	await _test_continuous_merge_sweep_and_clusters()
-	await _test_dropper_input_and_no_teleport()
-	await _test_no_stale_contact_teleport()
-	_test_danger_detector_rules()
-	_test_combo_splash_chance()
-	await _test_music()
-	await _test_edge_splatter_layout_and_edges()
-	await _test_modes_and_save_manager()
-	await _test_frenzy_sticky_property()
-	await _test_frenzy_bomb_property()
-	await _test_frenzy_nuclear_property()
-	await _test_frenzy_concrete_property()
-	await _test_frenzy_charged_property()
-	await _test_frenzy_waves_and_obstacle_progression()
-	await _test_frenzy_intro_modal()
-	await _test_frenzy_low_gravity_property()
-	await _test_frenzy_shadow_property()
-	await _test_skin_system()
-	await _test_ad_manager_and_banner_layout()
-	await _test_localization_and_language_modal()
-	_test_splash_and_loading_config()
-	await _test_versioning()
-	await _test_play_games_leaderboards()
-	await _test_slash_mode()
-	await _test_cash_store_and_merge_island()
-	await _test_touch_scroll()
-	await _test_store_tabs_and_merge_tutorial()
-	await _test_daily_missions_and_random_challenges()
-	await _test_new_decorations_and_tester_tools()
-	await _test_stash_and_box_rewards()
-	await _test_shops_and_cardboard_box()
-	await _test_bush_levels_and_looks()
-	_test_cat_walk_frames()
-	_test_cat_sitting()
-	_test_cat_stops()
-	_test_cat_fun_poses()
-	await _test_cat_furniture()
-	await _test_decorating_and_beauty()
-	await _test_land_potions()
-	await _test_sky_potions()
-	await _test_weather_potions()
-	await _test_rubies()
-	await _test_sand_cats()
-	await _test_land_spells()
-	_test_night_lights()
-	_test_land_decorations()
-	await _test_skewer_sizzle()
-	await _test_juice_jumble()
-	await _test_fruit_basket()
-	await _test_cake_stack()
-	await _test_cafe_rush()
-	await _test_boat_dash()
-	await _test_festival_games()
-	await _test_quick_play()
-	await _test_wide_screens()
-	await _test_pier_and_boat_shop()
-	await _test_grand_building()
-	await _test_simplify_mode()
-	await _test_reset_progress()
-	await _test_cloud_save()
+	for test in _chosen_tests():
+		await call(test)
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
 	await get_tree().process_frame
@@ -5974,6 +5998,178 @@ func _festival_scene(mode: int) -> FestivalGame:
 
 ## The Cat Music Festival's three mini-games (scripts/festival, scenes/festival) and the popup that
 ## opens them.
+## The island earns and builds on while it isn't on screen: during mini-games and with the game closed.
+func _test_away_earnings() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_started := SaveManager.is_merge_started()
+	SaveManager._merge_started = true
+	SaveManager._forget_away_time()
+
+	# How time is counted.
+	SaveManager.add_away_time(10.0, 60.0)
+	SaveManager.add_away_time(5.0, -500.0)
+	_assert(SaveManager.get_away_played() == 15.0 and SaveManager.get_away_offline() == 60.0, "Time away must add up, and a clock set back must count for nothing")
+	SaveManager.add_away_time(0.0, 1.0e9)
+	_assert(SaveManager.get_away_offline() == Economy.AWAY_LIMIT, "Time with the game closed must stop at the limit")
+	SaveManager.settle_away(0)
+	_assert(SaveManager.get_away_played() == 0.0 and SaveManager.get_away_offline() == 0.0, "Paid time must be gone")
+	var stamp := int(SaveManager._config.get_value(SaveManager.SECTION_CLOUD, SaveManager.KEY_SEEN_AT, 0))
+	_assert(stamp > 0, "A save must know when it was made")
+	SaveManager._load_away_time(stamp + 600)
+	_assert(SaveManager.get_away_offline() == 600.0, "The time since the last save must count at launch")
+	SaveManager._save()
+	SaveManager._load_away_time(int(SaveManager._config.get_value(SaveManager.SECTION_CLOUD, SaveManager.KEY_SEEN_AT)))
+	_assert(SaveManager.get_away_offline() == 600.0, "Launching again before the island opens must not count the time twice")
+	SaveManager._forget_away_time()
+	SaveManager._save()
+	SaveManager._load_away_time(stamp - 5000)
+	_assert(SaveManager.get_away_offline() == 0.0, "A clock set back must pay nothing")
+	SaveManager._config.erase_section_key(SaveManager.SECTION_CLOUD, SaveManager.KEY_SEEN_AT)
+	SaveManager._load_away_time(stamp + 5000)
+	_assert(SaveManager.get_away_offline() == 0.0, "The first launch of an older save must pay nothing")
+	var hash_before := SaveManager.progress_hash()
+	SaveManager.add_away_time(30.0, 30.0)
+	_assert(SaveManager.progress_hash() == hash_before, "Time away must not look like progress to the cloud save")
+	var other := ConfigFile.new()
+	other.parse(SaveManager._config.encode_to_text())
+	other.set_value(SaveManager.SECTION_CLOUD, SaveManager.KEY_AWAY_OFFLINE, 7000.0)
+	_assert(SaveManager.import_save(other), "The save must come in")
+	SaveManager._load_away_time(int(Time.get_unix_time_from_system()))
+	_assert(SaveManager.get_away_played() == 0.0 and SaveManager.get_away_offline() < 5.0, "A restored save must not bring time to be paid for along")
+	SaveManager._forget_away_time()
+
+	# In the background, and in another scene. (The clock is off for the other tests.)
+	AwayClock.enabled = true
+	AwayClock.island_closed()
+	AwayClock.go_away(1000)
+	AwayClock.come_back(1400)
+	AwayClock.come_back(1900)
+	_assert(SaveManager.get_away_offline() == 400.0, "Time in the background must count once")
+	AwayClock.go_away(1000)
+	AwayClock.come_back(200)
+	_assert(SaveManager.get_away_offline() == 400.0, "The clock set back in the background must pay nothing")
+	SaveManager._forget_away_time()
+	AwayClock._process(0.5)
+	AwayClock._process(30.0)
+	_assert(is_equal_approx(SaveManager.get_away_played(), 1.5), "Mini-games must count at normal speed")
+	AwayClock.island_opened()
+	AwayClock._process(0.5)
+	_assert(is_equal_approx(SaveManager.get_away_played(), 1.5), "Nothing must be counted while the island is on screen")
+	AwayClock.enabled = false
+	SaveManager._forget_away_time()
+
+	# The estimate must stay under what watching brings in, but not by far.
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i])
+	SaveManager.set_merge_items({}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var income := [0]
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: income[0] += amount)
+	var islands := {
+		"small": {Vector2i(1, 1): MergeBoard.BUSH, Vector2i(4, 4): 3},
+		"far": {Vector2i(0, 0): MergeBoard.BUSH, Vector2i(14, 14): 5, Vector2i(12, 3): 30},
+		"middle": {Vector2i(0, 0): 33, Vector2i(3, 3): 6, Vector2i(6, 1): 29, Vector2i(1, 6): 31, Vector2i(9, 9): MergeBoard.BENCH, Vector2i(5, 5): 4},
+		"busy": {Vector2i(0, 0): 34, Vector2i(7, 7): 34, Vector2i(15, 0): 34, Vector2i(3, 0): 8, Vector2i(0, 3): 8, Vector2i(10, 0): 35, Vector2i(0, 10): 37, Vector2i(10, 10): 36, Vector2i(5, 5): 16, Vector2i(12, 6): 32, Vector2i(9, 7): MergeBoard.CHERRY},
+		"festival": {Vector2i(8, 8): MergeBoard.FESTIVAL, Vector2i(6, 12): 33},
+	}
+	# Enough customers for a fair comparison; a busy island needs less time for that.
+	var lengths := {"small": 2700, "far": 1800, "middle": 900, "busy": 240, "festival": 300}
+	seed(20)
+	for island in islands.keys():
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items(islands[island], true, null, null, {Vector2i(8, 8): {"phase": 2, "work": 0.0, "hired": 0}} if island == "festival" else {})
+		await get_tree().process_frame
+		cats._customers.clear()
+		for i in range(600):
+			cats.step(0.1)
+		income[0] = 0
+		var seconds: int = lengths[island]
+		for i in range(seconds * 10):
+			cats.step(0.1)
+		var watched := float(income[0]) / float(seconds)
+		var estimate := MergeAway.cash_rate(board)
+		print("  away: %s island %.3f a second, watched %.3f (%d%%)" % [island, estimate, watched, roundi(100.0 * estimate / watched)])
+		_assert(estimate < watched * 1.03 and estimate > watched * 0.65, "The %s island must earn a little less unwatched (%.3f, watched %.3f)" % [island, estimate, watched])
+
+	# Paid once, without rubies or mission progress.
+	var rubies := SaveManager.get_rubies()
+	var rate := MergeAway.cash_rate(board)
+	var cash := SaveManager.get_cash()
+	SaveManager.add_away_time(100.0, 400.0)
+	var info := MergeAway.settle(board)
+	_assert(info["earned"] == SaveManager.get_cash() - cash and absf(float(info["earned"]) - rate * 300.0) <= 1.0, "Time away must pay normal speed in mini-games and half with the game closed (got %s)" % str(info["earned"]))
+	_assert(MergeAway.settle(board).is_empty() and SaveManager.get_rubies() == rubies, "It must be paid once, and without rubies")
+	SaveManager.set_merge_items({Vector2i(4, 4): 3}, true)
+	await get_tree().process_frame
+	_assert(MergeAway.cash_rate(board) == 0.0, "Without a bush nobody comes, watched or not")
+
+	# Building goes on, paid from the wallet, until the cash runs out.
+	var id := MergeBoard.FESTIVAL
+	var site := Vector2i(0, 0)
+	var start := func(state: Dictionary, wallet: int) -> void:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({site: id, Vector2i(1, 12): MergeBoard.BUSH}, true, null, null, {site: state})
+		SaveManager.spend_cash(SaveManager.get_cash())
+		SaveManager.add_cash(wallet)
+	start.call({"phase": 0, "work": 0.0, "hired": 4}, 1000)
+	await get_tree().process_frame
+	SaveManager.add_away_time(100.0, 0.0)
+	info = MergeAway.settle(board)
+	_assert(info["wages"] == 4 * 10 * Economy.WORKER_WAGE and SaveManager.get_cash() == 1000 - int(info["wages"]), "Work while away must cost the usual wages (got %s)" % str(info["wages"]))
+	_assert(is_equal_approx(SaveManager.get_grand()[site]["work"], 400.0) and is_equal_approx(board.grand_info(site)["work"], 400.0), "Work while away must move the site along")
+	start.call({"phase": 0, "work": 0.0, "hired": 4}, 9)
+	await get_tree().process_frame
+	SaveManager.add_away_time(1000.0, 0.0)
+	info = MergeAway.settle(board)
+	_assert(info["broke"] and info["wages"] == 8 and SaveManager.get_cash() == 1 and is_equal_approx(SaveManager.get_grand()[site]["work"], 40.0), "Work must stop when the cash runs out")
+	start.call({"phase": 0, "work": 2390.0, "hired": 8}, 100000)
+	await get_tree().process_frame
+	cats.step(0.1)
+	SaveManager.add_away_time(0.0, 7200.0)
+	info = MergeAway.settle(board)
+	_assert(info["sites"][0]["opened"] and board.grand_info(site)["open"] and SaveManager.get_grand()[site]["phase"] == 2 and SaveManager.get_grand()[site]["hired"] == 0, "A building must be able to open while the player is away")
+	_assert(int(info["earned"]) > 0 and int(info["earned"]) < roundi(3600.0 * MergeAway.cash_rate(board)), "It must earn from then on")
+	cats.step(0.1)
+
+	# Tip Jars fill up, and no further.
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items({Vector2i(1, 1): MergeBoard.BUSH, Vector2i(4, 4): 6, Vector2i(6, 4): MergeBoard.TIP_JAR}, true)
+	await get_tree().process_frame
+	SaveManager.add_away_time(3600.0, 0.0)
+	MergeAway.settle(board)
+	_assert(board.tips_in(Vector2i(6, 4)) == Economy.TIP_JAR_CAPACITY, "Tip Jars must fill up while away (got %d)" % board.tips_in(Vector2i(6, 4)))
+
+	# What the player is told.
+	AwayClock.enabled = true
+	SaveManager.add_away_time(60.0, 0.0)
+	scene._catch_up()
+	_assert(not scene._welcome_modal.is_open(), "After a mini-game a small popup is enough")
+	SaveManager.add_away_time(0.0, Economy.AWAY_LIMIT)
+	AwayClock.came_back.emit()
+	_assert(scene._welcome_modal.is_open() and scene._welcome_modal._limit_label.visible and scene._welcome_modal._cash_row.visible, "After a longer time away the card must open")
+	scene._welcome_modal.close()
+	AwayClock.enabled = false
+
+	scene.queue_free()
+	AwayClock.island_opened()
+	SaveManager._forget_away_time()
+	SaveManager._merge_started = prev_started
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
+	await get_tree().process_frame
+
+
 func _test_festival_games() -> void:
 	# Dance Floor: only touching tiles of one colour connect, and sliding back lets go.
 	var board := DanceBoard.new(5)

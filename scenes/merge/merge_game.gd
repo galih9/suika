@@ -59,6 +59,7 @@ var _forest_modal: ForestModal
 var _grand_modal: GrandModal
 var _festival_modal: FestivalModal
 var _purgatory_modal: PurgatoryModal
+var _welcome_modal: WelcomeBackModal
 var _purgatory_at := MergeBoard.NO_CELL  # Where the Purgatory Potion was let go of.
 var _stash_page := 0
 var _settings_modal: SettingsModal
@@ -119,6 +120,8 @@ func _ready() -> void:
 	_purgatory_modal.confirmed.connect(_on_purgatory_confirmed)
 	_purgatory_modal.closed.connect(func() -> void: _board.mark_doomed(MergeBoard.NO_CELL))
 	add_child(_purgatory_modal)
+	_welcome_modal = WelcomeBackModal.new()
+	add_child(_welcome_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -152,6 +155,9 @@ func _ready() -> void:
 	AudioManager.play_music(GameMode.Mode.MERGE)
 	await get_tree().process_frame
 	_layout()
+	AwayClock.came_back.connect(_catch_up)
+	AwayClock.island_opened()
+	_catch_up()
 	if MergeTutorial.should_run():
 		start_tutorial()
 	CloudSave.on_home_ready()
@@ -167,7 +173,31 @@ func start_tutorial() -> void:
 	_tutorial.start()
 
 
+## Pays what the island earned while it wasn't on screen, and tells the player: with a card after a longer
+## time away from the game, or else (after a mini-game, say) with a small popup.
+func _catch_up() -> void:
+	if not AwayClock.enabled:
+		return
+	var info := MergeAway.settle(_board)
+	if info.is_empty() or (int(info["earned"]) == 0 and (info["sites"] as Array).is_empty()):
+		return
+	if float(info["offline"]) >= Economy.AWAY_CARD_AFTER and not MergeTutorial.should_run():
+		_welcome_modal.open(info)
+		return
+	if float(info["seconds"]) < Economy.AWAY_TOAST_AFTER:
+		return
+	var lines: Array[String] = []
+	if int(info["earned"]) > 0:
+		lines.append(Loc.t("away.earned", [UITheme.format_number(int(info["earned"]))]))
+	if int(info["wages"]) > 0:
+		lines.append(Loc.t("away.wages", [UITheme.format_number(int(info["wages"]))]))
+	_toasts.show_toast(Loc.t("away.toast"), "\n".join(lines), PixelIcons.get_icon("coin"), UITheme.GOLD, 2.4)
+
+
 func _exit_tree() -> void:
+	AwayClock.island_closed()
+	if AwayClock.came_back.is_connected(_catch_up):
+		AwayClock.came_back.disconnect(_catch_up)
 	AudioManager.stop_music(GameMode.Mode.MERGE)
 	AudioManager.play_weather(MergeWeather.Kind.CLEAR)
 	if SaveManager.weather_changed.is_connected(_on_weather_changed):
@@ -1391,6 +1421,7 @@ func _on_language_changed(_code: String) -> void:
 	_grand_modal.refresh_language()
 	_festival_modal.refresh_language()
 	_purgatory_modal.refresh_language()
+	_welcome_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

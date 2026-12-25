@@ -726,4 +726,11 @@ const STRINGS := {
 	"cloud.keep": "Simpan yang ini",
 	"cloud.later": "Nanti saja",
 	"cloud.description": "%s uang, %s lahan",
+	# While the player was away
+	"away.title": "Selamat datang kembali!",
+	"away.body": "Kucing-kucingmu tetap menjalankan pulau selama kamu pergi.",
+	"away.earned": "Didapat: %s uang",
+	"away.wages": "Upah dibayar: %s uang",
+	"away.limit": "Mereka terus bekerja sampai %d jam saat game ditutup.",
+	"away.toast": "Pulaumu sibuk!",
 }

@@ -98,6 +98,11 @@ const KEY_BOXED_GRAND := "boxed_grand"
 ## can't pass for the newest one.
 const SECTION_CLOUD := "cloud"
 const KEY_PLAYED_SECONDS := "played_seconds"
+## The time the island still has to be paid for (see AwayClock), and when this phone last saved. They stay in
+## the phone's own section: a save that comes from another phone never brings time to be paid for along.
+const KEY_SEEN_AT := "seen_at"
+const KEY_AWAY_PLAYED := "away_played"
+const KEY_AWAY_OFFLINE := "away_offline"
 ## Copies of the saves that another one took the place of, newest last.
 const REPLACED_DIR := "user://replaced_saves"
 const REPLACED_KEPT := 5
@@ -155,10 +160,14 @@ var _stashed_grand: Array[Dictionary] = []
 ## Items the player put away from the island, oldest first, and how far the grand buildings among them are.
 var _box: Array[int] = []
 var _boxed_grand: Array[Dictionary] = []
+## Seconds the island wasn't on screen and hasn't been paid for yet: in mini-games, and with the game away.
+var _away_played := 0.0
+var _away_offline := 0.0
 
 
 func _ready() -> void:
 	_load()
+	_load_away_time(int(Time.get_unix_time_from_system()))
 
 
 func _load() -> void:
@@ -336,6 +345,9 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_BOX, _box)
 	_config.set_value(SECTION_MERGE, KEY_BOXED_GRAND, _pack_kept_grand(_boxed_grand))
 	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
+	_config.set_value(SECTION_CLOUD, KEY_SEEN_AT, int(Time.get_unix_time_from_system()))
+	_config.set_value(SECTION_CLOUD, KEY_AWAY_PLAYED, _away_played)
+	_config.set_value(SECTION_CLOUD, KEY_AWAY_OFFLINE, _away_offline)
 	_last_save_ok = _config.save(SAVE_PATH) == OK
 
 
@@ -413,6 +425,7 @@ func reset_progress() -> void:
 	_language = keep_language
 	_sfx_enabled = keep_sfx
 	_music_enabled = keep_music
+	_forget_away_time()
 	_save()
 	cash_changed.emit(_cash)
 	rubies_changed.emit(_rubies)
@@ -517,12 +530,16 @@ func import_save(config: ConfigFile) -> bool:
 	var incoming := _portable(config)
 	_copy_section(_config, incoming, SECTION_AUDIO)
 	_copy_section(_config, incoming, SECTION_CLOUD)
+	# Another island: the time still to be paid for belonged to the one that was here.
+	incoming.set_value(SECTION_CLOUD, KEY_AWAY_PLAYED, 0.0)
+	incoming.set_value(SECTION_CLOUD, KEY_AWAY_OFFLINE, 0.0)
 	incoming.set_value(SECTION_SETTINGS, KEY_LANGUAGE, _language)
 	if incoming.save(SAVE_PATH) != OK:
 		_config.save(SAVE_PATH)
 		return false
 	_config = ConfigFile.new()
 	_load()
+	_forget_away_time()
 	cash_changed.emit(_cash)
 	rubies_changed.emit(_rubies)
 	merge_land_changed.emit()
@@ -567,6 +584,54 @@ func get_played_seconds() -> int:
 ## Written along with the next save.
 func add_played_seconds(seconds: int) -> void:
 	_config.set_value(SECTION_STATS, KEY_PLAYED_SECONDS, get_played_seconds() + maxi(seconds, 0))
+
+
+# --- Time away from the island --------------------------------------------------------------
+## See AwayClock, which counts it, and MergeAway, which pays for it.
+
+## At launch: the game was closed since the last save. A save from before this was counted has no time in it,
+## and a clock that was set back gives none.
+func _load_away_time(now: int) -> void:
+	_away_played = maxf(float(_config.get_value(SECTION_CLOUD, KEY_AWAY_PLAYED, 0.0)), 0.0)
+	_away_offline = maxf(float(_config.get_value(SECTION_CLOUD, KEY_AWAY_OFFLINE, 0.0)), 0.0)
+	var seen_at := int(_config.get_value(SECTION_CLOUD, KEY_SEEN_AT, 0))
+	if seen_at > 0:
+		add_away_time(0.0, float(now - seen_at))
+
+
+## Written along with the next save.
+func add_away_time(played: float, offline: float) -> void:
+	if not _merge_started:
+		return
+	_away_played += maxf(played, 0.0)
+	_away_offline = minf(_away_offline + maxf(offline, 0.0), Economy.AWAY_LIMIT)
+
+
+func get_away_played() -> float:
+	return _away_played
+
+
+func get_away_offline() -> float:
+	return _away_offline
+
+
+## The game may be closed any moment now: writes down when that was.
+func note_seen() -> void:
+	_save()
+
+
+func _forget_away_time() -> void:
+	_away_played = 0.0
+	_away_offline = 0.0
+
+
+## The time away has been paid for: `cash` comes in (or goes out, for wages).
+func settle_away(cash: int) -> void:
+	_forget_away_time()
+	_cash = maxi(_cash + cash, 0)
+	_save()
+	if cash != 0:
+		cash_changed.emit(_cash)
 
 
 # --- Settings -------------------------------------------------------------------------------
