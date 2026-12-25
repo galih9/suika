@@ -97,6 +97,7 @@ const TESTS: Array[String] = [
 	"_test_grand_building",
 	"_test_simplify_mode",
 	"_test_away_earnings",
+	"_test_customer_limit",
 	"_test_reset_progress",
 	"_test_cloud_save",
 ]
@@ -6167,6 +6168,53 @@ func _test_away_earnings() -> void:
 	SaveManager.add_cash(prev_cash)
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
+	await get_tree().process_frame
+
+
+## More land, more customers at once, and enough of them coming to get there.
+func _test_customer_limit() -> void:
+	var limits := range(1, 10).map(func(plots: int) -> int: return Economy.customer_limit(plots))
+	_assert(limits == [16, 19, 22, 25, 28, 31, 32, 32, 32], "The customer limit must grow with the land, up to a cap (got %s)" % str(limits))
+	_assert(is_equal_approx(Economy.customer_gap(1), 1.5) and absf(Economy.customer_gap(7) - 0.53) < 0.01, "Customers must come faster on a bigger island")
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_cash := SaveManager.get_cash()
+	SaveManager.set_merge_items({}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var cats: MergeCustomers = scene._board.get_customers()
+	cats.set_process(false)
+	seed(7)
+	for size in [Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3)]:
+		var plots: Array[Vector2i] = []
+		var items := {}
+		for x in range(size.x):
+			for y in range(size.y):
+				var at := Vector2i(x, y) * 8
+				plots.append(Vector2i(x, y))
+				items.merge({at: 34, at + Vector2i(4, 0): 35, at + Vector2i(0, 4): 35, at + Vector2i(4, 4): 37, at + Vector2i(3, 3): MergeBoard.BENCH})
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_plots(plots)
+		SaveManager.set_merge_items(items, true)
+		await get_tree().process_frame
+		var limit := Economy.customer_limit(plots.size())
+		_assert(cats.customer_limit() == limit, "The island must use the limit for its land")
+		var most := 0
+		for i in range(1200):
+			cats.step(0.1)
+			most = maxi(most, cats.count())
+		print("  customers: %d lands, limit %d, most %d" % [plots.size(), limit, most])
+		# (One land has seats for 12 here, so only those on their way home come on top.)
+		_assert(most <= limit and (most == limit or plots.size() == 1), "An island with enough shops must fill up (%d of %d)" % [most, limit])
+		cats._customers.clear()
+	scene.queue_free()
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks)
 	await get_tree().process_frame
 
 

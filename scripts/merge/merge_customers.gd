@@ -199,8 +199,6 @@ const CATCH_HEIGHT := 13.0  # How far an apple falls.
 const LICKS := [PAW_UP, LICK_1, LICK_2, LICK_1, LICK_2, LICK_1, LICK_2, PAW_UP]
 const CONTENT := [SMILE, SMILE, SITTING, TAIL_OUT, YAWN, YAWN, BLINK, SITTING]
 const SPAWN_EVERY := 8.0  # Seconds between customers for one level-1 bush; more or bigger bushes, more customers.
-const MIN_SPAWN_GAP := 1.5
-const MAX_CUSTOMERS := 16
 ## Jumping out of / into a bush.
 const HOP_TIME := 0.45
 const HOP_HEIGHT := 14.0
@@ -360,12 +358,12 @@ func step(delta: float) -> void:
 
 ## Seconds between two customers, on average.
 func spawn_every() -> float:
-	return maxf(MIN_SPAWN_GAP, SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost() / _cat_tree_boost())
+	return maxf(Economy.customer_gap(SaveManager.get_merge_plots().size()), SPAWN_EVERY / maxf(bush_power(), 1.0) / _toilet_boost() / _cat_tree_boost())
 
 
 ## How many customers may be on the island at once (grand buildings' visitors and workers come on top).
 func customer_limit() -> int:
-	return MAX_CUSTOMERS
+	return Economy.customer_limit(SaveManager.get_merge_plots().size())
 
 
 func get_boats() -> MergeBoats:

@@ -25,6 +25,15 @@ const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
 ## How many customers each bush level sends, counted in level-1 bushes. Two merged bushes send a bit
 ## more than they did apart, and free a tile.
 const BUSH_CUSTOMERS: Array[float] = [1.0, 2.2, 5.0]
+## Customers on the island at once: CUSTOMERS_AT_START on the land the player starts with, and
+## CUSTOMERS_PER_LAND more for every other land, up to CUSTOMERS_MOST. If an island stutters on cheaper
+## phones, CUSTOMERS_MOST is the number to lower.
+const CUSTOMERS_AT_START := 16
+const CUSTOMERS_PER_LAND := 3
+const CUSTOMERS_MOST := 32
+## Seconds between two customers at the very least, on the starting land. A higher limit makes it
+## shorter, by a bit more than the limit grows, or a big island would never fill up.
+const CUSTOMER_GAP := 1.5
 
 ## Forests (Merge Mode obstacles): the cash price to clear one, and the Slash score that clears
 ## one for free plus a bonus. Both grow with every forest already cleared.
@@ -265,6 +274,14 @@ static func forest_challenge_target(forests_cleared: int, mode: int = GameMode.M
 ## Bonus cash for beating a forest challenge: the price the player didn't have to pay.
 static func forest_challenge_bonus(forests_cleared: int) -> int:
 	return forest_clear_price(forests_cleared)
+
+
+static func customer_limit(plots_owned: int) -> int:
+	return mini(CUSTOMERS_AT_START + CUSTOMERS_PER_LAND * maxi(plots_owned - 1, 0), CUSTOMERS_MOST)
+
+
+static func customer_gap(plots_owned: int) -> float:
+	return CUSTOMER_GAP * pow(float(CUSTOMERS_AT_START) / float(customer_limit(plots_owned)), 1.5)
 
 
 static func customer_pay(juice_tier: int) -> int:
