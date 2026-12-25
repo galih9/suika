@@ -97,6 +97,7 @@ const TESTS: Array[String] = [
 	"_test_grand_building",
 	"_test_simplify_mode",
 	"_test_away_earnings",
+	"_test_undo",
 	"_test_customer_limit",
 	"_test_reset_progress",
 	"_test_cloud_save",
@@ -4112,6 +4113,7 @@ func _test_cash_store_and_merge_island() -> void:
 	SaveManager.set_merge_items({}, true)
 	await get_tree().process_frame
 	_assert(board.walk_route(board.cell_to_local(Vector2i(0, 0)), board.cell_to_local(Vector2i(7, 7))).size() < 10, "Without paths customers take the short way")
+	crowd._spawn_timer = 8.0  # Nobody may take the seat by themselves in the next frame.
 	SaveManager.set_merge_items({Vector2i(0, 0): js + 2, Vector2i(2, 0): MergeBoard.CHERRY, Vector2i(1, 1): MergeBoard.TRASH, Vector2i(3, 3): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
 	crowd._carry = 0.0
@@ -6215,6 +6217,151 @@ func _test_customer_limit() -> void:
 	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks)
+	await get_tree().process_frame
+
+
+## The last merge, move, swap or put-away can be undone for a few seconds, and only that.
+func _test_undo() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_rubies := SaveManager.get_rubies()
+	var prev_missions := SaveManager.get_daily_missions()
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0)] as Array[Vector2i])
+	SaveManager.set_merge_items({}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)
+	var button: Button = scene._undo_button
+	var mission := {"type": DailyMissions.MERGE_ITEMS, "goal": 5, "mode": -1, "progress": 0, "reward": 60, "box": 0, "claimed": false}
+	var setup := func(items: Dictionary, looks: Variant = null, tips: Variant = null, grand: Variant = null) -> void:
+		board.forget_undo()
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items(items, true, looks, tips, grand)
+		SaveManager._missions = {"day": DailyMissions.today(), "list": [mission.duplicate(), {"type": DailyMissions.PLAY_ANY, "goal": 3, "mode": -1, "progress": 1, "reward": 60, "box": 0, "claimed": false}, {"type": DailyMissions.CUSTOMER_CASH, "goal": 30, "mode": -1, "progress": 3, "reward": 60, "box": 0, "claimed": false}], "ruby": {"type": DailyMissions.PLAY_ANY, "goal": 8, "mode": -1, "progress": 1, "rubies": 3, "claimed": false}}
+	var drop := func(from: Vector2i, to: Vector2i) -> void:
+		board._drag_item = board._items[from] if board._items.has(from) else board._piers[from]
+		board._drag_from = from
+		board._drop(board.footprint_center(to, int(board._drag_item.get_meta("level"))))
+	var progress := func() -> int: return int(SaveManager.get_daily_missions()["list"][0]["progress"])
+	var a := Vector2i(1, 1)
+	var b := Vector2i(4, 1)
+	var c := Vector2i(6, 6)
+
+	# A merge: both items, the ruby and the mission progress. Again and again, nothing is gained.
+	var rubies := SaveManager.get_rubies()
+	setup.call({a: 3, b: 3, c: MergeBoard.TIP_JAR}, null, {c: 4})
+	for round in range(3):
+		drop.call(a, b)
+		_assert(board.rubies_on_island() == 1 and progress.call() == 1 and button.visible, "A merge must drop a ruby, count for the mission and offer to undo it")
+		board._set_tips(c, 9 + round)
+		_assert(board.undo(), "The merge must be undone")
+		_assert(SaveManager.get_merge_items() == {a: 3, b: 3, c: MergeBoard.TIP_JAR} and board._items.size() == 3, "Undoing a merge must bring back both items and take the ruby (got %s)" % str(SaveManager.get_merge_items()))
+		_assert(progress.call() == 0 and SaveManager.get_rubies() == rubies and board.rubies_on_island() == 0, "Undoing a merge must take back what it brought in")
+		_assert(board.tips_in(c) == 9 + round and int(SaveManager.get_tip_jars()[c]) == 9 + round, "Coins that came into a Tip Jar since must stay")
+		_assert(not button.visible and not board.undo(), "One change can be undone once")
+
+	# Bushes get their own looks back.
+	setup.call({a: MergeBoard.BUSH, b: MergeBoard.BUSH}, {a: 1, b: 3})
+	drop.call(a, b)
+	_assert(board.undo() and SaveManager.get_bush_looks() == {a: 1, b: 3} and int(board._items[a].get_meta("look")) == 1, "Bushes must get their looks back")
+
+	# Not once the ruby was picked up, the reward was claimed or the time is up.
+	setup.call({a: 3, b: 3})
+	drop.call(a, b)
+	for cell in board._items.keys():
+		if MergeBoard.is_ruby(int(board._items[cell].get_meta("level"))):
+			board.consume_item(cell)
+			break
+	_assert(not board.undo() and SaveManager.get_merge_items() == {b: 4}, "A merge whose ruby was picked up must stay")
+	mission["progress"] = 4
+	setup.call({a: 3, b: 3})
+	drop.call(a, b)
+	DailyMissions.claim(0)
+	board._process(0.01)
+	_assert(not button.visible and not board.undo() and progress.call() == 5, "A merge that a claimed mission counted must stay")
+	setup.call({a: 3, b: 3})
+	drop.call(a, b)
+	_assert(DailyMissions.claimable_count() == 1 and board.undo() and progress.call() == 4 and DailyMissions.claimable_count() == 0, "A mission the merge had finished must be unfinished again")
+	mission["progress"] = 0
+	setup.call({a: 3, b: 3})
+	drop.call(a, b)
+	board._process(Economy.UNDO_TIME - 0.5)
+	_assert(button.visible, "Undo must stay for a while")
+	board._process(0.6)
+	_assert(not button.visible and not board.undo(), "Undo must go away after a few seconds")
+
+	# With no free tile the ruby goes into the wallet: nothing to undo then.
+	setup.call({a: 3, b: 3})
+	var before: Dictionary = board._island_now()
+	SaveManager.add_rubies(1)
+	board._offer_undo(before, {})
+	_assert(not button.visible and not board.undo(), "A merge whose ruby went into the wallet must stay")
+
+	# Moves and swaps, with whatever goes along.
+	setup.call({a: 3, c: 11})
+	drop.call(a, Vector2i(2, 5))
+	_assert(SaveManager.get_merge_items() == {Vector2i(2, 5): 3, c: 11} and board.undo() and SaveManager.get_merge_items() == {a: 3, c: 11}, "A move must be undone")
+	drop.call(a, c)
+	_assert(SaveManager.get_merge_items() == {a: 11, c: 3} and board.undo() and SaveManager.get_merge_items() == {a: 3, c: 11}, "A swap must be undone")
+	drop.call(a, a)
+	_assert(not button.visible, "Putting something back where it was is nothing to undo")
+	drop.call(a, Vector2i(2, 5))
+	SaveManager.set_merge_items({Vector2i(2, 5): 3, c: 11, a: 25}, true)
+	_assert(not board.undo() and SaveManager.get_merge_items().size() == 3, "Nothing may be undone after the island changed in another way")
+	drop.call(c, Vector2i(6, 2))
+	drop.call(a, Vector2i(6, 4))
+	_assert(board.undo() and SaveManager.get_merge_items() == {Vector2i(2, 5): 3, Vector2i(6, 2): 11, a: 25} and not board.undo(), "Only the last change may be undone")
+
+	# Into the cardboard box and out again: a shop, a Tip Jar (paid out) and a grand building at work.
+	var site := Vector2i(8, 0)
+	setup.call({a: 6, c: MergeBoard.TIP_JAR, site: MergeBoard.FESTIVAL}, null, {c: 7}, {site: {"phase": 0, "work": 500.0, "hired": 3}})
+	SaveManager._box = [3] as Array[int]
+	SaveManager._boxed_grand = [] as Array[Dictionary]
+	var put_away := func(cell: Vector2i) -> void:
+		var zone := board.box_zone
+		board.box_zone = func(_p: Vector2) -> bool: return true
+		drop.call(cell, cell)
+		board.box_zone = zone
+	put_away.call(a)
+	_assert(SaveManager.get_box() == ([3, 6] as Array[int]) and button.visible and board.undo(), "Putting something away must be undone")
+	_assert(SaveManager.get_box() == ([3] as Array[int]) and SaveManager.get_merge_items().get(a) == 6 and board._items.has(a), "It must come back out of the box")
+	var cash := SaveManager.get_cash()
+	put_away.call(c)
+	_assert(SaveManager.get_cash() == cash + 7 and board.undo() and board.tips_in(c) == 0 and SaveManager.get_cash() == cash + 7, "A Tip Jar that was paid out must come back empty")
+	put_away.call(c)
+	_assert(board.undo() and SaveManager.get_cash() == cash + 7, "Tips must be paid only once")
+	MergeGrand.state_of(board._items[site])["work"] = 620.0
+	put_away.call(site)
+	_assert(SaveManager._boxed_grand.size() == 1 and board.undo() and SaveManager._boxed_grand.is_empty(), "A grand building must come back from the box")
+	_assert(board.grand_info(site)["work"] == 620.0 and board.grand_info(site)["hired"] == 3 and SaveManager.get_grand()[site]["work"] == 620.0, "It must be as far as it was, with its cats")
+
+	put_away.call(a)
+	SaveManager.box_to_stash(6)
+	_assert(not board.undo() and SaveManager.get_stash().has(6), "Something taken out of the box since must not come back twice")
+
+	# Not during the tutorial.
+	setup.call({a: 3, b: 11})
+	scene.start_tutorial()
+	drop.call(a, Vector2i(2, 5))
+	_assert(not button.visible and not board.undo(), "Undo must stay out of the tutorial")
+	scene.queue_free()
+
+	SaveManager._box = [] as Array[int]
+	SaveManager._stash = [] as Array[int]
+	SaveManager.set_merge_tutorial_done(true)
+	SaveManager.add_rubies(prev_rubies - SaveManager.get_rubies())
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
+	SaveManager.set_daily_missions(prev_missions)
 	await get_tree().process_frame
 
 

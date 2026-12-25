@@ -237,6 +237,42 @@ static func add(kind: String, amount: int, mode: int = -1, best: bool = false) -
 	return done
 
 
+## What add(kind, ...) counted between two copies of the missions, for take_back.
+static func counted_between(kind: String, before: Dictionary, after: Dictionary) -> Dictionary:
+	var out := {"day": String(after.get("day", "")), "steps": {}}
+	if String(before.get("day", "")) != out["day"]:
+		return out
+	var old := _all_in(before)
+	var new := _all_in(after)
+	for i in range(mini(old.size(), new.size())):
+		var step := int(new[i]["progress"]) - int(old[i]["progress"])
+		if String(new[i]["type"]) == kind and step > 0:
+			out["steps"][i] = step
+	return out
+
+
+static func _all_in(data: Dictionary) -> Array:
+	return data.get("list", []) + ([data["ruby"]] if data.has("ruby") else [])
+
+
+## Whether take_back can: not once a reward was claimed for it.
+static func can_take_back(counted: Dictionary) -> bool:
+	var data := SaveManager.get_daily_missions()
+	var all := _all_in(data)
+	return String(data.get("day", "")) != counted["day"] or (counted["steps"] as Dictionary).keys().all(func(i: int) -> bool: return i < all.size() and not bool(all[i]["claimed"]))
+
+
+## Undoes progress (see counted_between). Another day's missions never had it.
+static func take_back(counted: Dictionary) -> void:
+	var data := SaveManager.get_daily_missions()
+	if String(data.get("day", "")) != counted["day"] or (counted["steps"] as Dictionary).is_empty():
+		return
+	var all := _all_in(data)
+	for i in counted["steps"].keys():
+		all[i]["progress"] = maxi(int(all[i]["progress"]) - int(counted["steps"][i]), 0)
+	SaveManager.set_daily_missions(data)
+
+
 ## A mini-game run ended. Returns the missions it completed.
 static func record_run(mode: int, score: int, fruit_merges: int = 0) -> Array:
 	var done: Array = []

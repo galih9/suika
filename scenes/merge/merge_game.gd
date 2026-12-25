@@ -60,6 +60,7 @@ var _grand_modal: GrandModal
 var _festival_modal: FestivalModal
 var _purgatory_modal: PurgatoryModal
 var _welcome_modal: WelcomeBackModal
+var _undo_button: Button
 var _purgatory_at := MergeBoard.NO_CELL  # Where the Purgatory Potion was let go of.
 var _stash_page := 0
 var _settings_modal: SettingsModal
@@ -102,6 +103,7 @@ func _ready() -> void:
 	_board.box_zone = _is_over_box
 	_board.drag_changed.connect(_on_board_drag_changed)
 	_board.boxed.connect(_on_item_boxed)
+	_board.undo_changed.connect(_on_undo_changed)
 	_juice_modal = JuiceStandModal.new()
 	_juice_modal.play_confirmed.connect(_on_juice_play_confirmed)
 	_juice_modal.frenzy_confirmed.connect(_on_juice_frenzy_confirmed)
@@ -353,6 +355,7 @@ func _build_hud() -> void:
 	_expand_button = _make_nav_button(UITheme.BLUE, UITheme.BLUE_SHADOW, _on_expand_pressed)
 	bottom_row.add_child(_expand_button)
 	_build_box_button()
+	_build_undo_button()
 	bottom_row.add_child(_box_button)
 
 	_build_stash_bar()
@@ -460,6 +463,45 @@ func _invite_to_box(on: bool) -> void:
 		_box_tween.tween_property(_box_button, "scale", Vector2.ONE, 0.15)
 
 
+## Undo floats above the stash for a few seconds after a change on the island (see MergeBoard.undo).
+func _build_undo_button() -> void:
+	_undo_button = Button.new()
+	_undo_button.custom_minimum_size = Vector2(0.0, 72.0)
+	_undo_button.focus_mode = Control.FOCUS_NONE
+	_undo_button.visible = false
+	UITheme.style_chunky_button(_undo_button, UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 24, 26, false)
+	_undo_button.pressed.connect(_on_undo_pressed)
+	$HUD.add_child(_undo_button)
+
+
+func _on_undo_changed(available: bool) -> void:
+	if available and is_instance_valid(_tutorial):
+		_board.forget_undo()  # Its steps count what's on the island.
+		return
+	if _undo_button.visible == available:
+		return
+	_undo_button.visible = available
+	if available:
+		_position_undo_button()
+		_undo_button.scale = Vector2(0.8, 0.8)
+		create_tween().tween_property(_undo_button, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _position_undo_button() -> void:
+	_undo_button.reset_size()
+	var vp_size := get_viewport_rect().size
+	var bottom := vp_size.y - _bottom_margin.get_combined_minimum_size().y
+	if _stash_bar.visible:
+		bottom = minf(bottom, _stash_bar.position.y)
+	_undo_button.position = Vector2(vp_size.x - float(NAV_MARGIN) - _undo_button.size.x, bottom - _undo_button.size.y - 14.0)
+	_undo_button.pivot_offset = _undo_button.size * 0.5
+
+
+func _on_undo_pressed() -> void:
+	AudioManager.play_click()
+	_board.undo()
+
+
 func _on_item_boxed(_item_id: int) -> void:
 	AudioManager.play_drop()
 	var burst := PixelBurst.new()
@@ -473,6 +515,8 @@ func _refresh_texts() -> void:
 	if _stash_title != null:
 		_stash_title.text = Loc.t("merge.stash")
 	_settings_button.tooltip_text = Loc.t("settings.title")
+	var undo_label := UITheme.set_button_content(_undo_button, "undo", Loc.t("merge.undo"), 26, UITheme.TEXT_DARK)
+	_undo_button.custom_minimum_size.x = undo_label.get_combined_minimum_size().x + 100.0
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_quick_button.tooltip_text = Loc.t("quick.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
@@ -669,6 +713,7 @@ func _position_stash_bar() -> void:
 	var vp_size := get_viewport_rect().size
 	var bottom_h := _bottom_margin.get_combined_minimum_size().y
 	_stash_bar.position = Vector2((vp_size.x - _stash_bar.size.x) * 0.5, vp_size.y - bottom_h - _stash_bar.size.y - 6.0)
+	_position_undo_button()
 
 
 ## Press a stash item and drag it onto the island to choose its spot (a tap still places it on

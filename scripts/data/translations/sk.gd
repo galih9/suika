@@ -733,4 +733,6 @@ const STRINGS := {
 	"away.wages": "Vyplatené mzdy: %s",
 	"away.limit": "Keď je hra zatvorená, pracujú najviac %d h.",
 	"away.toast": "Na ostrove bolo rušno!",
+	# The button that takes back the last change on the island
+	"merge.undo": "Vrátiť späť",
 }

@@ -733,4 +733,6 @@ const STRINGS := {
 	"away.wages": "Upah dibayar: %s uang",
 	"away.limit": "Mereka terus bekerja sampai %d jam saat game ditutup.",
 	"away.toast": "Pulaumu sibuk!",
+	# The button that takes back the last change on the island
+	"merge.undo": "Urungkan",
 }

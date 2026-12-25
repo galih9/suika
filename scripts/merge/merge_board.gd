@@ -44,6 +44,8 @@ signal land_changed
 signal drag_changed(dragging: bool)
 ## An item on the island was let go of over the cardboard box, and is in it now.
 signal boxed(item_id: int)
+## The last change can be undone, or not anymore (see undo).
+signal undo_changed(available: bool)
 
 const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/grass_a.png"),
@@ -355,6 +357,7 @@ var _drag_item: Sprite2D:
 var box_zone := Callable()
 var _over_box := false
 var _drag_from := Vector2i(-1, -1)
+var _undo := {}  # How to undo the last change, or {} (see _offer_undo).
 var _hover_cell := Vector2i(-1, -1)  # Where the dragged item would land (its anchor).
 var _hover_target := NO_CELL  # Anchor of the item under the pointer while dragging.
 ## An item being dragged in from the stash (not on the island yet), and where it would land.
@@ -456,6 +459,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_undo(delta)
 	_animate_items()
 	_animate_land(delta)
 	if night > 0.0:
@@ -3047,20 +3051,27 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 	item.z_index = 0
 	_over_box = false
 
+	var before := _island_now()
+	var moved := {}  # Where things were: cell now -> cell before.
 	if into_box:
 		_put_in_box(from, id)
+		_offer_undo(before, moved, id)
 		return
 	if id == PIER:
 		if not is_tap and to != from and _fits(to, id, []):
 			_piers.erase(from)
 			_piers[to] = item
+			moved[to] = from
 			AudioManager.play_drop()
 		else:
 			to = from
 		_settle(item, to)
 		_save_piers()
+		if not moved.is_empty():
+			_offer_undo(before, moved)
 		queue_redraw()
 		return
+	var merges := false
 	if is_tap:
 		_settle(item, from)
 		item_tapped.emit(id, get_global_transform_with_canvas() * (footprint_center(from, id) - Vector2(0.0, 16.0)), from)
@@ -3068,6 +3079,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 		var target: Sprite2D = _items[target_at]
 		if _can_merge(item, target):
 			_merge(item, from, target, target_at)
+			merges = true
 		elif item_size(id) == 1 and item_size(int(target.get_meta("level"))) == 1:
 			# Different one-tile items: swap places.
 			_items[from] = target
@@ -3075,6 +3087,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 			_rebuild_occ()
 			_settle(item, target_at)
 			_settle(target, from)
+			moved = {target_at: from, from: target_at}
 			AudioManager.play_drop()
 		else:
 			_settle(item, from)
@@ -3085,11 +3098,115 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 		_items[to] = item
 		_rebuild_occ()
 		_settle(item, to)
+		moved[to] = from
 		AudioManager.play_drop()
 	else:
 		_settle(item, from)
 	_save_board()
+	if merges or not moved.is_empty():
+		_offer_undo(before, moved)
 	queue_redraw()
+
+
+# --- Undo --------------------------------------------------------------------------------------
+# The last merge, move, swap or put-away can be undone for a few seconds, as long as nothing else on the
+# island changed since. What went on in the meantime stays: coins in Tip Jars, work on grand buildings.
+
+## The island as saved, with what a change on it may also bring in.
+func _island_now() -> Dictionary:
+	return {
+		"items": SaveManager.get_merge_items(), "piers": SaveManager.get_piers(), "looks": SaveManager.get_bush_looks(),
+		"grand": SaveManager.get_grand(), "missions": SaveManager.get_daily_missions(), "rubies": SaveManager.get_rubies(),
+	}
+
+
+## Everything that has to stay as it is for an undo to make sense.
+static func _undo_mark() -> Array:
+	return [SaveManager.get_merge_items(), SaveManager.get_piers(), SaveManager.get_box(), SaveManager.get_merge_plots(), SaveManager.get_land_looks()]
+
+
+## `moved` maps the cells of things that moved to where they were. It's empty for a merge, and for
+## something put in the cardboard box (`boxed_id`).
+func _offer_undo(before: Dictionary, moved: Dictionary, boxed_id: int = -1) -> void:
+	forget_undo()
+	if SaveManager.get_rubies() != before["rubies"]:
+		return  # The merge's ruby went into the wallet.
+	_undo = before
+	_undo["moved"] = moved
+	_undo["boxed"] = boxed_id
+	_undo["kept"] = {}
+	if boxed_id >= 0 and is_grand(boxed_id):
+		for cell in before["grand"].keys():
+			if not SaveManager.get_merge_items().has(cell):
+				# (_put_in_box wrote down how far it was; `before` may be a little older.)
+				var in_box := SaveManager.get_boxed_grand(boxed_id, before["grand"][cell])
+				_undo["kept"] = in_box
+				_undo["grand"][cell] = {"phase": in_box["phase"], "work": in_box["work"], "hired": before["grand"][cell]["hired"]}
+	_undo["counted"] = DailyMissions.counted_between(DailyMissions.MERGE_ITEMS, before["missions"], SaveManager.get_daily_missions())
+	_undo["mark"] = _undo_mark()
+	_undo["left"] = Economy.UNDO_TIME
+	undo_changed.emit(true)
+
+
+func can_undo() -> bool:
+	return not _undo.is_empty() and _drag_item == null and _ext_drag == null and _undo["mark"] == _undo_mark() and DailyMissions.can_take_back(_undo["counted"])
+
+
+func forget_undo() -> void:
+	if not _undo.is_empty():
+		_undo = {}
+		undo_changed.emit(false)
+
+
+func _update_undo(delta: float) -> void:
+	if _undo.is_empty():
+		return
+	_undo["left"] = float(_undo["left"]) - delta
+	if float(_undo["left"]) <= 0.0 or (_drag_item == null and _ext_drag == null and not can_undo()):
+		forget_undo()
+
+
+## Reverses the last change. A merge also gives back the ruby it dropped and what it counted for missions.
+func undo() -> bool:
+	if not can_undo():
+		forget_undo()
+		return false
+	var u := _undo
+	forget_undo()
+	var moved: Dictionary = u["moved"]
+	if not moved.is_empty():
+		var sprites := {}
+		var is_pier: bool = SaveManager.get_piers() != u["piers"]
+		var from := _piers if is_pier else _items
+		for cell in moved.keys():
+			sprites[moved[cell]] = from[cell]
+			from.erase(cell)
+		for cell in sprites.keys():
+			from[cell] = sprites[cell]
+			_settle(sprites[cell], cell)
+		if is_pier:
+			_save_piers()
+		else:
+			_rebuild_occ()
+			_save_board()
+	else:
+		# Coins and building work as they are now, and as they were for what comes back.
+		var tips := {}
+		var grand := {}
+		for cell in u["items"].keys():
+			var here := _items.has(cell) and int(_items[cell].get_meta("level")) == int(u["items"][cell])
+			if here and tips_in(cell) > 0:
+				tips[cell] = tips_in(cell)
+			if is_grand(int(u["items"][cell])):
+				grand[cell] = MergeGrand.state_of(_items[cell]) if here else u["grand"].get(cell, MergeGrand.new_state())
+		if int(u["boxed"]) >= 0:
+			SaveManager.take_back_from_box(int(u["boxed"]), u["kept"], u["items"], u["piers"], u["looks"], tips, grand)
+		else:
+			SaveManager.set_merge_items(u["items"], true, u["looks"], tips, grand)
+			DailyMissions.take_back(u["counted"])
+	AudioManager.play_drop()
+	queue_redraw()
+	return true
 
 
 func is_over_box(screen_pos: Vector2) -> bool:

@@ -1210,6 +1210,33 @@ func move_to_box(ids: Array[int], grand: Array[Dictionary], items: Dictionary, p
 	box_changed.emit()
 
 
+## How far the grand building in the cardboard box is that was just put away from the island, where it was
+## as far as `state` or a little less.
+func get_boxed_grand(id: int, state: Dictionary) -> Dictionary:
+	var best := {}
+	for st in _boxed_grand:
+		if int(st["id"]) == id and int(st["phase"]) == int(state["phase"]) and (best.is_empty() or absf(float(st["work"]) - float(state["work"])) < absf(float(best["work"]) - float(state["work"]))):
+			best = st
+	return best.duplicate()
+
+
+## Puts the item that went into the cardboard box last back on the island (see MergeBoard.undo): `items`,
+## `piers` and the rest are the island with it on. Returns false if it isn't there anymore. `kept` is how far
+## a grand building was when it was put away, or {}.
+func take_back_from_box(id: int, kept: Dictionary, items: Dictionary, piers: Dictionary, looks: Dictionary, tips: Dictionary, grand: Dictionary) -> bool:
+	if _box.is_empty() or _box.back() != id:
+		return false
+	_box.pop_back()
+	for i in range(_boxed_grand.size()):
+		if not kept.is_empty() and _boxed_grand[i] == kept:
+			_boxed_grand.remove_at(i)
+			break
+	_piers = piers.duplicate()
+	set_merge_items(items, true, looks, tips, grand)
+	box_changed.emit()
+	return true
+
+
 ## Takes one `item_id` out of the cardboard box and puts it in the stash. Returns false if there is none.
 func box_to_stash(item_id: int) -> bool:
 	return _hand_over(item_id, _box, _boxed_grand, _stash, _stashed_grand)

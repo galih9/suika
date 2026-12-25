@@ -175,6 +175,9 @@ const AWAY_CARD_AFTER := 180.0
 ## Less time than this (an ad, say) is paid for without a word.
 const AWAY_TOAST_AFTER := 15.0
 
+## How long the last merge, move, swap or put-away on the island can be undone, in seconds.
+const UNDO_TIME := 6.0
+
 ## The two shops (see StoreModal): everything that stands on the island, and the potions.
 enum Shop { BUILDINGS, POTIONS }
 ## The shops' tabs, left to right: a name (translation key) and the item ids it sells, top to bottom.

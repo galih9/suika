@@ -733,4 +733,6 @@ const STRINGS := {
 	"away.wages": "Выплачено зарплаты: %s",
 	"away.limit": "Пока игра закрыта, они работают до %d ч.",
 	"away.toast": "Остров не скучал!",
+	# The button that takes back the last change on the island
+	"merge.undo": "Отменить",
 }

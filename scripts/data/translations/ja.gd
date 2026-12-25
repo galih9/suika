@@ -733,4 +733,6 @@ const STRINGS := {
 	"away.wages": "払った賃金：%s",
 	"away.limit": "ゲームを閉じている間は、最大%d時間まで働きます。",
 	"away.toast": "島は大にぎわい！",
+	# The button that takes back the last change on the island
+	"merge.undo": "元に戻す",
 }
