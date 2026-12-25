@@ -342,6 +342,8 @@ const STRINGS := {
 	"skewer.g_bomb_desc": "Saat lingkarannya habis: duar! Semua sate lain di panggangannya terlempar ke slot kosong di tempat lain.",
 	"skewer.g_heavy": "Sate Berat",
 	"skewer.g_heavy_desc": "Terlalu berat untuk dipindah! Bawa dua sate yang sama ke panggangannya untuk menyajikannya.",
+	"skewer.g_sticky": "Sate Lengket",
+	"skewer.g_sticky_desc": "Begitu dipindah, lingkarannya mulai berjalan. Kalau belum disajikan saat habis, sate ini tertarik kembali ke tempat asalnya, atau ke slot kosong lain kalau tempat itu sudah terisi.",
 	"dojo.prompt": "Asah kemampuan menebasmu! Main satu ronde Slash?",
 	"store.tab_production": "Produksi",
 	"store.tab_support": "Pendukung",

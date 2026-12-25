@@ -342,6 +342,8 @@ const STRINGS := {
 	"skewer.g_bomb_desc": "Gdy skończy mu się kółko: bum! Pozostałe szaszłyki z jego grilla lecą na wolne miejsca gdzie indziej.",
 	"skewer.g_heavy": "Ciężki szaszłyk",
 	"skewer.g_heavy_desc": "Za ciężki, by go ruszyć! Przynieś na jego grill dwa takie same, by go podać.",
+	"skewer.g_sticky": "Lepki szaszłyk",
+	"skewer.g_sticky_desc": "Gdy go przesuniesz, jego pierścień zacznie znikać. Jeśli nie podasz go na czas, wróci na swoje miejsce albo na inne wolne, gdy tamto jest zajęte.",
 	"dojo.prompt": "Szlifuj umiejętność cięcia! Zagrać rundę Slash?",
 	"store.tab_production": "Produkcja",
 	"store.tab_support": "Wsparcie",

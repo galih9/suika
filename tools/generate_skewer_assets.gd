@@ -635,6 +635,19 @@ const GIMMICK_MAPS := [
 		"oDDDDDDDDDo",
 		"ooooooooooo",
 	],
+	[
+		"....ooo....",
+		"....oyo....",
+		"...oyyyo...",
+		"...oyyyo...",
+		"..oyyyyyo..",
+		".oylyyyyyo.",
+		".oylyyyydo.",
+		".oylyyyydo.",
+		".oyyyyyddo.",
+		"..oyydddo..",
+		"...ooooo...",
+	],
 ]
 
 
@@ -643,6 +656,7 @@ func _gimmick_icons() -> Image:
 		"o": INK, "G": Color("#5BC85A"), "L": Color("#B8F08A"), "F": Color("#FFE3B0"),
 		"R": Color("#FF7E9A"), "B": Color("#3B3F4A"), "W": Color("#9AA0AE"), "Y": Color("#FFC83A"),
 		"S": Color("#8A919E"), "D": Color("#5B616C"), "H": Color("#C3C8D2"),
+		"y": Color("#FFB52E"), "l": Color("#FFF0A8"), "d": Color("#D97F14"),
 	}
 	var img := _blank(GIMMICK_ICON * GIMMICK_MAPS.size(), GIMMICK_ICON)
 	for i in range(GIMMICK_MAPS.size()):

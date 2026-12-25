@@ -14,14 +14,17 @@ extends RefCounted
 ## the one before.
 ##
 ## Gimmicks: from level 2 on, some skewers that land on the grill (in the deal or coming up from a
-## plate) carry a gimmick. Each level from 2 to 5 brings in a new one, in GIMMICKS order, and the
-## chance of a skewer getting one grows with the level:
+## plate) carry a gimmick. GIMMICK_LEVELS says which level brings in which, and the chance of a
+## skewer getting one grows with the level:
 ## - Jumping: when its countdown ends it hops into a random free slot of another pot. On higher
 ##   levels it has more hops in it, so it can count down and jump again.
 ## - Shy: when its countdown ends it drops into the same slot of the pot right below it, if that
 ##   slot is free (otherwise it waits another round). On the bottom row it calms down.
 ## - Bomb: when its countdown ends every other skewer in its pot is thrown into random free slots
 ##   of other pots.
+## - Sticky: calm until the player moves it. Then its countdown starts, and if it hasn't been served
+##   when that ends it's pulled back to the slot it came from, or to a random free slot of another pot
+##   if that one is taken. Back in place it's calm again. So: bring its partners together first.
 ## - Heavy: can't be moved (by the player or by other gimmicks) until it's served, so its match has
 ##   to be built in its own pot. Its pot can't empty while it's there, so the plate under it stays
 ##   shut until it's served. A skewer only turns heavy when every heavy on the grill can still get
@@ -44,21 +47,26 @@ const MAX_COMBO := 5
 const CLEAR_BONUS := 100
 const TIME_BONUS_PER_SECOND := 5
 
-## Gimmick kinds, in the order levels bring them in (and the order of assets/skewer/gimmicks.png).
+## Gimmick kinds, in the order of assets/skewer/gimmicks.png. The save remembers by this number which
+## cards were shown, so new ones go at the end.
 const JUMP := 0
 const SHY := 1
 const BOMB := 2
 const HEAVY := 3
-const GIMMICKS := ["jump", "shy", "bomb", "heavy"]
-## The level that brings in GIMMICKS[0]; each next level brings the next one.
+const STICKY := 4
+const GIMMICKS := ["jump", "shy", "bomb", "heavy", "sticky"]
+## The level that brings in each kind.
+const GIMMICK_LEVELS := [2, 3, 4, 16, 5]
 const FIRST_GIMMICK_LEVEL := 2
 ## Countdown seconds per kind at its first level (heavy has none).
-const GIMMICK_TIME := [7.0, 6.5, 9.0, 0.0]
+const GIMMICK_TIME := [7.0, 6.5, 9.0, 0.0, 9.0]
+const NOWHERE := Vector2i(-1, -1)
 
 ## Pots, each an Array of POT_SLOTS food ids (EMPTY for a free slot).
 var pots: Array = []
 ## Gimmick on each skewer, same shape as pots: {} for none, else
-## {"kind": int, "t": seconds left, "t_max": float, "hops": jumps left (jumping only)}.
+## {"kind": int, "t": seconds left, "t_max": float, "hops": jumps left (jumping only),
+##  "home": the slot a sticky one is pulled back to, NOWHERE while it's calm}.
 var tags: Array = []
 ## Plates, one per pot: an Array of rounds, top round first; each round is an Array of up to
 ## POT_SLOTS food ids.
@@ -150,20 +158,23 @@ static func time_for(lvl: int) -> float:
 	return maxf(40.0, 72.0 - 4.0 * float(lvl - 1))
 
 
-## How many gimmick kinds a level uses (0 on level 1, all four from level 5).
-static func gimmicks_unlocked(lvl: int) -> int:
-	return clampi(lvl - FIRST_GIMMICK_LEVEL + 1, 0, GIMMICKS.size())
+## The gimmick kinds a level uses.
+static func gimmicks_unlocked(lvl: int) -> Array[int]:
+	var kinds: Array[int] = []
+	for g in range(GIMMICKS.size()):
+		if lvl >= int(GIMMICK_LEVELS[g]):
+			kinds.append(g)
+	return kinds
 
 
 ## The gimmick a level brings in for the first time, or -1.
 static func new_gimmick(lvl: int) -> int:
-	var g := lvl - FIRST_GIMMICK_LEVEL
-	return g if g >= 0 and g < GIMMICKS.size() else -1
+	return GIMMICK_LEVELS.find(lvl)
 
 
 ## Chance that a skewer landing on the grill gets a gimmick.
 static func gimmick_chance(lvl: int) -> float:
-	if gimmicks_unlocked(lvl) == 0:
+	if lvl < FIRST_GIMMICK_LEVEL:
 		return 0.0
 	return minf(0.14 + 0.05 * float(lvl - FIRST_GIMMICK_LEVEL), 0.5)
 
@@ -200,9 +211,17 @@ func gimmick_at(pot: int, slot: int) -> int:
 	return int(tag.get("kind", -1))
 
 
-## Countdown left on a skewer's gimmick, 0..1 (1 = just started), or -1 when it has none.
+## The slot a moved sticky skewer will be pulled back to, or NOWHERE (calm, or not sticky).
+func sticky_home(pot: int, slot: int) -> Vector2i:
+	var tag: Dictionary = tags[pot][slot]
+	return tag.get("home", NOWHERE)
+
+
+## Countdown left on a skewer's gimmick, 0..1 (1 = just started), or -1 when none is running.
 func gimmick_fraction(pot: int, slot: int) -> float:
 	var tag: Dictionary = tags[pot][slot]
+	if gimmick_at(pot, slot) == STICKY and sticky_home(pot, slot) == NOWHERE:
+		return -1.0
 	if tag.is_empty() or float(tag.get("t_max", 0.0)) <= 0.0:
 		return -1.0
 	return clampf(float(tag["t"]) / float(tag["t_max"]), 0.0, 1.0)
@@ -250,6 +269,12 @@ func move(from_pot: int, from_slot: int, to_pot: int, to_slot: int = -1) -> Dict
 	if to_slot < 0 or to_slot >= POT_SLOTS or food_at(to_pot, to_slot) != EMPTY:
 		to_slot = free_slot(to_pot)
 	_shift(Vector2i(from_pot, from_slot), Vector2i(to_pot, to_slot))
+	if gimmick_at(to_pot, to_slot) == STICKY:
+		var tag: Dictionary = tags[to_pot][to_slot]
+		# Put back by hand where it came from, it's calm again.
+		var undone: bool = tag["home"] == Vector2i(to_pot, to_slot)
+		tag["home"] = NOWHERE if undone else Vector2i(from_pot, from_slot)
+		tag["t"] = tag["t_max"]
 	out["ok"] = true
 	out["slot"] = to_slot
 	_settle([to_pot, from_pot], out)
@@ -346,9 +371,9 @@ func _has_heavy(pot: int) -> bool:
 ## new gimmick turns up more often than the older ones.
 func _maybe_tag(pot: int, slot: int) -> void:
 	var unlocked := gimmicks_unlocked(level)
-	if unlocked == 0 or _rng.randf() >= gimmick_chance(level):
+	if unlocked.is_empty() or _rng.randf() >= gimmick_chance(level):
 		return
-	var kind := _rng.randi_range(0, unlocked - 1)
+	var kind := unlocked[_rng.randi_range(0, unlocked.size() - 1)]
 	var fresh := new_gimmick(level)
 	if fresh >= 0 and _rng.randf() < 0.5:
 		kind = fresh
@@ -462,10 +487,13 @@ func _make_tag(kind: int) -> Dictionary:
 	if kind == HEAVY:
 		return {"kind": HEAVY, "t": 0.0, "t_max": 0.0, "hops": 0}
 	var base: float = GIMMICK_TIME[kind]
-	var t := maxf(base - 0.3 * float(clampi(level - FIRST_GIMMICK_LEVEL - kind, 0, 8)), 4.0)
+	var t := maxf(base - 0.3 * float(clampi(level - int(GIMMICK_LEVELS[kind]), 0, 8)), 4.0)
 	t += _rng.randf_range(-1.0, 1.0)
 	var hops := (1 + clampi((level - FIRST_GIMMICK_LEVEL) / 3, 0, 2)) if kind == JUMP else 0
-	return {"kind": kind, "t": t, "t_max": t, "hops": hops}
+	var tag := {"kind": kind, "t": t, "t_max": t, "hops": hops}
+	if kind == STICKY:
+		tag["home"] = NOWHERE
+	return tag
 
 
 ## How many skewers of a food are left on the grill and the plates.
@@ -484,7 +512,7 @@ func count_food(food: int) -> int:
 
 ## Runs the gimmick countdowns. `frozen` is a skewer the player is holding (its countdown waits
 ## and nothing moves it). Returns what fired, in order, each a move report (see move()) plus
-## {"type": "jump" | "shy" | "calm" | "bomb", "pot": the gimmick skewer's pot,
+## {"type": "jump" | "shy" | "calm" | "bomb" | "sticky", "pot": the gimmick skewer's pot,
 ##  "moves": [[from Vector2i, to Vector2i], ...]}.
 func tick_gimmicks(delta: float, frozen := Vector2i(-1, -1)) -> Array:
 	var events: Array = []
@@ -492,7 +520,7 @@ func tick_gimmicks(delta: float, frozen := Vector2i(-1, -1)) -> Array:
 	for p in range(pots.size()):
 		for s in range(POT_SLOTS):
 			var tag: Dictionary = tags[p][s]
-			if not tag.is_empty() and int(tag["kind"]) != HEAVY and Vector2i(p, s) != frozen:
+			if gimmick_fraction(p, s) >= 0.0 and Vector2i(p, s) != frozen:
 				ticking.append([Vector2i(p, s), tag])
 	for item in ticking:
 		var at: Vector2i = item[0]
@@ -510,6 +538,8 @@ func tick_gimmicks(delta: float, frozen := Vector2i(-1, -1)) -> Array:
 				ev = _fire_shy(at)
 			BOMB:
 				ev = _fire_bomb(at, frozen)
+			STICKY:
+				ev = _fire_sticky(at)
 		if not ev.is_empty():
 			events.append(ev)
 	return events
@@ -572,6 +602,32 @@ func _fire_shy(at: Vector2i) -> Dictionary:
 		tag["t"] = tag["t_max"]
 	var ev := _report()
 	ev["type"] = "shy"
+	ev["pot"] = at.x
+	ev["moves"] = [[at, to]]
+	_settle([to.x, at.x], ev)
+	return ev
+
+
+func _fire_sticky(at: Vector2i) -> Dictionary:
+	var tag: Dictionary = tags[at.x][at.y]
+	var to: Vector2i = tag["home"]
+	if to == at:  # A bomb threw it back home already.
+		tag["home"] = NOWHERE
+		return {}
+	if food_at(to.x, to.y) != EMPTY:
+		var spots := _free_slots(at.x)
+		if spots.is_empty():
+			tag["t"] = tag["t_max"]  # Nowhere to go: count down again.
+			return {}
+		to = spots[_rng.randi_range(0, spots.size() - 1)]
+	if _would_jam(at, to):
+		tag["t"] = tag["t_max"]
+		return {}
+	_shift(at, to)
+	tag["home"] = NOWHERE
+	tag["t"] = tag["t_max"]
+	var ev := _report()
+	ev["type"] = "sticky"
 	ev["pot"] = at.x
 	ev["moves"] = [[at, to]]
 	_settle([to.x, at.x], ev)

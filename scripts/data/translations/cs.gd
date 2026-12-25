@@ -342,6 +342,8 @@ const STRINGS := {
 	"skewer.g_bomb_desc": "Když mu dojde kroužek: bum! Ostatní špízy na jeho grilu odletí na volná místa jinde.",
 	"skewer.g_heavy": "Těžký špíz",
 	"skewer.g_heavy_desc": "Je moc těžký, nedá se přesunout! Přines na jeho gril dva stejné a podáš ho.",
+	"skewer.g_sticky": "Lepkavý špíz",
+	"skewer.g_sticky_desc": "Jakmile ho přesuneš, jeho kroužek začne ubíhat. Když ho včas nepodáš, stáhne se zpátky na své místo, nebo na jiné volné, pokud je obsazené.",
 	"dojo.prompt": "Vypiluj své sekání! Zahrát si kolo Slash?",
 	"store.tab_production": "Výroba",
 	"store.tab_support": "Podpora",

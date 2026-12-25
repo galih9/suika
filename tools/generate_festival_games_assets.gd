@@ -25,6 +25,11 @@ extends SceneTree
 ##   tiles_fx.png    32x32, tile at (4, 4): white flash, flash with sparks, and the white outline of
 ##                   a held tile. Draw the outlines of all held tiles first, then those tiles: the
 ##                   outlines run together into one.
+##   tiles_move.png  32x32, tile at (4, 4), 20 columns x 4 colours: 0-5 being connected (pushed in, up,
+##                   settling), 6-13 held with a glint going over it, 14-19 its new colour spreading.
+##   tiles_pop.png   40x40, tile at (8, 8), 8 columns x 4 colours: flashing and turning over to white.
+##   tiles_ring.png  48x48, tile at (12, 12), 8 columns x 4 colours: a ring and sparks around a tile that
+##                   was just connected or turned over.
 ## DJ cats
 ##   field.png       240x176, two rows of lights: the festival ground seen from the stage.
 ##   lanes.png       240x24, repeats downwards: the stage floor with the four lanes.
@@ -103,6 +108,9 @@ func _init() -> void:
 	_save("floor.png", _sheet.bind(184, 188, 2, 1, _floor))
 	_save("tiles.png", _sheet.bind(24, 24, 3, 4, _tile))
 	_save("tiles_fx.png", _sheet.bind(32, 32, 3, 1, _tile_fx))
+	_save("tiles_move.png", _sheet.bind(32, 32, 20, 4, _tile_move))
+	_save("tiles_pop.png", _sheet.bind(40, 40, 8, 4, _tile_pop))
+	_save("tiles_ring.png", _sheet.bind(48, 48, 8, 4, _tile_ring))
 	_save("field.png", _sheet.bind(240, 176, 1, 2, _field))
 	_save("lanes.png", _sheet.bind(240, 24, 1, 1, _lanes))
 	_save("stage_edge.png", _sheet.bind(240, 16, 1, 2, _stage_edge))
@@ -1100,6 +1108,98 @@ func _tile_fx(col: int, _row: int) -> void:
 			_rect(x - r, y, x + r, y, GOLD)
 			_rect(x, y - r, x, y + r, GOLD)
 			_rect(x - 1, y - 1, x + 1, y + 1, GOLD)
+
+
+## A held tile of any size, lit like the held one of tiles.png.
+func _lit_slab(b: Array, t: Array) -> void:
+	var x0 := int(b[0])
+	var y0 := int(b[1])
+	var x1 := int(b[2])
+	var y1 := int(b[3])
+	_slab(x0, y0, x1, y1, t[1])
+	_slab(x0, y0, x1 - 1, y1 - 2, t[1].lerp(t[2], 0.5))
+	_rect(x0 + 1, y0, x1 - 1, y0, WHITE)
+	_rect(x0, y0 + 1, x0, y1 - 3, WHITE)
+	_rect(x0 + 3, y0 + 3, x0 + 9, y0 + 4, WHITE)
+	_rect(x0 + 3, y0 + 3, x0 + 4, y0 + 9, WHITE)
+
+
+func _tile_move(col: int, row: int) -> void:
+	var t: Array = TILES[row]
+	if col < 6:
+		_lit_slab([[6, 8, 25, 26], [4, 9, 27, 27], [7, 2, 24, 26], [4, 3, 27, 27], [6, 4, 25, 26], [5, 5, 26, 26]][col], t)
+		if col == 2 or col == 3:  # Brightest at the top of its hop.
+			for y in range(32):
+				for x in range(32):
+					if _at(x, y).a > 0.0:
+						_put(x, y, Color(1.0, 1.0, 1.0, 0.3))
+		return
+	if col < 14:
+		_lit_slab([5, 5, 26, 26], t)
+		var at := 4 + (col - 6) * 8
+		for y in range(6, 25):
+			for x in range(6, 26):
+				var d := x + y - at
+				if d >= 0 and d < 5 or d >= 7 and d < 9:
+					_put(x, y, Color(1.0, 1.0, 1.0, 0.65))
+		return
+	var step := col - 14
+	if step == 5:  # As in tiles.png, a last glint on its corner.
+		_slab(5, 5, 26, 26, t[0])
+		_slab(5, 5, 25, 24, t[1])
+		_rect(6, 5, 24, 5, WHITE)
+		_rect(5, 6, 5, 23, WHITE)
+		_rect(8, 8, 14, 9, WHITE)
+		_rect(8, 8, 9, 14, WHITE)
+		return
+	var box: Array = [[5, 5, 26, 26], [5, 5, 26, 26], [5, 5, 26, 26], [4, 4, 27, 27], [4, 4, 27, 27]][step]
+	_slab(box[0], box[1], box[2], box[3], t[2])
+	_slab(box[0], box[1], int(box[2]) - 1, int(box[3]) - 2, WHITE)
+	var r := int([2, 5, 8, 10, 11][step])
+	_slab(16 - r - 1, 15 - r, 15 + r + 1, 16 + r, t[2])
+	_slab(16 - r + 1, 15 - r + 2, 15 + r - 1, 16 + r - 2, t[1])
+
+
+## It flashes, then turns over like a card, with its white side up in the end.
+func _tile_pop(col: int, row: int) -> void:
+	var t: Array = TILES[row]
+	var half := float([11, 13, 12, 7, 2, 6, 10, 11][col])
+	var tall := float([11, 13, 13, 13, 13, 12, 12, 11][col])
+	var glow := float([0.5, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15, 0.0][col])
+	for ring in range(3):
+		var g := float(ring + 1) * (1.0 + float(mini(col, 3)) * 0.5)
+		if glow > 0.0:
+			_slab(roundi(20.0 - half - g), roundi(20.0 - tall - g), roundi(19.0 + half + g), roundi(19.0 + tall + g), Color(t[2], glow * 0.45))
+	var x0 := roundi(20.0 - half)
+	var x1 := roundi(19.0 + half)
+	var y0 := roundi(20.0 - tall)
+	var y1 := roundi(19.0 + tall)
+	_slab(x0, y0, x1, y1, t[2])
+	if half > 2.0:
+		_slab(x0, y0, x1 - 1, y1 - 2, WHITE)
+	if col == 0:
+		_slab(x0 + 3, y0 + 3, x1 - 4, y1 - 5, t[2])
+		_slab(x0 + 6, y0 + 6, x1 - 7, y1 - 8, WHITE)
+
+
+func _tile_ring(col: int, row: int) -> void:
+	var t: Array = TILES[row]
+	var k := float(col) / 7.0
+	var r := roundi(lerpf(11.0, 21.0, 1.0 - (1.0 - k) * (1.0 - k)))
+	var thick := int([4, 4, 3, 3, 2, 1, 1, 0][col])
+	if thick > 0:
+		_slab(24 - r, 24 - r, 23 + r, 23 + r, WHITE if col < 2 else Color(t[2], 1.0 - k * 0.8))
+		_rect(24 - r + thick, 24 - r + thick, 23 + r - thick, 23 + r - thick, CLEAR)
+	for i in range(8):
+		var way := Vector2.from_angle(TAU * (float(i) + 0.5) / 8.0 + float(row) * 0.3)
+		var far := lerpf(12.0, 22.0 if i % 2 == 0 else 18.0, 1.0 - (1.0 - k) * (1.0 - k))
+		var x := roundi(23.5 + way.x * far)
+		var y := roundi(23.5 + way.y * far)
+		var c: Color = WHITE if i % 2 == 0 else GOLD
+		if col < 5:
+			_dots([[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]], c)
+		if col < 7:
+			_put(x, y, c)
 
 
 # --- DJ cats --------------------------------------------------------------------------------------

@@ -342,6 +342,8 @@ const STRINGS := {
 	"skewer.g_bomb_desc": "When its ring runs out: boom! Every other skewer on its grill flies off to free slots elsewhere.",
 	"skewer.g_heavy": "Heavy skewer",
 	"skewer.g_heavy_desc": "Too heavy to move! Bring two of the same to its grill to serve it.",
+	"skewer.g_sticky": "Sticky skewer",
+	"skewer.g_sticky_desc": "Move it and its ring starts. If it isn't served in time it's pulled back to where it was, or to any free slot if that one is taken.",
 	"dojo.prompt": "Train your slicing skills! Play a round of Slash?",
 	"store.tab_production": "Production",
 	"store.tab_support": "Support",

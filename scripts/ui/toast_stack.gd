@@ -9,7 +9,17 @@ const MAX_VISIBLE := 3
 const HOLD_TIME := 2.4
 const GAP := 12.0
 
+## With others waiting, a toast that has the place to itself makes way sooner.
+const HURRIED_HOLD := 1.3
+
 @export var top_margin: float = 150.0
+## Optional: returns the Rect2 (in this node's coordinates) toasts must stay inside, asked every frame
+## so it can follow the layout. Without it they drop down the middle from top_margin.
+var area_source := Callable()
+## One toast at a time, in the middle of the area, instead of a stack from its top.
+var single := false
+## Toasts come in from (and leave to) the right edge instead of the top.
+var from_side := false
 
 var _toasts: Array[Dictionary] = []   # {node, target_y, age, hold, leaving}
 var _queue: Array[Dictionary] = []
@@ -44,7 +54,7 @@ func clear() -> void:
 
 
 func _try_show_next() -> void:
-	while not _queue.is_empty() and _active_count() < MAX_VISIBLE:
+	while not _queue.is_empty() and _active_count() < (1 if single else MAX_VISIBLE):
 		var data: Dictionary = _queue.pop_front()
 		_spawn(data)
 
@@ -103,20 +113,48 @@ func _spawn(data: Dictionary) -> void:
 	var sz := panel.get_combined_minimum_size()
 	panel.size = sz
 	panel.pivot_offset = sz * 0.5
-	panel.position = Vector2((size.x - sz.x) * 0.5, -sz.y - 20.0)
-	panel.scale = Vector2(0.8, 0.8)
+	var area := _area()
+	var fit := _fit(sz, area)
+	panel.position = Vector2(area.get_center().x - sz.x * 0.5, -sz.y - 20.0)
+	if from_side:
+		panel.position = Vector2(size.x + 20.0, _next_top(area) - sz.y * (1.0 - fit) * 0.5)
+	panel.scale = Vector2(0.8, 0.8) * fit
 	var tw := panel.create_tween()
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "scale", Vector2(fit, fit), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	_toasts.append({"node": panel, "age": 0.0, "hold": float(data["hold"]), "leaving": false})
 	# Sound plays when the toast actually appears (not when it was queued).
 	AudioManager.play_toast(bool(data.get("important", false)))
 
 
+func _area() -> Rect2:
+	if area_source.is_valid():
+		return area_source.call()
+	return Rect2(0.0, top_margin, size.x, size.y)
+
+
+## How much a toast has to shrink to fit the area (long names in some languages).
+func _fit(sz: Vector2, area: Rect2) -> float:
+	if not area_source.is_valid():
+		return 1.0
+	return clampf(minf(area.size.x / sz.x, area.size.y / sz.y), 0.1, 1.0)
+
+
+## Where the next toast of the stack goes: under those already there.
+func _next_top(area: Rect2) -> float:
+	var y := area.position.y
+	for t in _toasts:
+		var raw: Variant = t["node"]
+		if is_instance_valid(raw) and not bool(t["leaving"]):
+			y += (raw as Control).size.y * _fit((raw as Control).size, area) + GAP
+	return y
+
+
 func _process(delta: float) -> void:
 	if _toasts.is_empty():
 		return
-	var y := top_margin
+	var area := _area()
+	var y := area.position.y
 	var i := 0
 	while i < _toasts.size():
 		var t := _toasts[i]
@@ -128,17 +166,28 @@ func _process(delta: float) -> void:
 			continue
 		var node := raw as Control
 		t["age"] = float(t["age"]) + delta
-		if not bool(t["leaving"]) and float(t["age"]) >= float(t["hold"]):
+		var hold := float(t["hold"])
+		if single and not _queue.is_empty():
+			hold = minf(hold, HURRIED_HOLD)
+		var fit := _fit(node.size, area)
+		if not bool(t["leaving"]) and float(t["age"]) >= hold:
 			t["leaving"] = true
 			var tw := node.create_tween().set_parallel(true)
 			tw.tween_property(node, "modulate:a", 0.0, 0.25)
-			tw.tween_property(node, "scale", Vector2(0.9, 0.9), 0.25)
+			tw.tween_property(node, "scale", Vector2(0.9, 0.9) * fit, 0.25)
 			tw.chain().tween_callback(node.queue_free)
 
-		var target_x := (size.x - node.size.x) * 0.5
-		var target_y := y if not bool(t["leaving"]) else node.position.y - 30.0
-		node.position = Vector2(target_x, lerpf(node.position.y, target_y, minf(delta * 14.0, 1.0)))
+		var tall := node.size.y * fit
+		# A toast shrinks around its middle, so its box starts above what is seen of it.
+		var target := Vector2(area.get_center().x - node.size.x * 0.5, y - (node.size.y - tall) * 0.5)
+		if single:
+			target.y = area.get_center().y - node.size.y * 0.5
+		if bool(t["leaving"]):
+			target = node.position + (Vector2(30.0, 0.0) if from_side else Vector2(0.0, -30.0))
+		elif not from_side:
+			node.position.x = target.x
+		node.position = node.position.lerp(target, minf(delta * 14.0, 1.0))
 		if not bool(t["leaving"]):
-			y += node.size.y + GAP
+			y += tall + GAP
 		i += 1
 	_try_show_next()

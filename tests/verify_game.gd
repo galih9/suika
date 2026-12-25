@@ -145,10 +145,10 @@ func _test_skewer_sizzle() -> void:
 	for lvl in range(1, 12):
 		_assert(SkewerPuzzle.time_for(lvl + 1) <= SkewerPuzzle.time_for(lvl), "Each level's timer must be no longer than the one before (level %d)" % lvl)
 		_assert(SkewerPuzzle.gimmick_chance(lvl + 1) >= SkewerPuzzle.gimmick_chance(lvl), "Gimmicks must get likelier with the level (level %d)" % lvl)
-	_assert(SkewerPuzzle.gimmicks_unlocked(1) == 0 and SkewerPuzzle.new_gimmick(1) == -1, "Level 1 has no gimmicks")
+	_assert(SkewerPuzzle.gimmicks_unlocked(1).is_empty() and SkewerPuzzle.new_gimmick(1) == -1, "Level 1 has no gimmicks")
 	for g in range(SkewerPuzzle.GIMMICKS.size()):
-		var lvl := SkewerPuzzle.FIRST_GIMMICK_LEVEL + g
-		_assert(SkewerPuzzle.new_gimmick(lvl) == g and SkewerPuzzle.gimmicks_unlocked(lvl) == g + 1, "Level %d must bring in gimmick %d" % [lvl, g])
+		var lvl: int = SkewerPuzzle.GIMMICK_LEVELS[g]
+		_assert(SkewerPuzzle.new_gimmick(lvl) == g and SkewerPuzzle.gimmicks_unlocked(lvl).has(g) and not SkewerPuzzle.gimmicks_unlocked(lvl - 1).has(g), "Level %d must bring in gimmick %d" % [lvl, g])
 		var shown := false
 		for sd in range(1, 6):
 			var gp := SkewerPuzzle.new()
@@ -157,12 +157,14 @@ func _test_skewer_sizzle() -> void:
 				for s in range(SkewerPuzzle.POT_SLOTS):
 					if gp.gimmick_at(p, s) == g:
 						shown = true
-					_assert(gp.gimmick_at(p, s) < g + 1, "A level may only use gimmicks brought in so far")
+					_assert(gp.gimmick_at(p, s) < 0 or SkewerPuzzle.gimmicks_unlocked(lvl).has(gp.gimmick_at(p, s)), "A level may only use gimmicks brought in so far")
 		_assert(shown, "The level that brings in a gimmick must deal it")
+	for lvl in range(1, 16):
+		_assert(not SkewerPuzzle.gimmicks_unlocked(lvl).has(SkewerPuzzle.HEAVY), "Locked skewers must stay away until level 16 (level %d)" % lvl)
 	# Heavy skewers never make a level unsolvable.
 	for sd in range(1, 40):
 		var hp := SkewerPuzzle.new()
-		hp.start_level(9, sd)
+		hp.start_level(16, sd)
 		var per_food := {}
 		for p in range(hp.pots.size()):
 			var in_pot := 0
@@ -271,6 +273,40 @@ func _test_skewer_sizzle() -> void:
 	gz.set_gimmick(3, 0, SkewerPuzzle.JUMP)
 	_assert(gz.tick_gimmicks(60.0).is_empty() and gz.food_at(3, 0) == 5, "A gimmick must not jam the grill")
 
+	# Sticky: calm until it's moved, then pulled back unless it's served in time.
+	gz.pots = [[5, 1, 2], [E, E, 4], [3, 3, 4], [E, 6, E]]
+	gz.plates = [[], [], [], []]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.STICKY)
+	_assert(gz.gimmick_fraction(0, 0) == -1.0 and gz.tick_gimmicks(60.0).is_empty() and gz.food_at(0, 0) == 5, "A sticky skewer must stay calm until it's moved")
+	gz.move(0, 0, 1, 0)
+	_assert(gz.gimmick_fraction(1, 0) == 1.0 and gz.sticky_home(1, 0) == Vector2i(0, 0), "Moving a sticky skewer must start its countdown")
+	_assert(gz.tick_gimmicks(1.0).is_empty() and gz.food_at(1, 0) == 5, "It must stay while the countdown runs")
+	evs = gz.tick_gimmicks(60.0)
+	_assert(evs.size() == 1 and evs[0]["type"] == "sticky" and gz.food_at(0, 0) == 5 and gz.food_at(1, 0) == E, "A sticky skewer must go back to its slot when its countdown ends")
+	_assert(gz.gimmick_at(0, 0) == SkewerPuzzle.STICKY and gz.gimmick_fraction(0, 0) == -1.0, "Back in place it's calm, and still sticky")
+	gz.move(0, 0, 1, 0)
+	gz.move(3, 1, 0, 0)
+	evs = gz.tick_gimmicks(60.0)
+	_assert(evs.size() == 1 and gz.food_at(0, 0) == 6 and gz.food_at(1, 0) == E and gz.count_food(5) == 1, "With its slot taken it must go to another free one")
+	gz.pots = [[5, 1, 2], [1, 2, 3], [3, 3, 4], [E, 6, 4]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.STICKY)
+	gz.move(0, 0, 3)
+	gz.move(1, 0, 0)
+	gz.pots[1][0] = 7
+	_assert(gz.tick_gimmicks(60.0).is_empty() and gz.food_at(3, 0) == 5 and gz.gimmick_fraction(3, 0) == 1.0, "With no free slot at all it must wait another round")
+	gz.pots = [[5, 1, 2], [5, 5, E], [E, E, E], [E, E, E]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.STICKY)
+	_assert((gz.move(0, 0, 1)["served"] as Array) == [1] and gz.tick_gimmicks(60.0).is_empty(), "A sticky skewer served in time must not come back")
+	gz.pots = [[5, 1, 2], [E, E, E], [E, E, E], [E, E, E]]
+	gz.clear_gimmicks()
+	gz.set_gimmick(0, 0, SkewerPuzzle.STICKY)
+	gz.move(0, 0, 1)
+	gz.move(1, 0, 0)
+	_assert(gz.gimmick_fraction(0, 0) == -1.0, "Put back by hand it must be calm again")
+
 	# The scene: drawing, moving a skewer, and paying out at the end.
 	var tut_was_seen := SaveManager.is_skewer_tutorial_seen()
 	SaveManager.set_skewer_tutorial_seen(false)
@@ -310,6 +346,15 @@ func _test_skewer_sizzle() -> void:
 	scene.puzzle.tags[2][0]["t"] = 0.05
 	scene._process(0.1)
 	_assert(scene.puzzle.food_at(2, 0) == E and not scene._skewer_nodes.has(Vector2i(2, 0)), "A jumping skewer must leave its slot on screen too")
+	scene.puzzle.pots = [[0, 1, 2], [E, E, E], [3, 0, 5], [0, E, E]]
+	scene.puzzle.clear_gimmicks()
+	scene.puzzle.set_gimmick(0, 0, SkewerPuzzle.STICKY)
+	scene._refresh_skewers()
+	scene.try_move(0, 0, 1, 1)
+	await get_tree().process_frame  # Paints the strand of goo.
+	scene.puzzle.tags[1][1]["t"] = 0.05
+	scene._process(0.1)
+	_assert(scene._skewer_nodes.has(Vector2i(0, 0)) and not scene._skewer_nodes.has(Vector2i(1, 1)), "A sticky skewer must go back on screen too")
 	var target: Vector2 = scene._board.position + scene.slot_position(3, 1) + Vector2(4.0, 4.0)
 	_assert(scene.pot_at(target - scene._board.position) == 3, "pot_at must find the pot under a point")
 	var cash := SaveManager.get_cash()
@@ -6123,7 +6168,7 @@ func _play_dance(scene: FestivalGame) -> void:
 	var drag := InputEventScreenDrag.new()
 	drag.position = spot.call(4)
 	scene._on_pad_input(drag)  # In one jump, as a fast finger.
-	_assert(board.path.size() == 5 and scene._count_label.visible, "A quick slide must hold every tile on its way (got %d)" % board.path.size())
+	_assert(board.path.size() == 5 and scene._held.size() == 5 and scene._rings.size() >= 5 and scene._count_label.visible, "A quick slide must hold every tile on its way (got %d)" % board.path.size())
 	var ghost := InputEventMouseButton.new()
 	ghost.device = InputEvent.DEVICE_ID_EMULATION
 	ghost.button_index = MOUSE_BUTTON_LEFT
@@ -6132,7 +6177,9 @@ func _play_dance(scene: FestivalGame) -> void:
 	_assert(board.path.size() == 5, "The mouse made up from a touch must be left out")
 	scene._on_pad_input(_touch_event(spot.call(4), false))
 	_assert(board.score == DanceBoard.points_for(5) and scene._cheer > 0.0 and board.tiles[Vector2i(0, 3)] == DanceBoard.WHITE, "Letting go must turn the chain white and make the cats cheer")
+	_assert(scene._held.is_empty() and scene._loose.is_empty(), "A chain that scored must not go back down")
 	scene._process(0.1)
+	_assert(not scene._bits.is_empty(), "Notes must fly off a chain that scored")
 	scene._process(scene.WHITE_TIME)
 	_assert(not board.tiles.values().has(DanceBoard.WHITE), "The white tiles must change into new colours")
 
@@ -6279,6 +6326,29 @@ func _test_simplify_mode() -> void:
 	SaveManager.add_cash(prev_cash)
 	await get_tree().process_frame
 
+## Popups in the fruit games must never cover the next fruit's bubble or the fruit waiting to fall,
+## wherever it's held, not even while they come and go.
+func _check_toasts(game: Node, where: String) -> void:
+	game._toasts.clear()
+	for title in ["Hi", "A very long name for a new fruit in some language"]:
+		game._toasts.show_toast(title, "And a line under it", PixelIcons.get_icon("star"), UITheme.GOLD, 0.4)
+	var jar_x: float = game._board.global_position.x
+	var held := Rect2(jar_x - JarContainer.INNER_HALF_WIDTH, game._top_hud_bottom, JarContainer.INNER_HALF_WIDTH * 2.0, 150.0)
+	var bubble: Rect2 = game._next_bubble.get_global_rect()
+	var seen := 0
+	for i in range(80):
+		await get_tree().create_timer(0.02).timeout
+		for c: Control in game._toasts.get_children():
+			if c.is_queued_for_deletion():
+				continue
+			seen += 1
+			var box := c.get_global_rect()
+			if box.intersects(held) or box.intersects(bubble):
+				_assert(false, "A popup must stay clear of the next fruits (%s): %s, held %s, bubble %s" % [where, box, held, bubble])
+				return
+	_assert(seen > 10, "The popups must have shown (%s)" % where)
+
+
 ## Landscape tablets: the wide arrangement, popups clear of the ad, and back again when it's turned.
 func _test_wide_screens() -> void:
 	_assert(WideLayout.is_tablet(Vector2i(2560, 1600), 280) and WideLayout.is_tablet(Vector2i(1536, 2048), 264), "Tablets must be told apart from phones")
@@ -6342,6 +6412,7 @@ func _test_wide_screens() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var jar_left: float = game._board.global_position.x - JarContainer.INNER_HALF_WIDTH - 24.0  # The glass drawn around the inside.
+		await _check_toasts(game, "%s" % wide_size)
 		_assert(game._board.global_position.y + JarContainer.FLOOR_Y < view.size.y, "The whole Frenzy jar must be on a %s screen" % wide_size)
 		var guide: Rect2 = game._fruit_guide.get_global_rect()
 		_assert(guide.end.x < jar_left and view.encloses(guide) and guide.position.y > game._pause_button.get_global_rect().end.y, "The fruit guide must stand beside the jar, got %s" % guide)
@@ -6349,6 +6420,7 @@ func _test_wide_screens() -> void:
 		AdManager.set_simulated_banner_height_pixels(-1)
 		await get_tree().process_frame
 		await get_tree().process_frame
+		await _check_toasts(game, "phone")
 		_assert(game._fruit_guide.get_global_rect().is_equal_approx(strip), "Turned back upright, the fruit guide must be a strip again")
 		get_tree().paused = false
 		game.queue_free()

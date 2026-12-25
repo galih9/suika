@@ -342,6 +342,8 @@ const STRINGS := {
 	"skewer.g_bomb_desc": "リングがなくなると、ドカン！同じグリルのほかの串がよその空いている所へ飛び散るよ。",
 	"skewer.g_heavy": "おもたい串",
 	"skewer.g_heavy_desc": "重すぎて動かせない！同じ串を2本そのグリルに集めて提供しよう。",
+	"skewer.g_sticky": "ねばねば串",
+	"skewer.g_sticky_desc": "動かすとリングが減りはじめるよ。なくなるまでに提供できないと元の場所に引き戻される。そこが埋まっていたら、どこかの空きスロットへ！",
 	"dojo.prompt": "切る技をみがこう！スラッシュを1回プレイする？",
 	"store.tab_production": "生産",
 	"store.tab_support": "サポート",

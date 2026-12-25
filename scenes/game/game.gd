@@ -385,8 +385,24 @@ func _layout_board() -> void:
 	var top_y := _top_hud_bottom + maxf((avail_h - BOARD_HEIGHT) * 0.5, 0.0)
 	_board.position = Vector2(roundf(vp_size.x * 0.5), roundf(top_y))
 
-	_toasts.top_margin = _top_hud_bottom + 12.0
+	_toasts.area_source = _toast_area
+	_toasts.single = not wide
+	_toasts.from_side = wide
 	_place_danger_banner()
+
+
+## Where popups may show: never over the fruit waiting above the jar or the next one's bubble. Upright
+## that's the top row between the buttons and the bubble; on wide screens it's right of the jar.
+func _toast_area() -> Rect2:
+	var view := get_viewport_rect().size
+	var next_col := (_next_bubble.get_parent() as Control).get_global_rect()
+	if WideLayout.is_wide(get_viewport()):
+		var left := _board.position.x + JarContainer.INNER_HALF_WIDTH + 44.0
+		var top := maxf(next_col.end.y, _top_hud_bottom) + 16.0
+		return Rect2(left, top, minf(view.x - left - 20.0, 560.0), view.y - top - 20.0)
+	var from_x := _pause_button.get_global_rect().end.x + 12.0
+	var row := (_next_bubble.get_parent().get_parent() as Control).get_global_rect()
+	return Rect2(from_x, row.position.y, next_col.position.x - 12.0 - from_x, row.size.y)
 
 
 func _place_danger_banner() -> void:

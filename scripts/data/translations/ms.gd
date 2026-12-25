@@ -342,6 +342,8 @@ const STRINGS := {
 	"skewer.g_bomb_desc": "Apabila gelangnya habis: bum! Semua cucuk lain di pemanggangnya tercampak ke slot kosong di tempat lain.",
 	"skewer.g_heavy": "Cucuk Berat",
 	"skewer.g_heavy_desc": "Terlalu berat untuk dialih! Bawa dua cucuk yang sama ke pemanggangnya untuk menghidangkannya.",
+	"skewer.g_sticky": "Cucuk Melekit",
+	"skewer.g_sticky_desc": "Sebaik dialih, gelangnya mula berjalan. Jika belum dihidangkan apabila habis, ia ditarik balik ke tempat asalnya, atau ke mana-mana slot kosong jika tempat itu sudah diisi.",
 	"dojo.prompt": "Asah kemahiran menetak anda! Main satu pusingan Slash?",
 	"store.tab_production": "Pengeluaran",
 	"store.tab_support": "Sokongan",

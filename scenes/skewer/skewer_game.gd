@@ -22,7 +22,7 @@ const GIMMICK_ICONS := preload("res://assets/skewer/gimmicks.png")
 const GIMMICK_ICON := 11.0  # Source px of one logo in gimmicks.png.
 const BADGE := 13.0  # Source px across a badge.
 ## Countdown ring colour per gimmick (SkewerPuzzle.GIMMICKS order).
-const GIMMICK_COLORS: Array[Color] = [Color("#4FB84E"), Color("#F0679A"), Color("#E8503A"), Color("#6E7684")]
+const GIMMICK_COLORS: Array[Color] = [Color("#4FB84E"), Color("#F0679A"), Color("#E8503A"), Color("#6E7684"), Color("#F09A1E")]
 
 const COLUMNS := SkewerPuzzle.GRID_COLUMNS
 const SIDE_W := 440.0  # The column with the score, timer and hint on a wide screen.
@@ -87,6 +87,7 @@ var _gimmick_text: Label
 var _gimmick_pic: HBoxContainer
 var _gimmick_shown := -1  # The gimmick on the card while it's open.
 var _badges := {}  # Vector2i(pot, slot) -> GimmickBadge
+var _goo: Control  # The strands between moved sticky skewers and where they'll be pulled back to.
 
 
 ## The round badge on a gimmick skewer: its logo and, for timed gimmicks, a ring that empties as
@@ -529,6 +530,11 @@ func _build_pots() -> void:
 	_pot_nodes.clear()
 	_plate_nodes.clear()
 	_skewer_nodes.clear()
+	_goo = Control.new()
+	_goo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_goo.z_index = 5
+	_goo.draw.connect(_paint_goo)
+	_board.add_child(_goo)
 	for p in range(puzzle.pots.size()):
 		var plate := Control.new()
 		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -690,6 +696,36 @@ func _refresh_badges() -> void:
 		if is_instance_valid(b):
 			b.fraction = puzzle.gimmick_fraction(at.x, at.y)
 			b.queue_redraw()
+	if is_instance_valid(_goo):
+		_goo.queue_redraw()
+
+
+## A strand of goo from every moved sticky skewer to the slot it will be pulled back to, while that slot
+## is free. It gets thinner as it's about to snap back.
+func _paint_goo() -> void:
+	for at: Vector2i in _badges:
+		var home := puzzle.sticky_home(at.x, at.y)
+		var node: TextureRect = _skewer_nodes.get(at)
+		if home == SkewerPuzzle.NOWHERE or home == at or node == null or puzzle.food_at(home.x, home.y) != SkewerPuzzle.EMPTY:
+			continue
+		var left := puzzle.gimmick_fraction(at.x, at.y)
+		var foot := Vector2(SKEWER_SIZE.x * 0.5, SKEWER_SIZE.y * 0.6) * _px
+		var from := slot_position(home.x, home.y) + foot
+		var to := node.position + foot
+		var middle := (from + to) * 0.5 + Vector2(sin(float(Time.get_ticks_msec()) / 180.0) * 1.5, 10.0 * left + 2.0) * _px
+		var steps := maxi(ceili(from.distance_to(to) / (1.5 * _px)), 6)
+		for pass_i in range(2):
+			for i in range(steps + 1):
+				var k := float(i) / float(steps)
+				var spot := from.lerp(middle, k).lerp(middle.lerp(to, k), k)
+				# Thick at both ends, thin in the middle.
+				var wide := (1.5 + 3.0 * absf(k - 0.5) * 2.0 * (0.4 + 0.6 * left)) * _px
+				if pass_i == 0:
+					wide += 1.5 * _px
+				var box := Rect2(((spot - Vector2(wide, wide) * 0.5) / _px).round() * _px, Vector2(wide, wide))
+				_goo.draw_rect(box, Color("#8A4A12") if pass_i == 0 else Color("#FFC23C"))
+		# A puddle marks the slot.
+		_goo.draw_rect(Rect2(from - Vector2(5.0, 1.0) * _px, Vector2(10.0, 4.0) * _px), Color("#FFC23C"))
 
 
 ## A tray: the plate art, the next round of skewers standing small on it, and how many more
@@ -889,7 +925,10 @@ func try_move(from_pot: int, from_slot: int, to_pot: int, to_slot: int) -> Dicti
 	_highlight(-1)
 	var landed_at := slot_position(to_pot, int(res["slot"]))
 	var from_at := held_node.position if held_node != null else slot_position(from_pot, from_slot)
-	AudioManager.play_drop()
+	if puzzle.gimmick_at(to_pot, int(res["slot"])) == SkewerPuzzle.STICKY and (res["served"] as Array).is_empty():
+		AudioManager.play_sticky()
+	else:
+		AudioManager.play_drop()
 	var served: Array = res["served"]
 	for i in range(served.size()):
 		_serve_effect(int(served[i]), int(res["foods"][i]), int(res["points"]) if i == 0 else 0)
@@ -947,6 +986,13 @@ func _play_gimmick_events(events: Array) -> void:
 			AudioManager.play_charged_bounce()
 		elif kind == "shy":
 			AudioManager.play_whoosh()
+		elif kind == "sticky":
+			AudioManager.play_sticky()
+			var drops := PixelBurst.new()
+			drops.color = GIMMICK_COLORS[SkewerPuzzle.STICKY]
+			drops.count = 12
+			drops.position = origin + slot_position(ev["moves"][0][0].x, ev["moves"][0][0].y) + SKEWER_SIZE * _px * 0.5
+			_fx.add_child(drops)
 	_refresh_skewers()
 	for ev in events:
 		var kind: String = ev["type"]
@@ -969,6 +1015,12 @@ func _play_gimmick_events(events: Array) -> void:
 					tw.set_parallel(true)
 					tw.tween_property(node, "position", end, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 					tw.tween_property(node, "modulate:a", 1.0, 0.35)
+				"sticky":
+					# Stretches away first, then snaps back like a rubber band.
+					node.z_index = 6
+					tw.tween_property(node, "position", node.position + (node.position - end).normalized() * 8.0 * _px, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+					tw.tween_property(node, "position", end, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+					tw.tween_callback(func() -> void: node.z_index = 0)
 				_:
 					node.rotation = randf_range(-0.6, 0.6)
 					tw.set_parallel(true)
