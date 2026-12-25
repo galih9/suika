@@ -735,4 +735,12 @@ const STRINGS := {
 	"away.toast": "Pulaumu sibuk!",
 	# The button that takes back the last change on the island
 	"merge.undo": "Urungkan",
+	# The island's next goal
+	"goal.next": "Tujuan berikutnya",
+	"goal.done": "Selesai! Ketuk untuk ambil",
+	"goal.reached": "Tujuan tercapai!",
+	"goal.build": "Bangun: %s",
+	"goal.merge": "Gabungkan sampai: %s",
+	"goal.land": "Petak tanah: %d",
+	"goal.open": "Selesaikan: %s",
 }

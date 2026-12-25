@@ -735,4 +735,12 @@ const STRINGS := {
 	"away.toast": "Остров не скучал!",
 	# The button that takes back the last change on the island
 	"merge.undo": "Отменить",
+	# The island's next goal
+	"goal.next": "Следующая цель",
+	"goal.done": "Готово! Нажми и забери",
+	"goal.reached": "Цель достигнута!",
+	"goal.build": "Построй: %s",
+	"goal.merge": "Объедини до: %s",
+	"goal.land": "Участков земли: %d",
+	"goal.open": "Дострой: %s",
 }

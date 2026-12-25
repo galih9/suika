@@ -61,6 +61,8 @@ var _festival_modal: FestivalModal
 var _purgatory_modal: PurgatoryModal
 var _welcome_modal: WelcomeBackModal
 var _undo_button: Button
+var _goal_card: GoalCard
+var _goal_places: Array[Control] = []  # Where the goal card goes: upright, and on wide screens.
 var _purgatory_at := MergeBoard.NO_CELL  # Where the Purgatory Potion was let go of.
 var _stash_page := 0
 var _settings_modal: SettingsModal
@@ -162,6 +164,9 @@ func _ready() -> void:
 	_catch_up()
 	if MergeTutorial.should_run():
 		start_tutorial()
+	else:
+		_goal_card.held_back = false
+		_goal_card.check()
 	CloudSave.on_home_ready()
 
 
@@ -169,7 +174,13 @@ func _ready() -> void:
 func start_tutorial() -> void:
 	if is_instance_valid(_tutorial):
 		return
+	_goal_card.held_back = true
+	_goal_card.check()
 	_tutorial = MergeTutorial.new()
+	_tutorial.finished.connect(func() -> void:
+		_goal_card.held_back = false
+		_goal_card.check()
+	)
 	_tutorial.setup(self, _board)
 	add_child(_tutorial)
 	_tutorial.start()
@@ -284,6 +295,13 @@ func _build_hud() -> void:
 	simplify_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	simplify_row.alignment = BoxContainer.ALIGNMENT_END
 	top_col.add_child(simplify_row)
+
+	# The next goal has a row of its own, or on wide screens the free side of this one.
+	_goal_card = GoalCard.new()
+	_goal_card.pressed.connect(_on_goal_pressed)
+	_goal_card.resized_card.connect(_layout.call_deferred)
+	_goal_places = [top_col, simplify_row]
+	top_col.add_child(_goal_card)
 
 	# Clear sky: weather lasts until the player has had enough of it.
 	_clear_button = Button.new()
@@ -463,6 +481,43 @@ func _invite_to_box(on: bool) -> void:
 		_box_tween.tween_property(_box_button, "scale", Vector2.ONE, 0.15)
 
 
+## A goal that's met pays; any other takes the player to where they can work on it.
+func _on_goal_pressed() -> void:
+	_goal_card.check()
+	var goal := _goal_card.get_goal()
+	if goal.is_empty():
+		return
+	var at := _goal_card.get_global_rect().get_center()
+	var text := IslandGoals.describe(goal)
+	var cash := IslandGoals.claim()
+	if cash > 0:
+		_board.forget_undo()  # What the goal was for has been paid.
+		_show_cash_pop(cash, at)
+		AudioManager.play_unlock()
+		_toasts.show_toast(Loc.t("goal.reached"), text, PixelIcons.get_icon("star"), UITheme.GOLD, 2.2, true)
+		_goal_card.check()
+		return
+	AudioManager.play_click()
+	match goal["kind"]:
+		IslandGoals.LAND:
+			if not _board.is_expand_mode():
+				_set_expand_mode(true)
+			return
+		IslandGoals.OPEN:
+			for item: Sprite2D in _board.get_item_sprites():
+				if int(item.get_meta("level")) == int(goal["item"]):
+					_grand_modal.open(_board.anchor_of(item))
+					return
+	var line: Array = MergeBoard.LINES[MergeBoard.line_of(int(goal["item"]))]
+	if not IslandGoals.is_merged(goal) and SaveManager.get_stash().any(func(id: int) -> bool: return line.has(id)):
+		_toasts.show_toast(text, Loc.t("tutorial.place"), PixelIcons.get_icon("star"), UITheme.BLUE, 2.4)
+	elif not IslandGoals.is_merged(goal) and SaveManager.get_box().any(func(id: int) -> bool: return line.has(id)):
+		_box_modal.open()
+	else:
+		_store_modal.open()
+		_store_modal.focus_item(IslandGoals.item_to_buy(goal))
+
+
 ## Undo floats above the stash for a few seconds after a change on the island (see MergeBoard.undo).
 func _build_undo_button() -> void:
 	_undo_button = Button.new()
@@ -551,11 +606,15 @@ func _layout() -> void:
 	_bottom_margin.add_theme_constant_override("margin_right", nav_margin)
 	if WideLayout.is_wide(vp) != _wide:
 		_wide = not _wide
+		_goal_card.reparent(_goal_places[int(_wide)], false)
+		if _wide:
+			_goal_places[1].move_child(_goal_card, 0)
 		_refresh_texts()
 		_refresh_stash()
 	_top_margin.add_theme_constant_override("margin_top", int(roundf((12.0 if banner_top > 0.0 else 22.0) + safe_top + banner_top)))
 	_bottom_margin.add_theme_constant_override("margin_bottom", int(roundf(28.0 + safe_bottom)))
 
+	_goal_card.set_max_width(700.0 if _wide else vp_size.x - 48.0)
 	var top_h := _top_margin.get_combined_minimum_size().y
 	var bottom_h := _bottom_margin.get_combined_minimum_size().y
 	_toasts.top_margin = top_h + 12.0
@@ -1467,6 +1526,7 @@ func _on_language_changed(_code: String) -> void:
 	_festival_modal.refresh_language()
 	_purgatory_modal.refresh_language()
 	_welcome_modal.refresh_language()
+	_goal_card.refresh()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

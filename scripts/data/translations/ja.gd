@@ -735,4 +735,12 @@ const STRINGS := {
 	"away.toast": "島は大にぎわい！",
 	# The button that takes back the last change on the island
 	"merge.undo": "元に戻す",
+	# The island's next goal
+	"goal.next": "次の目標",
+	"goal.done": "達成！タップで受け取り",
+	"goal.reached": "目標達成！",
+	"goal.build": "建てよう：%s",
+	"goal.merge": "合体で作ろう：%s",
+	"goal.land": "島の区画：%d",
+	"goal.open": "完成させよう：%s",
 }

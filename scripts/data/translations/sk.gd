@@ -735,4 +735,12 @@ const STRINGS := {
 	"away.toast": "Na ostrove bolo rušno!",
 	# The button that takes back the last change on the island
 	"merge.undo": "Vrátiť späť",
+	# The island's next goal
+	"goal.next": "Ďalší cieľ",
+	"goal.done": "Hotovo! Ťukni a vezmi si",
+	"goal.reached": "Cieľ splnený!",
+	"goal.build": "Postav: %s",
+	"goal.merge": "Spájaním získaj: %s",
+	"goal.land": "Pozemky: %d",
+	"goal.open": "Dokonči: %s",
 }

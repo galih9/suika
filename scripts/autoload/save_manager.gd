@@ -89,6 +89,8 @@ const KEY_WEATHER := "weather"
 const KEY_FORESTS_CLEARED := "forests_cleared"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
 const KEY_MERGE_TUTORIAL := "tutorial_done"
+## Ids of the island goals that are done (see IslandGoals).
+const KEY_GOALS := "goals"
 const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
 const KEY_MERGE_BOX := "storage_box"
@@ -152,6 +154,7 @@ var _night := false  # The sky over the island.
 var _weather: int = MergeWeather.Kind.CLEAR
 var _forests_cleared: int = 0
 var _merge_tutorial_done: bool = false
+var _goals: Variant = null  # Ids of the goals that are done, or null before the island has had any.
 var _missions := {}
 var _stash: Array[int] = []
 ## How far the grand buildings in the stash are, furthest first: {"id", "phase", "work"}. Those without an
@@ -220,6 +223,7 @@ func _load() -> void:
 		_weather = clampi(int(_config.get_value(SECTION_MERGE, KEY_WEATHER, 0)), 0, MergeWeather.Kind.size() - 1)
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
+		_goals = Array(_config.get_value(SECTION_MERGE, KEY_GOALS)) if _config.has_section_key(SECTION_MERGE, KEY_GOALS) else null
 		_stash.clear()
 		var stash: Variant = _config.get_value(SECTION_MERGE, KEY_MERGE_STASH, [])
 		if stash is Array:
@@ -277,6 +281,7 @@ func _load() -> void:
 		_weather = MergeWeather.Kind.CLEAR
 		_forests_cleared = 0
 		_merge_tutorial_done = false
+		_goals = null
 		_missions = {}
 		_stash.clear()
 		_stashed_grand.clear()
@@ -340,6 +345,10 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_WEATHER, _weather)
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
+	if _goals != null:
+		_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(_goals))
+	elif _config.has_section_key(SECTION_MERGE, KEY_GOALS):
+		_config.erase_section_key(SECTION_MERGE, KEY_GOALS)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
 	_config.set_value(SECTION_MERGE, KEY_STASHED_GRAND, _pack_kept_grand(_stashed_grand))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_BOX, _box)
@@ -417,6 +426,7 @@ func reset_progress() -> void:
 	_weather = MergeWeather.Kind.CLEAR
 	_forests_cleared = 0
 	_merge_tutorial_done = false
+	_goals = null
 	_missions = {}
 	_stash.clear()
 	_stashed_grand.clear()
@@ -458,7 +468,8 @@ static func hash_of(config: ConfigFile) -> String:
 	var portable := _portable(config)
 	for section in portable.get_sections():
 		for key in portable.get_section_keys(section):
-			if key != KEY_PLAYED_SECONDS:
+			# (Goals change on their own the first time. When one is reached, the cash it pays tells.)
+			if key != KEY_PLAYED_SECONDS and key != KEY_GOALS:
 				parts.append("%s/%s=%s" % [section, key, var_to_str(portable.get_value(section, key))])
 	parts.sort()
 	return "\n".join(parts).sha256_text()
@@ -555,7 +566,8 @@ func import_save(config: ConfigFile) -> bool:
 
 func _keep_replaced_save() -> bool:
 	DirAccess.make_dir_recursive_absolute(REPLACED_DIR)
-	var stamp := "%d_%06d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec() % 1000000]
+	var now := Time.get_unix_time_from_system()
+	var stamp := "%d_%06d" % [int(now), int(fmod(now, 1.0) * 1e6)]
 	if _config.save("%s/%s.cfg" % [REPLACED_DIR, stamp]) != OK:
 		return false
 	var files := Array(DirAccess.get_files_at(REPLACED_DIR))
@@ -1320,6 +1332,30 @@ func set_daily_missions(data: Dictionary) -> void:
 
 func is_merge_tutorial_done() -> bool:
 	return _merge_tutorial_done
+
+
+func has_goals() -> bool:
+	return _goals != null
+
+
+## The island gets goals: `done` are those that are behind it already.
+func start_goals(done: Array) -> void:
+	_goals = done.duplicate()
+	_save()
+
+
+func is_goal_done(id: String) -> bool:
+	return _goals != null and (_goals as Array).has(id)
+
+
+## Ticks a goal off and pays for it.
+func finish_goal(id: String, cash: int) -> void:
+	if _goals == null or is_goal_done(id):
+		return
+	(_goals as Array).append(id)
+	_cash += cash
+	_save()
+	cash_changed.emit(_cash)
 
 
 func set_merge_tutorial_done(done: bool) -> void:

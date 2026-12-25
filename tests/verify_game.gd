@@ -97,6 +97,7 @@ const TESTS: Array[String] = [
 	"_test_grand_building",
 	"_test_simplify_mode",
 	"_test_away_earnings",
+	"_test_next_goal",
 	"_test_undo",
 	"_test_customer_limit",
 	"_test_reset_progress",
@@ -1432,8 +1433,11 @@ func _test_reset_progress() -> void:
 	var resets := [0]
 	var on_reset := func() -> void: resets[0] += 1
 	SaveManager.progress_reset.connect(on_reset)
+	SaveManager.start_goals(["bush"])
+	SaveManager.add_away_time(500.0, 500.0)
 	SaveManager.reset_progress()
 	SaveManager.progress_reset.disconnect(on_reset)
+	_assert(not SaveManager.has_goals() and SaveManager.get_away_played() + SaveManager.get_away_offline() == 0.0, "Reset must forget the goals and the time away")
 	_assert(resets[0] == 1, "reset_progress must emit progress_reset")
 	_assert(SaveManager.get_cash() == 0, "Reset must empty the wallet")
 	_assert(SaveManager.get_high_score(GameMode.Mode.SLASH) == 0, "Reset must clear high scores")
@@ -6362,6 +6366,138 @@ func _test_undo() -> void:
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
 	SaveManager.set_daily_missions(prev_missions)
+	await get_tree().process_frame
+
+
+## One goal at a time, paid once, and nothing for what an island had before.
+func _test_next_goal() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_stash := SaveManager.get_stash()
+	var prev_box := SaveManager.get_box()
+	var ids := {}
+	for goal in IslandGoals.GOALS:
+		_assert(not ids.has(goal["id"]) and int(goal["cash"]) > 0, "Goal %s must be there once and pay" % goal["id"])
+		ids[goal["id"]] = true
+		if goal["kind"] != IslandGoals.LAND:
+			_assert(Economy.STORE_ITEMS.has(IslandGoals.item_to_buy(goal)), "The Store must sell what goal %s needs" % goal["id"])
+
+	# An island from before there were goals: what it has is done, without pay.
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0)] as Array[Vector2i])
+	SaveManager.set_merge_items({Vector2i(1, 1): 5, Vector2i(3, 1): MergeBoard.BUSH, Vector2i(5, 1): MergeBoard.GRILL}, true)
+	SaveManager._goals = null
+	SaveManager._save()
+	_assert(not SaveManager._config.has_section_key(SaveManager.SECTION_MERGE, SaveManager.KEY_GOALS), "An island without goals must be saved without them")
+	var hash_before := SaveManager.progress_hash()
+	var cash := SaveManager.get_cash()
+	_assert(IslandGoals.current()["id"] == "fruit_crate" and SaveManager.get_cash() == cash, "Goals met long ago must be skipped without pay (got %s)" % IslandGoals.current()["id"])
+	_assert(["juice_table", "bush", "juice_cart", "land_2", "grill"].all(SaveManager.is_goal_done) and not SaveManager.is_goal_done("lush_bush"), "Exactly the goals that were met must be done")
+	_assert(SaveManager.progress_hash() == hash_before, "Getting goals must not look like progress to the cloud save")
+
+	# The card in the scene.
+	SaveManager.set_merge_tutorial_done(true)
+	SaveManager._stash = [] as Array[int]
+	SaveManager._box = [] as Array[int]
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	for i in range(4):
+		await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)
+	var card: GoalCard = scene._goal_card
+	_assert(card.visible and not card.is_met() and card.get_goal()["id"] == "fruit_crate", "The card must show the next goal")
+	card.pressed.emit()
+	_assert(scene._store_modal.is_open() and SaveManager.get_cash() == cash, "Tapping a goal must open the Store, not pay")
+	scene._store_modal.close()
+	SaveManager._stash = [30] as Array[int]
+	card.pressed.emit()
+	_assert(not scene._store_modal.is_open(), "With the item in the stash there's nothing to buy")
+	SaveManager._stash = [] as Array[int]
+	# Met: pays once, and the goals after it that are met pay when it's their turn.
+	SaveManager.set_merge_items({Vector2i(1, 1): 5, Vector2i(3, 1): 33, Vector2i(5, 1): MergeBoard.GRILL, Vector2i(6, 6): 31}, true)
+	card.check()
+	_assert(card.is_met(), "A better one must count as well")
+	card.pressed.emit()
+	_assert(SaveManager.get_cash() == cash + 40 and card.get_goal()["id"] == "lush_bush" and card.is_met(), "A goal must pay and make way for the next")
+	card.pressed.emit()
+	_assert(SaveManager.get_cash() == cash + 80 and card.get_goal()["id"] == "orchard" and not card.is_met(), "Goals met out of order must pay in their turn")
+	_assert(IslandGoals.claim() == 0 and SaveManager.get_cash() == cash + 80, "A goal that isn't met must not pay")
+	SaveManager.finish_goal("lush_bush", 40)
+	_assert(SaveManager.get_cash() == cash + 80, "No goal may pay twice")
+	SaveManager._load()
+	_assert(SaveManager.is_goal_done("lush_bush") and not SaveManager.is_goal_done("orchard"), "Goals must be saved")
+	_assert(SaveManager.current_save().has_section_key(SaveManager.SECTION_MERGE, SaveManager.KEY_GOALS), "Goals must be part of the cloud save")
+	var goal_cash := func(id: String) -> void: SaveManager.finish_goal(id, 0)
+	goal_cash.call("orchard")
+	card.check()
+	card.pressed.emit()
+	_assert(card.get_goal()["id"] == "land_3" and board.is_expand_mode(), "A goal for land must show the plots for sale")
+	scene._set_expand_mode(false)
+	for goal in IslandGoals.GOALS:
+		if goal["id"] != "festival_open":
+			goal_cash.call(goal["id"])
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.FESTIVAL}, true)
+	await get_tree().process_frame
+	card.check()
+	card.pressed.emit()
+	_assert(scene._grand_modal.is_open() and not card.is_met(), "The goal to finish the festival must open its popup")
+	scene._grand_modal.close()
+	board.get_customers().get_grand().finish_all()
+	card.check()
+	_assert(card.is_met(), "An open festival must meet the goal")
+	card.pressed.emit()
+	_assert(not card.visible and IslandGoals.current().is_empty(), "With all goals done the card must go")
+
+	# It fits, in every language, on phones and on wide screens, clear of the other buttons.
+	SaveManager._goals = []
+	var root := get_tree().root
+	var size_before := root.size
+	var lang_before: String = Loc.language
+	for screen: Vector2i in [Vector2i(450, 800), Vector2i(1280, 800), Vector2i(1024, 768)]:
+		root.size = screen
+		for language in Loc.LANGUAGES:
+			Loc.set_language(language)
+			for goal in IslandGoals.GOALS:
+				for met: bool in [false, true]:
+					card._goal = goal
+					card._met = met
+					card.refresh()
+					card.set_process(false)
+					await get_tree().process_frame
+					var rect := card.get_global_rect()
+					var where := "%s %s on %s" % [language, goal["id"], screen]
+					_assert(root.get_visible_rect().encloses(rect) and card._title.get_line_count() == 1, "The goal card must be on the screen (%s)" % where)
+					_assert(card._row.get_combined_minimum_size().x <= rect.size.x and card._title.size.x >= card._title.get_theme_font("font").get_string_size(card._title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, "The goal must fit its card (%s)" % where)
+					for button: Control in [scene._settings_button, scene._missions_button, scene._quick_button, scene._cash_chip, scene._ruby_chip, scene._simplify_button, scene._recenter_button, scene._store_button]:
+						_assert(not rect.intersects(button.get_global_rect()), "The goal card must not cover a button (%s)" % where)
+				if not [6, 87].has(int(goal.get("item", 0))):
+					continue
+				_assert(scene._toasts.top_margin >= card.get_global_rect().end.y, "Popups must come below the goal card")
+	Loc.set_language(lang_before)
+	root.size = size_before
+	await get_tree().process_frame
+	card.set_process(true)
+
+	# Not during the tutorial, and gone with the rest on a reset.
+	scene.start_tutorial()
+	card.check()
+	_assert(not card.visible, "The card must stay away during the tutorial")
+	scene._tutorial.finished.emit()
+	_assert(card.visible, "It must come after the tutorial")
+	scene.queue_free()
+	SaveManager.set_merge_tutorial_done(true)
+	SaveManager._goals = null
+	SaveManager._stash = prev_stash
+	SaveManager._box = prev_box
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
 	await get_tree().process_frame
 
 

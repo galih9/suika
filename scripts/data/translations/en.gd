@@ -735,4 +735,12 @@ const STRINGS := {
 	"away.toast": "The island was busy!",
 	# The button that takes back the last change on the island
 	"merge.undo": "Undo",
+	# The island's next goal
+	"goal.next": "Next goal",
+	"goal.done": "Done! Tap to collect",
+	"goal.reached": "Goal reached!",
+	"goal.build": "Build: %s",
+	"goal.merge": "Merge up to: %s",
+	"goal.land": "Plots of land: %d",
+	"goal.open": "Finish: %s",
 }
