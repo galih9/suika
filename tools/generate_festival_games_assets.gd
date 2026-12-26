@@ -93,13 +93,20 @@ const PAW := ["..##..##..", "..##..##..", "#.##..##.#", "##......##", "##.####.#
 
 var _img: Image
 var _only := PackedStringArray()
+var _dir := DIR
 
 
 func _init() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			_only = arg.substr(7).split(",", false)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	_draw_all()
+	print("Mini-game art written to ", _dir)
+	quit()
+
+
+## Everything this tool draws. tools/generate_harvest_games_assets.gd builds on this script and has its own.
+func _draw_all() -> void:
 	_save("cats.png", _sheet.bind(64, 72, 14, 5, _cat_frame))
 	_save("dancers.png", _sheet.bind(80, 80, 8, 35, _dancer))
 	_save("fx.png", _sheet.bind(24, 24, 10, 1, _fx))
@@ -127,14 +134,13 @@ func _init() -> void:
 	_save("splats.png", _sheet.bind(32, 32, 3, 4, _splat))
 	_save("bubble.png", _sheet.bind(40, 26, 1, 1, _bubble))
 	_save("menu.png", _sheet.bind(140, 56, 1, 3, _menu))
-	print("Festival mini-game art written to ", DIR)
-	quit()
 
 
 func _save(file_name: String, draw: Callable) -> void:
-	if _only.has(file_name) or (_only.is_empty() and not FileAccess.file_exists(DIR + file_name)):
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_dir))
+	if _only.has(file_name) or (_only.is_empty() and not FileAccess.file_exists(_dir + file_name)):
 		var img: Image = draw.call()
-		var err := img.save_png(ProjectSettings.globalize_path(DIR + file_name))
+		var err := img.save_png(ProjectSettings.globalize_path(_dir + file_name))
 		if err != OK:
 			push_error("Could not save %s (%d)" % [file_name, err])
 
