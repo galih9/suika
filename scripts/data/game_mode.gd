@@ -66,7 +66,7 @@ static func get_display_name(mode: Mode) -> String:
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Slide & Sip").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide").
 static func get_minigame_name(mode: int) -> String:
 	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode):
 		return Loc.t("minigame.%d" % mode)

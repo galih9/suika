@@ -1600,7 +1600,7 @@ func _test_slide_and_sip() -> void:
 	SaveManager.set_festival_tutorial_seen(mode, false)
 	var scene := _festival_scene(mode)
 	await get_tree().process_frame
-	_assert(scene.is_tutorial_open(), "Slide & Sip must open its how-to card the first time")
+	_assert(scene.is_tutorial_open(), "Juice Slide must open its how-to card the first time")
 	scene._process(1.0)
 	_assert(scene.sip.time == 0.0, "The clock must wait while the how-to card is open")
 	scene.close_tutorial()
@@ -7480,7 +7480,7 @@ func _test_protect_the_fruit() -> void:
 			home._harvest_modal.get_play_button(mode).pressed.emit()
 			_assert(played == [mode], "Its Play must start Protect the Fruit")
 			_assert(home._harvest_modal.get_play_button(GameMode.Mode.WHACK) != null, "Whack-a-Rat must be in the market's menu too")
-			_assert(home._harvest_modal.get_play_button(GameMode.Mode.SIP) != null, "And so must Slide & Sip")
+			_assert(home._harvest_modal.get_play_button(GameMode.Mode.SIP) != null, "And so must Juice Slide")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)
@@ -7807,7 +7807,7 @@ func _test_wide_screens() -> void:
 		await get_tree().process_frame
 		var bubbles: Vector2 = sip._to_screen(Vector2(0, sip._row(sip.FIRST_ROW)))
 		var feet: Vector2 = sip._to_screen(Vector2(180, sip._row(sip.FEET)))
-		_assert(free.has_point(bubbles) and free.has_point(feet), "Slide & Sip must fit from the orders to the cat on a %s screen" % wide_size)
+		_assert(free.has_point(bubbles) and free.has_point(feet), "Juice Slide must fit from the orders to the cat on a %s screen" % wide_size)
 		sip.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)

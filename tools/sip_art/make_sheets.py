@@ -1,4 +1,4 @@
-"""Draws the sheets of Slide & Sip into assets/harvest. Run it from the project's folder, with Pillow and
+"""Draws the sheets of Juice Slide into assets/harvest. Run it from the project's folder, with Pillow and
 numpy installed: python3 tools/sip_art/make_sheets.py
 Don't run it over sheets that were edited by hand.
 

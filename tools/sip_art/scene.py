@@ -1,4 +1,4 @@
-# The table of Slide & Sip and the market square around it, used by make_sheets.py. Same way of drawing as drinks.py:
+# The table of Juice Slide and the market square around it, used by make_sheets.py. Same way of drawing as drinks.py:
 # smooth shapes lit from the upper left, reduced to the pixel grid with one tinted outline each.
 import math,random
 import numpy as np

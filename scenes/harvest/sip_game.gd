@@ -1,6 +1,6 @@
 extends FestivalGame
 
-## Slide & Sip, the Cat Harvest Market's drinks game (rules in SlideSip). Dragging aims, letting go slides
+## Juice Slide, the Cat Harvest Market's drinks game (rules in SlideSip). Dragging aims, letting go slides
 ## the drink up the table to the three cats who are waiting for theirs.
 ## Art: tools/sip_art/make_sheets.py, whose header lists every sheet.
 

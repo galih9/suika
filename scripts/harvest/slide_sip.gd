@@ -1,7 +1,8 @@
 class_name SlideSip
 extends RefCounted
 
-## The rules of Slide & Sip, without anything on the screen (see scenes/harvest/sip_game.gd). The cat slides
+## The rules of Juice Slide (first called Slide & Sip, hence the file names), without anything on the
+## screen (see scenes/harvest/sip_game.gd). The cat slides
 ## drinks up a table, and two of the same kind that touch become the next one. Three cats at the far end
 ## each want a certain drink: it's taken as soon as it's on the table and adds time. Only the clock ends
 ## the round. A drink that stays over the line spills, which costs time.

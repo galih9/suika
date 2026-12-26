@@ -215,7 +215,7 @@ i.put(cell('harvest/burrow', 56, 36, 1), 21, 36)
 i.put(cell('harvest/fruit_burst', 32, 32, 1, 0), 29, 10, 'top')
 i.save('whack-a-rat')
 
-# 15. Slide & Sip: a drink slides into its twin while a cat waits for the bigger one.
+# 15. Juice Slide: a drink slides into its twin while a cat waits for the bigger one.
 i = Icon(74, '#ffd98a', '#ffcf70', mid=(37, 18))
 d = i.d('bg'); d.rectangle((0, 28, 73, 73), fill='#c07c44'); d.rectangle((0, 28, 73, 30), fill='#e8b478'); d.rectangle((0, 31, 73, 31), fill='#7c4a28')
 for y in (45, 59): d.line((0, y, 73, y), fill='#a86a38')

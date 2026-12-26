@@ -10,12 +10,12 @@ import {
 } from "SKETCH";
 
 /**
- * The song of Slide & Sip, the Cat Harvest Market's third mini-game, in the notation of the music
+ * The song of Juice Slide, the Cat Harvest Market's third mini-game, in the notation of the music
  * tool (see harvest_songs.ts). Exported as a seamless loop to
  * assets/audio/music/harvest_sip_loop.wav.
  */
 
-// ─── Slide & Sip: a sunny juice-stand tune with a skipping bass ──────────────
+// ─── Juice Slide: a sunny juice-stand tune with a skipping bass ──────────────
 
 const skipBass = bassLine([
 	[0, "root", 2],

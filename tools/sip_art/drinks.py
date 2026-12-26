@@ -1,4 +1,4 @@
-# The ten drinks of Slide & Sip, used by make_sheets.py. Shapes are described smoothly, shaded as round objects lit from the
+# The ten drinks of Juice Slide, used by make_sheets.py. Shapes are described smoothly, shaded as round objects lit from the
 # upper left, then reduced to the game's pixel grid with a one pixel tinted outline.
 # Each picture is 56x64 with its foot centred at (28,60). One camera angle: every rim is an oval, TILT high.
 import math
