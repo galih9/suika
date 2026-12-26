@@ -34,8 +34,9 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##   fruits.png     16x16, ten fruits, two for each box.
 ##   card.png       28x46, 3 columns: a cat in the tray, picked, too expensive.
 ##   tray.png       26x28, six pictures for the cards: the three cats, hay, jukebox, fish bowl.
-##   menu.png       140x56, 2 rows: the games' pictures in the market's menu. The second one, Whack-a-Rat,
-##                  is put together from the sheets of generate_rat_whack_assets.gd, so run that one first.
+##   menu.png       140x56, 3 rows: the games' pictures in the market's menu. The second one, Whack-a-Rat,
+##                  is put together from the sheets of generate_rat_whack_assets.gd, and the third, Slide &
+##                  Sip, from those of sip_art/make_sheets.py, so run these first.
 ##   marks.png      40x40, 3 columns: a free cell, a cell to merge in, a cell that can't be used.
 
 const HARVEST := "res://assets/harvest/"
@@ -83,7 +84,7 @@ func _draw_all() -> void:
 	_save("card.png", _sheet.bind(28, 46, 3, 1, _card))
 	_save("tray.png", _sheet.bind(26, 28, 6, 1, _tray_picture))
 	_save("marks.png", _sheet.bind(40, 40, 3, 1, _mark))
-	_save("menu.png", _sheet.bind(140, 56, 1, 2, _menu_picture))
+	_save("menu.png", _sheet.bind(140, 56, 1, 3, _menu_picture))
 
 
 func _layer(part: Callable, line: Color = LINE) -> void:
@@ -1137,8 +1138,10 @@ func _mark(col: int, _row: int) -> void:
 func _menu_picture(_col: int, row: int) -> void:
 	if row == 0:
 		_guard_picture()
-	else:
+	elif row == 1:
 		_whack_picture()
+	else:
+		_sip_picture()
 	for c in [[0, 0], [139, 0], [0, 55], [139, 55]]:  # Rounded corners, so it sits on its card.
 		var sx := 1 if int(c[0]) == 0 else -1
 		var sy := 1 if int(c[1]) == 0 else -1
@@ -1162,6 +1165,18 @@ func _whack_picture() -> void:
 				_blit("burrow_cats.png", Rect2i(0, 0, 48, 46), Vector2i(x + 4, 2))
 		_blit("burrow.png", Rect2i(56, 0, 56, 36), Vector2i(x, 27))
 	_blit("fruits.png", Rect2i(0, 0, 16, 16), Vector2i(36, 12))
+
+
+## Drinks on the table, and a happy cat with one in its paw next to one that waits.
+func _sip_picture() -> void:
+	_blit("burrow_field.png", Rect2i(50, 87, 140, 30), Vector2i.ZERO)
+	_blit("sip_table.png", Rect2i(20, 4, 140, 26), Vector2i(0, 30))
+	_blit("sip_cats.png", Rect2i(40, 0, 40, 28), Vector2i(20, 6))
+	_blit("sip_small.png", Rect2i(4 * 24, 0, 24, 26), Vector2i(41, -1))
+	_blit("sip_cats.png", Rect2i(0, 64, 40, 28), Vector2i(84, 6))
+	_blit("sip_orders.png", Rect2i(2 * 40, 0, 40, 46), Vector2i(-4, 9))
+	_blit("sip_orders.png", Rect2i(6 * 40, 0, 40, 46), Vector2i(50, 9))
+	_blit("sip_orders.png", Rect2i(3 * 40, 0, 40, 46), Vector2i(103, 9))
 
 
 ## A cat, hay in the way, and two rats after the fruit.

@@ -94,6 +94,7 @@ const TESTS: Array[String] = [
 	"_test_festival_games",
 	"_test_protect_the_fruit",
 	"_test_whack_a_rat",
+	"_test_slide_and_sip",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -1498,6 +1499,143 @@ func _test_whack_a_rat() -> void:
 	await get_tree().process_frame
 	_assert(MergeBoard.challenge_scene(mode) == SceneManager.WHACK_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
 	ch.whack.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+func _test_slide_and_sip() -> void:
+	# The rules.
+	var g := SlideSip.new(5)
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	var run := func(rules: SlideSip, seconds: float) -> Array:
+		var all := []
+		for i in range(roundi(seconds / 0.05)):
+			all.append_array(types.call(rules.tick(0.05)))
+		return all
+	var order := func(rules: SlideSip, wants: Array) -> void:
+		for i in range(SlideSip.SEATS):
+			rules.cats[i]["want"] = wants[i]
+	order.call(g, [7, 7, 7])
+	g.kind = 0
+	g.aim_at(-50.0)
+	_assert(g.aim > 0.0 and absf(g.aim - 90.0) < SlideSip.half_width(SlideSip.LINE), "The drink must stay on the table")
+	g.aim_at(90.0)
+	_assert(g.slide() and not g.slide() and g.drinks.size() == 1, "The next drink must take a moment")
+	run.call(g, 3.0)
+	_assert(absf(g.drinks[0]["at"].y - SlideSip.FAR - SlideSip.RADII[0] * SlideSip.SQUASH) < 1.0, "A drink must slide to the far end")
+	g.kind = 0
+	g.aim_at(90.0)
+	g.slide()
+	_assert((run.call(g, 3.0) as Array) == ["merge"] and g.drinks.size() == 1 and g.drinks[0]["kind"] == 1 and g.score == 1, "Two of the same must become the next one")
+	g.put(2, Vector2(60, 230))
+	_assert((run.call(g, 3.0) as Array).is_empty() and g.drinks.size() == 2, "Different ones must stay as they are")
+	order.call(g, [7, 1, 7])
+	var left := g.time_left
+	_assert((types.call(g.tick(0.05)) as Array).has("serve") and g.served == 1 and g.drinks.size() == 1, "A cat must take what it wants")
+	_assert(is_equal_approx(snappedf(g.time_left - left, 0.01), SlideSip.SECONDS[1] - 0.05) and g.score == 3, "It must add time and points")
+	_assert((run.call(g, 2.0) as Array).has("come") and g.cats[1]["served"] < 0.0, "The next cat must come")
+	order.call(g, [7, 7, 7])
+	g.drinks.clear()
+	left = g.time_left
+	g.put(8, Vector2(90, 200))
+	g.put(8, Vector2(90, 220))
+	_assert((run.call(g, 1.0) as Array) == ["punch"] and g.drinks.is_empty() and g.time_left > left + 18.0, "The Harvest Punch must be the big prize")
+	# The table is full: the front drink spills, one at a time, and the round goes on.
+	var full := SlideSip.new(3)
+	full.tick(0.05)
+	order.call(full, [8, 8, 8])
+	for i in range(200):
+		full.kind = [0, 2, 4, 1, 3, 5][i % 6]
+		full.aim_at(30.0 + (i * 53) % 120)
+		full.slide()
+		full.time_left = 60.0
+		if (run.call(full, 0.4) as Array).has("spill"):
+			break
+		order.call(full, [8, 8, 8])
+	_assert(full.time_left < 56.0 and full.time_left > 54.0 and not full.is_over(), "A drink over the line must spill and cost 5 seconds, once (%s left)" % full.time_left)
+	for a in full.drinks:
+		_assert(absf(a["at"].x - 90.0) <= SlideSip.half_width(a["at"].y) - SlideSip.RADII[a["kind"]] + 0.5, "No drink may leave the table")
+	for sd in range(1, 5):
+		var idle := SlideSip.new(sd)
+		run.call(idle, 61.0)
+		_assert(idle.is_over() and idle.score == 0 and absf(idle.time - 60.0) < 0.1, "A round nobody plays must take 60 seconds")
+		var busy := SlideSip.new(sd)
+		while not busy.is_over() and busy.time < 40.0:
+			busy.aim_at(30.0 + busy._ids * 37 % 120)
+			busy.slide()
+			busy.tick(0.05)
+			var wants := busy.cats.filter(func(c: Dictionary) -> bool: return c["served"] < 0.0).map(func(c: Dictionary) -> int: return c["want"])
+			for w: int in wants:
+				_assert(wants.count(w) == 1 and w < SlideSip.LAST, "Every cat must want another drink, and never the Harvest Punch")
+		_assert(busy.score > 20, "Even wild sliding must merge something")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.SIP
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Slide & Sip must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene.sip.time == 0.0, "The clock must wait while the how-to card is open")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var touch := func(x: float, down: bool, finger: int = 0) -> void:
+		var event := _touch_event(scene._to_screen(Vector2(x, scene._row(300))), down)
+		event.index = finger
+		scene._on_pad_input(event)
+	touch.call(60.0, true)
+	touch.call(120.0, true, 1)
+	_assert(absf(scene.sip.aim - 60.0) < 0.5 and scene.sip.drinks.is_empty(), "The first finger must aim")
+	touch.call(120.0, false, 1)
+	touch.call(70.0, false)
+	_assert(scene.sip.drinks.size() == 1 and absf(scene.sip.drinks[0]["at"].x - 70.0) < 0.5, "Letting go must slide the drink from there")
+	touch.call(110.0, true)
+	touch.call(110.0, false)
+	_assert(scene.sip.drinks.size() == 1 and scene._queued, "Letting go too early must wait for the next drink")
+	for i in range(10):
+		scene._process(0.05)
+	_assert(scene.sip.drinks.size() == 2, "And then slide it")
+	scene.sip.cats[0]["want"] = 4
+	scene.sip.put(4, Vector2(90, 200))
+	for i in range(12):
+		scene._process(0.05)
+	_assert(scene._taken.size() == 1 and scene._taken[0]["kind"] == 4, "The cat must hold the drink it took")
+	for i in range(4000):
+		if scene.is_over():
+			break
+		if scene.sip.is_ready() and i < 600:
+			var x := 30.0 + (i * 41) % 120
+			touch.call(x, true)
+			touch.call(x, false)
+		if i % 12 == 0:
+			await get_tree().process_frame  # Painted in every kind of state.
+		scene._process(0.05)
+	_assert(scene.is_over() and scene._over_layer.visible and scene.sip.served > 0, "It must end when the time is up")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene._taken.is_empty() and scene.sip.time_left == SlideSip.ROUND_TIME, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.SIP_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.sip.score = 5
 	ch._end_run()
 	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
 	ch.queue_free()
@@ -7325,6 +7463,7 @@ func _test_protect_the_fruit() -> void:
 			home._harvest_modal.get_play_button(mode).pressed.emit()
 			_assert(played == [mode], "Its Play must start Protect the Fruit")
 			_assert(home._harvest_modal.get_play_button(GameMode.Mode.WHACK) != null, "Whack-a-Rat must be in the market's menu too")
+			_assert(home._harvest_modal.get_play_button(GameMode.Mode.SIP) != null, "And so must Slide & Sip")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)
@@ -7645,6 +7784,14 @@ func _test_wide_screens() -> void:
 		var field_end: Vector2 = whack._to_screen(whack.CAT_FEET + Vector2(90, whack._up_shift()))
 		_assert(free.has_point(field_top) and free.has_point(field_end), "Whack-a-Rat must fit from the first burrows to the cat on a %s screen" % wide_size)
 		whack.queue_free()
+		await get_tree().process_frame
+		var sip: Node = load(SceneManager.SIP_SCENE).instantiate()
+		add_child(sip)
+		await get_tree().process_frame
+		var bubbles: Vector2 = sip._to_screen(Vector2(0, sip._row(sip.FIRST_ROW)))
+		var feet: Vector2 = sip._to_screen(Vector2(180, sip._row(sip.FEET)))
+		_assert(free.has_point(bubbles) and free.has_point(feet), "Slide & Sip must fit from the orders to the cat on a %s screen" % wide_size)
+		sip.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL

@@ -29,6 +29,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.BAND, "item": MergeBoard.FESTIVAL, "hint": "load.band"},
 	{"mode": GameMode.Mode.GUARD, "item": MergeBoard.HARVEST, "hint": "load.guard"},
 	{"mode": GameMode.Mode.WHACK, "item": MergeBoard.HARVEST, "hint": "load.whack"},
+	{"mode": GameMode.Mode.SIP, "item": MergeBoard.HARVEST, "hint": "load.sip"},
 ]
 
 var _dim: ColorRect
@@ -100,6 +101,8 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.GUARD_SCENE
 		GameMode.Mode.WHACK:
 			return SceneManager.WHACK_SCENE
+		GameMode.Mode.SIP:
+			return SceneManager.SIP_SCENE
 	return SceneManager.GAME_SCENE
 
 

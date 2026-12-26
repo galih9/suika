@@ -1328,7 +1328,7 @@ func _on_forest_challenge(cell: Vector2i) -> void:
 	var mode := MergeBoard.forest_challenge_mode(cell)
 	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
 	SceneManager.selected_mode = mode as GameMode.Mode
-	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat", GameMode.Mode.DANCE: "load.dance", GameMode.Mode.DJ: "load.dj", GameMode.Mode.BAND: "load.band", GameMode.Mode.GUARD: "load.guard", GameMode.Mode.WHACK: "load.whack"}.get(mode, "load.filling") as String
+	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat", GameMode.Mode.DANCE: "load.dance", GameMode.Mode.DJ: "load.dj", GameMode.Mode.BAND: "load.band", GameMode.Mode.GUARD: "load.guard", GameMode.Mode.WHACK: "load.whack", GameMode.Mode.SIP: "load.sip"}.get(mode, "load.filling") as String
 	SceneManager.goto_scene_with_loading(MergeBoard.challenge_scene(mode), Loc.t(hint))
 
 

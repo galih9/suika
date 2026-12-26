@@ -19,12 +19,13 @@ enum Mode {
 	BAND,
 	GUARD,
 	WHACK,
+	SIP,
 }
 
 ## The mini-games of the Cat Music Festival.
 const FESTIVAL: Array[int] = [Mode.DANCE, Mode.DJ, Mode.BAND]
 ## The mini-games of the Cat Harvest Market.
-const HARVEST: Array[int] = [Mode.GUARD, Mode.WHACK]
+const HARVEST: Array[int] = [Mode.GUARD, Mode.WHACK, Mode.SIP]
 
 
 static func get_display_name(mode: Mode) -> String:
@@ -57,13 +58,15 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.guard")
 		Mode.WHACK:
 			return Loc.t("mode.whack")
+		Mode.SIP:
+			return Loc.t("mode.sip")
 		_:
 			return Loc.t("mode.normal")
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Slide & Sip").
 static func get_minigame_name(mode: int) -> String:
 	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode):
 		return Loc.t("minigame.%d" % mode)
@@ -100,5 +103,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "GUARD"
 		Mode.WHACK:
 			return "WHACK"
+		Mode.SIP:
+			return "SIP"
 		_:
 			return "NORMAL"

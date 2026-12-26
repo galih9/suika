@@ -45,6 +45,7 @@ const MUSIC_PATHS := {
 	GameMode.Mode.BAND: "res://assets/audio/music/festival_band_loop.wav",
 	GameMode.Mode.GUARD: "res://assets/audio/music/harvest_guard_loop.wav",
 	GameMode.Mode.WHACK: "res://assets/audio/music/harvest_whack_loop.wav",
+	GameMode.Mode.SIP: "res://assets/audio/music/harvest_sip_loop.wav",
 }
 ## The sound of each weather over the island: its loop, how loud, and its pitch.
 const WEATHER_SOUNDS := {
