@@ -43,14 +43,16 @@ const SHOWN := 0.3  # A new drink can be seen this long before it's taken.
 const SIP := 1.5  # A cat that was served stays this long.
 const LINE_TIME := 2.0
 const FIRST_ORDERS: Array[int] = [2, 1, 3]
-## Orders are around this drink at first, and one more after every ORDERS_STEP cats, up to ORDERS_MOST.
+## The longer the round lasts, the bigger the drinks the cats want: around this one at first, and one more
+## after every ORDERS_STEP seconds, up to ORDERS_MOST.
 const ORDERS_FROM := 3
-const ORDERS_STEP := 5
+const ORDERS_STEP := 25.0
 const ORDERS_MOST := 7
-## How often each of the first four drinks comes; all move up by one after every DRINKS_STEP cats.
+## How often each of the first four drinks comes; all move up by one after every DRINKS_STEP cats, up to
+## DRINKS_MOST. That stays well below the orders: with more, quick players never ran out of time.
 const ODDS: Array[int] = [35, 30, 22, 13]
 const DRINKS_STEP := 10
-const DRINKS_MOST := 5
+const DRINKS_MOST := 3
 ## A cat adds less and less time: all of it at first, BONUS_LEAST of it after BONUS_CATS cats.
 const BONUS_CATS := 60.0
 const BONUS_LEAST := 0.1
@@ -297,7 +299,7 @@ func _pick_drink() -> int:
 
 ## Never one that another cat is waiting for.
 func _pick_order() -> int:
-	var around := mini(ORDERS_FROM + served / ORDERS_STEP, ORDERS_MOST)
+	var around := mini(ORDERS_FROM + int(time / ORDERS_STEP), ORDERS_MOST)
 	var taken := cats.map(func(c: Dictionary) -> int: return c["want"] if c["served"] < 0.0 else -1)
 	var free := range(around - 1, mini(around + 1, LAST - 1) + 1).filter(func(k: int) -> bool: return not taken.has(k))
 	return free[_rng.randi() % free.size()]

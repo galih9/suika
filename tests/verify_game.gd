@@ -1575,6 +1575,22 @@ func _test_slide_and_sip() -> void:
 				_assert(wants.count(w) == 1 and w < SlideSip.LAST, "Every cat must want another drink, and never the Harvest Punch")
 		_assert(busy.score > 20, "Even wild sliding must merge something")
 
+	# The longer it takes, the bigger the orders, however many cats were served.
+	var least := 0
+	for step in range(8):
+		var late := SlideSip.new(step + 1)
+		late.time = step * SlideSip.ORDERS_STEP
+		var around := mini(SlideSip.ORDERS_FROM + step, SlideSip.ORDERS_MOST)
+		for i in range(30):
+			var cat := late.cats[i % SlideSip.SEATS]
+			cat["served"] = 1.0  # It's leaving.
+			var want := late._pick_order()
+			_assert(absi(want - around) <= 1 and want < SlideSip.LAST, "Orders must follow the clock (%d after %d steps)" % [want, step])
+			cat["want"] = want
+			cat["served"] = -1.0
+		_assert(around >= least and late._pick_drink() < SlideSip.ODDS.size(), "Orders must never get smaller, and time alone must not bring bigger drinks")
+		least = around
+
 	# The scene, played by touch.
 	var mode := GameMode.Mode.SIP
 	var music := SaveManager.is_music_enabled()

@@ -146,8 +146,8 @@ func _show(e: Dictionary) -> void:
 		"punch":
 			_fxs.append({"at": at, "age": 0.0})
 			_gain = 0.0
-			_float_text("+%d" % e["points"], at + Vector2(0, _up_shift() - 34.0), 64, UITheme.GOLD, 1.2)
-			_float_text(Loc.t("sip.bonus", [e["seconds"]]), at + Vector2(0, _up_shift() - 14.0), 48, BONUS_COLOR, 1.2)
+			_float_text("+%d" % e["points"], at + Vector2(0, _up_shift() + 30.0), 64, UITheme.GOLD, 1.2)
+			_float_text(Loc.t("sip.bonus", [e["seconds"]]), at + Vector2(0, _up_shift() + 48.0), 48, BONUS_COLOR, 1.2)
 			_spills.append({"kind": e["kind"], "at": at, "age": 0.0, "won": true})
 			AudioManager.play_wave_clear()
 			_punch(_bar["back"])

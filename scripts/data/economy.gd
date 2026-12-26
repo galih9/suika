@@ -63,7 +63,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	12: [200, 50, 900],  # Cat Band (the same)
 	13: [200, 50, 900],  # Protect the Fruit (5 to 50 a rat, 10 a wave; about 190 by wave 6, 850 by wave 11)
 	14: [250, 25, 450],  # Whack-a-Rat (5 to 50 a rat; about 400 for slow hands, 650 for quick ones)
-	15: [200, 25, 400],  # Slide & Sip (1 to 9 a merge or an order; about 230 for slow hands, 600 for usual ones)
+	15: [200, 25, 400],  # Slide & Sip (1 to 9 a merge or an order; about 180 for slow hands, 700 for usual ones)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops
