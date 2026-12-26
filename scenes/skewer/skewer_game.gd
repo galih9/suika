@@ -1101,7 +1101,7 @@ func _end_run(title_key: String) -> void:
 	AudioManager.play_game_over()
 	var score := puzzle.score
 	SaveManager.record_run(0)
-	var cash := Economy.award_run(score)
+	var cash := Economy.award_run(score, GameMode.Mode.SKEWER)
 	var best := SaveManager.try_update_high_score(score, GameMode.Mode.SKEWER)
 	var lines: Array[String] = [
 		Loc.t("skewer.served_count", [puzzle.served]),

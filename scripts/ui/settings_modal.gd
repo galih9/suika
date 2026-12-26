@@ -14,7 +14,7 @@ signal power_ups_pressed
 signal reset_confirmed
 signal finish_building_pressed  # Tester tool.
 
-## Shows the tester buttons: one adds TESTER_CASH, one TESTER_RUBIES, one finishes every grand building. Keep it false in a public release.
+## Shows the tester buttons: one adds TESTER_CASH, one TESTER_RUBIES, one a level, one finishes every grand building. Keep it false in a public release.
 const SHOW_TESTER_TOOLS := false
 ## What a new Settings popup goes by: the tests turn it on to try the buttons.
 static var show_tester_tools := SHOW_TESTER_TOOLS
@@ -38,6 +38,7 @@ var _cloud_button: Button  # Only where there is Google Play Games.
 var _reset_button: Button
 var _tester_cash_button: Button
 var _tester_ruby_button: Button
+var _tester_level_button: Button
 var _tester_build_button: Button
 var _quit_button: Button
 var _version_label: Label
@@ -165,6 +166,13 @@ func _build_main_page(parent: Control) -> void:
 		UITheme.style_chunky_button(_tester_ruby_button, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 24, 26)
 		_tester_ruby_button.pressed.connect(_on_tester_ruby_pressed)
 		_main_page.add_child(_tester_ruby_button)
+
+		_tester_level_button = Button.new()
+		_tester_level_button.custom_minimum_size = Vector2(0, 72)
+		_tester_level_button.focus_mode = Control.FOCUS_NONE
+		UITheme.style_chunky_button(_tester_level_button, UITheme.BLUE, UITheme.BLUE_SHADOW, Color.WHITE, 24, 26)
+		_tester_level_button.pressed.connect(_on_tester_level_pressed)
+		_main_page.add_child(_tester_level_button)
 
 		_tester_build_button = Button.new()
 		_tester_build_button.custom_minimum_size = Vector2(0, 72)
@@ -319,6 +327,8 @@ func refresh_language() -> void:
 		UITheme.set_button_content(_tester_cash_button, "coin", Loc.t("settings.tester_cash", [UITheme.format_number(TESTER_CASH)]), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	if _tester_ruby_button != null:
 		UITheme.set_button_content(_tester_ruby_button, "ruby", Loc.t("settings.tester_rubies", [UITheme.format_number(TESTER_RUBIES)]), 24, Color.WHITE, UITheme.RUBY_SHADOW.darkened(0.2), 28.0)
+	if _tester_level_button != null:
+		UITheme.set_button_content(_tester_level_button, "star", Loc.t("settings.tester_level"), 24, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 28.0)
 	if _tester_build_button != null:
 		UITheme.set_button_content(_tester_build_button, "sparkle", Loc.t("settings.tester_build"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 		# Faded when nothing is being built.
@@ -402,6 +412,12 @@ func _on_tester_cash_pressed() -> void:
 func _on_tester_ruby_pressed() -> void:
 	SaveManager.add_rubies(TESTER_RUBIES)
 	_celebrate(_tester_ruby_button, UITheme.RUBY)
+
+
+## Tester tool: the XP that is missing for the next level.
+func _on_tester_level_pressed() -> void:
+	SaveManager.add_xp(Levels.xp_for(Levels.current() + 1) - SaveManager.get_xp())
+	_celebrate(_tester_level_button, UITheme.BLUE)
 
 
 func _celebrate(button: Button, color: Color) -> void:

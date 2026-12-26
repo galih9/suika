@@ -55,6 +55,7 @@ func _ready() -> void:
 	SaveManager.cash_changed.connect(_on_wallet_changed)
 	SaveManager.rubies_changed.connect(_on_wallet_changed)
 	SaveManager.merge_items_changed.connect(_refresh_rows)
+	SaveManager.xp_changed.connect(_refresh_rows)
 
 
 func _exit_tree() -> void:
@@ -64,6 +65,8 @@ func _exit_tree() -> void:
 		SaveManager.rubies_changed.disconnect(_on_wallet_changed)
 	if SaveManager.merge_items_changed.is_connected(_refresh_rows):
 		SaveManager.merge_items_changed.disconnect(_refresh_rows)
+	if SaveManager.xp_changed.is_connected(_refresh_rows):
+		SaveManager.xp_changed.disconnect(_refresh_rows)
 
 
 func _build() -> void:
@@ -97,6 +100,7 @@ func _build() -> void:
 	header.add_child(cart)
 	_title_label = UITheme.make_label(title_text(_shop), 40, UITheme.TEXT_DARK, true)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	header.add_child(_title_label)
 	_cash_chip = CashChip.new()
 	_cash_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -195,7 +199,6 @@ func set_bottom_room(room: float) -> void:
 func _make_row(level: int) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", UITheme.make_chunky_style(Color("#F4FAFD"), Color("#D3E6EE"), 24, false, 16, 10))
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -216,6 +219,7 @@ func _make_row(level: int) -> Dictionary:
 	text_col.add_theme_constant_override("separation", 0)
 	row.add_child(text_col)
 	var name_lbl := UITheme.make_label(Loc.t(MergeBoard.item_name_key(level)), 26, UITheme.TEXT_DARK, true)
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # Long names must not widen the card.
 	text_col.add_child(name_lbl)
 	var level_lbl := UITheme.make_label(_row_detail(level), 18, UITheme.TEXT_MUTED)
 	level_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -225,14 +229,27 @@ func _make_row(level: int) -> Dictionary:
 	buy.custom_minimum_size = Vector2(170.0, 72.0)
 	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	buy.focus_mode = Control.FOCUS_NONE
-	if Economy.costs_rubies(level):
-		UITheme.style_chunky_button(buy, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 28, 24)
-	else:
-		UITheme.style_chunky_button(buy, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 24)
 	buy.pressed.connect(_on_buy_pressed.bind(level))
 	row.add_child(buy)
 
-	return {"panel": panel, "name": name_lbl, "level": level_lbl, "buy": buy, "lvl": level}
+	var r := {"panel": panel, "icon": icon, "name": name_lbl, "level": level_lbl, "buy": buy, "lvl": level, "locked": not Levels.is_open(level)}
+	_style_row(r)
+	return r
+
+
+## An item whose level hasn't come yet (see Levels) is dimmed, with that level in the place of its price.
+func _style_row(r: Dictionary) -> void:
+	var locked: bool = r["locked"]
+	var buy: Button = r["buy"]
+	(r["panel"] as Control).add_theme_stylebox_override("panel", UITheme.make_chunky_style(Color("#ECEFF2") if locked else Color("#F4FAFD"), Color("#D3E6EE"), 24, false, 16, 10))
+	(r["icon"] as Control).modulate = Color(0.45, 0.48, 0.55, 0.75) if locked else Color.WHITE
+	(r["name"] as Control).add_theme_color_override("font_color", UITheme.TEXT_MUTED if locked else UITheme.TEXT_DARK)
+	if locked:
+		UITheme.style_secondary_button(buy, 28, 24)
+	elif Economy.costs_rubies(r["lvl"]):
+		UITheme.style_chunky_button(buy, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 28, 24)
+	else:
+		UITheme.style_chunky_button(buy, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 28, 24)
 
 
 func _refresh_rows() -> void:
@@ -241,10 +258,18 @@ func _refresh_rows() -> void:
 		var price := Economy.item_price(level)
 		var rubies := Economy.costs_rubies(level)
 		var buy: Button = r["buy"]
-		UITheme.set_button_content(buy, "ruby" if rubies else "coin", UITheme.format_number(price), 28, Color.WHITE, (UITheme.RUBY_SHADOW if rubies else UITheme.GOLD_SHADOW).darkened(0.2), 28.0)
-		buy.disabled = (SaveManager.get_rubies() if rubies else SaveManager.get_cash()) < price
+		var locked := not Levels.is_open(level)
+		if locked != bool(r["locked"]):
+			r["locked"] = locked
+			_style_row(r)
 		(r["name"] as Label).text = Loc.t(MergeBoard.item_name_key(level))
 		(r["level"] as Label).text = _row_detail(level)
+		if locked:
+			UITheme.set_button_content(buy, "lock", Loc.t("store.level", [Levels.level_for(level)]), 22, UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 24.0)
+			buy.disabled = false  # A tap says what the lock is about.
+			continue
+		UITheme.set_button_content(buy, "ruby" if rubies else "coin", UITheme.format_number(price), 28, Color.WHITE, (UITheme.RUBY_SHADOW if rubies else UITheme.GOLD_SHADOW).darkened(0.2), 28.0)
+		buy.disabled = (SaveManager.get_rubies() if rubies else SaveManager.get_cash()) < price
 
 
 ## Second line of a row: what the item does, or its level for items that merge.
@@ -261,6 +286,10 @@ func _on_wallet_changed(_amount: int) -> void:
 
 
 func _on_buy_pressed(level: int) -> void:
+	if not Levels.is_open(level):
+		_set_status(Loc.t("level.opens_at", [Levels.level_for(level)]), UITheme.TEXT_DARK)
+		AudioManager.play_pop(0.6)
+		return
 	var price := Economy.item_price(level)
 	var rubies := Economy.costs_rubies(level)
 	if not (SaveManager.spend_rubies(price) if rubies else SaveManager.spend_cash(price)):
@@ -268,6 +297,7 @@ func _on_buy_pressed(level: int) -> void:
 		AudioManager.play_pop(0.6)
 		return
 	SaveManager.add_to_stash(level)
+	Levels.note_bought(level)
 	AudioManager.play_unlock()
 	_set_status(Loc.t("store.to_stash", [Loc.t(MergeBoard.item_name_key(level))]), UITheme.GREEN_SHADOW)
 	var burst := PixelBurst.new()

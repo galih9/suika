@@ -49,7 +49,9 @@ const RUBY_GOALS := {
 	CLEAR_FOREST: [4, 5],
 	CUSTOMER_CASH: [150, 200],
 }
-const MINIGAMES: Array[int] = [0, 1, 2]  # Fruit Drop, Frenzy, Slash
+const MINIGAMES: Array[int] = [0, 1]  # Fruit Drop, Frenzy (once it's open, see Levels)
+## Slash joins them once the island has a Dojo.
+const DOJO_MINIGAME := 2
 ## Skewer Sizzle joins the mini-game missions once the island has a Grill Stall to play it at.
 const GRILL_MINIGAME := 4
 ## Juice Jumble joins them once the island has a Fruit Shop (any tier).
@@ -151,7 +153,9 @@ static func _has_customers(items: Array) -> bool:
 
 ## The mini-games that can be played with these items on the island.
 static func _open_games(items: Array) -> Array[int]:
-	var games: Array[int] = MINIGAMES.duplicate()
+	var games: Array[int] = MINIGAMES.filter(Levels.is_mode_open)
+	if items.any(func(id: Variant) -> bool: return MergeBoard.is_dojo(int(id))):
+		games.append(DOJO_MINIGAME)
 	if items.has(MergeBoard.GRILL):
 		games.append(GRILL_MINIGAME)
 	if items.has(MergeBoard.ORCHARD):
@@ -310,6 +314,7 @@ static func claim(index: int) -> int:
 	SaveManager.set_daily_missions(data)
 	var cash := cash_reward(m)
 	SaveManager.add_cash(cash)
+	SaveManager.add_xp(Levels.MISSION_XP)
 	SaveManager.add_to_stash(reward_box(m))
 	return cash
 
@@ -324,6 +329,7 @@ static func claim_ruby() -> int:
 	m["claimed"] = true
 	SaveManager.set_daily_missions(data)
 	SaveManager.add_rubies(int(m["rubies"]))
+	SaveManager.add_xp(Levels.RUBY_MISSION_XP)
 	return int(m["rubies"])
 
 

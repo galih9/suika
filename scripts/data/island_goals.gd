@@ -43,12 +43,12 @@ static func is_met(goal: Dictionary) -> bool:
 	return SaveManager.get_merge_items().values().any(func(id: int) -> bool: return MergeBoard.line_of(id) == line and MergeBoard.tier_of(id) >= tier)
 
 
-## The goal to show now, or {} if all of them are done.
+## The goal to show now: the first that isn't done and that the shops are open for (see Levels), or {}.
 static func current() -> Dictionary:
 	if not SaveManager.has_goals():
 		SaveManager.start_goals(GOALS.filter(is_met).map(func(g: Dictionary) -> String: return g["id"]))
 	for goal in GOALS:
-		if not SaveManager.is_goal_done(goal["id"]):
+		if not SaveManager.is_goal_done(goal["id"]) and (goal["kind"] == LAND or Levels.is_open(int(goal["item"])) or is_met(goal)):
 			return goal
 	return {}
 
@@ -59,6 +59,7 @@ static func claim() -> int:
 	if goal.is_empty() or not is_met(goal):
 		return 0
 	SaveManager.finish_goal(goal["id"], int(goal["cash"]))
+	SaveManager.add_xp(Levels.GOAL_XP)
 	return int(goal["cash"])
 
 

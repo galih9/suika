@@ -11,6 +11,7 @@ signal music_enabled_changed(enabled: bool)
 signal sfx_enabled_changed(enabled: bool)
 signal cash_changed(cash: int)
 signal rubies_changed(rubies: int)
+signal xp_changed
 signal merge_items_changed
 signal merge_land_changed
 ## A land plot got another look (a potion was poured on it).
@@ -93,6 +94,12 @@ const KEY_MERGE_TUTORIAL := "tutorial_done"
 const KEY_GOALS := "goals"
 ## The most cash a minute the island has brought in so far (see Economy.reward_scale).
 const KEY_BEST_INCOME := "best_income"
+## The player's XP, the last level whose reward was paid, and by the first item of their line: the buildings
+## the player has had, and the items that stay open from before there were levels (see Levels).
+const KEY_XP := "xp"
+const KEY_LEVEL_SEEN := "level_seen"
+const KEY_BUILT := "built"
+const KEY_KEPT_OPEN := "kept_open"
 const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
 const KEY_MERGE_BOX := "storage_box"
@@ -168,6 +175,10 @@ var _boxed_grand: Array[Dictionary] = []
 ## Seconds the island wasn't on screen and hasn't been paid for yet: in mini-games, and with the game away.
 var _away_played := 0.0
 var _best_income := 0.0
+var _xp := 0
+var _level_seen := 1
+var _built: Array[int] = []
+var _kept_open: Array[int] = []
 var _away_offline := 0.0
 
 
@@ -240,6 +251,7 @@ func _load() -> void:
 			for id in box:
 				_box.append(int(id))
 		_boxed_grand = _unpack_kept_grand(_config.get_value(SECTION_MERGE, KEY_BOXED_GRAND, PackedInt32Array()))
+		_load_levels()
 		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
 		_missions = missions if missions is Dictionary else {}
 	else:
@@ -287,6 +299,7 @@ func _load() -> void:
 		_merge_tutorial_done = false
 		_goals = null
 		_best_income = 0.0
+		_forget_levels()
 		_missions = {}
 		_stash.clear()
 		_stashed_grand.clear()
@@ -351,6 +364,10 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_BEST_INCOME, _best_income)
+	_config.set_value(SECTION_MERGE, KEY_XP, _xp)
+	_config.set_value(SECTION_MERGE, KEY_LEVEL_SEEN, _level_seen)
+	_config.set_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array(_built))
+	_config.set_value(SECTION_MERGE, KEY_KEPT_OPEN, PackedInt32Array(_kept_open))
 	if _goals != null:
 		_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(_goals))
 	elif _config.has_section_key(SECTION_MERGE, KEY_GOALS):
@@ -434,6 +451,7 @@ func reset_progress() -> void:
 	_merge_tutorial_done = false
 	_goals = null
 	_best_income = 0.0
+	_forget_levels()
 	_missions = {}
 	_stash.clear()
 	_stashed_grand.clear()
@@ -446,6 +464,7 @@ func reset_progress() -> void:
 	_save()
 	cash_changed.emit(_cash)
 	rubies_changed.emit(_rubies)
+	xp_changed.emit()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
 	missions_changed.emit()
@@ -476,8 +495,9 @@ static func hash_of(config: ConfigFile) -> String:
 	for section in portable.get_sections():
 		for key in portable.get_section_keys(section):
 			# (Goals change on their own the first time. When one is reached, the cash it pays tells. The best
-			# income follows from the island.)
-			if key != KEY_PLAYED_SECONDS and key != KEY_GOALS and key != KEY_BEST_INCOME:
+			# income follows from the island. An older island gets its level on its own, and what gives XP
+			# changes something else too.)
+			if not key in [KEY_PLAYED_SECONDS, KEY_GOALS, KEY_BEST_INCOME, KEY_XP, KEY_LEVEL_SEEN, KEY_BUILT, KEY_KEPT_OPEN]:
 				parts.append("%s/%s=%s" % [section, key, var_to_str(portable.get_value(section, key))])
 	parts.sort()
 	return "\n".join(parts).sha256_text()
@@ -561,6 +581,7 @@ func import_save(config: ConfigFile) -> bool:
 	_forget_away_time()
 	cash_changed.emit(_cash)
 	rubies_changed.emit(_rubies)
+	xp_changed.emit()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
 	land_looks_changed.emit()
@@ -1353,6 +1374,81 @@ func note_income(per_minute: float) -> void:
 	if income > _best_income:
 		_best_income = income
 		_save()
+
+
+func _forget_levels() -> void:
+	_xp = 0
+	_level_seen = 1
+	_built.clear()
+	_kept_open.clear()
+
+
+## Comes after the items: a save from before there were levels starts at the level its island is worth.
+func _load_levels() -> void:
+	_forget_levels()
+	if _config.has_section_key(SECTION_MERGE, KEY_XP):
+		_xp = clampi(int(_config.get_value(SECTION_MERGE, KEY_XP)), 0, Levels.xp_for(Levels.MOST))
+		_level_seen = clampi(int(_config.get_value(SECTION_MERGE, KEY_LEVEL_SEEN, 1)), 1, Levels.MOST)
+		_built.assign(Array(_config.get_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array())))
+		_kept_open.assign(Array(_config.get_value(SECTION_MERGE, KEY_KEPT_OPEN, PackedInt32Array())))
+		return
+	var owned: Array = _merge_items.values() + _stash + _box
+	if not _piers.is_empty():
+		owned.append(MergeBoard.PIER)
+	var start := Levels.start_for(owned)
+	_xp = start["xp"]
+	_level_seen = Levels.level_at(_xp)
+	_built.assign(start["built"])
+	_kept_open.assign(start["kept"])
+
+
+func get_xp() -> int:
+	return _xp
+
+
+func add_xp(amount: int) -> void:
+	_set_xp(_xp + maxi(amount, 0))
+
+
+## For what is undone. A level that was paid for stays.
+func take_back_xp(amount: int) -> void:
+	_set_xp(maxi(_xp - maxi(amount, 0), Levels.xp_for(_level_seen)))
+
+
+func _set_xp(xp: int) -> void:
+	var now := mini(xp, Levels.xp_for(Levels.MOST))
+	if now == _xp:
+		return
+	_xp = now
+	_save()
+	xp_changed.emit()
+
+
+## The last level the player was told about and paid for.
+func get_level_seen() -> int:
+	return _level_seen
+
+
+func finish_level_ups(level: int, cash: int, rubies: int) -> void:
+	_level_seen = level
+	_cash += cash
+	_rubies += rubies
+	_save()
+	cash_changed.emit(_cash)
+	rubies_changed.emit(_rubies)
+
+
+func get_kept_open() -> Array[int]:
+	return _kept_open
+
+
+## Returns false if the player had that building before.
+func mark_built(first_item: int) -> bool:
+	if _built.has(first_item):
+		return false
+	_built.append(first_item)
+	_save()
+	return true
 
 
 func has_goals() -> bool:

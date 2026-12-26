@@ -98,6 +98,8 @@ const TESTS: Array[String] = [
 	"_test_simplify_mode",
 	"_test_away_earnings",
 	"_test_reward_balance",
+	"_test_levels",
+	"_test_level_ups_on_the_island",
 	"_test_next_goal",
 	"_test_undo",
 	"_test_customer_limit",
@@ -126,6 +128,8 @@ func _run_all() -> void:
 	var tutorial_was_done := SaveManager.is_merge_tutorial_done()
 	SaveManager.set_merge_tutorial_done(true)
 	AwayClock.enabled = false  # Nor may the island earn between them.
+	# Everything is open, except where a test says otherwise.
+	_set_level(Levels.MOST)
 
 	for test in _chosen_tests():
 		await call(test)
@@ -143,6 +147,11 @@ func _run_all() -> void:
 		for f in _failures:
 			printerr("  - " + f)
 		get_tree().quit(1)
+
+
+func _set_level(level: int) -> void:
+	SaveManager._xp = Levels.xp_for(level)
+	SaveManager._level_seen = level
 
 
 ## Skewer Sizzle (the Grill Stall's mini-game): the puzzle rules, then the scene playing them.
@@ -3774,7 +3783,7 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(Economy.cash_for_run(0) == Economy.RUN_BASE_CASH, "A 0-point run must still pay the base cash")
 	_assert(Economy.cash_for_run(100) == Economy.RUN_BASE_CASH + 20, "100 points must pay base + 20 cash")
 	var before := SaveManager.get_cash()
-	var paid := Economy.award_run(250)
+	var paid := Economy.award_run(250, GameMode.Mode.NORMAL)
 	_assert(paid == Economy.cash_for_run(250) and SaveManager.get_cash() == before + paid, "award_run must add the run's cash to the save")
 	_assert(not SaveManager.spend_cash(SaveManager.get_cash() + 1), "Spending more than the wallet holds must fail")
 	_assert(SaveManager.get_cash() == before + paid, "A failed spend must not change the wallet")
@@ -6407,6 +6416,193 @@ func _test_undo() -> void:
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {}, prev_grand)
 	SaveManager.set_daily_missions(prev_missions)
+	await get_tree().process_frame
+
+
+func _test_levels() -> void:
+	# The plan: level 2 takes 50 XP and every level 30 more than the one before.
+	_assert(Levels.xp_for(1) == 0 and Levels.xp_for(2) == 50 and Levels.xp_for(3) == 130 and Levels.xp_for(20) == 6080, "Levels must take the XP of the plan")
+	_assert(Levels.level_at(49) == 1 and Levels.level_at(50) == 2 and Levels.level_at(999999) == Levels.MOST, "Levels must start at their XP")
+	var times := {}
+	for level in Levels.OPENS:
+		for id in Levels.OPENS[level]:
+			times[id] = int(times.get(id, 0)) + 1
+	for id in Economy.STORE_ITEMS:
+		_assert(times.get(id, 0) == 1, "Item %d must open at exactly one level" % id)
+	_assert(times.size() == Economy.STORE_ITEMS.size(), "Levels may only open what the shops sell")
+	_assert(Levels.level_for(MergeBoard.JUICE_STAND + 4) == 1 and Levels.level_for(MergeBoard.DOJO + 1) == 8 and Levels.level_for(MergeBoard.FOREST) == 1, "Merged items must go by their line, and other things must be open")
+	var all_modes: Array[int] = []
+	for level in range(1, Levels.MOST + 1):
+		all_modes.append_array(Levels.modes_at(level))
+	_assert(all_modes.size() == QuickPlayModal.GAMES.size() and Levels.modes_at(3) == ([GameMode.Mode.FRENZY] as Array[int]) and Levels.modes_at(18).size() == 3, "Every mini-game must open at one level")
+
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	SaveManager.reset_progress()
+	SaveManager.set_merge_tutorial_done(true)
+	_assert(Levels.current() == 1 and SaveManager.get_level_seen() == 1, "A new island must start at level 1")
+	_assert(Levels.is_open(MergeBoard.JUICE_STAND) and Levels.is_open(MergeBoard.BUSH) and not Levels.is_open(MergeBoard.DOJO) and Levels.is_open(MergeBoard.BOX), "Level 1 must open the first items only")
+	for x in range(0, 16, 2):
+		_assert(MergeBoard.forest_challenge_mode(Vector2i(x, 3)) == GameMode.Mode.NORMAL, "At level 1 forests may only ask for Fruit Drop")
+	_assert(DailyMissions._open_games([]) == ([GameMode.Mode.NORMAL] as Array[int]), "Missions may only ask for open mini-games")
+	SaveManager.try_update_high_score(10, GameMode.Mode.FRENZY)
+	_assert(Levels.is_mode_open(GameMode.Mode.FRENZY), "Frenzy must stay open for those who have played it")
+	SaveManager._frenzy_high_score = 0
+
+	# The goals skip what isn't open yet.
+	SaveManager.start_goals(["juice_table", "bush", "juice_cart"])
+	_assert(IslandGoals.current()["id"] == "land_2", "A goal must wait until its building is open")
+	SaveManager.add_xp(Levels.xp_for(2))
+	_assert(IslandGoals.current()["id"] == "fruit_crate", "It must come up once it is")
+
+	# The shop.
+	SaveManager.add_cash(5000)
+	var store := StoreModal.new()
+	add_child(store)
+	store.open()
+	var cash := SaveManager.get_cash()
+	store._on_buy_pressed(MergeBoard.DOJO)
+	_assert(SaveManager.get_cash() == cash and SaveManager.get_stash().is_empty(), "A locked item can't be bought")
+	_assert(bool(store._row_of[MergeBoard.DOJO]["locked"]) and not bool(store._row_of[MergeBoard.FRUIT_SHOP]["locked"]), "Only locked items may look locked")
+	var xp := SaveManager.get_xp()
+	store._on_buy_pressed(MergeBoard.FRUIT_SHOP)
+	_assert(SaveManager.get_xp() == xp + Levels.FIRST_BUILDING_XP, "The first Fruit Crate must give XP")
+	store._on_buy_pressed(MergeBoard.FRUIT_SHOP)
+	_assert(SaveManager.get_xp() == xp + Levels.FIRST_BUILDING_XP, "The second must not")
+	SaveManager.add_xp(Levels.xp_for(8) - SaveManager.get_xp())
+	_assert(not bool(store._row_of[MergeBoard.DOJO]["locked"]), "Reaching its level must open an item in an open shop")
+	store.queue_free()
+
+	# XP for runs and missions.
+	xp = SaveManager.get_xp()
+	Economy.award_run(0, GameMode.Mode.NORMAL)
+	_assert(SaveManager.get_xp() == xp, "A run without a point must give no XP")
+	Economy.award_run(800, GameMode.Mode.NORMAL)
+	Economy.award_run(99999, GameMode.Mode.DJ)
+	_assert(SaveManager.get_xp() == xp + 20 + 30, "A run must give 10 XP and up to 20 for its score (got %d)" % (SaveManager.get_xp() - xp))
+	SaveManager.set_daily_missions({"day": DailyMissions.today(), "list": [
+		{"type": DailyMissions.PLAY_ANY, "goal": 1, "mode": -1, "progress": 1, "reward": 40, "claimed": false},
+		{"type": DailyMissions.MERGE_ITEMS, "goal": 5, "mode": -1, "progress": 0, "reward": 40, "claimed": false},
+		{"type": DailyMissions.FRUIT_MERGES, "goal": 5, "mode": -1, "progress": 0, "reward": 40, "claimed": false},
+	], "ruby": {"type": DailyMissions.PLAY_ANY, "goal": 1, "mode": -1, "progress": 1, "rubies": 3, "claimed": false}})
+	xp = SaveManager.get_xp()
+	DailyMissions.claim(0)
+	DailyMissions.claim(0)
+	DailyMissions.claim_ruby()
+	_assert(SaveManager.get_xp() == xp + Levels.MISSION_XP + Levels.RUBY_MISSION_XP, "Missions must give XP once")
+
+	# Rewards: paid once for every level, more for the empty ones.
+	_set_level(1)
+	SaveManager.add_xp(Levels.xp_for(3))
+	cash = SaveManager.get_cash()
+	var ups := Levels.take_level_ups()
+	_assert(ups["level"] == 3 and ups["cash"] == Levels.reward_for(2)["cash"] + Levels.reward_for(3)["cash"] and SaveManager.get_cash() == cash + int(ups["cash"]), "Every level must pay its reward")
+	_assert((ups["items"] as Array).has(MergeBoard.FRUIT_SHOP) and (ups["items"] as Array).has(MergeBoard.TOILET) and ups["modes"] == [GameMode.Mode.JUMBLE, GameMode.Mode.FRENZY], "A level-up must tell all that opened")
+	_assert(Levels.take_level_ups().is_empty(), "A level may only pay once")
+	_assert(Levels.reward_for(17)["cash"] > Levels.reward_for(18)["cash"] and Levels.reward_for(20)["rubies"] == 10, "Levels that open nothing must pay more")
+	SaveManager.add_xp(999999)
+	_assert(SaveManager.get_xp() == Levels.xp_for(Levels.MOST), "XP must stop at the top")
+
+	# Saved, in the cloud save too, and cleared by a reset.
+	SaveManager._load()
+	_assert(Levels.is_top() and SaveManager.get_level_seen() == 3 and not SaveManager.mark_built(MergeBoard.FRUIT_SHOP), "Levels must be saved")
+	_assert(SaveManager.current_save().get_value(SaveManager.SECTION_MERGE, SaveManager.KEY_XP) == 6080, "XP must be in the cloud save")
+	SaveManager.reset_progress()
+	_assert(Levels.current() == 1 and SaveManager.get_kept_open().is_empty(), "Reset must clear the level")
+
+	# A save from before there were levels.
+	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.JUICE_STAND + 2, Vector2i(2, 2): MergeBoard.DOJO + 1, Vector2i(5, 5): MergeBoard.LUCKY_CAT}, true)
+	SaveManager.add_to_stash(MergeBoard.PURGATORY_POTION)
+	SaveManager._box = [MergeBoard.BAKERY] as Array[int]
+	SaveManager._save()
+	var hash_before := SaveManager.progress_hash()
+	for key in [SaveManager.KEY_XP, SaveManager.KEY_LEVEL_SEEN, SaveManager.KEY_BUILT, SaveManager.KEY_KEPT_OPEN]:
+		SaveManager._config.erase_section_key(SaveManager.SECTION_MERGE, key)
+	SaveManager._config.save(SaveManager.SAVE_PATH)
+	SaveManager._load()
+	_assert(Levels.current() == 10 and Levels.take_level_ups().is_empty(), "An older island must start at the level of its furthest building, wherever that is, without pay (got %d)" % Levels.current())
+	_assert(Levels.is_open(MergeBoard.LUCKY_CAT) and not Levels.is_open(MergeBoard.TIP_JAR) and not Levels.is_open(MergeBoard.CAFE), "What the player had must stay open, and nothing else above the level")
+	_assert(not SaveManager.mark_built(MergeBoard.DOJO), "Buildings from before must not count as new")
+	_assert(SaveManager.progress_hash() == hash_before, "Getting a level must not look like progress to the cloud save")
+
+	var f := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+	f.store_buffer(backup)
+	f.close()
+	SaveManager._config = ConfigFile.new()
+	SaveManager._load()
+	SaveManager.set_merge_tutorial_done(true)
+	_set_level(Levels.MOST)
+	DailyMissions.take_completed()
+
+
+## The badge, the level-up card, and undoing a merge that gave XP.
+func _test_level_ups_on_the_island() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_stash := SaveManager.get_stash()
+	SaveManager._stash = [] as Array[int]
+	SaveManager.set_merge_items({Vector2i(1, 1): 5, Vector2i(3, 1): 5, Vector2i(6, 6): MergeBoard.BUSH}, true)
+	_set_level(5)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	for i in range(4):
+		await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var modal: LevelModal = scene._level_modal
+	_assert((scene._level_badge as LevelBadge).is_visible_in_tree(), "The island must show the level")
+	scene._check_level()
+	_assert(not modal.is_open(), "Without a new level there's no card")
+
+	var before := board._island_now()
+	SaveManager.set_merge_items({Vector2i(3, 1): 6, Vector2i(6, 6): MergeBoard.BUSH}, true)
+	scene._on_board_merged(6, Vector2.ZERO)
+	board._offer_undo(before, {})
+	_assert(SaveManager.get_xp() == Levels.xp_for(5) + 6, "A merge must give XP by what it makes")
+	_assert(board.undo() and SaveManager.get_xp() == Levels.xp_for(5), "Undoing it must take the XP back")
+
+	SaveManager.add_xp(Levels.xp_for(6) - SaveManager.get_xp())
+	scene._store_modal.open()
+	scene._check_level()
+	_assert(not modal.is_open(), "The card must wait for other popups")
+	scene._store_modal.close()
+	var cash := SaveManager.get_cash()
+	scene._check_level()
+	_assert(modal.is_open() and SaveManager.get_cash() > cash, "A new level must open its card and pay")
+	_assert(modal._show_button.visible and modal._item_name.text == Loc.t(MergeBoard.item_name_key(MergeBoard.ORCHARD)), "The card must show what opened")
+	modal._show_button.pressed.emit()
+	_assert(not modal.is_open() and scene._store_modal.is_open() and scene._store_modal.get_tab() == Economy.store_tab_of(MergeBoard.ORCHARD), "Its button must go to the item in the shop")
+	scene._store_modal.close()
+	scene._on_new_item_pressed(MergeBoard.DAY_POTION)
+	_assert(scene._potion_modal.is_open(), "Potions are in the Potion Shop")
+	scene._potion_modal.close()
+
+	# The card and the badge's row fit in every language, also at their fullest.
+	var root := get_tree().root
+	var size_before := root.size
+	var lang_before: String = Loc.language
+	SaveManager.set_weather(MergeWeather.Kind.RAIN)
+	for screen: Vector2i in [Vector2i(450, 800), Vector2i(1280, 800), Vector2i(1024, 768)]:
+		root.size = screen
+		for language in Loc.LANGUAGES:
+			Loc.set_language(language)
+			for card: Dictionary in [{}, {"level": 13, "cash": 12345, "rubies": 5, "items": Levels.OPENS[13] + Levels.OPENS[15], "modes": [7, 8]}, {"level": 18, "cash": 1000, "rubies": 0, "items": [87], "modes": [10, 11, 12]}, {"level": 20, "cash": 1200, "rubies": 10, "items": [], "modes": []}]:
+				modal.open(card)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var rect: Rect2 = Rect2(modal._card.position, modal._card.size)
+				_assert(rect.size.y <= root.get_visible_rect().size.y and rect.size.x <= root.get_visible_rect().size.x, "The level card must fit (%s, level %s, %s: %s)" % [language, card.get("level", 0), screen, rect])
+				modal.close()
+			for row: Control in [scene._level_places[0], scene._level_places[1]]:
+				_assert(root.get_visible_rect().encloses(row.get_global_rect()), "The HUD rows must fit (%s, %s: %s)" % [language, screen, row.get_global_rect()])
+		_set_level(3)
+		SaveManager.add_xp(Levels.xp_for(7) - SaveManager.get_xp())
+		SaveManager._level_seen = 7
+		_assert(scene._level_badge._label.text == Loc.t("store.level", [7]), "The badge must follow the level on a %s screen" % screen)
+	Loc.set_language(lang_before)
+	root.size = size_before
+	SaveManager.set_weather(MergeWeather.Kind.CLEAR)
+	scene.queue_free()
+	_set_level(Levels.MOST)
+	SaveManager.set_merge_items(prev_items, true)
+	SaveManager._stash = prev_stash
 	await get_tree().process_frame
 
 

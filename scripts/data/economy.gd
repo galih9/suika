@@ -308,8 +308,9 @@ static func customer_pay(juice_tier: int) -> float:
 	return CUSTOMER_PAY[clampi(juice_tier, 0, CUSTOMER_PAY.size() - 1)]
 
 
-## Pays out a finished run and returns the amount, for the game-over card.
-static func award_run(score: int) -> int:
+## Pays out a finished run, cash and XP, and returns the cash, for the game-over card.
+static func award_run(score: int, mode: int) -> int:
 	var amount := cash_for_run(score)
+	SaveManager.add_xp(Levels.run_xp(mode, score))
 	SaveManager.add_cash(amount)
 	return amount

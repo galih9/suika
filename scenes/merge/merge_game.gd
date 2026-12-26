@@ -62,6 +62,9 @@ var _purgatory_modal: PurgatoryModal
 var _welcome_modal: WelcomeBackModal
 var _undo_button: Button
 var _goal_card: GoalCard
+var _level_badge: LevelBadge
+var _level_places: Array[Container]  # Where it goes on upright and on wide screens.
+var _level_modal: LevelModal
 var _goal_places: Array[Control] = []  # Where the goal card goes: upright, and on wide screens.
 var _purgatory_at := MergeBoard.NO_CELL  # Where the Purgatory Potion was let go of.
 var _stash_page := 0
@@ -75,6 +78,7 @@ var _tutorial: MergeTutorial
 var _sky_tween: Tween
 var _weather: MergeWeather
 var _clear_button: Button  # Ends the weather; only there while there is some.
+const LEVEL_CHECK_EVERY := 0.5
 const SKY_FADE := 1.4  # Seconds for night to fall, or day to break.
 var _play_item := MergeBoard.JUICE_STAND  # What opened the play popup (Juice Stand or Dojo).
 
@@ -126,6 +130,9 @@ func _ready() -> void:
 	add_child(_purgatory_modal)
 	_welcome_modal = WelcomeBackModal.new()
 	add_child(_welcome_modal)
+	_level_modal = LevelModal.new()
+	_level_modal.show_pressed.connect(_on_new_item_pressed)
+	add_child(_level_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -168,6 +175,29 @@ func _ready() -> void:
 		_goal_card.held_back = false
 		_goal_card.check()
 	CloudSave.on_home_ready()
+	var timer := Timer.new()
+	timer.wait_time = LEVEL_CHECK_EVERY
+	timer.autostart = true
+	timer.timeout.connect(_check_level)
+	add_child(timer)
+
+
+## A new level gets its card as soon as nothing else is going on.
+func _check_level() -> void:
+	if Levels.current() <= SaveManager.get_level_seen() or MergeTutorial.should_run() or is_instance_valid(_tutorial) or _board.is_expand_mode() or _board.is_dragging():
+		return
+	if get_children().any(func(n: Node) -> bool: return n.has_method("is_open") and n.is_open()):
+		return
+	_board.forget_undo()  # What the level was for will have been paid.
+	_note_income()
+	_level_modal.open(Levels.take_level_ups())
+
+
+## The shop that sells what a new level opened, on that item.
+func _on_new_item_pressed(item_id: int) -> void:
+	var shop := _potion_modal if int(Economy.STORE_TABS[Economy.store_tab_of(item_id)].get("shop", Economy.Shop.BUILDINGS)) == Economy.Shop.POTIONS else _store_modal
+	shop.open()
+	shop.focus_item(item_id)
 
 
 ## The first-visit walkthrough (see MergeTutorial). Drawn over everything, modals included.
@@ -309,7 +339,14 @@ func _build_hud() -> void:
 	_goal_card.pressed.connect(_on_goal_pressed)
 	_goal_card.resized_card.connect(_layout.call_deferred)
 	_goal_places = [top_col, simplify_row]
+	_level_places = [simplify_row, top_row]
 	top_col.add_child(_goal_card)
+
+	# The player's level: below the round buttons, or on wide screens next to them.
+	_level_badge = LevelBadge.new()
+	_level_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_level_badge.pressed.connect(func() -> void: _level_modal.open())
+	simplify_row.add_child(_level_badge)
 
 	# Clear sky: weather lasts until the player has had enough of it.
 	_clear_button = Button.new()
@@ -585,14 +622,25 @@ func _refresh_texts() -> void:
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_box_button.tooltip_text = Loc.t("box.title")
 	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")
+	_clear_button.tooltip_text = Loc.t("sky.clear")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
 	_refresh_simplify_button(false)
-	var clear_label := UITheme.set_button_content(_clear_button, "sun", Loc.t("sky.clear"), 21, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 26.0)
-	_clear_button.custom_minimum_size.x = ceilf(clear_label.get_combined_minimum_size().x) + 84.0
 	_refresh_expand_texts()
 	var font_size := _nav_font_size()
 	UITheme.set_button_stack(_store_button, "cart", Loc.t("store.nav_buildings"), font_size, UITheme.GREEN_SHADOW.darkened(0.2))
 	UITheme.set_button_stack(_potion_button, "potion", Loc.t("store.nav_potions"), font_size, UITheme.PURPLE_SHADOW.darkened(0.2))
+
+
+## "Clear sky" in full, or only its sun where the row has no room for the words.
+func _fit_clear_button() -> void:
+	var row := _clear_button.get_parent() as Control
+	var margins := float(_top_margin.get_theme_constant("margin_left") + _top_margin.get_theme_constant("margin_right"))
+	for text: String in [Loc.t("sky.clear"), ""]:
+		var label := UITheme.set_button_content(_clear_button, "sun", text, 21, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 26.0)
+		_clear_button.custom_minimum_size.x = ceilf(label.get_combined_minimum_size().x) + (56.0 if text.is_empty() else 84.0)
+		label.visible = not text.is_empty()
+		if row.get_combined_minimum_size().x <= get_viewport_rect().size.x - margins:
+			return
 
 
 func _refresh_expand_texts() -> void:
@@ -617,12 +665,15 @@ func _layout() -> void:
 		_goal_card.reparent(_goal_places[int(_wide)], false)
 		if _wide:
 			_goal_places[1].move_child(_goal_card, 0)
+		_level_badge.reparent(_level_places[int(_wide)], false)
+		_level_places[int(_wide)].move_child(_level_badge, _quick_button.get_index() + 1 if _wide else 0)
 		_refresh_texts()
 		_refresh_stash()
 	_top_margin.add_theme_constant_override("margin_top", int(roundf((12.0 if banner_top > 0.0 else 22.0) + safe_top + banner_top)))
 	_bottom_margin.add_theme_constant_override("margin_bottom", int(roundf(28.0 + safe_bottom)))
 
 	_goal_card.set_max_width(700.0 if _wide else vp_size.x - 48.0)
+	_fit_clear_button()
 	var top_h := _top_margin.get_combined_minimum_size().y
 	var bottom_h := _bottom_margin.get_combined_minimum_size().y
 	_toasts.top_margin = top_h + 12.0
@@ -642,6 +693,7 @@ func _layout() -> void:
 
 func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	DailyMissions.add(DailyMissions.MERGE_ITEMS, 1)
+	SaveManager.add_xp(Levels.merge_xp(new_level))
 	_announce_missions.call_deferred()
 	var tier := MergeBoard.tier_of(new_level)
 	var juice := MergeBoard.is_juice_stand(new_level)
@@ -997,6 +1049,7 @@ func _on_weather_changed() -> void:
 
 func _refresh_clear_button() -> void:
 	_clear_button.visible = SaveManager.get_weather() != MergeWeather.Kind.CLEAR
+	_fit_clear_button()
 
 
 func _on_clear_weather_pressed() -> void:
@@ -1536,6 +1589,8 @@ func _on_language_changed(_code: String) -> void:
 	_purgatory_modal.refresh_language()
 	_welcome_modal.refresh_language()
 	_goal_card.refresh()
+	_level_badge.refresh()
+	_level_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

@@ -6,7 +6,7 @@ extends Control
 ## once the player owns the item that plays it (on the island, in the stash or in the cardboard box); a grand
 ## building has to be finished too. Locked
 ## ones stay in the list, dimmed with a padlock, naming the item to get and a button that opens
-## the Store on it. Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
+## the Store on it, or the level that opens it (see Levels). Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
 
 signal play_pressed(mode: int)
 signal unlock_pressed(item_id: int)
@@ -62,6 +62,8 @@ static func game_info(mode: int) -> Dictionary:
 
 static func is_unlocked(mode: int) -> bool:
 	var item_id := int(game_info(mode)["item"])
+	if mode == GameMode.Mode.FRENZY and not Levels.is_mode_open(mode):
+		return false
 	return MergeGrand.any_open(item_id) if MergeBoard.is_grand(item_id) else owns_line(item_id)
 
 
@@ -244,6 +246,8 @@ func _make_row(g: Dictionary) -> Control:
 	var sub := ""
 	if open:
 		sub = Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(mode as GameMode.Mode))])
+	elif not Levels.is_mode_open(mode):
+		sub = Loc.t("level.opens_at", [Levels.level_for_mode(mode)])
 	elif owns_line(item_id):
 		sub = Loc.t("quick.building", [Loc.t(MergeBoard.item_name_key(item_id))])
 	else:
@@ -253,8 +257,8 @@ func _make_row(g: Dictionary) -> Control:
 	sub_label.custom_minimum_size = Vector2(240, 0)
 	text_col.add_child(sub_label)
 
-	if not open and owns_line(item_id):
-		return panel  # Nothing to buy: the building only has to be finished.
+	if not open and (owns_line(item_id) or not Levels.is_mode_open(mode)):
+		return panel  # Nothing to buy: the building only has to be finished, or the level reached.
 
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(170, 76)

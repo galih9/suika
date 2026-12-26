@@ -981,7 +981,7 @@ func _end_run() -> void:
 	AudioManager.play_game_over()
 	var score := puzzle.score
 	SaveManager.record_run(0)
-	var cash := Economy.award_run(score)
+	var cash := Economy.award_run(score, GameMode.Mode.JUMBLE)
 	var best := SaveManager.try_update_high_score(score, GameMode.Mode.JUMBLE)
 	var lines: Array[String] = [
 		Loc.t("jumble.squeezed", [puzzle.squeezed]),

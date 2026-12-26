@@ -627,7 +627,7 @@ func _end_run() -> void:
 	_pop(_banner)
 	var score := current_score()
 	SaveManager.record_run(0)
-	var cash := Economy.award_run(score)
+	var cash := Economy.award_run(score, mode)
 	var best := SaveManager.try_update_high_score(score, mode as GameMode.Mode)
 	var lines := _over_lines()
 	lines.append(Loc.t("game.cash_earned", [UITheme.format_number(cash)]))

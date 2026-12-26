@@ -110,7 +110,6 @@ func _build() -> void:
 	_frenzy_button = Button.new()
 	_frenzy_button.custom_minimum_size = Vector2(0, 84)
 	_frenzy_button.focus_mode = Control.FOCUS_NONE
-	UITheme.style_accent_button(_frenzy_button, 26, 32)
 	_frenzy_button.pressed.connect(_on_frenzy_pressed)
 	col.add_child(_frenzy_button)
 
@@ -138,7 +137,14 @@ func refresh_language() -> void:
 	_body_label.text = Loc.t(prompt)
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
-	UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 32, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 32.0)
+	var frenzy_open := Levels.is_mode_open(GameMode.Mode.FRENZY)
+	_frenzy_button.disabled = not frenzy_open
+	if frenzy_open:
+		UITheme.style_accent_button(_frenzy_button, 26, 32)
+		UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 32, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 32.0)
+	else:
+		UITheme.style_secondary_button(_frenzy_button, 26, 26)
+		UITheme.set_button_content(_frenzy_button, "lock", "%s · %s" % [Loc.t("menu.frenzy"), Loc.t("store.level", [Levels.FRENZY_LEVEL])], 26, UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 28.0)
 	_frenzy_button.visible = MergeBoard.is_juice_stand(_item_id)
 	_beauty_label.visible = _beauty >= 0
 	if _beauty > 0:

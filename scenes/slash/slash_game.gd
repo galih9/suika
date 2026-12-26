@@ -354,7 +354,7 @@ func _on_arena_hearts_changed(hearts: int, _max_hearts: int, reason: String, _wo
 
 func _on_arena_game_over(final_score: int, is_new_best: bool, slashed_count: int, best_combo_val: int) -> void:
 	SaveManager.record_run(0)
-	var run_cash := Economy.award_run(final_score)
+	var run_cash := Economy.award_run(final_score, GameMode.Mode.SLASH)
 	_add_shake(10.0)
 	_target_score = final_score
 	_new_best_badge.visible = is_new_best

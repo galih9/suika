@@ -1517,7 +1517,7 @@ static func forest_challenge_target(mode: int = GameMode.Mode.SLASH) -> int:
 ## Which mini-game clears the forest at `cell`. Random-looking but fixed for that forest until
 ## another forest is cleared, so closing and reopening the popup doesn't reroll an easier game.
 static func forest_challenge_mode(cell: Vector2i) -> int:
-	var modes := Economy.FOREST_CHALLENGE_MODES
+	var modes := Economy.FOREST_CHALLENGE_MODES.filter(Levels.is_mode_open)
 	var h := hash([cell, SaveManager.get_forests_cleared(), "forest"])
 	return modes[posmod(h, modes.size())]
 
@@ -1556,6 +1556,7 @@ static func clear_forest(cell: Vector2i) -> bool:
 	items.erase(cell)
 	SaveManager.set_forests_cleared(SaveManager.get_forests_cleared() + 1)
 	DailyMissions.add(DailyMissions.CLEAR_FOREST, 1)
+	SaveManager.add_xp(Levels.FOREST_XP)
 	SaveManager.set_merge_items(items)
 	return true
 
@@ -1580,6 +1581,7 @@ static func burn_forests(plot: Vector2i) -> Array[Vector2i]:
 	for cell in burnt:
 		items.erase(cell)
 	DailyMissions.add(DailyMissions.CLEAR_FOREST, burnt.size())
+	SaveManager.add_xp(Levels.FOREST_XP * burnt.size())
 	SaveManager.set_merge_items(items)
 	return burnt
 
@@ -2528,6 +2530,7 @@ func purge_land(at: Vector2i) -> int:
 	SaveManager.add_rubies(wallet)
 	if int(there["forests"]) > 0:
 		DailyMissions.add(DailyMissions.CLEAR_FOREST, int(there["forests"]))
+		SaveManager.add_xp(Levels.FOREST_XP * int(there["forests"]))
 	for i in range(spots.size()):
 		_rain_ruby(_items[spots[i]], 1.0 + 0.8 * float(i + 1) / float(spots.size()))
 	return int(there["rubies"])
@@ -3123,6 +3126,7 @@ func _island_now() -> Dictionary:
 	return {
 		"items": SaveManager.get_merge_items(), "piers": SaveManager.get_piers(), "looks": SaveManager.get_bush_looks(),
 		"grand": SaveManager.get_grand(), "missions": SaveManager.get_daily_missions(), "rubies": SaveManager.get_rubies(),
+		"xp": SaveManager.get_xp(),
 	}
 
 
@@ -3149,13 +3153,19 @@ func _offer_undo(before: Dictionary, moved: Dictionary, boxed_id: int = -1) -> v
 				_undo["kept"] = in_box
 				_undo["grand"][cell] = {"phase": in_box["phase"], "work": in_box["work"], "hired": before["grand"][cell]["hired"]}
 	_undo["counted"] = DailyMissions.counted_between(DailyMissions.MERGE_ITEMS, before["missions"], SaveManager.get_daily_missions())
+	_undo["xp"] = SaveManager.get_xp() - int(before["xp"])
 	_undo["mark"] = _undo_mark()
 	_undo["left"] = Economy.UNDO_TIME
 	undo_changed.emit(true)
 
 
+## Whether the player is holding something, from the island or from the stash.
+func is_dragging() -> bool:
+	return _drag_item != null or _ext_drag != null
+
+
 func can_undo() -> bool:
-	return not _undo.is_empty() and _drag_item == null and _ext_drag == null and _undo["mark"] == _undo_mark() and DailyMissions.can_take_back(_undo["counted"])
+	return not _undo.is_empty() and not is_dragging() and _undo["mark"] == _undo_mark() and DailyMissions.can_take_back(_undo["counted"])
 
 
 func forget_undo() -> void:
@@ -3168,7 +3178,7 @@ func _update_undo(delta: float) -> void:
 	if _undo.is_empty():
 		return
 	_undo["left"] = float(_undo["left"]) - delta
-	if float(_undo["left"]) <= 0.0 or (_drag_item == null and _ext_drag == null and not can_undo()):
+	if float(_undo["left"]) <= 0.0 or (not is_dragging() and not can_undo()):
 		forget_undo()
 
 
@@ -3210,6 +3220,7 @@ func undo() -> bool:
 		else:
 			SaveManager.set_merge_items(u["items"], true, u["looks"], tips, grand)
 			DailyMissions.take_back(u["counted"])
+			SaveManager.take_back_xp(int(u["xp"]))
 	AudioManager.play_drop()
 	queue_redraw()
 	return true

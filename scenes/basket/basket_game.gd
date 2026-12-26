@@ -734,7 +734,7 @@ func _end_run() -> void:
 	AudioManager.play_game_over()
 	var score := game.score
 	SaveManager.record_run(0)
-	var cash := Economy.award_run(score)
+	var cash := Economy.award_run(score, GameMode.Mode.BASKET)
 	var best := SaveManager.try_update_high_score(score, GameMode.Mode.BASKET)
 	var lines: Array[String] = [
 		Loc.t("basket.caught", [game.caught]),

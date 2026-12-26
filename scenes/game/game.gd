@@ -713,7 +713,7 @@ func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_check_skin_unlocks(maxi(final_score, SaveManager.get_best_high_score()))
 	SaveManager.record_run(_run_merges)
 	# Every finished run pays cash for the Store (Google Play still gets the plain score).
-	_run_cash = Economy.award_run(final_score)
+	_run_cash = Economy.award_run(final_score, _board.game_mode)
 	_resolve_challenge(final_score)
 	DailyMissions.record_run(_board.game_mode, final_score, _run_merges)
 	if final_score > 0:
