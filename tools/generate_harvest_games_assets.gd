@@ -17,8 +17,8 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##                  jumps up with a coin.
 ##   shots.png      20x20, 4 columns (turning) x 9 rows: apple, pumpkin and honey, each at level 1 to 3.
 ##   rats.png       40x48 frames, 10 columns x 4 rows: Street, Runner and Pot Rat, and Pot Rat without
-##                  its pot. Feet at (20, 44). 0-3 walking, 4-5 bothering a cat, 6 hit, 7-8 running
-##                  off, seen from behind, 9 making off with a fruit, hugged to its tummy at (20, 36).
+##                  its pot. Feet at (20, 44). 0-3 walking, 4-5 bothering a cat, 6 beaten, 7
+##                  falling over, 8 lying down before it disappears, 9 making off with a fruit, hugged to its tummy at (20, 36).
 ##   king.png       64x72, the same 10 columns. Feet at (32, 66), its fruit at (32, 52).
 ##   pot.png        24x20, 4 columns: the pot flying off.
 ##   market_fx.png  32x32, 4 columns x 6 rows: apple, pumpkin and honey bursting, a puff of dust, the
@@ -563,23 +563,42 @@ func _shot(col: int, row: int) -> void:
 
 func _rat(col: int, row: int) -> void:
 	_rat_body(col, row, 20.0, 44.0, 0.82)
+	_fall(col, 20, 44)
 
 
 func _king(col: int, _row: int) -> void:
 	_rat_body(col, 4, 32.0, 66.0, 1.5)
+	_fall(col, 32, 66)
+
+
+## Tips the rat just drawn over to the left: halfway in column 7, flat on its side in column 8. Moves
+## whole pixels, so the picture stays crisp.
+func _fall(col: int, x: int, y: int) -> void:
+	if col != 7 and col != 8:
+		return
+	var from := _img
+	var used := from.get_used_rect()
+	_canvas(from.get_width(), from.get_height())
+	for sy in range(used.position.y, used.end.y):
+		for sx in range(used.position.x, used.end.x):
+			var c := from.get_pixel(sx, sy)
+			if col == 7:
+				_put(sx + x / 4 - roundi((y - sy) * 0.42), sy, c)
+			else:  # A quarter turn, back on the ground and in the middle.
+				_put(sy - used.position.y + x - used.size.y / 2, y + 1 - (sx - used.position.x), c)
 
 
 ## Any rat, feet at (x, y), `k` times the size. kind: Street, Runner, Pot, Pot without the pot, King.
 func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 	var f: Array = FURS[kind]
-	var away := col == 7 or col == 8
-	var step: int = [0, 1, 0, -1, 1, -1, 0, 1, -1, 0][col]  # Which foot is up.
+	var beaten := col in [6, 7, 8]
+	var step: int = [0, 1, 0, -1, 1, -1, 0, 0, 0, 0][col]  # Which foot is up.
 	var lift := absf(float(step)) * (2.0 if kind == 1 else 1.0) + (1.0 if col == 9 else 0.0)
 	var fat := 1.25 if kind == 4 else (0.84 if kind == 1 else 1.0)
 	var foot := y - 1.4 * k
 	var by := y - 10.0 * k - lift  # The middle of the body.
 	var hy := by - 12.0 * k + (1.0 if col in [1, 3] else 0.0)  # And of the head.
-	if col == 6:
+	if beaten:
 		by += 2.0
 		hy += 4.0
 	var sway := float(step) * 0.8
@@ -587,7 +606,7 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 	var tail := func() -> void:
 		var s := 1.0 if kind != 0 else -1.0
 		_stroke([[x + s * 5 * k, y - 5 * k], [x + s * 12 * k, y - 3 * k], [x + s * 15 * k, y - (8 + step * 2) * k], [x + s * 13 * k, y - (13 + step * 2) * k]], 2.0 * k, PINK)
-	if kind == 4 and not away:
+	if kind == 4:
 		_cape(x, by, y, k, step)
 	if kind == 0:  # A sack for the loot, over the shoulder.
 		_layer(func() -> void:
@@ -597,26 +616,19 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 		_rect(int(x) + 9, int(by) - 2, int(x) + 11, int(by), Color("#E8574A"))
 	var hands := _rat_hands(col, kind, by, hy, k * (1.0 if kind != 4 else 1.05), step)
 	_whole(func() -> void:
-		if not away:
-			tail.call()
+		tail.call()
 		for s: float in [-1.0, 1.0]:
 			var up := 3.0 * k if float(step) == s else 0.0
 			_ellipse(x + s * 4.6 * k * fat, foot - up, 3.6 * k, 1.9 * k, PINK)
 		_ellipse(x, by + 1.0, 8.0 * k * fat, 8.4 * k, f[0])
 		_ellipse(x - 0.6, by + 0.6, 7.2 * k * fat, 7.8 * k, f[1])
-		if away:
-			tail.call()
-		else:
-			_ellipse(x, by + 2.0 * k, 4.8 * k * fat, 5.6 * k, f[3])
-			if kind == 1:  # A runner's vest.
-				_rect(int(x) - 3, int(by) - 3, int(x) + 2, int(by) + 3, Color("#48A8F8"))
-				_rect(int(x) - 1, int(by) - 2, int(x), int(by) + 2, WHITE)
+		_ellipse(x, by + 2.0 * k, 4.8 * k * fat, 5.6 * k, f[3])
+		if kind == 1:  # A runner's vest.
+			_rect(int(x) - 3, int(by) - 3, int(x) + 2, int(by) + 3, Color("#48A8F8"))
+			_rect(int(x) - 1, int(by) - 2, int(x), int(by) + 2, WHITE)
 		_rat_arms(x, by, hands, k, fat, f)
-		_rat_head(kind, x + sway, hy, k, away))
-	if kind == 4 and away:
-		_cape(x, by, y, k, step)
-		_whole(func() -> void: _rat_head(kind, x + sway, hy, k, away))
-	_rat_face(col, kind, x + sway, hy, k, away)
+		_rat_head(kind, x + sway, hy, k))
+	_rat_face(col, kind, x + sway, hy, k)
 	if kind == 4 and col < 6:  # A big fork for a sceptre.
 		var hx := x + float(hands[1][0])
 		var top := by + float(hands[1][1])
@@ -639,7 +651,7 @@ func _rat_hands(col: int, kind: int, by: float, hy: float, k: float, step: int) 
 	match col:
 		4, 5:  # Batting with both paws in turn.
 			return [[(-12 if step > 0 else -9) * k, (-6 if step > 0 else 0) * k], [(9 if step > 0 else 12) * k, (0 if step > 0 else -6) * k]]
-		6:
+		6, 7, 8:
 			return [[-12 * k, -6 * k], [12 * k, -6 * k]]
 		9:
 			return [[-9 * k, 0.0], [9 * k, 0.0]]
@@ -660,51 +672,48 @@ func _rat_arms(x: float, by: float, hands: Array, k: float, fat: float, f: Array
 		_ellipse(hand.x, hand.y, 2.0 * k, 1.9 * k, PINK)
 
 
-func _rat_head(kind: int, x: float, y: float, k: float, away: bool) -> void:
+func _rat_head(kind: int, x: float, y: float, k: float) -> void:
 	var f: Array = FURS[kind]
 	for s: float in [-1.0, 1.0]:
 		_ellipse(x + s * 9.0 * k, y - 5.6 * k, 5.4 * k, 5.4 * k, f[0] if s > 0.0 else f[1])
-		if not away:
-			_ellipse(x + s * 9.0 * k, y - 5.0 * k, 3.4 * k, 3.4 * k, PINK)
+		_ellipse(x + s * 9.0 * k, y - 5.0 * k, 3.4 * k, 3.4 * k, PINK)
 	_ellipse(x, y, 9.6 * k, 8.0 * k, f[0])
 	_ellipse(x - 0.6, y - 0.6, 8.8 * k, 7.2 * k, f[1])
 	_ellipse(x - 2.0 * k, y - 4.0 * k, 4.4 * k, 1.8 * k, f[2])
-	if not away:
-		_ellipse(x, y + 5.0 * k, 5.2 * k, 4.0 * k, f[2])
+	_ellipse(x, y + 5.0 * k, 5.2 * k, 4.0 * k, f[2])
 
 
 ## A rat's face and what it wears on its head.
-func _rat_face(col: int, kind: int, x: float, y: float, k: float, away: bool) -> void:
+func _rat_face(col: int, kind: int, x: float, y: float, k: float) -> void:
 	var f: Array = FURS[kind]
 	var ink := Color("#1E1E26")
-	var hurt := col == 6
+	var hurt := col in [6, 7, 8]
 	var ix := roundi(x)
 	var iy := roundi(y)
-	if not away:
-		var m := 1 if k < 1.2 else 2
-		var tooth_y := iy + roundi(8.0 * k)
-		_rect(ix - 2, tooth_y, ix + 1, tooth_y + 1 + m, ink)  # Two big front teeth.
-		_rect(ix - 1 - (m - 1), tooth_y, ix - 1, tooth_y + m, WHITE)
-		_rect(ix, tooth_y, ix + m - 1, tooth_y + m, Color("#E8E4DA"))
-		_ellipse(x, y + 3.6 * k, 2.4 * k, 1.7 * k, Color("#E8607E"))
-		_put(ix - 1, iy + roundi(3.0 * k), WHITE)
-		for s in [-1, 1]:
-			for w in [0, 1]:
-				_stroke([[x + s * 6.0 * k, y + (5.0 + w * 2.0) * k], [x + s * 10.5 * k, y + (4.4 + w * 3.4) * k]], 0.9, f[0].darkened(0.35))
-		for s: int in [-1, 1]:
-			var ex := ix + s * roundi(4.4 * k) - (1 if s > 0 else 2)
-			var ew := 2 if k < 1.2 else 4
-			var ey := iy - roundi(1.6 * k)
-			if hurt:  # Crosses for eyes.
-				for d in range(ew + 1):
-					_dots([[ex + d, ey - 1 + d], [ex + d, ey - 1 + ew - d]], ink)
-				continue
-			_slab(ex - 1, ey - 2, ex + ew + 1, ey + ew, ink)
-			_rect(ex, ey - 1, ex + ew, ey + ew - 1, Color("#FFF3B8"))
-			_rect(ex + (1 if s < 0 else 0), ey, ex + ew - (0 if s < 0 else 1), ey + ew - 1, ink)
-			for d in range(ew + 3 if k > 1.0 else ew + 2):  # A cheeky brow, down towards the nose.
-				var bx := ex - 1 + d if s < 0 else ex + ew + 1 - d
-				_rect(bx, ey - 4 + d / 2, bx, ey - 3 + d / 2, f[0].darkened(0.45))
+	var m := 1 if k < 1.2 else 2
+	var tooth_y := iy + roundi(8.0 * k)
+	_rect(ix - 2, tooth_y, ix + 1, tooth_y + 1 + m, ink)  # Two big front teeth.
+	_rect(ix - 1 - (m - 1), tooth_y, ix - 1, tooth_y + m, WHITE)
+	_rect(ix, tooth_y, ix + m - 1, tooth_y + m, Color("#E8E4DA"))
+	_ellipse(x, y + 3.6 * k, 2.4 * k, 1.7 * k, Color("#E8607E"))
+	_put(ix - 1, iy + roundi(3.0 * k), WHITE)
+	for s in [-1, 1]:
+		for w in [0, 1]:
+			_stroke([[x + s * 6.0 * k, y + (5.0 + w * 2.0) * k], [x + s * 10.5 * k, y + (4.4 + w * 3.4) * k]], 0.9, f[0].darkened(0.35))
+	for s: int in [-1, 1]:
+		var ex := ix + s * roundi(4.4 * k) - (1 if s > 0 else 2)
+		var ew := 2 if k < 1.2 else 4
+		var ey := iy - roundi(1.6 * k)
+		if hurt:  # Crosses for eyes.
+			for d in range(ew + 1):
+				_dots([[ex + d, ey - 1 + d], [ex + d, ey - 1 + ew - d]], ink)
+			continue
+		_slab(ex - 1, ey - 2, ex + ew + 1, ey + ew, ink)
+		_rect(ex, ey - 1, ex + ew, ey + ew - 1, Color("#FFF3B8"))
+		_rect(ex + (1 if s < 0 else 0), ey, ex + ew - (0 if s < 0 else 1), ey + ew - 1, ink)
+		for d in range(ew + 3 if k > 1.0 else ew + 2):  # A cheeky brow, down towards the nose.
+			var bx := ex - 1 + d if s < 0 else ex + ew + 1 - d
+			_rect(bx, ey - 4 + d / 2, bx, ey - 3 + d / 2, f[0].darkened(0.45))
 	match kind:
 		1:  # A headband, its ends flying.
 			_rect(ix - 7, iy - 5, ix + 6, iy - 4, RED[1])
