@@ -7,9 +7,14 @@ extends "res://tools/generate_festival_games_assets.gd"
 ## Output, in assets/harvest/ (shown at 4x). Backgrounds are 240 wide: a phone shows the middle 180.
 ##
 ## Protect the Fruit
-##   guards.png     48x56 frames, 7 columns x 18 rows: the six cats of GUARDS, each at level 1, 2 and 3.
-##                  Feet at (24, 52). 0-1 standing, 2 about to act, 3 acting, 4 bothered by a rat,
-##                  5-6 running home. The Pie Cat's 0-3 are its pie: whole, bitten, half, crumbs.
+##   guards.png     48x56 frames, 7 columns x 9 rows: the three cats of GUARDS, each at level 1, 2 and 3.
+##                  Feet at (24, 52). 0-1 standing, 2 about to throw, 3 thrown, 4 bothered by a rat,
+##                  5-6 running home.
+##   hay.png        40x48, 4 columns x 3 levels: the hay bales that block the way, whole to nearly eaten.
+##                  All helpers stand on (20, 44).
+##   jukebox.png    40x48, 4 columns x 3 levels: the jukebox that speeds up its neighbours, playing.
+##   fish_bowl.png  40x48, 6 columns x 3 levels: the bowl that earns gold. 0-3 the fish swims, 4-5 it
+##                  jumps up with a coin.
 ##   shots.png      20x20, 4 columns (turning) x 9 rows: apple, pumpkin and honey, each at level 1 to 3.
 ##   rats.png       40x48 frames, 10 columns x 4 rows: Street, Runner and Pot Rat, and Pot Rat without
 ##                  its pot. Feet at (20, 44). 0-3 walking, 4-5 bothering a cat, 6 hit, 7-8 running
@@ -22,18 +27,19 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##                  (40, 128), the fruit table at y 318 and the tray at y 346.
 ##   fruits.png     16x16, ten fruits, for the table.
 ##   card.png       28x46, 3 columns: a cat in the tray, picked, too expensive.
-##   faces.png      26x24, the six cats' faces for the tray, each with a sign of what it does.
+##   tray.png       26x28, six pictures for the cards: the three cats, hay, jukebox, fish bowl.
 ##   marks.png      40x40, 3 columns: a free cell, a cell to merge in, a cell that can't be used.
 
 const HARVEST := "res://assets/harvest/"
-## The six cats: whose fur they have, and what they do.
-const GUARDS: Array[String] = ["apple", "pumpkin", "honey", "pie", "drum", "fish"]
-const SIAMESE := {"fur": "#F3E2C6", "shade": "#DCC29C", "light": "#FFF4E0", "mark": "#6B4636", "belly": "#FFF4E0", "wear": "#3FA2F8", "wear_d": "#2464BC", "eyes": "#5CB2F0", "eyes_d": "#2C74B8", "style": "siamese", "outfit": "collar"}
+## The cats that throw, in the order of the first three CATS.
+const GUARDS: Array[String] = ["apple", "pumpkin", "honey"]
 const RED := [Color("#A82028"), Color("#E63B3B"), Color("#FF8478")]
 const AMBER := [Color("#C4541A"), Color("#F58A24"), Color("#FFC05A")]
 const HONEY := [Color("#C47A10"), Color("#FFB820"), Color("#FFE68A")]
 const CREAM := [Color("#C8B89A"), Color("#FFF3DC"), WHITE]
 const LEAF := [Color("#3F7A34"), Color("#6CB044"), Color("#A8DC68")]
+const STRAW := [Color("#C98A1C"), Color("#F2BE3C"), Color("#FFE07E")]
+const FALL := [Color("#E8532E"), Color("#FFB52E"), Color("#6CB044")]
 const WOOD := [Color("#6B4028"), Color("#9A6238"), Color("#C48A50"), Color("#E4B478")]
 const PINK := Color("#F29AAE")
 const PINK_D := Color("#CC6F88")
@@ -49,7 +55,10 @@ const FURS := [
 
 func _draw_all() -> void:
 	_dir = HARVEST
-	_save("guards.png", _sheet.bind(48, 56, 7, 18, _guard))
+	_save("guards.png", _sheet.bind(48, 56, 7, 9, _guard))
+	_save("hay.png", _sheet.bind(40, 48, 4, 3, _hay))
+	_save("jukebox.png", _sheet.bind(40, 48, 4, 3, _jukebox))
+	_save("fish_bowl.png", _sheet.bind(40, 48, 6, 3, _fish_bowl))
 	_save("shots.png", _sheet.bind(20, 20, 4, 9, _shot))
 	_save("rats.png", _sheet.bind(40, 48, 10, 4, _rat))
 	_save("king.png", _sheet.bind(64, 72, 10, 1, _king))
@@ -58,194 +67,157 @@ func _draw_all() -> void:
 	_save("arena.png", _sheet.bind(240, 400, 1, 1, _arena))
 	_save("fruits.png", _sheet.bind(16, 16, 10, 1, _fruit))
 	_save("card.png", _sheet.bind(28, 46, 3, 1, _card))
-	_save("faces.png", _sheet.bind(26, 24, 6, 1, _tray_face))
+	_save("tray.png", _sheet.bind(26, 28, 6, 1, _tray_picture))
 	_save("marks.png", _sheet.bind(40, 40, 3, 1, _mark))
 
 
 # --- The cats -------------------------------------------------------------------------------------
 
-func _coat(kind: int) -> Dictionary:
-	return SIAMESE if kind == 5 else CATS[[0, 1, 2, 4, 3][kind]]
-
-
 func _guard(col: int, row: int) -> void:
-	var kind := row / 3
 	var level := row % 3
-	var c := _coat(kind)
+	var c: Dictionary = CATS[row / 3]
 	if col >= 5:
-		_run_home(c, kind, level, col - 5)
+		_run_home(c, level, col - 5)
 		return
 	var bob := 1 if col == 1 else 0
-	match GUARDS[kind]:
+	match GUARDS[row / 3]:
 		"apple":
 			_apple_cat(c, level, col, bob)
 		"pumpkin":
 			_pumpkin_cat(c, level, col, bob)
 		"honey":
 			_honey_cat(c, level, col, bob)
-		"pie":
-			_pie_cat(c, level, col)
-		"drum":
-			_drum_cat(c, level, col, bob)
-		"fish":
-			_fish_cat(c, level, col, bob)
 
 
-## Two feet, a body and a tail. `wide` is half the body's width.
-func _trunk(c: Dictionary, y: int, back: bool, wide := 8.0, tail := 1.0, feet := [0, 0]) -> void:
+## Two feet, a body and a tail, standing at y. `feet` is how far each foot is off the ground.
+func _trunk(c: Dictionary, y: int, back: bool, tail := 1.0, feet := [0, 0]) -> void:
 	var fur := Color(c["fur"])
 	var shade := Color(c["shade"])
 	var tip := Color(c["mark"]) if c["style"] != "plain" else shade
 	var tail_of := func() -> void:
-		_stroke([[24 + tail * (wide - 2.0), y - 4], [24 + tail * (wide + 5.0), y - 4], [24 + tail * (wide + 7.0), y - 9], [24 + tail * (wide + 5.0), y - 13]], 3.2, fur)
-		_stroke([[24 + tail * (wide + 6.4), y - 11], [24 + tail * (wide + 5.0), y - 13]], 3.2, tip)
+		_stroke([[24 + tail * 4.0, y - 3], [24 + tail * 9.0, y - 3], [24 + tail * 11.0, y - 7], [24 + tail * 9.4, y - 10]], 2.6, fur)
+		_stroke([[24 + tail * 10.6, y - 8.4], [24 + tail * 9.4, y - 10]], 2.6, tip)
 	if not back:
 		_layer(tail_of)
 	for s in [-1, 1]:
 		var lift := int(feet[0 if s < 0 else 1])
-		_layer(func() -> void: _ellipse(24.0 + s * (wide - 3.5), float(y) - 1.4 - lift, 3.8, 2.4, Color(c["belly"]) if c["style"] != "siamese" else Color(c["mark"])))
+		_layer(func() -> void: _ellipse(24.0 + s * 3.4, float(y) - 1.0 - lift, 3.0, 1.9, Color(c["belly"])))
 	_layer(func() -> void:
-		_ellipse(24.0, y - 9.0, wide, 8.4, shade)
-		_ellipse(23.5, y - 9.4, wide - 0.8, 7.8, fur)
+		_ellipse(24.0, y - 7.0, 6.2, 6.4, shade)
+		_ellipse(23.6, y - 7.3, 5.6, 5.9, fur)
 		if not back:
-			_ellipse(24.0, y - 8.0, wide * 0.58, 6.0, Color(c["belly"]))
-		if c["style"] == "calico":
-			_ellipse(24.0 + wide * 0.6, y - 8.0, 2.6, 3.4, Color(c["mark"])))
+			_ellipse(24.0, y - 6.2, 3.6, 4.4, Color(c["belly"])))
 	if back:
 		_layer(tail_of)
 
 
-## The head, 26x20, its middle at (24, y).
+## The head, 20x16, its middle at (24, y).
 func _small_head(c: Dictionary, y: int, mood: int, back: bool) -> void:
 	var fur := Color(c["fur"])
 	var shade := Color(c["shade"])
 	var mark := Color(c["mark"])
-	var style := String(c["style"])
 	_layer(func() -> void:
-		var flat := mood in [SHOCK, SAD, ANGRY]
 		for s: float in [-1.0, 1.0]:
-			var ear := [[-12, -1], [-11.5, -11], [-10, -12.5], [-8.5, -12], [-2, -7]]
-			var inner := [[-10, -5], [-9.8, -10], [-5, -7]]
-			if flat:
-				ear = [[-11, 1], [-14.5, -6], [-14, -8], [-12, -8.4], [-3, -7]]
-				inner = [[-10.5, -2.5], [-12.8, -6.4], [-6, -6]]
-			var paint := mark if style == "siamese" else (fur if s < 0.0 else shade)
-			if style == "calico":
-				paint = mark if (s < 0.0) != back else PATCH
-			_poly(ear.map(func(p: Array) -> Array: return [24.0 - s * float(p[0]), y + float(p[1])]), paint)
+			var ear := [[-9.4, -1], [-9, -8.6], [-7.8, -9.8], [-6.6, -9.4], [-1.6, -5.4]]
+			var inner := [[-7.8, -4], [-7.6, -7.8], [-3.8, -5.4]]
+			if mood in [SHOCK, SAD, ANGRY]:
+				ear = [[-8.6, 1], [-11.4, -4.6], [-11, -6.2], [-9.4, -6.6], [-2.4, -5.4]]
+				inner = [[-8.2, -2], [-10, -5], [-4.8, -4.6]]
+			_poly(ear.map(func(p: Array) -> Array: return [24.0 - s * float(p[0]), y + float(p[1])]), fur if s > 0.0 else shade)
 			if not back:
 				_poly(inner.map(func(p: Array) -> Array: return [24.0 - s * float(p[0]), y + float(p[1])]), PINK)
-		_ellipse(24.0, y, 12.6, 9.2, shade)
-		_ellipse(23.6, y - 0.6, 12.0, 8.4, fur)
-		_ellipse(20.5, y - 5.0, 6.0, 2.2, Color(c["light"]))
-		if style == "tabby":
-			_rect(23, y - 8, 24, y - (1 if back else 5), mark)
-			_rect(19, y - 8, 20, y - (3 if back else 6), mark)
-			_rect(27, y - 8, 28, y - (3 if back else 6), mark)
-			_rect(12, y + 1, 14, y + 1, mark)
-			_rect(33, y + 1, 35, y + 1, mark)
-		elif style == "calico":
-			var ox := 32.0 if back else 15.0
-			var px := 14.0 if back else 33.0
-			for yy in range(y - 10, y + 2):
-				for xx in range(10, 38):
-					if _at(xx, yy).a < 0.5:
-						continue
-					if Vector2(xx - ox, (yy - y + 7) * 1.1).length() < 6.6:
-						_put(xx, yy, mark)
-					elif Vector2(xx - px, yy - y + 8).length() < 6.0:
-						_put(xx, yy, PATCH)
-		elif style == "siamese" and not back:
-			_ellipse(24.0, y + 2.5, 8.6, 5.6, Color("#B08A68"))
-			_ellipse(24.0, y + 3.5, 6.0, 4.6, mark)
-		if not back and style != "siamese":
-			_ellipse(24.0, y + 4.4, 5.4, 3.2, Color(c["belly"])))
+		_ellipse(24.0, y, 9.8, 7.2, shade)
+		_ellipse(23.6, y - 0.5, 9.2, 6.5, fur)
+		_ellipse(21.0, y - 4.0, 4.4, 1.6, Color(c["light"]))
+		if c["style"] == "tabby":
+			_rect(23, y - 6, 24, y - (1 if back else 4), mark)
+			_rect(20, y - 6, 20, y - (2 if back else 4), mark)
+			_rect(27, y - 6, 27, y - (2 if back else 4), mark)
+			_rect(15, y + 1, 16, y + 1, mark)
+			_rect(31, y + 1, 32, y + 1, mark)
+		if not back:
+			_ellipse(24.0, y + 3.4, 4.2, 2.6, Color(c["belly"])))
 	if not back:
 		_small_face(c, y, mood)
 
 
 func _small_face(c: Dictionary, y: int, mood: int) -> void:
 	var ink := Color("#1E1E26")
-	var lid := ink if Color(c["fur"]).get_luminance() > 0.35 else Color("#F5F1E8")
-	for ex: int in [16, 28]:
-		match mood:
-			BLINK:
-				_rect(ex, y + 1, ex + 3, y + 1, lid)
-			JOY, SING:
-				_dots([[ex, y + 1], [ex + 1, y], [ex + 2, y], [ex + 3, y + 1]], lid)
-				_dots([[ex, y], [ex + 3, y], [ex + 1, y - 1], [ex + 2, y - 1]], lid)
-			SHOCK:
-				_slab(ex - 1, y - 3, ex + 4, y + 3, ink)
-				_slab(ex, y - 2, ex + 3, y + 2, WHITE)
-				_rect(ex + 1, y, ex + 2, y, ink)
-			_:
-				_slab(ex, y - 2, ex + 3, y + 3, ink)
-				_rect(ex + 1, y + 1, ex + 2, y + 2, Color(c["eyes"]))
-				_put(ex + 1, y - 1, WHITE)
-				if mood == SAD:
-					_rect(ex + 1, y + 4, ex + 1, y + 6, Color("#8CD8FF"))
-	_rect(13, y + 3, 14, y + 4, CHEEK)
-	_rect(33, y + 3, 34, y + 4, CHEEK)
+	for ex: int in [18, 27]:
+		_rect(ex, y - 2, ex + 2, y + 2, ink)
+		_put(ex + 1, y + 1, Color(c["eyes"]))
+		_put(ex, y - 1, WHITE)
+		if mood == SAD:
+			_rect(ex + 1, y + 3, ex + 1, y + 5, Color("#8CD8FF"))
+	_put(16, y + 2, CHEEK)
+	_put(31, y + 2, CHEEK)
 	_rect(23, y + 2, 24, y + 2, Color("#F27A94"))
-	var line := ink if c["style"] != "siamese" else Color("#F6D8C0")
-	match mood:
-		JOY, SING:
-			_rect(22, y + 4, 25, y + 4, ink)
-			_rect(22, y + 5, 25, y + 6, Color("#FF7F98"))
-		SHOCK, SAD:
-			_slab(22, y + 4, 25, y + 7, ink)
-		_:
-			_dots([[21, y + 4], [22, y + 5], [23, y + 4], [24, y + 4], [25, y + 5], [26, y + 4]], line)
+	if mood == SAD:
+		_rect(23, y + 4, 24, y + 5, ink)
+	else:
+		_dots([[22, y + 3], [23, y + 4], [24, y + 4], [25, y + 3]], ink)
 
 
 ## What shows a cat's level: a wreath of autumn leaves at level 2, a golden crown at level 3.
 func _rank(level: int, y: int) -> void:
 	if level == 1:
 		_layer(func() -> void:
-			for i in range(9):
-				var a := PI * (1.0 + float(i) / 8.0)
-				_ellipse(24.0 + cos(a) * 10.4, y + 1.0 + sin(a) * 8.6, 2.0, 1.7, [Color("#E8532E"), Color("#FFB52E"), LEAF[1]][i % 3]))
+			for i in range(8):
+				var a := PI * (1.0 + float(i) / 7.0)
+				_ellipse(24.0 + cos(a) * 8.0, y + 0.6 + sin(a) * 6.6, 1.6, 1.4, FALL[i % 3]))
 	elif level == 2:
-		_layer(func() -> void:
-			_poly([[18, y - 6], [17, y - 13], [20.5, y - 10], [24, y - 15], [27.5, y - 10], [31, y - 13], [30, y - 6]], GOLD)
-			_rect(18, y - 7, 29, y - 6, Color("#D8921E")))
-		_dots([[18, y - 10], [23, y - 11], [23, y - 12]], GLOW)
-		_rect(23, y - 9, 24, y - 8, Color("#F2545B"))
+		_crown(24, y - 5)
+
+
+## A crown standing on (x, y), 10 wide.
+func _crown(x: int, y: int) -> void:
+	_layer(func() -> void:
+		_poly([[x - 5, y + 1], [x - 5.6, y - 5], [x - 2.6, y - 2.6], [x, y - 7], [x + 2.6, y - 2.6], [x + 5.6, y - 5], [x + 5, y + 1]], GOLD)
+		_rect(x - 5, y, x + 4, y, Color("#D8921E")))
+	_put(x - 1, y - 4, GLOW)
+	_rect(x - 1, y - 2, x, y - 1, Color("#F2545B"))
+
+
+## Leaves in a sagging row from x0 to x1.
+func _garland(x0: float, x1: float, y: float, sag := 1.6) -> void:
+	_layer(func() -> void:
+		var n := roundi((x1 - x0) / 3.0)
+		for i in range(n + 1):
+			var t := float(i) / float(n)
+			_ellipse(lerpf(x0, x1, t), y + sin(t * PI) * sag, 1.7, 1.5, FALL[i % 3]))
 
 
 func _limb(c: Dictionary, points: Array) -> void:
 	_layer(func() -> void:
-		_stroke(points, 3.8, Color(c["fur"]) if float(points[0][0]) < 24.0 else Color(c["shade"]))
-		_ellipse(points[-1][0], points[-1][1], 2.6, 2.5, Color(c["mark"]) if c["style"] == "siamese" else (Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"]))))
+		_stroke(points, 3.0, Color(c["fur"]) if float(points[0][0]) < 24.0 else Color(c["shade"]))
+		_ellipse(points[-1][0], points[-1][1], 2.1, 2.0, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
 
 
 func _apple_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
 	var fy := 52
-	var hy := 28 + bob + (2 if col == 2 else 0) - (2 if col == 3 else 0)
-	if col == 4:
-		hy += 2
-	_trunk(c, fy, true, 8.0, -1.0)
+	var hy := 33 + bob + (2 if col in [2, 4] else 0) - (1 if col == 3 else 0)
+	_trunk(c, fy, true, -1.0)
 	if col != 2:
-		_limb(c, [[31, fy - 13], [34, fy - 6]] if col != 3 else [[30, hy + 8], [37, hy + 2], [36, hy - 9]])
-	_limb(c, [[17, fy - 13], [14, fy - 6]] if col != 2 else [[17, fy - 13], [11, fy - 17], [10, fy - 22]])
+		_limb(c, [[29, fy - 10], [32, fy - 5]] if col != 3 else [[29, hy + 6], [34, hy + 1], [33, hy - 8]])
+	_limb(c, [[19, fy - 10], [16, fy - 5]] if col != 2 else [[19, fy - 10], [14, fy - 13], [13, fy - 17]])
 	_small_head(c, hy, ANGRY if col >= 2 else CALM, true)
 	_rank(level, hy)
 	# The basket on its back, full of apples.
-	var by := hy + 9
+	var by := hy + 7
 	var tones: Array = [RED, LEAF, HONEY][level]
 	_layer(func() -> void:
-		for p in [[19, by], [28, by], [24, by - 1]]:
-			_ellipse(p[0], p[1], 3.2, 3.0, tones[1])
-			_ellipse(p[0] - 0.8, p[1] - 0.8, 1.2, 1.0, tones[2]))
-	_layer(func() -> void: _poly([[15, by + 2], [33, by + 2], [31, by + 13], [17, by + 13]], WOOD[2]))
-	for y in range(by + 3, by + 13):
-		for x in range(16, 32):
+		for p in [[20.5, by], [27, by], [24, by - 1]]:
+			_ellipse(p[0], p[1], 2.5, 2.3, tones[1])
+			_put(int(p[0]) - 1, int(p[1]) - 1, tones[2]))
+	_layer(func() -> void: _poly([[17, by + 1], [31, by + 1], [29, by + 10], [19, by + 10]], WOOD[2]))
+	for y in range(by + 3, by + 10):
+		for x in range(17, 31):
 			if _at(x, y).is_equal_approx(WOOD[2]) and (x / 2 + (y - by) / 2) % 2 == 0:
 				_put(x, y, WOOD[1])
-	_rect(15, by + 2, 32, by + 3, WOOD[3])
+	_rect(17, by + 1, 30, by + 2, WOOD[3])
 	if col == 2:
-		_limb(c, [[31, hy + 9], [38, hy + 9], [38, hy + 1]])
-		_ball(38, hy - 4, 4.4, tones, true)
+		_limb(c, [[29, hy + 7], [35, hy + 7], [35, hy + 1]])
+		_ball(35, hy - 3, 3.6, tones, true)
 
 
 ## An apple, or anything round with a shine; `leaf` puts a stalk and a leaf on it.
@@ -277,170 +249,236 @@ func _pumpkin_tones(level: int) -> Array:
 
 func _pumpkin_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
 	var fy := 52
-	var hy := 32 + bob + (3 if col == 2 else 0) - (2 if col == 3 else 0)
-	_trunk(c, fy, true, 8.0, 1.0)
+	var hy := 35 + bob + (2 if col == 2 else 0) - (1 if col == 3 else 0)
+	_trunk(c, fy, true, 1.0)
 	_small_head(c, hy, ANGRY if col == 4 else CALM, true)
 	_rank(level, hy)
 	# A little orange cape.
-	_layer(func() -> void: _poly([[17, hy + 8], [31, hy + 8], [34, fy - 3], [29, fy - 5], [24, fy - 2], [19, fy - 5], [14, fy - 3]], AMBER[1]))
-	_rect(17, hy + 9, 30, hy + 9, AMBER[2])
-	_rect(23, hy + 11, 23, fy - 5, AMBER[0])
+	_layer(func() -> void: _poly([[19, hy + 6], [29, hy + 6], [32, fy - 2], [28, fy - 4], [24, fy - 1], [20, fy - 4], [16, fy - 2]], AMBER[1]))
+	_rect(19, hy + 7, 28, hy + 7, AMBER[2])
 	if col == 3:
-		_limb(c, [[15, hy + 9], [11, hy - 2], [13, hy - 11]])
-		_limb(c, [[33, hy + 9], [37, hy - 2], [35, hy - 11]])
+		_limb(c, [[17, hy + 7], [14, hy - 1], [15, hy - 10]])
+		_limb(c, [[31, hy + 7], [34, hy - 1], [33, hy - 10]])
 		return
-	_limb(c, [[15, hy + 9], [9, hy], [14, hy - 8]])
-	_limb(c, [[33, hy + 9], [39, hy], [34, hy - 8]])
-	_gourd(24.0, hy - 12.0, 9.6, _pumpkin_tones(level))
+	_limb(c, [[17, hy + 7], [12, hy], [15, hy - 8]])
+	_limb(c, [[31, hy + 7], [36, hy], [33, hy - 8]])
+	_gourd(24.0, hy - 10.0, 8.0, _pumpkin_tones(level))
 
 
 func _honey_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
 	var fy := 52
-	var hy := 28 + bob + (2 if col == 2 else 0) - (2 if col == 3 else 0)
-	_trunk(c, fy, true, 8.4, -1.0)
+	var hy := 33 + bob + (2 if col in [2, 4] else 0) - (1 if col == 3 else 0)
+	_trunk(c, fy, true, -1.0)
 	# A bee's striped jumper and wings.
-	for y in range(hy + 7, fy - 1):
-		for x in range(14, 34):
+	for y in range(hy + 5, fy - 2):
+		for x in range(16, 32):
 			var p := _at(x, y)
 			if p.is_equal_approx(Color(c["fur"])) or p.is_equal_approx(Color(c["shade"])):
-				if y < fy - 3:
-					_put(x, y, Color("#3A2E3A") if ((y - hy) / 3) % 2 == 1 else (HONEY[1] if x < 30 else HONEY[0]))
+				_put(x, y, Color("#3A2E3A") if ((y - hy) / 2) % 2 == 1 else (HONEY[1] if x < 28 else HONEY[0]))
 	for s: float in [-1.0, 1.0]:  # Its feelers.
-		_stroke([[24 + s * 3.0, hy - 7], [24 + s * 5.0, hy - 14]], 1.2, LINE)
-		_ellipse(24.0 + s * 5.0, hy - 15.0, 1.8, 1.8, Color("#3A2E3A"))
+		_stroke([[24 + s * 2.4, hy - 6], [24 + s * 4.0, hy - 11]], 1.0, LINE)
+		_ellipse(24.0 + s * 4.0, hy - 11.6, 1.5, 1.5, Color("#3A2E3A"))
+	var hand := Vector2(35, fy - 15)
+	if col == 2:
+		hand = Vector2(36, hy + 6)
+	elif col == 3:
+		hand = Vector2(33, hy - 8)
 	if col != 2 and col != 3:
-		_limb(c, [[31, fy - 13], [35, fy - 17], [38, fy - 20]])
+		_limb(c, [[29, fy - 10], [33, fy - 13], [hand.x, hand.y]])
 	_small_head(c, hy, ANGRY if col >= 2 else CALM, true)
 	_rank(level, hy)
-	var flap := 2.0 if col % 2 == 1 else 0.0
+	var flap := 1.0 if col % 2 == 1 else 0.0
 	for s: float in [-1.0, 1.0]:
-		_layer(func() -> void: _ellipse(24.0 + s * 5.4, hy + 11.0 - flap * 0.5, 4.6, 3.6 + flap * 0.4, Color("#E6F6FF")), Color("#7FA6BE"))
-	var hand := Vector2(38, fy - 20) if col != 3 else Vector2(35, hy - 11)
-	if col == 2:
-		hand = Vector2(39, hy + 6)
+		_layer(func() -> void: _ellipse(24.0 + s * 4.0, hy + 8.6 - flap, 3.4, 2.6 + flap * 0.5, Color("#E6F6FF")), Color("#7FA6BE"))
 	if col == 2 or col == 3:
-		_limb(c, [[31, hy + 9], [37, hy + 5 if col == 2 else hy], [hand.x, hand.y]])
+		_limb(c, [[29, hy + 7], [34, hy + 5 if col == 2 else hy], [hand.x, hand.y]])
 	# The dipper, with honey on it until it's thrown.
+	var hx := int(hand.x)
+	var top := int(hand.y)
 	_layer(func() -> void:
-		_stroke([[hand.x, hand.y + 3], [hand.x, hand.y - 5]], 1.6, WOOD[2])
-		_ellipse(hand.x, hand.y - 8.0, 3.0, 3.6, WOOD[2]))
-	for k in [-10, -8, -6]:
-		_rect(int(hand.x) - 2, int(hand.y) + k, int(hand.x) + 1, int(hand.y) + k, WOOD[1])
+		_stroke([[hand.x, hand.y + 2], [hand.x, hand.y - 4]], 1.4, WOOD[2])
+		_ellipse(hand.x, hand.y - 6.0, 2.4, 2.8, WOOD[2]))
+	_rect(hx - 2, top - 7, hx + 1, top - 7, WOOD[1])
+	_rect(hx - 2, top - 5, hx + 1, top - 5, WOOD[1])
 	if col != 3:
 		_layer(func() -> void:
-			_ellipse(hand.x, hand.y - 9.0, 4.4, 3.8, HONEY[1])
-			_rect(int(hand.x) - 3, int(hand.y) - 8, int(hand.x) - 2, int(hand.y) - 3, HONEY[1])
-			_rect(int(hand.x) + 1, int(hand.y) - 8, int(hand.x) + 2, int(hand.y) - 5, HONEY[1]))
-		_rect(int(hand.x) - 2, int(hand.y) - 11, int(hand.x) - 1, int(hand.y) - 10, HONEY[2])
+			_ellipse(hand.x, hand.y - 7.0, 3.5, 3.0, HONEY[1])
+			_rect(hx - 2, top - 6, hx - 1, top - 2, HONEY[1])
+			_rect(hx + 1, top - 6, hx + 1, top - 4, HONEY[1]))
+		_put(hx - 1, top - 8, HONEY[2])
 
 
-## It sits with its back to the rats and eats. The pie shows how much more it can take.
-func _pie_cat(c: Dictionary, level: int, col: int) -> void:
-	var fy := 52
-	var hy := 27 + (1 if col == 1 or col == 3 else 0)
-	_trunk(c, fy, false, 14.0, 1.0)
-	_small_head(c, hy, SAD if col == 4 else ([JOY, BLINK, JOY, SHOCK][col]), false)
-	_rank(level, hy)
-	_layer(func() -> void:  # A napkin.
-		_poly([[16, hy + 8], [32, hy + 8], [24, hy + 15]], WHITE))
-	_dots([[21, hy + 10], [25, hy + 11], [28, hy + 9]], RED[1])
-	var y := 44.0
-	_layer(func() -> void:  # The dish.
-		_ellipse(24.0, y + 2.0, 12.5, 5.6, Color("#5C8CC0"))
-		_ellipse(24.0, y + 1.0, 12.5, 5.2, Color("#9CC8EC")))
-	var left: float = [12.0, 5.0, -2.0, -30.0, 12.0][col]  # The bitten side of the pie.
-	_layer(func() -> void:
-		for yy in range(int(y) - 6, int(y) + 6):
-			for xx in range(12, 36):
-				var v := Vector2((float(xx) + 0.5 - 24.0) / 11.0, (float(yy) + 0.5 - y) / 4.6)
-				if v.length() > 1.0 or float(xx - 24) > left + (1.0 if yy % 4 < 2 else -1.0):
-					continue
-				var crust := v.length() > 0.78 or (xx + yy) % 5 == 0 or posmod(xx - yy, 5) == 0
-				_put(xx, yy, Color("#E8A850") if crust else Color("#B8383A")))
-	if col == 3:
-		_dots([[17, 44], [22, 46], [28, 44], [31, 45], [25, 43]], Color("#E8A850"))
-	_limb(c, [[13, hy + 11], [9, 40], [13, 44]])
-	_limb(c, [[35, hy + 11], [39, 40], [35, 44]])
+func _run_home(c: Dictionary, level: int, step: int) -> void:
+	var fy := 52 - step
+	_trunk(c, fy, false, 1.0 if step == 0 else -1.0, [0, 3] if step == 0 else [3, 0])
+	_small_head(c, 34 - step, SAD, false)
+	_rank(level, 34 - step)
+	_limb(c, [[19, fy - 10], [13, 30 if step == 0 else 33]])
+	_limb(c, [[29, fy - 10], [35, 33 if step == 0 else 30]])
 
 
-func _drum_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
-	var fy := 52
-	var hy := 27 + bob + (1 if col == 2 else 0)
-	_trunk(c, fy, false, 8.6, 1.0, [0, 2] if col == 3 else ([2, 0] if col == 2 else [0, 0]))
-	# A band jacket with gold cords.
-	for y in range(hy + 7, fy - 3):
-		for x in range(14, 34):
-			var p := _at(x, y)
-			if p.a > 0.5 and not p.is_equal_approx(LINE) and p.get_luminance() > 0.3:
-				_put(x, y, RED[1] if x < 29 else RED[0])
-	_small_head(c, hy, SAD if col == 4 else (JOY if col >= 2 else CALM), false)
-	_rank(level, hy)
-	_rect(17, hy + 9, 19, hy + 9, GOLD)
-	_rect(28, hy + 9, 30, hy + 9, GOLD)
-	var y := 44
+# --- The helpers ----------------------------------------------------------------------------------
+
+## One bale seen from the front and a little from above, standing on y.
+func _bale(x0: int, x1: int, y: int, h: int, rope: Color) -> void:
 	_layer(func() -> void:
-		_ellipse(24.0, y + 4.0, 10.0, 3.4, Color("#2464BC"))
-		_rect(14, y - 3, 33, y + 4, Color("#3FA2F8"))
-		_rect(29, y - 3, 33, y + 4, Color("#2464BC"))
-		_ellipse(24.0, y - 3.0, 10.0, 3.0, WHITE))
-	_rect(14, y - 1, 33, y - 1, GOLD)
-	_rect(15, y + 4, 32, y + 4, GOLD)
-	for x in range(16, 32):
-		_put(x, y + (x % 6 if x % 6 < 3 else 6 - x % 6), Color("#FFF6D8"))
-	var hands := [[12, 37, 36, 37], [12, 38, 36, 38], [11, 27, 35, 39], [13, 39, 37, 27], [10, 42, 38, 42]]
-	var h: Array = hands[col]
-	for s in [0, 1]:
-		var hx := float(h[s * 2])
-		var hhy := float(h[s * 2 + 1])
-		var to_x := 24.0 + (-3.0 if s == 0 else 3.0)
-		var tip := Vector2(to_x, 40.0) if hhy > 30.0 else Vector2(hx + (5.0 if s == 0 else -5.0), hhy - 7.0)
-		_layer(func() -> void:
-			_stroke([[hx, hhy], [tip.x, tip.y]], 1.8, WOOD[3])
-			_ellipse(tip.x, tip.y, 1.6, 1.6, RED[1]))
-		_limb(c, [[16.0 if s == 0 else 32.0, hy + 11.0], [hx, hhy]])
+		_slab(x0, y - h, x1, y, STRAW[1])
+		_slab(x0, y - h, x1, y - h + 3, STRAW[2])
+		_rect(x0 + 1, y - 1, x1 - 1, y, STRAW[0]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = x0 * 31 + y
+	for i in range((x1 - x0) * h / 11):  # Straws.
+		var x := rng.randi_range(x0 + 1, x1 - 2)
+		var yy := rng.randi_range(y - h + 5, y - 2)
+		_rect(x, yy, x + 1, yy, STRAW[0] if i % 2 else STRAW[2])
+	for t in [0.26, 0.74]:
+		var rx := roundi(lerpf(x0, x1, t))
+		_rect(rx, y - h, rx, y, rope)
+	for p in [[x0 - 1, y - h + 6], [x1 + 1, y - 3], [x1 + 1, y - h + 5]]:
+		_put(p[0], p[1], STRAW[1])
 
 
-func _fish_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
-	var hy := 29 + bob
-	for x in [9, 38]:
-		_layer(func() -> void: _rect(x - 1, 22, x, 50, WOOD[1]))
+## Bitten off from the top: everything above a ragged line goes.
+func _gnaw(line: int) -> void:
+	for x in range(40):
+		var cut: int = line + [0, 1, 3, 2, 0, -1, 1, 2][(x / 2) % 8]
+		for y in range(0, cut):
+			_put(x, y, CLEAR)
+		if _at(x, cut).a > 0.5:
+			_put(x, cut, LINE)
+
+
+## Stacked bales of hay. They only stand in the way; the rats eat them down.
+func _hay(col: int, level: int) -> void:
+	var rope: Color = [RED[1], RED[1], Color("#D8921E")][level]
+	if level == 0:
+		_bale(6, 33, 43, 13, rope)
+		_bale(10, 29, 30, 11, rope)
+	else:
+		_bale(4, 19, 43, 12, rope)
+		_bale(20, 35, 43, 12, rope)
+		_bale(9, 30, 31, 11, rope)
+	if level == 1 and col < 2:
+		_garland(10.0, 30.0, 22.0)
+	elif level == 2 and col == 0:
+		_crown(20, 19)
+	if level > 0:
+		_garland(5.0, 35.0, 33.0)
+	if col > 0:
+		_gnaw([0, 24, 30, 37][col])
+		_layer(func() -> void:  # What fell down.
+			for i in range(col * 2 + 1):
+				var x := 4.0 + float((i * 11) % 32)
+				_stroke([[x, 43.0 + i % 2], [x + 3.0, 42.0 + i % 2]], 1.0, STRAW[2]), STRAW[0].darkened(0.35))
+
+
+## A jukebox. The lights in its arch run round, the record turns.
+func _jukebox(col: int, level: int) -> void:
+	var tubes := [Color("#FF5C9A"), Color("#FFC22E"), Color("#52D266"), Color("#48A8F8")]
 	_layer(func() -> void:
-		_ellipse(24.0, 43.0, 8.0, 8.0, Color(c["shade"]))
-		_ellipse(23.4, 42.6, 7.4, 7.6, Color(c["fur"])))
-	_small_head(c, hy, SAD if col == 4 else (JOY if col >= 2 else CALM), false)
-	# The counter: a crate of ice with fish.
+		_rect(9, 41, 12, 44, WOOD[0])
+		_rect(27, 41, 30, 44, WOOD[0]))
 	_layer(func() -> void:
-		_rect(7, 43, 40, 51, WOOD[2])
-		_rect(7, 43, 40, 44, WOOD[3]))
-	_rect(8, 48, 39, 48, WOOD[1])
-	for x in [15, 24, 33]:
-		_rect(x, 45, x, 51, WOOD[1])
-	_layer(func() -> void:
-		_slab(9, 40, 38, 43, Color("#D8F2FF"))
-		for k in range(3):
-			var fx := 13.0 + k * 10.0
-			_ellipse(fx, 39.6, 4.0, 2.4, [Color("#5CA8E0"), Color("#F58A6A"), Color("#5CA8E0")][k])
-			_poly([[fx + 3, 40], [fx + 7, 37], [fx + 7, 43]], [Color("#3F80BC"), Color("#D0603F"), Color("#3F80BC")][k])
-			_put(int(fx) - 3, 39, LINE))
-	# The awning, behind the ears, and a sign for its level.
-	_layer(func() -> void:
-		for x in range(4, 44):
-			var band := (x - 4) / 5
-			var tone := Color("#3FA2F8") if band % 2 == 0 else WHITE
-			_rect(x, 13, x, 18, tone)
-			_rect(x, 17, x, 18 + (1 if (x - 4) % 5 in [1, 2, 3] else 0), tone.darkened(0.14)))
+		_ellipse(20.0, 23.0, 12.0, 12.0, WOOD[1])
+		_rect(8, 23, 31, 42, WOOD[1])
+		_rect(28, 23, 31, 42, WOOD[0]))
+	# The arch of light.
+	for y in range(12, 42):
+		for x in range(8, 32):
+			var v := Vector2(float(x) + 0.5 - 20.0, minf(float(y) + 0.5 - 23.0, 0.0))
+			var r := v.length() if y < 23 else absf(v.x)
+			if r > 8.2 and r < 10.6:
+				var along := (atan2(v.y, v.x) + PI) * 10.0 if y < 23 else (0.0 if v.x < 0.0 else 31.4) + (float(y) - 23.0) * (-1.0 if v.x < 0.0 else 1.0)
+				_put(x, y, tubes[posmod(floori(along / 5.0) + col, 4)])
+			elif r >= 7.2 and r <= 8.2:
+				_put(x, y, GOLD)
+	# The window with the record.
+	_ellipse(20.0, 23.0, 7.2, 7.2, Color("#3A2458"))
+	_ellipse(20.0, 23.4, 5.6, 5.4, Color("#17121F"))
+	_ellipse(20.0, 23.4, 2.2, 2.1, RED[1])
+	var glint := Vector2.from_angle(TAU * float(col) / 4.0 + 0.6)
+	_dots([[int(20 + glint.x * 4.2), int(23.4 + glint.y * 4.0)], [int(20 - glint.x * 4.2), int(23.4 - glint.y * 4.0)]], Color("#A89CC0"))
+	_put(19, 23, WHITE)
+	# Buttons, then the cloth of the speaker with a paw on it.
+	_rect(13, 31, 26, 32, GOLD)
+	for i in range(4):
+		_rect(14 + i * 3, 31, 15 + i * 3, 31, tubes[i])
+	_rect(13, 33, 26, 40, RED[0])
+	for x in range(13, 27, 2):
+		_rect(x, 33, x, 40, RED[1])
+	_rect(18, 37, 21, 39, GOLD)
+	_dots([[17, 36], [19, 35], [20, 35], [22, 36]], GOLD)
 	if level == 1:
+		_garland(9.0, 31.0, 32.0, 1.0)
 		_layer(func() -> void:
-			for i in range(11):
-				_ellipse(6.0 + i * 3.6, 12.5 + (i % 2), 2.2, 1.8, [Color("#E8532E"), Color("#FFB52E"), LEAF[1]][i % 3]))
+			for i in range(8):
+				var a := PI * (1.12 + 0.76 * float(i) / 7.0)
+				_ellipse(20.0 + cos(a) * 11.6, 23.0 + sin(a) * 11.6, 1.7, 1.5, FALL[i % 3]))
 	elif level == 2:
-		_layer(func() -> void:
-			_poly([[18, 14], [17, 7], [20.5, 10], [24, 5], [27.5, 10], [31, 7], [30, 14]], GOLD)
-			_rect(18, 13, 29, 14, Color("#D8921E")))
-		_rect(23, 10, 24, 11, Color("#F2545B"))
-	if col == 2 or col == 3:  # A coin held up: earned.
-		_limb(c, [[35, 41], [41, 38], [41, 31 if col == 3 else 34]])
-		_coin(41.0, 25.0 if col == 3 else 28.0, 4.6)
+		_crown(20, 10)
+
+
+## A goldfish bowl with coins at the bottom. 0-3 the fish swims round, 4-5 it jumps up with a coin.
+func _fish_bowl(col: int, level: int) -> void:
+	var jump := col >= 4
+	_layer(func() -> void:  # The stand.
+		_ellipse(20.0, 42.0, 9.0, 2.4, WOOD[1])
+		_ellipse(20.0, 41.2, 9.0, 2.0, WOOD[3]))
+	_layer(func() -> void:
+		_ellipse(20.0, 31.0, 13.0, 11.0, Color("#BFEAFF"))
+		_rect(12, 19, 27, 22, Color("#D8F4FF")), Color("#3F7FA8"))
+	# Water, a wave on top.
+	for y in range(25, 42):
+		for x in range(7, 33):
+			if Vector2((float(x) + 0.5 - 20.0) / 11.8, (float(y) + 0.5 - 31.0) / 9.8).length() <= 1.0 and y >= 25 + (1 if (x + col * 2) % 8 < 4 else 0):
+				_put(x, y, Color("#5CC0F0") if y < 35 else Color("#3FA2DC"))
+	# Coins and a water plant.
+	for i in range([3, 6, 9][level]):
+		var x: int = [16, 22, 27, 13, 19, 25, 17, 23, 20][i]
+		var y: int = [39, 39, 37, 37, 37, 38, 35, 35, 34][i]
+		_ellipse(x, y, 2.2, 1.4, Color("#D8921E"))
+		_ellipse(x, y - 0.5, 2.0, 1.1, GOLD)
+	for i in range(7):
+		_rect(11 + (1 if (i + col) % 4 < 2 else 0), 36 - i, 12 + (1 if (i + col) % 4 < 2 else 0), 36 - i, LEAF[1])
+	var fish: Array = AMBER if level < 2 else HONEY
+	if jump:
+		_goldfish(20.0, 15.0 if col == 4 else 12.0, 1.0, fish, true)
+		_coin(20.0, 7.0 if col == 4 else 4.6, 3.4)
+		_dots([[14, 20], [26, 19], [12, 17], [28, 16], [17, 22], [24, 22]], Color("#8CD8FF"))
+	else:
+		var at: Array = [[17.0, 29.0, -1.0], [22.0, 28.5, 1.0], [24.0, 29.5, 1.0], [18.0, 30.0, -1.0]][col]
+		_goldfish(at[0], at[1], at[2], fish, false)
+	if level > 0:
+		_goldfish([24.0, 19.0, 16.0, 22.0, 18.0, 22.0][col], 35.5, [-1.0, -1.0, 1.0, 1.0, 1.0, 1.0][col], RED, false, 0.6)
+	# The shine of the glass, and its rim.
+	_rect(10, 27, 10, 32, WHITE)
+	_rect(11, 25, 11, 26, WHITE)
+	_put(28, 36, Color("#D8F4FF"))
+	_rect(12, 19, 27, 19, WHITE)
+	if level == 1:
+		_garland(11.0, 29.0, 21.0, 1.4)
+	elif level == 2:
+		_garland(11.0, 29.0, 21.0, 1.4)
+		if not jump:
+			_crown(20, 17)
+
+
+## A goldfish swimming to side `s`, or leaping with its nose up.
+func _goldfish(x: float, y: float, s: float, tones: Array, leap: bool, k := 1.0) -> void:
+	_layer(func() -> void:
+		if leap:
+			_ellipse(x, y, 2.8, 4.2, tones[1])
+			_poly([[x, y + 2], [x - 4, y + 8], [x, y + 6], [x + 4, y + 8]], tones[0])
+			_poly([[x + 2, y - 1], [x + 5, y + 2], [x + 2, y + 2]], tones[0])
+			_poly([[x - 2, y - 1], [x - 5, y + 2], [x - 2, y + 2]], tones[0])
+		else:
+			_ellipse(x, y, 4.4 * k, 3.0 * k, tones[1])
+			_poly([[x - s * 3.0 * k, y], [x - s * 7.6 * k, y - 3.4 * k], [x - s * 6.4 * k, y], [x - s * 7.6 * k, y + 3.4 * k]], tones[0]), tones[0].darkened(0.5))
+	if leap:
+		_dots([[int(x) - 2, int(y) - 2], [int(x) + 1, int(y) - 2]], LINE)
+	else:
+		_put(floori(x + s * 2.4 * k), floori(y - 0.8), LINE)
+		_put(floori(x - s * 0.4), floori(y - 1.6 * k), tones[2])
 
 
 func _coin(x: float, y: float, r: float, squash := 1.0) -> void:
@@ -452,44 +490,36 @@ func _coin(x: float, y: float, r: float, squash := 1.0) -> void:
 		_rect(roundi(x), roundi(y) - 1, roundi(x) + 1, roundi(y), Color("#C47A10"))
 
 
-func _run_home(c: Dictionary, kind: int, level: int, step: int) -> void:
-	var fy := 52 - step
-	var wide := 12.0 if kind == 3 else 8.0
-	_trunk(c, fy, false, wide, 1.0 if step == 0 else -1.0, [0, 4] if step == 0 else [4, 0])
-	_small_head(c, 29 - step, SAD, false)
-	_rank(level, 29 - step)
-	_limb(c, [[24 - wide + 1, fy - 13], [20 - wide, 24 if step == 0 else 28]])
-	_limb(c, [[24 + wide - 1, fy - 13], [28 + wide, 28 if step == 0 else 24]])
-
-
-## A cat's face for its card in the tray.
-func _tray_face(col: int, _row: int) -> void:
+## The picture on a card in the tray: a cat's face with what it throws, or the helper itself.
+func _tray_picture(col: int, _row: int) -> void:
 	var small := _img
 	_canvas(48, 48)
-	_small_head(_coat(col), 24, JOY if col in [3, 5] else CALM, false)
-	small.blit_rect(_img, Rect2i(11, 11, 26, 22), Vector2i.ZERO)
+	match col:
+		0, 1, 2:
+			_small_head(CATS[col], 24, CALM, false)
+			small.blit_rect(_img, Rect2i(13, 13, 22, 20), Vector2i(1, 5))
+			_img = small
+			if col == 0:
+				_ball(21.0, 21.5, 4.0, RED, true)
+			elif col == 1:
+				_gourd(21.0, 22.0, 5.0, AMBER)
+			else:
+				_layer(func() -> void:
+					_slab(17, 18, 24, 25, HONEY[1])
+					_rect(17, 16, 24, 17, WOOD[2])
+					_rect(18, 18, 19, 20, HONEY[2]))
+			return
+		3:  # A small stack of its own: the big one doesn't fit.
+			_bale(1, 24, 26, 11, RED[1])
+			_bale(5, 20, 15, 9, RED[1])
+			small.blit_rect(_img, Rect2i(0, 0, 26, 28), Vector2i.ZERO)
+		4:
+			_jukebox(0, 0)
+			small.blit_rect(_img, Rect2i(7, 10, 26, 28), Vector2i.ZERO)
+		5:
+			_fish_bowl(1, 0)
+			small.blit_rect(_img, Rect2i(7, 17, 26, 28), Vector2i.ZERO)
 	_img = small
-	match GUARDS[col]:
-		"apple":
-			_ball(20.0, 18.0, 4.0, RED, true)
-		"pumpkin":
-			_gourd(20.0, 18.5, 5.0, AMBER)
-		"honey":
-			_layer(func() -> void:
-				_slab(16, 15, 23, 22, HONEY[1])
-				_rect(16, 13, 23, 14, WOOD[2])
-				_rect(17, 15, 18, 17, HONEY[2]))
-		"pie":
-			_layer(func() -> void:
-				_poly([[15, 16], [24, 14], [24, 21], [15, 19]], Color("#E8A850"))
-				_rect(16, 17, 23, 18, Color("#B8383A")))
-		"drum":
-			_layer(func() -> void:
-				_rect(16, 16, 23, 21, Color("#3FA2F8"))
-				_ellipse(20.0, 16.0, 4.5, 2.0, WHITE)
-				_rect(16, 20, 23, 20, GOLD))
-		"fish":
-			_coin(20.0, 18.0, 4.4)
 
 
 # --- What they throw ------------------------------------------------------------------------------
@@ -526,7 +556,7 @@ func _shot(col: int, row: int) -> void:
 # --- The rats -------------------------------------------------------------------------------------
 
 func _rat(col: int, row: int) -> void:
-	_rat_body(col, row, 20.0, 44.0, 1.0)
+	_rat_body(col, row, 20.0, 44.0, 0.82)
 
 
 func _king(col: int, _row: int) -> void:
@@ -557,10 +587,10 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 		_cape(x, by, y, k, step)
 	if kind == 0:  # A sack for the loot, over the shoulder.
 		_layer(func() -> void:
-			_ellipse(x + 9.0, by - 2.0, 7.0, 7.4, Color("#A8804E"))
-			_ellipse(x + 8.4, by - 2.6, 6.2, 6.6, Color("#CDA468"))
-			_rect(int(x) + 5, int(by) - 11, int(x) + 8, int(by) - 8, Color("#CDA468")))
-		_rect(int(x) + 10, int(by) - 3, int(x) + 13, int(by), Color("#E8574A"))
+			_ellipse(x + 8.0, by - 1.6, 5.8, 6.2, Color("#A8804E"))
+			_ellipse(x + 7.4, by - 2.2, 5.0, 5.4, Color("#CDA468"))
+			_rect(int(x) + 4, int(by) - 9, int(x) + 6, int(by) - 6, Color("#CDA468")))
+		_rect(int(x) + 9, int(by) - 2, int(x) + 11, int(by), Color("#E8574A"))
 	for s: float in [-1.0, 1.0]:
 		var up := 3.0 * k if float(step) == s else 0.0
 		_layer(func() -> void:
@@ -571,8 +601,8 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 		if not away:
 			_ellipse(x, by + 2.0 * k, 4.8 * k * fat, 5.6 * k, f[3]))
 	if kind == 1 and not away:  # A runner's vest.
-		_rect(int(x) - 4, int(by) - 4, int(x) + 3, int(by) + 4, Color("#48A8F8"))
-		_rect(int(x) - 1, int(by) - 3, int(x), int(by) + 3, WHITE)
+		_rect(int(x) - 3, int(by) - 3, int(x) + 2, int(by) + 3, Color("#48A8F8"))
+		_rect(int(x) - 1, int(by) - 2, int(x), int(by) + 2, WHITE)
 	if away:
 		_layer(tail)
 		if kind == 4:
@@ -597,9 +627,9 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 		var hx := x + float(hands[1][0])
 		var top := by + float(hands[1][1])
 		_layer(func() -> void:
-			_stroke([[hx, top + 2], [hx + 1, top - 9]], 1.8, WOOD[2])
-			_ellipse(hx + 1.0, top - 11.0, 3.2, 3.0, WOOD[2]))
-		_ellipse(hx + 1.0, top - 11.4, 1.8, 1.6, WOOD[1])
+			_stroke([[hx, top + 2], [hx + 1, top - 7]], 1.6, WOOD[2])
+			_ellipse(hx + 1.0, top - 9.0, 2.7, 2.5, WOOD[2]))
+		_ellipse(hx + 1.0, top - 9.3, 1.5, 1.3, WOOD[1])
 
 
 func _rat_hands(col: int, kind: int, by: float, hy: float, k: float, step: int) -> Array:
@@ -611,9 +641,9 @@ func _rat_hands(col: int, kind: int, by: float, hy: float, k: float, step: int) 
 		9:
 			return [[-12 * k, hy - by - 9 * k], [12 * k, hy - by - 9 * k]]
 	if kind == 1:
-		return [[-10, -2 + step * 3], [10, -2 - step * 3]]
+		return [[-8, -2 + step * 2], [8, -2 - step * 2]]
 	if kind == 0:
-		return [[-9, 2 + step], [6, -7]]
+		return [[-7, 2 + step], [5, -6]]
 	return [[-10 * k, (2 + step) * k], [11 * k, (-1 - step) * k]]
 
 
@@ -663,19 +693,19 @@ func _rat_head(col: int, kind: int, x: float, y: float, k: float, away: bool) ->
 			_slab(ex - 1, ey - 2, ex + ew + 1, ey + ew, ink)
 			_rect(ex, ey - 1, ex + ew, ey + ew - 1, Color("#FFF3B8"))
 			_rect(ex + (1 if s < 0 else 0), ey, ex + ew - (0 if s < 0 else 1), ey + ew - 1, ink)
-			for d in range(ew + 3):  # A cheeky brow, down towards the nose.
+			for d in range(ew + 3 if k > 1.0 else ew + 2):  # A cheeky brow, down towards the nose.
 				var bx := ex - 1 + d if s < 0 else ex + ew + 1 - d
 				_rect(bx, ey - 4 + d / 2, bx, ey - 3 + d / 2, f[0].darkened(0.45))
 	match kind:
 		1:  # A headband, its ends flying.
-			_rect(ix - 9, iy - 6, ix + 8, iy - 4, RED[1])
-			_rect(ix - 9, iy - 4, ix + 8, iy - 4, RED[0])
+			_rect(ix - 7, iy - 5, ix + 6, iy - 4, RED[1])
+			_rect(ix - 7, iy - 3, ix + 6, iy - 3, RED[0])
 			_layer(func() -> void:
 				var up := 2.0 if col % 2 == 0 else -1.0
-				_stroke([[x + 9, y - 5], [x + 14, y - 7 - up], [x + 18, y - 5 - up]], 2.0, RED[1])
-				_stroke([[x + 9, y - 4], [x + 13, y - 2 - up], [x + 16, y + 1 - up]], 2.0, RED[0]))
+				_stroke([[x + 7, y - 4], [x + 11, y - 6 - up], [x + 14, y - 4 - up]], 1.7, RED[1])
+				_stroke([[x + 7, y - 3], [x + 10, y - 1 - up], [x + 13, y + 1 - up]], 1.7, RED[0]))
 		2:
-			_cooking_pot(x, y - 6.0, 0.0)
+			_cooking_pot(x, y - 5.0, 0.0)
 		4:
 			_layer(func() -> void:
 				_poly([[x - 9, y - 8], [x - 11, y - 20], [x - 5, y - 14], [x, y - 22], [x + 5, y - 14], [x + 11, y - 20], [x + 9, y - 8]], GOLD)
@@ -692,7 +722,7 @@ func _rat_head(col: int, kind: int, x: float, y: float, k: float, away: bool) ->
 func _cooking_pot(x: float, y: float, turn: float) -> void:
 	var steel := [Color("#56677C"), Color("#8496AC"), Color("#B8C6D6"), Color("#E6EEF6")]
 	var at := func(px: float, py: float) -> Array:
-		var p := Vector2(px, py).rotated(turn)
+		var p := Vector2(px, py).rotated(turn) * 0.82
 		return [x + p.x, y + p.y]
 	_layer(func() -> void:
 		_stroke([at.call(-13.5, 0.0), at.call(13.5, 0.0)], 3.0, steel[0])
