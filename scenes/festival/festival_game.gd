@@ -3,7 +3,7 @@ extends Control
 
 ## What the Cat Music Festival's three mini-games share: the pixel canvas, the song's clock, the
 ## buttons and score on top, the how-to card, forest challenges and the summary. The games themselves
-## are dance_game.gd, dj_game.gd and band_game.gd, and scenes/harvest/guard_game.gd; each fills in the functions under "For the games".
+## are dance_game.gd, dj_game.gd and band_game.gd, and those in scenes/harvest; each fills in the functions under "For the games".
 ## Everything is painted again every frame in art pixels, PX screen pixels each, with (0, 0) at the
 ## top left of the 180 px wide middle of the screen. Art: tools/generate_festival_games_assets.gd,
 ## whose header lists every sheet.

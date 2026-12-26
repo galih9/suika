@@ -34,7 +34,8 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##   fruits.png     16x16, ten fruits, two for each box.
 ##   card.png       28x46, 3 columns: a cat in the tray, picked, too expensive.
 ##   tray.png       26x28, six pictures for the cards: the three cats, hay, jukebox, fish bowl.
-##   menu.png       140x56: the game's picture in the market's menu.
+##   menu.png       140x56, 2 rows: the games' pictures in the market's menu. The second one, Whack-a-Rat,
+##                  is put together from the sheets of generate_rat_whack_assets.gd, so run that one first.
 ##   marks.png      40x40, 3 columns: a free cell, a cell to merge in, a cell that can't be used.
 
 const HARVEST := "res://assets/harvest/"
@@ -82,7 +83,7 @@ func _draw_all() -> void:
 	_save("card.png", _sheet.bind(28, 46, 3, 1, _card))
 	_save("tray.png", _sheet.bind(26, 28, 6, 1, _tray_picture))
 	_save("marks.png", _sheet.bind(40, 40, 3, 1, _mark))
-	_save("menu.png", _sheet.bind(140, 56, 1, 1, _menu_picture))
+	_save("menu.png", _sheet.bind(140, 56, 1, 2, _menu_picture))
 
 
 func _layer(part: Callable, line: Color = LINE) -> void:
@@ -1132,8 +1133,39 @@ func _mark(col: int, _row: int) -> void:
 			_rect(s, 4, s, 35, Color("#E8921E"))
 
 
-## The game in one small picture: a cat, hay in the way, and two rats after the fruit.
-func _menu_picture(_col: int, _row: int) -> void:
+## Each game in one small picture.
+func _menu_picture(_col: int, row: int) -> void:
+	if row == 0:
+		_guard_picture()
+	else:
+		_whack_picture()
+	for c in [[0, 0], [139, 0], [0, 55], [139, 55]]:  # Rounded corners, so it sits on its card.
+		var sx := 1 if int(c[0]) == 0 else -1
+		var sy := 1 if int(c[1]) == 0 else -1
+		for p in [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 1]]:
+			_put(int(c[0]) + int(p[0]) * sx, int(c[1]) + int(p[1]) * sy, CLEAR)
+
+
+## Three burrows: the King about to be hit by an apple, a runner and a friendly cat.
+func _whack_picture() -> void:
+	_blit("burrow_field.png", Rect2i(50, 87, 140, 26), Vector2i.ZERO)
+	_blit("burrow_field.png", Rect2i(50, 332, 140, 30), Vector2i(0, 26))
+	for i in range(3):
+		var x: int = [-6, 42, 90][i]
+		_blit("burrow.png", Rect2i(0, 0, 56, 36), Vector2i(x, 27))
+		match i:
+			0:
+				_blit("rats.png", Rect2i(160, 48, 40, 41), Vector2i(x + 8, 6))
+			1:
+				_blit("king.png", Rect2i(256, 0, 64, 50), Vector2i(x - 4, -3))
+			2:
+				_blit("burrow_cats.png", Rect2i(0, 0, 48, 46), Vector2i(x + 4, 2))
+		_blit("burrow.png", Rect2i(56, 0, 56, 36), Vector2i(x, 27))
+	_blit("fruits.png", Rect2i(0, 0, 16, 16), Vector2i(36, 12))
+
+
+## A cat, hay in the way, and two rats after the fruit.
+func _guard_picture() -> void:
 	_blit("arena.png", Rect2i(50, 82, 140, 56), Vector2i.ZERO)
 	_rect(0, 40, 139, 55, Color("#93B244"))
 	for x in range(0, 140, 32):
@@ -1145,8 +1177,3 @@ func _menu_picture(_col: int, _row: int) -> void:
 	_blit("shots.png", Rect2i(20, 0, 20, 20), Vector2i(30, 2))
 	_blit("fruits.png", Rect2i(0, 0, 16, 16), Vector2i(32, 40))
 	_blit("fruits.png", Rect2i(16, 0, 16, 16), Vector2i(60, 40))
-	for c in [[0, 0], [139, 0], [0, 55], [139, 55]]:  # Rounded corners, so it sits on its card.
-		var sx := 1 if int(c[0]) == 0 else -1
-		var sy := 1 if int(c[1]) == 0 else -1
-		for p in [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 1]]:
-			_put(int(c[0]) + int(p[0]) * sx, int(c[1]) + int(p[1]) * sy, CLEAR)

@@ -44,6 +44,7 @@ const MUSIC_PATHS := {
 	GameMode.Mode.DJ: "res://assets/audio/music/festival_dj_loop.wav",
 	GameMode.Mode.BAND: "res://assets/audio/music/festival_band_loop.wav",
 	GameMode.Mode.GUARD: "res://assets/audio/music/harvest_guard_loop.wav",
+	GameMode.Mode.WHACK: "res://assets/audio/music/harvest_whack_loop.wav",
 }
 ## The sound of each weather over the island: its loop, how loud, and its pitch.
 const WEATHER_SOUNDS := {
@@ -384,7 +385,7 @@ func play_paddle() -> void:
 	_play_stream(_stream_splash, randf_range(2.1, 2.6))
 
 
-## The sounds of Protect the Fruit. Many can come at once, so each only starts again after a moment.
+## The sounds of Protect the Fruit and Whack-a-Rat. Many can come at once, so each only starts again after a moment.
 func play_throw(pitch: float) -> void:
 	_play_spaced(_stream_throw, pitch * randf_range(0.94, 1.06), 90)
 

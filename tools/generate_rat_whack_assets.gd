@@ -3,6 +3,7 @@ extends "res://tools/generate_harvest_games_assets.gd"
 ## Generates the pixel art of the Harvest Market's rat whacking mini-game. The rats, fruits, fruit boxes,
 ## the throwing cat and the puff of dust are those of Protect the Fruit. Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_rat_whack_assets.gd
+## The game's picture in the market's menu uses these: draw menu.png again after a change (see there).
 ## Files are drawn only when missing. To draw some again: ... -- --only=burrow.png
 ## Output, in assets/harvest/ (shown at 4x):
 ##   burrow.png       56x36, 2 columns: the burrow, and its front edge. Who pops out goes between the two.
@@ -39,6 +40,7 @@ func _draw_all() -> void:
 
 ## A mound of dug-up earth around a dark hole, seen a little from above.
 func _burrow(col: int, _row: int) -> void:
+	_ellipse(28.0, 25.0, 28.0, 11.0, Color("#7A9638"))  # Its shadow on the grass.
 	_layer(func() -> void:
 		_ellipse(28.0, 18.0, 25.0, 13.0, EARTH[1])
 		for p in [[6, 24, 4], [50, 24, 4], [15, 29, 4], [41, 29, 4], [28, 31, 4]]:  # Loose lumps.
@@ -145,13 +147,6 @@ func _patch(_col: int, _row: int) -> void:
 			_ellipse(p[0] + s * 8.0, p[1] + 3.0, 2.6, 1.9, LEAF[0])
 			_ellipse(p[0] + s * 8.0 - 0.4, p[1] + 2.5, 1.8, 1.1, LEAF[1])
 		_gourd(p[0], p[1], p[2], AMBER if (p[0] + p[1]) % 3 else CREAM)
-	# The shadows of the burrows, the boxes and the cat.
-	for r in range(4):
-		for x: int in HOLE_X:
-			_ellipse(x, HOLE_Y + r * HOLE_ROW + 11.0, 28.0, 11.0, Color("#7A9638"))
-	for x in [36, 70, 138, 172]:
-		_rect(x, 366, x + 32, 368, Color("#7A9638"))
-	_ellipse(120.0, 370.0, 13.0, 3.0, Color("#7A9638"))
 	# The planks at the bottom.
 	for y in range(COUNTER_Y, 400):
 		_rect(0, y, 239, y, [WOOD[2], WOOD[1], WOOD[1], WOOD[0]][0 if (y - COUNTER_Y) % 11 == 0 else (3 if (y - COUNTER_Y) % 11 == 10 else 1)])

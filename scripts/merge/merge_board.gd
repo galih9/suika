@@ -1551,6 +1551,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.BAND_SCENE
 		GameMode.Mode.GUARD:
 			return SceneManager.GUARD_SCENE
+		GameMode.Mode.WHACK:
+			return SceneManager.WHACK_SCENE
 	return SceneManager.GAME_SCENE
 
 

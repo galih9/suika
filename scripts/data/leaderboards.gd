@@ -22,4 +22,5 @@ const IDS := {
 	GameMode.Mode.DJ: "",
 	GameMode.Mode.BAND: "",
 	GameMode.Mode.GUARD: "",
+	GameMode.Mode.WHACK: "",
 }

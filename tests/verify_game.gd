@@ -93,6 +93,7 @@ const TESTS: Array[String] = [
 	"_test_boat_dash",
 	"_test_festival_games",
 	"_test_protect_the_fruit",
+	"_test_whack_a_rat",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -1378,6 +1379,133 @@ func _test_boat_dash() -> void:
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
 	SaveManager.set_boat_tutorial_seen(seen)
+
+
+func _test_whack_a_rat() -> void:
+	# The rules.
+	var w := RatWhack.new(5)
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	w._next = 99.0  # Nobody comes up by themselves.
+	w.put(0, RatWhack.STREET)
+	w.tick(0.3)
+	w.throw_at(0)
+	_assert(w.score == 0 and (types.call(w.tick(0.2)) as Array).has("beaten") and w.score == 5 and w.holes[0].is_empty(), "A fruit must beat a Street Rat when it lands")
+	w.throw_at(0)
+	_assert(types.call(w.tick(0.2)) == ["land"] and w.score == 5 and w.time_left > 59.0, "A fruit in an empty burrow must cost nothing")
+	w.put(1, RatWhack.POT)
+	w.throw_at(1)
+	_assert((types.call(w.tick(0.2)) as Array).has("pot") and w.score == 5, "The first fruit must take the pot off")
+	w.throw_at(1)
+	w.throw_at(1)
+	w.tick(0.2)
+	_assert(w.score == 20 and w.throws.is_empty(), "The second must beat the Pot Rat, and one too many do no harm")
+	w.put(2, RatWhack.KING)
+	for i in range(5):
+		_assert(w.score == 20, "The King must take five fruits")
+		w.throw_at(2)
+		w.tick(0.2)
+	_assert(w.score == 70 and w.beaten == 3, "The King must be worth 50")
+	w.put(3, RatWhack.CAT)
+	var left := w.time_left
+	w.throw_at(3)
+	w.throw_at(3)
+	_assert((types.call(w.tick(0.2)) as Array).count("cat") == 1 and is_equal_approx(w.time_left, left - 0.2 - RatWhack.CAT_PENALTY) and w.score == 70, "Hitting a cat must cost 5 seconds, once")
+	w.put(4, RatWhack.STREET)
+	w.holes[4]["age"] = float(w.holes[4]["stay"]) - 0.02
+	w.throw_at(4)
+	w.tick(0.1)
+	w.tick(0.1)
+	_assert(w.score == 75, "A rat that was up when it was tapped can't get away")
+	w.put(5, RatWhack.STREET)
+	for i in range(30):
+		w.tick(0.1)
+	_assert(w.holes[5].is_empty() and w.score == 75, "A rat nobody hits must go down again")
+	# Whole rounds, left alone and played.
+	for sd in range(1, 9):
+		var round_ := RatWhack.new(sd)
+		var seen := {}
+		while not round_.is_over():
+			for e in round_.tick(0.05):
+				if e["type"] == "up":
+					seen[e["kind"]] = int(seen.get(e["kind"], 0)) + 1
+			_assert(round_.holes.filter(func(who: Dictionary) -> bool: return who.get("kind", "") == RatWhack.CAT).size() <= 1, "Two cats must never be up at once")
+			if sd % 2 == 0:
+				for i in range(RatWhack.HOLES):
+					var who := round_.holes[i]
+					if not who.is_empty() and who["kind"] != RatWhack.CAT and float(who["age"]) > 0.5 and int(who["coming"]) == 0:
+						round_.throw_at(i)
+		_assert(seen.size() == 5 and int(seen[RatWhack.KING]) == 2 and absf(round_.time - 60.0) < 0.2, "A round must take 60 seconds and bring everyone, the King twice (got %s)" % seen)
+		_assert(round_.score == 0 if sd % 2 else round_.score > 250, "Quick hands must score well (got %d)" % round_.score)
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.WHACK
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Whack-a-Rat must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene.whack.time == 0.0, "The clock must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_festival_tutorial_seen(mode) and not scene.is_tutorial_open(), "The how-to card must be remembered")
+	scene.start_run(7)
+	scene.set_process(false)
+	var up := Vector2(0, scene._up_shift())
+	for hole in range(RatWhack.HOLES):
+		for off: Vector2 in [Vector2.ZERO, Vector2(0, -22), Vector2(18, 8), Vector2(-18, 8)]:
+			_assert(scene.hole_at(scene.hole_middle(hole) + off) == hole, "A tap on a burrow or the rat above it must count for it (%d)" % hole)
+	_assert(scene.hole_at(Vector2(90, 360)) == -1 and scene.hole_at(Vector2(90, 80)) == -1, "Taps off the field must do nothing")
+	var tap := func(hole: int, finger: int) -> void:
+		var event := _touch_event(scene._to_screen(scene.hole_middle(hole) - Vector2(0, 10) + up), true)
+		event.index = finger
+		scene._on_pad_input(event)
+	scene.whack._next = 99.0
+	scene.whack.put(4, RatWhack.STREET)
+	scene.whack.put(7, RatWhack.RUNNER)
+	scene._process(0.3)
+	tap.call(4, 0)
+	tap.call(7, 1)
+	_assert(scene._flying.size() == 2, "Two fingers must throw two fruits")
+	scene._process(0.2)
+	_assert(scene.current_score() == 13 and scene._fallen.size() == 2 and scene._flying.is_empty(), "Both rats must be hit")
+	scene.whack._next = 0.1
+	for i in range(1400):
+		if scene.is_over():
+			break
+		for hole in range(RatWhack.HOLES):
+			var who: Dictionary = scene.whack.holes[hole]
+			if not who.is_empty() and float(who["age"]) > 0.45 and int(who["coming"]) == 0 and (who["kind"] != RatWhack.CAT or i < 700):
+				tap.call(hole, 0)
+		if i % 12 == 0:
+			await get_tree().process_frame  # Painted in every kind of state.
+		scene._process(0.05)
+		_assert(scene._flying.size() == scene.whack.throws.size(), "Every fruit in the air must have its picture")
+	_assert(scene.is_over() and scene._over_layer.visible and scene.whack.beaten > 20, "It must end when the time is up")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.whack.time_left == RatWhack.ROUND_TIME, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.WHACK_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.whack.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
@@ -7196,6 +7324,7 @@ func _test_protect_the_fruit() -> void:
 			home._harvest_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
 			home._harvest_modal.get_play_button(mode).pressed.emit()
 			_assert(played == [mode], "Its Play must start Protect the Fruit")
+			_assert(home._harvest_modal.get_play_button(GameMode.Mode.WHACK) != null, "Whack-a-Rat must be in the market's menu too")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)
@@ -7508,6 +7637,14 @@ func _test_wide_screens() -> void:
 		var card: Vector2 = guard._to_screen(guard.card_middle(5) + Vector2(14, 23 + guard._up_shift()))
 		_assert(free.has_point(gate) and free.has_point(card), "Protect the Fruit must fit from the fence to the cards on a %s screen" % wide_size)
 		guard.queue_free()
+		await get_tree().process_frame
+		var whack: Node = load(SceneManager.WHACK_SCENE).instantiate()
+		add_child(whack)
+		await get_tree().process_frame
+		var field_top: Vector2 = whack._to_screen(Vector2(0, whack._row(whack.HOLE_Y - 40)))
+		var field_end: Vector2 = whack._to_screen(whack.CAT_FEET + Vector2(90, whack._up_shift()))
+		_assert(free.has_point(field_top) and free.has_point(field_end), "Whack-a-Rat must fit from the first burrows to the cat on a %s screen" % wide_size)
+		whack.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
