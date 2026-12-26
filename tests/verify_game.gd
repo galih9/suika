@@ -3755,6 +3755,7 @@ func _test_leaderboard_buttons() -> void:
 	for g in QuickPlayModal.GAMES:
 		var mode := int(g["mode"])
 		_assert(Leaderboards.IDS.has(mode), "%s needs a line in Leaderboards.IDS" % GameMode.get_badge_text(mode as GameMode.Mode))
+		_assert(Leaderboards.ICONS.has(mode), "%s needs an icon in Leaderboards.ICONS" % GameMode.get_badge_text(mode as GameMode.Mode))
 		var id := String(Leaderboards.IDS.get(mode, ""))
 		_assert(id == id.strip_edges() and (id.is_empty() or not seen_ids.has(id)), "Two mini-games must not share the leaderboard %s" % id)
 		seen_ids[id] = true

@@ -6,8 +6,8 @@ extends RefCounted
 ## To open a board: create it in Play Console (Play Games Services > Setup and management >
 ## Leaderboards) and paste its ID here. A mini-game whose ID is still "" is listed as "Coming soon"
 ## and its scores are not sent anywhere; the player's best score is sent once the board is there.
-## A new mini-game needs a line here (a test fails otherwise). The leaderboards screen itself follows
-## QuickPlayModal.GAMES.
+## A new mini-game needs a line here and in ICONS (a test fails otherwise). The leaderboards screen
+## itself follows QuickPlayModal.GAMES.
 const IDS := {
 	GameMode.Mode.NORMAL: "CgkIsO-U8bYREAIQAQ",
 	GameMode.Mode.FRENZY: "CgkIsO-U8bYREAIQAg",
@@ -24,4 +24,24 @@ const IDS := {
 	GameMode.Mode.GUARD: "",
 	GameMode.Mode.WHACK: "",
 	GameMode.Mode.SIP: "",
+}
+
+## The icons of the boards, small. The full-size ones for Play Console come from
+## tools/leaderboard_icons/make_icons.py; here they are 160x160 with round corners.
+const ICONS := {
+	GameMode.Mode.NORMAL: preload("res://assets/leaderboards/fruit_drop.png"),
+	GameMode.Mode.FRENZY: preload("res://assets/leaderboards/frenzy.png"),
+	GameMode.Mode.SLASH: preload("res://assets/leaderboards/slash.png"),
+	GameMode.Mode.SKEWER: preload("res://assets/leaderboards/skewer_sizzle.png"),
+	GameMode.Mode.JUMBLE: preload("res://assets/leaderboards/juice_jumble.png"),
+	GameMode.Mode.BASKET: preload("res://assets/leaderboards/fruit_basket.png"),
+	GameMode.Mode.CAKE: preload("res://assets/leaderboards/cake_stack.png"),
+	GameMode.Mode.CAFE: preload("res://assets/leaderboards/cafe_rush.png"),
+	GameMode.Mode.BOAT: preload("res://assets/leaderboards/banana_boat_dash.png"),
+	GameMode.Mode.DANCE: preload("res://assets/leaderboards/dance_floor.png"),
+	GameMode.Mode.DJ: preload("res://assets/leaderboards/dj_cats.png"),
+	GameMode.Mode.BAND: preload("res://assets/leaderboards/cat_band.png"),
+	GameMode.Mode.GUARD: preload("res://assets/leaderboards/protect_the_fruit.png"),
+	GameMode.Mode.WHACK: preload("res://assets/leaderboards/whack_a_rat.png"),
+	GameMode.Mode.SIP: preload("res://assets/leaderboards/slide_and_sip.png"),
 }

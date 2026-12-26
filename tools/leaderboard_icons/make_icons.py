@@ -1,0 +1,227 @@
+"""Draws the 15 leaderboard icons from the game's own sprites. Run: make_icons.py <assets folder> <output folder>"""
+import sys, math, os
+from PIL import Image, ImageDraw, ImageFont
+A, OUT = sys.argv[1], sys.argv[2]
+DARK = (47, 34, 58, 255)
+_c = {}
+
+def sheet(p):
+    if p not in _c: _c[p] = Image.open(f'{A}/{p}.png').convert('RGBA')
+    return _c[p]
+
+def cell(p, w, h, c=0, r=0, trim=True):
+    im = sheet(p).crop((c*w, r*h, c*w+w, r*h+h))
+    return im.crop(im.getbbox()) if trim else im
+
+def face(i):
+    """One of the 15 smiling fruits, which stand side by side in their sheet."""
+    s = sheet('suika_fruits_spritesheet'); a = s.getchannel('A').load(); runs = []; on = False
+    for x in range(s.width+1):
+        full = x < s.width and any(a[x, y] for y in range(s.height))
+        if full and not on: x0 = x
+        if on and not full: runs.append((x0, x))
+        on = full
+    im = s.crop((runs[i][0], 0, runs[i][1], s.height)); return im.crop(im.getbbox())
+
+class Icon:
+    def __init__(s, g, c1, c2=None, rays=True, mid=None):
+        s.g = g; s.bg = Image.new('RGBA', (g, g), c1); s.fg = Image.new('RGBA', (g, g)); s.top = Image.new('RGBA', (g, g))
+        if c2 and rays:
+            cx, cy = mid or (g/2, g/2); col = Image.new('RGBA', (1, 1), c2).getpixel((0, 0))
+            for y in range(g):
+                for x in range(g):
+                    if int((math.atan2(y+.5-cy, x+.5-cx)/math.tau*24) % 24) % 2: s.bg.putpixel((x, y), col)
+    def put(s, im, cx, cy, layer='fg', flip=False, rot=0):
+        if flip: im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        if rot: im = im.rotate(rot, 0, expand=True)
+        L = getattr(s, layer); t = Image.new('RGBA', L.size); t.paste(im, (round(cx-im.width/2), round(cy-im.height/2))); L.alpha_composite(t)
+    def d(s, layer='fg'): return ImageDraw.Draw(getattr(s, layer))
+    def px(s, x, y, rows, pal, layer='top'):
+        L = getattr(s, layer)
+        for j, r in enumerate(rows):
+            for i, ch in enumerate(r):
+                if ch in pal and 0 <= x+i < s.g and 0 <= y+j < s.g: L.putpixel((x+i, y+j), pal[ch])
+    def spark(s, x, y, r=3, col=(255, 255, 255, 255)):
+        d = s.d('top'); d.line((x-r, y, x+r, y), fill=col); d.line((x, y-r, x, y+r), fill=col)
+        if r > 2: d.rectangle((x-1, y-1, x+1, y+1), fill=col)
+    def save(s, name, edge=(255, 255, 255, 255)):
+        im = s.bg.copy()
+        if edge:  # Everything in front gets the same white sticker edge.
+            a = s.fg.getchannel('A').point(lambda v: 255 if v > 90 else 0); e = Image.new('L', a.size)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                t = Image.new('L', a.size); t.paste(a, (dx, dy)); e = Image.composite(Image.new('L', a.size, 255), e, t)
+            im.paste(Image.new('RGBA', a.size, edge), (0, 0), e)
+        im.alpha_composite(s.fg); im.alpha_composite(s.top)
+        k = -(-512//s.g); im = im.resize((s.g*k,)*2, 0); o = (im.width-512)//2
+        im.crop((o, o, o+512, o+512)).convert('RGB').save(f'{OUT}/{name}.png')
+
+BOLT = ['...XX', '..XX.', '.XX..', 'XXXXX', '..XX.', '.XX..', 'XX...', 'X....']
+Y = {'X': (255, 226, 74, 255)}
+
+# 1. Fruit Drop: an orange falls into the jar, right onto another one.
+i = Icon(64, '#8fdcff', '#7bd0f8')
+d = i.d('bg'); d.rectangle((5, 20, 58, 61), fill='#fff6e0'); d.rectangle((2, 16, 5, 63), fill='white'); d.rectangle((58, 16, 61, 63), fill='white'); d.rectangle((2, 60, 61, 63), fill='white')
+d.rectangle((1, 16, 1, 63), fill='#5fa9d6'); d.rectangle((62, 16, 62, 63), fill='#5fa9d6'); d.line([(6, 20), (6, 59), (57, 59), (57, 20)], fill='#5fa9d6')
+i.put(face(8), 42, 43); i.put(face(6), 17, 48); i.put(face(6), 18, 21)
+d = i.d('top')
+for x, h in ((10, 5), (18, 7), (26, 5)): d.line((x, 1, x, h-1), fill='white')
+for x, y in ((4, 35), (32, 34)): i.spark(x+1, y, 2, (255, 190, 40, 255))
+i.save('fruit-drop')
+
+# 2. Frenzy: a fruit on fire, with a bomb and lightning.
+i = Icon(64, '#d8307c', '#c02068', mid=(32, 40))
+f = i.d('fg')
+for c, pts in (('#ff5a28', [(5, 63), (3, 42), (9, 28), (13, 37), (17, 14), (25, 24), (32, 2), (39, 23), (47, 12), (50, 34), (57, 27), (61, 44), (59, 63)]),
+               ('#ffb52e', [(9, 63), (9, 46), (14, 40), (18, 26), (25, 32), (32, 13), (39, 31), (46, 24), (50, 42), (55, 42), (55, 63)])): f.polygon(pts, fill=c)
+i.put(face(11), 31, 43)
+k = Icon(64, '#000'); k.put(cell('basket/bomb', 24, 24, 0), 51, 51); a = k.fg.getchannel('A')
+for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)): i.top.paste((255, 255, 255, 255), (dx, dy), a)
+i.top.alpha_composite(k.fg); i.px(3, 5, BOLT, Y); i.px(55, 4, BOLT, Y); i.px(3, 50, BOLT, Y)
+i.save('frenzy')
+
+# 3. Slash: a watermelon cut in two by one swipe.
+i = Icon(64, '#ffb347', '#ffa62e')
+def half(side):
+    k = 4; m = Image.new('RGBA', (56, 56)); d = ImageDraw.Draw(m); r = 21; c = 28
+    for y in range(56):
+        for x in range(56):
+            q = math.hypot(x-c, y-c)
+            if y >= c and q <= r: m.putpixel((x, y), DARK if q > r-1.2 else ((36, 122, 56, 255) if int((x-c)/(1.2+math.sqrt(max(r*r-(y-c)**2, 0))/9)+20) % 3 == 0 else (72, 180, 76, 255)))
+    for rx, ry, col in ((21, 8, DARK), (20, 7, (190, 236, 150, 255)), (18, 6, (255, 92, 104, 255)), (15, 3, (255, 122, 128, 255))): d.ellipse((c-rx, c-ry, c+rx, c+ry), fill=col)
+    for x, y in ((-12, 0), (-6, 3), (-4, -3), (3, 1), (8, -3), (11, 2)): d.rectangle((c+x, c+y, c+x, c+y+1), fill=DARK)
+    return m
+low = half(0); up = half(0).transpose(Image.FLIP_TOP_BOTTOM)
+i.put(low.rotate(24, 0, expand=True), 39, 41); 
+top = Image.new('RGBA', (56, 56)); dd = ImageDraw.Draw(top); c = 28
+for y in range(56):
+    for x in range(56):
+        q = math.hypot(x-c, y-c)
+        if y <= c+8 and (y <= c or ((x-c)/21)**2+((y-c)/8)**2 <= 1) and q <= 21.5: top.putpixel((x, y), DARK if q > 19.8 or (y > c and ((x-c)/20)**2+((y-c)/7)**2 > 1) else ((36, 122, 56, 255) if int((x-c)/(1.2+math.sqrt(max(441-(min(y, c)-c)**2, 0))/9)+20) % 3 == 0 else (72, 180, 76, 255)))
+i.put(top.rotate(24, 0, expand=True), 24, 19)
+t = i.d('top'); t.polygon([(0, 47), (30, 32), (63, 12), (34, 36)], fill='white'); t.line((4, 47, 34, 35), fill='#8fe3ff')
+for x, y in ((8, 38), (5, 55), (13, 57), (56, 21), (59, 33), (52, 10), (47, 5)): t.rectangle((x, y, x+1, y+1), fill='#ff4d5e')
+i.save('slash')
+
+# 4. Skewer Sizzle: three alike on the grill.
+i = Icon(64, '#5a2a22')
+g = sheet('skewer/grill_pot'); i.bg.alpha_composite(g.crop((4, 0, 68, 62)).resize((64, 62), 0), (0, 2)); i.d('bg').rectangle((0, 0, 63, 2), fill='#4a5160')
+for x, y in ((14, 34), (32, 34), (50, 30)): i.put(cell('skewer/skewers', 16, 56, 1), x, y)
+t = i.d('top')
+i.spark(60, 6, 3, (255, 236, 130, 255)); i.spark(23, 7, 2, (255, 236, 130, 255)); i.spark(5, 9, 2, (255, 236, 130, 255))
+i.save('skewer-sizzle')
+
+# 5. Juice Jumble: swapping two fruits makes a row of three.
+i = Icon(64, '#6b3d22')
+d = i.d('bg')
+for r in range(3):
+    for q in range(3):
+        x, y = q*21+1, r*21+1; d.rectangle((x, y, x+19, y+19), fill='#ffe07a' if r == 1 else '#ffedc4' if (r+q) % 2 else '#f9dfa6')
+grid = [[0, 9, 12], [2, 2, 2], [12, 0, 9]]
+for r in range(3):
+    for q in range(3): i.put(cell('match3/fruits', 24, 24, grid[r][q]), q*21+11, r*21+11+(-3 if (r, q) == (1, 1) else 3 if (r, q) == (0, 1) else 0)*0, 'fg' if r == 1 else 'top')
+for x, y in ((21, 23), (42, 41), (42, 23), (21, 41), (2, 23), (61, 41)): i.spark(x, y, 2)
+i.save('juice-jumble')
+
+# 6. Fruit Basket: the cat runs under the falling fruit.
+i = Icon(64, '#a9ecff', '#97e2fb', mid=(32, 60))
+i.d('bg').rectangle((0, 58, 63, 63), fill='#6cc65a')
+i.put(cell('match3/fruits', 24, 24, 8), 32, 17); i.put(cell('basket/catcher', 48, 56, 6), 32, 40)
+i.put(cell('match3/fruits', 24, 24, 9), 11, 10); i.put(cell('match3/fruits', 24, 24, 2), 53, 9)
+t = i.d('top')
+for x in (29, 35): t.line((x, 1, x, 4), fill='white')
+i.save('fruit-basket')
+
+# 7. Cake Stack: the next layer slides in over the cake.
+i = Icon(64, '#ffd3e6', '#ffc4dc')
+i.d('bg').rectangle((0, 58, 63, 63), fill='#ff8fb0')
+def layer(k, w):
+    im = sheet('cake/layers').crop((36-w//2, k*16, 36+w//2, k*16+16)); ImageDraw.Draw(im).rectangle((0, 0, im.width-1, 15), outline=DARK); return im
+for k, w, x, y in ((4, 50, 32, 53), (0, 46, 32, 38)): i.put(layer(k, w), x, y)
+i.put(layer(2, 44), 43, 16)
+t = i.d('top')
+for y, x in ((11, 7), (16, 3), (21, 9)): t.line((x, y, 17, y), fill='white'); t.line((x, y+1, 17, y+1), fill='#f58fb4')
+i.save('cake-stack')
+
+# 8. Cafe Rush: a cat gets the drink it ordered.
+i = Icon(64, '#a8e6cf', '#98dcc2', mid=(26, 30))
+i.put(cell('cafe/guests', 48, 48, 4), 23, 32)
+d = i.d('top'); d.rectangle((0, 54, 63, 63), fill='#b97a45'); d.rectangle((0, 54, 63, 55), fill='#f0c48a'); d.rectangle((0, 56, 63, 56), fill='#7a4a2a')
+k = Icon(64, '#000'); k.put(cell('cafe/dishes', 32, 32, 1), 51, 42)
+a = k.fg.getchannel('A')
+for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)): i.top.paste((255, 255, 255, 255), (dx, dy), a)
+i.top.alpha_composite(k.fg)
+i.put(cell('festival/fx', 24, 24, 1), 50, 13, 'fg')
+i.save('cafe-rush')
+
+# 9. Banana Boat Dash: past the rocks.
+i = Icon(64, '#3f9fdc')
+d = i.d('bg')
+for x, y in ((4, 8), (44, 5), (54, 38), (3, 40), (40, 58), (10, 58), (24, 3)): d.line((x, y, x+6, y), fill='#7cc8f0'); d.line((x+2, y+1, x+8, y+1), fill='#7cc8f0')
+i.put(cell('boat/rocks', 48, 40, 0, 1), 52, 16, 'bg'); i.put(cell('boat/rocks', 48, 40, 0, 2), 2, 14, 'bg')
+i.put(cell('boat/boats', 40, 64, 4), 30, 35, 'fg', rot=0)
+t = i.d('top')
+for x in (7, 12, 49, 54): t.line((x, 44+abs(x-30)//4, x, 58), fill='white')
+i.save('banana-boat-dash')
+
+# 10. Dance Floor: tiles of one colour, connected, and a dancing cat.
+i = Icon(74, '#2c1748')
+col = [[0, 0, 0], [2, 1, 0], [3, 2, 0]]
+for r in range(3):
+    for q in range(3): i.put(cell('festival/tiles', 24, 24, 0, col[r][q]), q*25+12, r*25+12, 'bg')
+d = i.d('bg'); path = [(12, 9), (37, 9), (65, 9), (65, 37), (65, 65)]
+d.line(path, fill='white', width=3)
+for x, y in path: d.rectangle((x-3, y-3, x+3, y+3), fill='white')
+i.put(cell('festival/cats', 64, 72, 5), 30, 44)
+i.save('dance-floor')
+
+# 11. DJ Cats: beats fall down the lanes and a paw hits the pad.
+i = Icon(74, '#33205c')
+d = i.d('bg'); d.rectangle((0, 0, 36, 73), fill='#6a2a66'); d.rectangle((37, 0, 73, 73), fill='#27478c'); d.rectangle((36, 0, 37, 73), fill='#ffcf4a')
+d.rectangle((0, 47, 73, 73), fill='#2a1b40'); d.rectangle((0, 47, 73, 48), fill='#ffcf4a')
+for x, y, r in ((18, 12, 0), (56, 35, 1)):
+    b = cell('festival/beats', 40, 32, 0, r); i.put(b.crop((2, 0, b.width-2, b.height)), x, y, 'fg')
+i.put(cell('festival/pads', 40, 24, 2, 0), 18, 60, 'fg'); i.put(cell('festival/pads', 40, 24, 0, 1), 56, 60, 'fg')
+paw = cell('festival/paws', 32, 80, 0, 0); i.put(paw.crop((0, 0, paw.width, 34)), 18, 58, 'top')
+t = i.d('top')
+for a, b in (((5, 48), (1, 43)), ((31, 48), (35, 43)), ((18, 38), (18, 32)), ((10, 41), (8, 36)), ((26, 41), (28, 36))): t.line((*a, *b), fill='white', width=2)
+i.put(cell('festival/fx', 24, 24, 3), 56, 12, 'fg')
+i.save('dj-cats')
+
+# 12. Cat Band: a rocker, and the notes to catch.
+i = Icon(74, '#7a3cc8', '#6c30b8', mid=(36, 28))
+i.put(cell('festival/band', 96, 80, 1), 37, 31)
+for q in range(3): i.put(cell('festival/notes', 40, 28, 2, q), 11+q*26, 67, 'fg')
+i.put(cell('festival/fx', 24, 24, 3), 8, 24, 'fg'); i.put(cell('festival/fx', 24, 24, 2), 65, 13, 'fg')
+i.save('cat-band')
+
+# 13. Protect the Fruit: the cat throws an apple at King Rat.
+i = Icon(74, '#8ccb58')
+d = i.d('bg')
+for r in range(4):
+    for q in range(4):
+        if (r+q) % 2: d.rectangle((q*19, r*19, q*19+18, r*19+18), fill='#7fbd4c')
+i.put(cell('harvest/king', 64, 72, 4), 47, 30)
+i.put(cell('harvest/crate', 32, 28, 1), 44, 66); i.put(cell('harvest/crate', 32, 28, 1), 73, 66)
+i.put(cell('harvest/guards', 48, 56, 3, 0), 14, 57)
+i.put(cell('harvest/shots', 20, 20, 0, 0), 15, 27)
+t = i.d('top')
+for x in (12, 15, 18): t.line((x, 35, x, 39), fill='white')
+i.save('protect-the-fruit')
+
+# 14. Whack-a-Rat: a tomato hits the rat that popped up.
+i = Icon(43, '#8ccb58', '#80bf4d', mid=(21, 26))
+i.put(cell('harvest/burrow', 56, 36, 0), 21, 33); r = cell('harvest/rats', 40, 48, 6, 0); i.put(r.crop((0, 0, r.width, r.height-3)), 21, 21)
+i.put(cell('harvest/burrow', 56, 36, 1), 21, 36)
+i.put(cell('harvest/fruit_burst', 32, 32, 1, 0), 29, 10, 'top')
+i.save('whack-a-rat')
+
+# 15. Slide & Sip: a drink slides into its twin while a cat waits for the bigger one.
+i = Icon(74, '#ffd98a', '#ffcf70', mid=(37, 18))
+d = i.d('bg'); d.rectangle((0, 28, 73, 73), fill='#c07c44'); d.rectangle((0, 28, 73, 30), fill='#e8b478'); d.rectangle((0, 31, 73, 31), fill='#7c4a28')
+for y in (45, 59): d.line((0, y, 73, y), fill='#a86a38')
+i.put(cell('harvest/sip_cats', 40, 32, 1, 0), 38, 17)
+g = cell('harvest/sip_drinks', 56, 64, 4); i.put(g, 25, 50); i.put(g, 56, 48)
+t = i.d('top')
+for y, x in ((44, 3), (52, 0), (60, 3)): t.line((x, y, x+7, y), fill='white')
+i.spark(41, 40, 3); i.spark(41, 63, 3); i.spark(41, 51, 2, (255, 236, 130, 255))
+i.save('slide-and-sip')

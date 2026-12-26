@@ -175,18 +175,14 @@ func _make_row(mode: int) -> Control:
 	panel.add_child(row)
 
 	var art := TextureRect.new()
-	art.texture = QuickPlayModal.game_texture(mode)
-	art.custom_minimum_size = Vector2(72, 72)
+	art.texture = Leaderboards.ICONS.get(mode, null)
+	art.custom_minimum_size = Vector2(80, 80)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(art)
-	if mode == GameMode.Mode.FRENZY:  # Fruit Drop has the same stall.
-		var badge := PixelIcons.make_rect("fire", 28.0, UITheme.PINK_SHADOW)
-		badge.position = Vector2(46, 44)
-		art.add_child(badge)
 
 	var text_col := VBoxContainer.new()
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
