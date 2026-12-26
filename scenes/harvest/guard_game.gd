@@ -352,6 +352,7 @@ func _place() -> void:
 	else:
 		_score_label.position = Vector2(size.x - 24.0 - 380.0, top - 4.0)
 		_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_leaderboard_button.place(top, size.x)  # The score is out of its way here.
 		fruit.position = Vector2(24.0, top + 92.0)
 		gold.position = Vector2(size.x - 24.0 - gold.size.x, top + 92.0)
 		_wave_label.position = Vector2(size.x * 0.5 - 150.0, top + 88.0)

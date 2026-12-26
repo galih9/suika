@@ -73,6 +73,7 @@ var _swiped := false
 var _home_button: Button
 var _help_button: Button
 var _music_button: MusicButton
+var _leaderboard_button: LeaderboardButton
 var _score_label: Label
 var _metres_label: Label
 var _challenge_label: Label
@@ -463,6 +464,8 @@ func _build_hud() -> void:
 	add_child(_help_button)
 	_music_button = MusicButton.make_icon()
 	add_child(_music_button)
+	_leaderboard_button = LeaderboardButton.make_icon(GameMode.Mode.BOAT)
+	add_child(_leaderboard_button)
 	_score_label = _hud_label("0", 64, Color.WHITE, 16)
 	_metres_label = _hud_label("", 28, UITheme.GOLD, 10)
 	_challenge_label = _hud_label("", 26, Color.WHITE, 10)
@@ -489,6 +492,7 @@ func _layout() -> void:
 	_music_button.position = Vector2(208.0, top)
 	# In the middle of the screen, unless that would put a long score under the buttons.
 	var score_x := maxf(screen.x * 0.5, 422.0)
+	_leaderboard_button.place(top, score_x - 130.0)
 	_score_label.position = Vector2(score_x - 130.0, top - 6.0)
 	_score_label.size = Vector2(260.0, 80.0)
 	_metres_label.position = Vector2(score_x - 200.0, top + 76.0)
@@ -655,7 +659,7 @@ func _build_over_card() -> void:
 	UITheme.style_secondary_button(home)
 	UITheme.set_button_content(home, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 	home.pressed.connect(_on_home_pressed)
-	col.add_child(home)
+	col.add_child(LeaderboardButton.row_with(home, GameMode.Mode.BOAT))
 
 
 ## The crash: pay out, let the cat have its moment, then show the summary card.

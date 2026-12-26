@@ -320,7 +320,7 @@ func refresh_language() -> void:
 	_refresh_sound_button()
 	UITheme.set_button_texture_content(_language_button, FlagIcons.get_flag(Loc.language), Loc.t("menu.language"), 24, UITheme.TEXT_DARK, Color(0, 0, 0, 0), Vector2(36.0, 24.0))
 	UITheme.set_button_content(_skins_button, "palette", Loc.t("menu.skins"), 24, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 28.0)
-	UITheme.set_button_content(_leaderboard_button, "trophy", Loc.t("menu.leaderboard"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+	UITheme.set_button_content(_leaderboard_button, "podium", Loc.t("menu.leaderboard"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_power_ups_button, "bolt", Loc.t("menu.powerups"), 24, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 28.0)
 	UITheme.set_button_content(_reset_button, "trash", Loc.t("settings.reset"), 26, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
 	if _tester_cash_button != null:

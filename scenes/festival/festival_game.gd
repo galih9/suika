@@ -53,6 +53,7 @@ var _fx: Control
 var _home_button: Button
 var _help_button: Button
 var _music_button: MusicButton
+var _leaderboard_button: LeaderboardButton
 var _score_label: Label
 var _challenge_label: Label
 var _banner: Label
@@ -384,6 +385,9 @@ func _build_hud() -> void:
 	add_child(_help_button)
 	_music_button = MusicButton.make_icon()
 	add_child(_music_button)
+	_leaderboard_button = LeaderboardButton.make_icon(mode)
+	_leaderboard_button.closed.connect(_catch_up_music)
+	add_child(_leaderboard_button)
 	_score_label = _hud_label("0", 60, Color.WHITE, 16)
 	_challenge_label = _hud_label("", 26, Color.WHITE, 10)
 	_challenge_label.visible = false
@@ -466,6 +470,7 @@ func _layout() -> void:
 	if _wide:
 		_compact = false
 		_put_score(screen.x - 24.0 - SIDE_W * 0.5, top)
+	_leaderboard_button.place(top, screen.x if _wide else 0.0)
 	_banner.position = Vector2(30.0, screen.y * 0.5)
 	_banner.size = Vector2(screen.x - 60.0, 220.0)
 	_place()
@@ -572,10 +577,15 @@ func close_tutorial() -> void:
 	AudioManager.play_click()
 	_tutorial_layer.visible = false
 	SaveManager.set_festival_tutorial_seen(mode, true)
-	if FestivalSongs.SONGS.has(mode):
-		AudioManager.seek_music(fposmod(clock + AudioManager.music_latency(), FestivalSongs.length(mode)))
+	_catch_up_music()
 	if clock <= 0.0:
 		_announce()
+
+
+## The song played on while the run stood still: back to where the run is.
+func _catch_up_music() -> void:
+	if not _over and FestivalSongs.SONGS.has(mode):
+		AudioManager.seek_music(fposmod(clock + AudioManager.music_latency(), FestivalSongs.length(mode)))
 
 
 func is_tutorial_open() -> bool:
@@ -615,7 +625,7 @@ func _build_over_card() -> void:
 	UITheme.style_secondary_button(home)
 	UITheme.set_button_content(home, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 	home.pressed.connect(_on_home_pressed)
-	col.add_child(home)
+	col.add_child(LeaderboardButton.row_with(home, mode))
 
 
 ## Pay out, leave the end on screen for a moment, then show the summary card.

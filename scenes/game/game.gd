@@ -170,6 +170,10 @@ func _ready() -> void:
 
 	_leaderboard_modal = LeaderboardModal.new()
 	add_child(_leaderboard_modal)
+	var pause_row := _pause_menu_button.get_parent()
+	var pause_leaderboard := LeaderboardButton.make_wide(SceneManager.selected_mode)
+	pause_row.add_child(pause_leaderboard)
+	pause_row.move_child(pause_leaderboard, _pause_menu_button.get_index())
 
 	_language_modal = LanguageModal.new()
 	add_child(_language_modal)
@@ -332,7 +336,7 @@ func _apply_styles() -> void:
 	UITheme.style_primary_button(_play_again_button)
 	UITheme.set_button_content(_play_again_button, "restart", Loc.t("game.play_again"), 36, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
 	UITheme.style_chunky_button(_game_over_leaderboard_button, UITheme.GOLD, UITheme.GOLD_SHADOW, Color.WHITE, 26, 26)
-	UITheme.set_button_content(_game_over_leaderboard_button, "trophy", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+	UITheme.set_button_content(_game_over_leaderboard_button, "podium", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.style_secondary_button(_game_over_menu_button)
 	UITheme.set_button_content(_game_over_menu_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 
@@ -716,9 +720,6 @@ func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_run_cash = Economy.award_run(final_score, _board.game_mode)
 	_resolve_challenge(final_score)
 	DailyMissions.record_run(_board.game_mode, final_score, _run_merges)
-	if final_score > 0:
-		var best_to_submit := maxi(final_score, SaveManager.get_high_score(_board.game_mode))
-		PlayGamesManager.submit_score(best_to_submit, _board.game_mode, false)
 	_add_shake(10.0)
 	AudioManager.play_pop(0.7)
 
@@ -1037,7 +1038,7 @@ func _on_language_changed(_code: String) -> void:
 	_next_title.text = Loc.t("game.next")
 	_new_best_label.text = Loc.t("game.new_best_badge")
 	UITheme.set_button_content(_play_again_button, "restart", Loc.t("game.play_again"), 36, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
-	UITheme.set_button_content(_game_over_leaderboard_button, "trophy", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
+	UITheme.set_button_content(_game_over_leaderboard_button, "podium", Loc.t("lb.button"), 26, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_game_over_menu_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 	_refresh_view_board_text()
 

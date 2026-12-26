@@ -87,6 +87,7 @@ var _best_badge: Label
 
 var _help_button: Button
 var _music_button: MusicButton
+var _leaderboard_button: LeaderboardButton
 var _challenge_label: Label
 ## Forest challenge ({"cell", "target", "mode"}), empty for a normal run.
 var _challenge := {}
@@ -230,6 +231,8 @@ func _build_ui() -> void:
 	add_child(_help_button)
 	_music_button = MusicButton.make_icon()
 	add_child(_music_button)
+	_leaderboard_button = LeaderboardButton.make_icon(GameMode.Mode.JUMBLE)
+	add_child(_leaderboard_button)
 	_level_label = UITheme.make_label("", 30, UITheme.TEXT_DARK, true)
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_level_label)
@@ -458,7 +461,7 @@ func _build_over_card() -> void:
 	UITheme.style_secondary_button(_over_home_button)
 	UITheme.set_button_content(_over_home_button, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 	_over_home_button.pressed.connect(_on_home_pressed)
-	col.add_child(_over_home_button)
+	col.add_child(LeaderboardButton.row_with(_over_home_button, GameMode.Mode.JUMBLE))
 	_over_layer.visible = false
 
 
@@ -476,14 +479,16 @@ func _layout() -> void:
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if wide else HORIZONTAL_ALIGNMENT_RIGHT
 	# In the middle of the screen, unless that would put a long score under the buttons.
 	var score_x := maxf(size_vp.x * 0.5, 422.0)
+	_leaderboard_button.place(top, size_vp.x if wide else 0.0)
+	var bars_x := 116.0  # Beside the leaderboard button.
 	_level_label.position = Vector2(size_vp.x - 224.0, top + 16.0)
 	_level_label.size = Vector2(200.0, 40.0)
 	_score_label.position = Vector2(score_x - 160.0, top - 6.0)
 	_score_label.size = Vector2(320.0, 80.0)
-	_timer_back.position = Vector2(40.0, top + 100.0)
-	_timer_back.size = Vector2(size_vp.x - 80.0, 28.0)
-	_goal_back.position = Vector2(40.0, top + 138.0)
-	_goal_back.size = Vector2(size_vp.x - 80.0, 40.0)
+	_timer_back.position = Vector2(bars_x, top + 100.0)
+	_timer_back.size = Vector2(size_vp.x - bars_x - 40.0, 28.0)
+	_goal_back.position = Vector2(bars_x, top + 138.0)
+	_goal_back.size = Vector2(size_vp.x - bars_x - 40.0, 40.0)
 	_goal_label.position = Vector2.ZERO
 	_goal_label.size = _goal_back.size
 	_challenge_label.position = Vector2(40.0, top + 186.0)

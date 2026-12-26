@@ -61,6 +61,7 @@ const TESTS: Array[String] = [
 	"_test_splash_and_loading_config",
 	"_test_versioning",
 	"_test_play_games_leaderboards",
+	"_test_leaderboard_buttons",
 	"_test_slash_mode",
 	"_test_cash_store_and_merge_island",
 	"_test_touch_scroll",
@@ -3463,6 +3464,61 @@ func _test_cloud_save() -> void:
 	await get_tree().process_frame
 
 
+## Every mini-game has a place for its board, sends its score there and has a button that opens it.
+func _test_leaderboard_buttons() -> void:
+	var prev_cash := SaveManager.get_cash()
+	var prev_xp := SaveManager.get_xp()
+	var seen_ids := {}
+	var ids := {}
+	for g in QuickPlayModal.GAMES:
+		var mode := int(g["mode"])
+		_assert(Leaderboards.IDS.has(mode), "%s needs a line in Leaderboards.IDS" % GameMode.get_badge_text(mode as GameMode.Mode))
+		var id := String(Leaderboards.IDS.get(mode, ""))
+		_assert(id == id.strip_edges() and (id.is_empty() or not seen_ids.has(id)), "Two mini-games must not share the leaderboard %s" % id)
+		seen_ids[id] = true
+		ids[mode] = "lb_%d" % mode
+	var backend := _MockPlayGamesBackend.new()
+	PlayGamesManager.set_test_backend(backend)
+	PlayGamesManager.set_test_leaderboard_ids(ids)
+	PlayGamesManager.sign_in()
+	for g in QuickPlayModal.GAMES:
+		var mode := int(g["mode"])
+		var what := GameMode.get_badge_text(mode as GameMode.Mode)
+		backend.submitted_scores.clear()
+		Economy.award_run(321, mode)
+		_assert(backend.submitted_scores == ([{"id": ids[mode], "score": 321}] as Array[Dictionary]), "The end of a %s run must send its score" % what)
+
+		SceneManager.selected_mode = mode as GameMode.Mode
+		var scene: Node = load(QuickPlayModal.scene_for(mode)).instantiate()
+		add_child(scene)
+		await get_tree().process_frame
+		get_tree().paused = false  # An intro may be open.
+		var buttons := scene.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b is LeaderboardButton)
+		_assert(buttons.size() == 2 or (buttons.size() == 1 and scene.get("_game_over_leaderboard_button") != null), "%s needs a leaderboard button during a run and one on the results card" % what)
+		for btn: LeaderboardButton in buttons:
+			_assert(btn.mode == mode, "The leaderboard button of %s must open its own board" % what)
+			if btn.icon_only:
+				for other in [scene._home_button, scene._help_button, scene._music_button]:
+					_assert(not btn.get_global_rect().intersects(other.get_global_rect()), "The leaderboard button of %s must not cover another" % what)
+			btn.pressed.emit()
+			_assert(get_tree().paused, "%s must stand still while the leaderboards are open" % what)
+			var modal := btn._get_modal()
+			_assert(modal.is_open() and modal._rows.keys()[0] == mode, "%s must be on top of the leaderboards opened from it" % what)
+			modal.close()
+			await get_tree().create_timer(0.3).timeout
+			_assert(not get_tree().paused and not modal.visible, "%s must go on when the leaderboards close" % what)
+		if not buttons.is_empty():
+			buttons[0].open_board()
+		scene.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert(not get_tree().paused, "Leaving %s must not leave the game paused" % what)
+	SceneManager.selected_mode = GameMode.Mode.NORMAL
+	PlayGamesManager.reset_for_tests()
+	SaveManager.take_back_xp(SaveManager.get_xp() - prev_xp)
+	SaveManager.spend_cash(SaveManager.get_cash() - prev_cash)
+
+
 func _test_play_games_leaderboards() -> void:
 	var prev_normal := SaveManager._high_score
 	var prev_frenzy := SaveManager._frenzy_high_score
@@ -3484,7 +3540,7 @@ func _test_play_games_leaderboards() -> void:
 	backend.configured = false
 	backend.auto_sign_in_ok = false
 	PlayGamesManager.set_test_backend(backend)
-	PlayGamesManager.set_test_leaderboard_ids("lb_normal_id", "lb_frenzy_id")
+	PlayGamesManager.set_test_leaderboard_ids({GameMode.Mode.NORMAL: "lb_normal_id", GameMode.Mode.FRENZY: "lb_frenzy_id"})
 
 	var submit_events: Array[Dictionary] = []
 	var on_score_submitted := func(mode: int, score: int, success: bool, msg: String) -> void:
@@ -3541,16 +3597,19 @@ func _test_play_games_leaderboards() -> void:
 	modal.open(int(GameMode.Mode.NORMAL))
 	_assert(modal.is_open(), "LeaderboardModal must report is_open() == true after open()")
 	await get_tree().process_frame
-	_assert(modal._mode_entries[0]["score_label"].text == UITheme.format_number(420), "Modal must display Normal high score")
-	_assert(modal._mode_entries[1]["score_label"].text == UITheme.format_number(880), "Modal must display Frenzy high score")
-
-	backend.submitted_scores.clear()
-	(modal._mode_entries[0]["submit_button"] as Button).pressed.emit()
-	_assert(backend.submitted_scores.size() == 1 and backend.submitted_scores[0]["id"] == "lb_normal_id" and backend.submitted_scores[0]["score"] == 420, "Modal Normal submit button must submit Normal high score")
+	_assert(modal._rows.size() == QuickPlayModal.GAMES.size(), "The leaderboards must list every mini-game")
+	_assert(modal._rows[GameMode.Mode.NORMAL]["score_label"].text == Loc.t("menu.best", [UITheme.format_number(420)]), "Modal must display Normal high score")
+	_assert(modal._rows[GameMode.Mode.FRENZY]["score_label"].text == Loc.t("menu.best", [UITheme.format_number(880)]), "Modal must display Frenzy high score")
+	_assert(modal._rows[GameMode.Mode.CAKE]["view_button"] == null, "A mini-game without a board must have no View button")
 
 	backend.shown_leaderboards.clear()
-	(modal._mode_entries[1]["view_button"] as Button).pressed.emit()
+	backend.submitted_scores.clear()
+	(modal._rows[GameMode.Mode.FRENZY]["view_button"] as Button).pressed.emit()
 	_assert(backend.shown_leaderboards == ["lb_frenzy_id"], "Modal Frenzy view button must open Frenzy leaderboard")
+	_assert(backend.submitted_scores.is_empty(), "A best score Google already has must not be sent again")
+	SaveManager._high_score = 555
+	(modal._rows[GameMode.Mode.NORMAL]["view_button"] as Button).pressed.emit()
+	_assert(backend.submitted_scores.size() == 1 and backend.submitted_scores[0]["id"] == "lb_normal_id" and backend.submitted_scores[0]["score"] == 555, "Opening a board must first send a best score it doesn't have")
 
 	Loc.set_language("id")
 	modal.refresh_language()
@@ -3568,6 +3627,8 @@ func _test_play_games_leaderboards() -> void:
 	home_scene._settings_modal.leaderboard_pressed.emit()
 	_assert(home_scene._leaderboard_modal.is_open(), "Settings leaderboard button must open the leaderboard popup")
 	home_scene._leaderboard_modal.close()
+	home_scene._leaderboard_button.pressed.emit()
+	_assert(home_scene._leaderboard_modal.is_open(), "The island's podium button must open the leaderboard popup")
 	home_scene.queue_free()
 
 	SceneManager.selected_mode = GameMode.Mode.FRENZY

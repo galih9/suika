@@ -70,6 +70,7 @@ var _fx: Control
 var _home_button: Button
 var _help_button: Button
 var _music_button: MusicButton
+var _leaderboard_button: LeaderboardButton
 var _score_label: Label
 var _streak_label: Label
 var _hearts_pill: PanelContainer
@@ -528,6 +529,8 @@ func _build_hud() -> void:
 	add_child(_help_button)
 	_music_button = MusicButton.make_icon()
 	add_child(_music_button)
+	_leaderboard_button = LeaderboardButton.make_icon(GameMode.Mode.CAFE)
+	add_child(_leaderboard_button)
 	_score_label = _hud_label("0", 64, Color.WHITE, 16)
 	_streak_label = _hud_label("", 28, UITheme.GOLD, 10)
 	_hearts_pill = PanelContainer.new()
@@ -572,6 +575,7 @@ func _layout() -> void:
 	_music_button.position = Vector2(208.0, top)
 	# In the middle of the screen, unless that would put a long score under the buttons.
 	var score_x := maxf(screen.x * 0.5, 422.0)
+	_leaderboard_button.place(top, score_x - 130.0)
 	_hearts_pill.reset_size()
 	_hearts_pill.position = Vector2(screen.x - _hearts_pill.get_combined_minimum_size().x - 24.0, top + 4.0)
 	_score_label.position = Vector2(score_x - 130.0, top - 6.0)
@@ -766,7 +770,7 @@ func _build_over_card() -> void:
 	UITheme.style_secondary_button(home)
 	UITheme.set_button_content(home, "home", Loc.t("game.home"), 28, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 30.0)
 	home.pressed.connect(_on_home_pressed)
-	col.add_child(home)
+	col.add_child(LeaderboardButton.row_with(home, GameMode.Mode.CAFE))
 
 
 ## The last heart is gone: pay out, let the cat walk off, then show the summary card.

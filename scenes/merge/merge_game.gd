@@ -25,6 +25,7 @@ var _missions_button: Button
 var _missions_badge: Label
 var _missions_modal: MissionsModal
 var _quick_button: Button
+var _leaderboard_button: Button
 var _quick_modal: QuickPlayModal
 ## Items bought in the shops, won from missions or taken out of the cardboard box wait here; tap one to put it on the island.
 var _stash_bar: PanelContainer
@@ -352,6 +353,11 @@ func _build_hud() -> void:
 	_level_badge.pressed.connect(func() -> void: _level_modal.open())
 	simplify_row.add_child(_level_badge)
 
+	# Every mini-game's leaderboard.
+	_leaderboard_button = UITheme.make_icon_button("podium", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.GOLD_SHADOW, 56.0, 28.0)
+	_leaderboard_button.pressed.connect(func() -> void: _leaderboard_modal.open())
+	simplify_row.add_child(_leaderboard_button)
+
 	# Clear sky: weather lasts until the player has had enough of it.
 	_clear_button = Button.new()
 	_clear_button.custom_minimum_size = Vector2(0.0, 56.0)
@@ -623,6 +629,7 @@ func _refresh_texts() -> void:
 	_undo_button.custom_minimum_size.x = undo_label.get_combined_minimum_size().x + 100.0
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_quick_button.tooltip_text = Loc.t("quick.title")
+	_leaderboard_button.tooltip_text = Loc.t("lb.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_box_button.tooltip_text = Loc.t("box.title")
 	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")

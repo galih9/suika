@@ -61,6 +61,11 @@ static func game_info(mode: int) -> Dictionary:
 	return GAMES[0]
 
 
+## The picture that stands for a mini-game in a list: the building it's played at.
+static func game_texture(mode: int) -> Texture2D:
+	return FestivalModal.picture(mode, true) if FestivalModal.has_picture(mode) else MergeBoard.item_texture(int(game_info(mode)["item"]))
+
+
 static func is_unlocked(mode: int) -> bool:
 	var item_id := int(game_info(mode)["item"])
 	if mode == GameMode.Mode.FRENZY and not Levels.is_mode_open(mode):
@@ -224,7 +229,7 @@ func _make_row(g: Dictionary) -> Control:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(art)
 	var tex := TextureRect.new()
-	tex.texture = FestivalModal.picture(mode, true) if FestivalModal.has_picture(mode) else MergeBoard.item_texture(item_id)
+	tex.texture = game_texture(mode)
 	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

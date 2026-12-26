@@ -11,9 +11,6 @@ signal leaderboard_failed(reason: String)
 signal plugin_changed
 
 const PLUGIN_NAME := "PlayGamesPlugin"
-## Paste your Google Play Console Leaderboard IDs here.
-const LEADERBOARD_NORMAL_ID := "CgkIsO-U8bYREAIQAQ"
-const LEADERBOARD_FRENZY_ID := "CgkIsO-U8bYREAIQAg"
 
 var _plugin: Object = null
 var _signed_in: bool = false
@@ -21,8 +18,10 @@ var _sign_in_in_progress: bool = false
 var _pending_scores: Dictionary = {}
 var _pending_explicit_modes: Dictionary = {}
 var _pending_open_mode: int = -2
-var _override_normal_id: String = ""
-var _override_frenzy_id: String = ""
+## Best score per mode that Google has confirmed since signing in.
+var _sent_scores: Dictionary = {}
+## Mode -> ID in place of the real boards (tests).
+var _test_ids: Dictionary = {}
 
 
 func _ready() -> void:
@@ -72,20 +71,21 @@ func is_plugin_configured() -> bool:
 	return _plugin != null and bool(_plugin.isConfigured())
 
 
+## The board's ID, or "" for a mini-game that has none yet.
 func get_leaderboard_id(mode: GameMode.Mode) -> String:
-	if mode == GameMode.Mode.FRENZY:
-		return _override_frenzy_id if not _override_frenzy_id.is_empty() else LEADERBOARD_FRENZY_ID
-	if mode == GameMode.Mode.SLASH:
-		return ""
-	return _override_normal_id if not _override_normal_id.is_empty() else LEADERBOARD_NORMAL_ID
+	return String((_test_ids if not _test_ids.is_empty() else Leaderboards.IDS).get(mode, ""))
+
+
+func has_leaderboard(mode: GameMode.Mode) -> bool:
+	return not get_leaderboard_id(mode).is_empty()
 
 
 func is_mode_configured(mode: GameMode.Mode) -> bool:
-	return is_plugin_configured() and not get_leaderboard_id(mode).is_empty()
+	return is_plugin_configured() and has_leaderboard(mode)
 
 
 func has_any_leaderboard_configured() -> bool:
-	return is_mode_configured(GameMode.Mode.NORMAL) or is_mode_configured(GameMode.Mode.FRENZY)
+	return Leaderboards.IDS.keys().any(func(mode: int) -> bool: return is_mode_configured(mode as GameMode.Mode))
 
 
 func is_signed_in() -> bool:
@@ -139,7 +139,7 @@ func submit_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL, prompt_sign_i
 func sync_saved_high_scores() -> void:
 	if not _signed_in:
 		return
-	for mode in [GameMode.Mode.NORMAL, GameMode.Mode.FRENZY]:
+	for mode: GameMode.Mode in Leaderboards.IDS:
 		var mode_key := int(mode)
 		var best := maxi(SaveManager.get_high_score(mode), int(_pending_scores.get(mode_key, 0)))
 		_pending_scores.erase(mode_key)
@@ -159,6 +159,10 @@ func show_leaderboard(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> void:
 		_pending_open_mode = int(mode)
 		sign_in()
 		return
+	# The board must know the player's best, also if it's from before the board was opened.
+	var best := SaveManager.get_high_score(mode)
+	if best > int(_sent_scores.get(int(mode), 0)):
+		_plugin.submitScore(get_leaderboard_id(mode), best)
 	_plugin.showLeaderboard(get_leaderboard_id(mode))
 	leaderboard_opened.emit(int(mode))
 
@@ -181,6 +185,7 @@ func show_all_leaderboards() -> void:
 func _on_plugin_sign_in_result(authenticated: bool, message: String) -> void:
 	_sign_in_in_progress = false
 	_signed_in = authenticated
+	_sent_scores.clear()
 	sign_in_changed.emit(authenticated, message)
 
 	if authenticated:
@@ -203,9 +208,12 @@ func _on_plugin_sign_in_result(authenticated: bool, message: String) -> void:
 
 
 func _on_plugin_score_submitted(lb_id: String, score: int, success: bool, message: String) -> void:
-	var frenzy_id := get_leaderboard_id(GameMode.Mode.FRENZY)
-	var mode := GameMode.Mode.FRENZY if (not lb_id.is_empty() and lb_id == frenzy_id) else GameMode.Mode.NORMAL
-	score_submitted.emit(int(mode), score, success, message)
+	for mode: int in Leaderboards.IDS:
+		if get_leaderboard_id(mode as GameMode.Mode) == lb_id and not lb_id.is_empty():
+			if success:
+				_sent_scores[mode] = maxi(int(_sent_scores.get(mode, 0)), score)
+			score_submitted.emit(mode, score, success, message)
+			return
 
 
 func _on_plugin_leaderboard_error(message: String) -> void:
@@ -219,18 +227,18 @@ func set_test_backend(backend: Object) -> void:
 	_signed_in = false
 	_sign_in_in_progress = false
 	_pending_scores.clear()
+	_sent_scores.clear()
 	_pending_explicit_modes.clear()
 	_pending_open_mode = -2
 	if backend != null:
 		_bind_plugin(backend)
 
 
-func set_test_leaderboard_ids(normal_id: String, frenzy_id: String) -> void:
-	_override_normal_id = normal_id
-	_override_frenzy_id = frenzy_id
+## Mode -> ID; every other mini-game counts as having no board. Empty: back to the real ones.
+func set_test_leaderboard_ids(ids: Dictionary) -> void:
+	_test_ids = ids
 
 
 func reset_for_tests() -> void:
-	_override_normal_id = ""
-	_override_frenzy_id = ""
+	_test_ids = {}
 	set_test_backend(null)

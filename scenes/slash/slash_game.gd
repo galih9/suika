@@ -94,6 +94,13 @@ func _ready() -> void:
 	_play_again_button.pressed.connect(_on_restart_pressed)
 	_game_over_menu_button.pressed.connect(_on_menu_pressed)
 
+	var pause_leaderboard := LeaderboardButton.make_wide(GameMode.Mode.SLASH)
+	_pause_menu_button.add_sibling(pause_leaderboard)
+	_pause_menu_button.get_parent().move_child(pause_leaderboard, _pause_menu_button.get_index())
+	var results := _game_over_menu_button.get_parent()
+	results.remove_child(_game_over_menu_button)
+	results.add_child(LeaderboardButton.row_with(_game_over_menu_button, GameMode.Mode.SLASH))
+
 	_edge_splatter = EdgeSplatter.new()
 	add_child(_edge_splatter)
 	move_child(_edge_splatter, _pause_overlay.get_index())
