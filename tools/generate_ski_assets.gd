@@ -7,7 +7,7 @@ extends "res://tools/generate_harvest_assets.gd"
 ## touched up by hand; to draw some again: ... -- --only=ski_5.png,ski_5_front.png
 ##
 ## ski_5.png        400x360: the open resort: ground, mountain, lift, huts and lodge.
-## ski_5_front.png  400x360: what stands in front of the cats: balcony rail, lift roofs, sign, big tree.
+## ski_5_front.png  400x360: what stands in front of the cats: balcony rail, lift roofs, sign.
 ## ski_cats.png     40x36 frames, a row per cat: 0-1 gliding, 2 tucked, 3 braking, 4-5 skating.
 ## ski_chairs.png   28x40 frames: 0 an empty chair, then one per cat, the hook at (14, 1).
 ## ski_naps.png     40x32 frames, a row per cat: two breaths of a cat asleep on a deck chair.
@@ -38,7 +38,7 @@ const RUN_HALF := 4.6
 ## Level spots on the mountain: u, v, radius, height.
 const PADS := [[1.0, -19.0, 6.5, 122.0]]
 ## The lift's masts, from the valley to the top: u, v, height of the arm over the ground there.
-const LIFT := [[33.0, -24.0, 22.0], [21.0, -22.2, 34.0], [11.5, -20.8, 32.0], [1.0, -19.0, 20.0]]
+const LIFT := [[33.0, -21.0, 22.0], [21.0, -20.3, 34.0], [11.5, -19.6, 32.0], [1.0, -19.0, 20.0]]
 const LIFT_HALF := 4.6
 
 var _rough := FastNoiseLite.new()
@@ -75,28 +75,29 @@ func _make_resort() -> Image:
 	var img := _ski_canvas()
 	_snow_ground(img)
 	_c.y -= 3.0
-	for t in [[-36.0, -56.0, 0.7], [-26.0, -57.0, 0.85], [12.0, -57.0, 0.75], [-37.0, -40.0, 0.7]]:
+	for t in [[-36.0, -56.0, 0.7], [-26.0, -57.0, 0.85], [-37.0, -40.0, 0.7]]:
 		_pine(img, t[0], t[1], 0.0, t[2])
 	_mountain(img)
 	_flag_on_top(img)
 	_station(img, LIFT[3][0], LIFT[3][1], PADS[0][3], int(LIFT[3][2]) + 4)
 	# Pines on the flanks, from the back to the front.
 	for t in [
-		[14.0, -46.0, 0.62], [19.0, -52.0, 0.8], [23.0, -57.0, 0.7], [18.0, -41.0, 0.55], [23.0, -44.0, 0.85],
-		[12.0, -12.0, 0.5], [17.0, -14.0, 0.62], [14.0, -6.0, 0.6],
-		[-34.0, 8.0, 0.55], [-34.0, 17.0, 0.7], [-28.0, 26.0, 0.6], [-37.0, 24.0, 0.8], [-31.0, 33.0, 0.85],
+		[14.0, -49.0, 0.6], [21.0, -57.0, 0.8],
+		[-34.0, 8.0, 0.55], [-35.0, 18.0, 0.75],
 	]:
 		_pine(img, t[0], t[1], _height(t[0], t[1]), t[2])
-	_a_frame(img, 28.5, -46.0)
+	_a_frame(img, 28.5, -47.0)
 	_pine(img, 36.5, -56.5, 0.0, 0.62)
 	_station(img, LIFT[0][0], LIFT[0][1], 0.0, int(LIFT[0][2]) + 4)
 	_masts(img)
 	_station_roof(img, LIFT[3][0], LIFT[3][1], PADS[0][3], int(LIFT[3][2]) + 4)
 	_station_roof(img, LIFT[0][0], LIFT[0][1], 0.0, int(LIFT[0][2]) + 4)
 	_lodge(img)
-	_cocoa_hut(img, -31.0, 49.0)
-	_pond(img, 24.5, 47.5)
 	_flags(img)
+	_cocoa_hut(img, -32.0, 51.5)
+	_party_tree(img, -11.0, 47.0)
+	_pond(img, 26.0, 47.5)
+	_snowman(img, 37.0, 39.0)
 	_c.y += 3.0
 	return img
 
@@ -105,10 +106,7 @@ func _make_resort_front() -> Image:
 	var img := _ski_canvas()
 	_c.y -= 3.0
 	_rails(img)
-	_party_tree(img, -17.0, 41.0)
-	_ski_rack(img, 13.0, 36.0)
-	_sign(img, 7.0, 57.0)
-	_snowman(img, -13.0, 56.0)
+	_sign(img, 12.0, 57.0)
 	_station_roof(img, LIFT[3][0], LIFT[3][1], PADS[0][3], int(LIFT[3][2]) + 4)
 	_station_roof(img, LIFT[0][0], LIFT[0][1], 0.0, int(LIFT[0][2]) + 4)
 	_c.y += 3.0
@@ -118,9 +116,9 @@ func _make_resort_front() -> Image:
 # --- Ground ------------------------------------------------------------------------------------
 
 const PATHS := [
-	[[-6.0, 60.0], [-6.0, 53.0], [6.0, 48.0], [13.0, 42.0], [24.0, 38.0], [24.0, 27.0]],
-	[[41.0, -8.0], [34.0, -12.0], [38.0, -20.0], [38.0, -46.0]],
-	[[-6.0, 53.0], [-21.0, 49.0]],
+	[[-4.0, 60.0], [-4.0, 56.0], [5.0, 51.0], [14.0, 42.0], [21.0, 35.5], [24.0, 27.0]],
+	[[41.0, -10.0], [35.0, -11.0], [38.5, -20.0], [38.5, -47.0]],
+	[[-4.0, 56.0], [-22.0, 55.5]],
 ]
 
 
@@ -232,7 +230,7 @@ func _mountain(img: Image) -> void:
 			if absf(u) > 39.0 or absf(v) > 59.0:
 				continue
 			var z := _height(u, v)
-			if z < 0.8:
+			if z < (0.8 if absf(u) < 30.0 else 5.0):  # No crumbs along the edge of the site.
 				continue
 			var y := floori(_c.y + s - z)
 			if y >= low:
@@ -240,7 +238,7 @@ func _mountain(img: Image) -> void:
 				continue
 			for yy in range(y, mini(low, y + 14) if low == SKI_H else low):
 				_put(one, x, yy, _mountain_color(u, v, z - float(yy - y)))
-			if hidden > 5 and low < SKI_H:
+			if hidden > 5 and low < SKI_H and z > 40.0:
 				ridge.set_pixel(x, clampi(low - 1, 0, SKI_H - 1), Color("#6D8FC4"))
 			hidden = 0
 			low = y
@@ -251,21 +249,28 @@ func _mountain(img: Image) -> void:
 	_outline(line, SNOW_LINE)
 	for y in range(SKI_H):
 		for x in range(SKI_W):
-			if one.get_pixel(x, y).a < 0.5 and line.get_pixel(x, y).a > 0.5 and img.get_pixel(x, y).a > 0.5:
+			if one.get_pixel(x, y).a < 0.5 and line.get_pixel(x, y).a > 0.5 and absf((float(x) - _c.x) * 0.5 + float(y) - _c.y) < 86.0 and absf(float(y) - _c.y - (float(x) - _c.x) * 0.5) < 126.0:
 				line.set_pixel(x, y, SNOW[2])
 	img.blend_rect(line, Rect2i(0, 0, SKI_W, SKI_H), Vector2i.ZERO)
+
+
+const PINE_LOW := 3.0  # How much lower the boughs hang than on the decoration.
 
 
 ## A pine under snow, like the decoration, in any size.
 func _pine(img: Image, u: float, v: float, z: float, size: float) -> void:
 	var at := _p(u, v, z).floor()
+	# It grows out of a lump of snow, which hides the foot of the trunk; its lowest boughs hang just over it.
 	var foot := _layer(img)
-	_ellipse(foot, at.x, at.y, 9.0 * size, 3.6 * size, SNOW[2])
+	_ellipse(foot, at.x + 0.5, at.y + 0.5, 11.0 * size, 4.6 * size, SNOW[3])
+	_ellipse(foot, at.x - 0.5, at.y - 0.5, 9.6 * size, 3.6 * size, SNOW[1])
 	img.blend_rect(foot, Rect2i(0, 0, SKI_W, SKI_H), Vector2i.ZERO)
 	var wood := _layer(img)
-	_rect(wood, int(at.x) - 1, int(at.y) - roundi(9.0 * size), int(at.x) + 1, int(at.y), Decor.BARK[1])
-	_rect(wood, int(at.x) + 1, int(at.y) - roundi(9.0 * size), int(at.x) + 1, int(at.y), Decor.BARK[2])
+	var thick := maxi(roundi(1.8 * size), 1)
+	_rect(wood, int(at.x) - thick, int(at.y) - roundi(9.0 * size), int(at.x) + thick, int(at.y) - 1, Decor.BARK[1])
+	_rect(wood, int(at.x) + thick, int(at.y) - roundi(9.0 * size), int(at.x) + thick, int(at.y) - 1, Decor.BARK[2])
 	_add(img, wood, WOOD_LINE)
+	_ellipse(img, at.x + 0.5, at.y + 0.5, 4.6 * size, 1.9 * size, SNOW[0])
 	var tree := _layer(img)
 	for b in [
 		[-9.0, -11.5, 5.0], [9.0, -11.0, 5.0], [-3.5, -9.5, 5.0], [4.0, -9.5, 5.0],
@@ -274,7 +279,7 @@ func _pine(img: Image, u: float, v: float, z: float, size: float) -> void:
 		[-4.0, -33.5, 3.6], [4.0, -33.0, 3.6], [0.0, -32.0, 4.0],
 		[0.0, -40.0, 3.4], [0.0, -45.5, 2.2],
 	]:
-		Decor._snow_bough(tree, at + Vector2(b[0], b[1]) * size, maxf(float(b[2]) * size, 2.0))
+		Decor._snow_bough(tree, at + Vector2(b[0], b[1] + PINE_LOW) * size, maxf(float(b[2]) * size, 2.0))
 	_add(img, tree, Color("#123F41"))
 
 
@@ -404,10 +409,10 @@ func _lodge(img: Image) -> void:
 			return LOG_DARK
 		return LOG[1] if fposmod(s * 20.0, 2.0) < 0.5 else LOG[0])
 	# Chimney.
-	_obox(img, u + 4.0, v - 8.0, z + 22.0, 4.0, 4.0, 20, STONE, Color("#4E4A4C"), Callable(), func(right: bool, along: float, k: int) -> Color:
+	_obox(img, u + 4.5, v + 4.0, z + 22.0, 4.0, 4.0, 20, STONE, Color("#4E4A4C"), Callable(), func(right: bool, along: float, k: int) -> Color:
 		var col: Color = STONE[2] if right else STONE[1]
 		return col.darkened(0.16) if k % 4 == 3 or fposmod(along + float((k / 4) % 2), 2.0) < 0.4 else col)
-	_snow_cap(img, u + 4.0, v - 8.0, z + 42.0, 4.8, 4.8)
+	_snow_cap(img, u + 4.5, v + 4.0, z + 42.0, 4.8, 4.8)
 
 
 ## The balcony's rail, drawn over the cats that sleep behind it.
@@ -615,7 +620,7 @@ func _flags(img: Image) -> void:
 ## A big pine with baubles, lights and a star.
 func _party_tree(img: Image, u: float, v: float) -> void:
 	_pine(img, u, v, 0.0, 1.35)
-	var at := _p(u, v).floor()
+	var at := (_p(u, v) + Vector2(0.0, PINE_LOW * 1.35)).floor()
 	for g in [[-15, 13, -17, 5], [-12, 11, -29, 4], [-8, 8, -41, 3]]:
 		_string(img, at + Vector2(g[0], g[2]), at + Vector2(g[1], g[2] - 2), g[3], 0)
 	for b in [[-9, -12, 0], [2, -10, 1], [11, -13, 2], [-4, -23, 2], [8, -25, 0], [-8, -34, 1], [3, -37, 0], [-1, -49, 2]]:
@@ -627,28 +632,23 @@ func _party_tree(img: Image, u: float, v: float) -> void:
 	var star := _layer(img)
 	_stamp(star, ["...L...", "...L...", ".LLYYY.", "..LYY..", ".LY.YY.", ".L...Y."], int(at.x) - 3, int(at.y) - 69, {"L": GOLD[0], "Y": GOLD[1]})
 	_add(img, star, GOLD[4])
-
-
-func _ski_rack(img: Image, u: float, v: float) -> void:
-	for d in [-3.6, 3.6]:
-		_post(img, _p(u + d, v), 8, LOG)
-	var one := _layer(img)
-	_line(one, _p(u - 3.6, v, 7.0), _p(u + 3.6, v, 7.0), LOG[0], 1)
-	_line(one, _p(u - 3.6, v, 6.0), _p(u + 3.6, v, 6.0), LOG[1], 1)
-	_add(img, one, WOOD_LINE)
-	for i in range(3):
-		var at := _p(u - 2.0 + float(i) * 2.0, v).floor()
-		var ski := _layer(img)
-		_rect(ski, int(at.x), int(at.y) - 14, int(at.x) + 1, int(at.y) + 1, [Color("#F5B82E"), TRIM[0], Color("#3F8FD0")][i])
-		_put(ski, int(at.x), int(at.y) - 15, Color.WHITE)
-		_add(img, ski, LINE)
+	# Presents in the snow round its foot.
+	for g in [[4.5, -4.0, 4.0, 5, 0], [-4.0, 5.0, 4.4, 5, 1], [1.5, 6.0, 3.4, 4, 2], [6.0, 2.5, 3.6, 6, 3]]:
+		var wrap: Array = [[TRIM[0], TRIM[1], TRIM[2]], [Color("#6FB2E6"), Color("#4386C6"), Color("#2D619C")], [GOLD[0], GOLD[1], GOLD[2]], [Color("#7CC98A"), Color("#4FAE6A"), Color("#3B8C56")]][g[4]]
+		var bow: Color = Color("#FFF6EA") if g[4] != 2 else TRIM[0]
+		var mid := Vector2(u + float(g[0]), v + float(g[1]))
+		var wide: float = g[2]
+		_obox(img, mid.x, mid.y, 0.0, wide, wide, g[3], wrap, LINE, func(uu: float, vv: float) -> Color:
+				return bow if absf(uu - mid.x) < 0.5 or absf(vv - mid.y) < 0.5 else wrap[0],
+			func(right: bool, along: float, _k: int) -> Color:
+				return bow.darkened(0.12 if right else 0.0) if absf(along - wide * 0.5) < 0.5 else wrap[2 if right else 1])
 
 
 ## The resort's name board beside the way in: a paw print between two snowflakes.
 func _sign(img: Image, u: float, v: float) -> void:
 	for d in [-6.5, 6.5]:
-		_obox(img, u + d, v, 0.0, 2.0, 2.0, 21, LOG, WOOD_LINE)
-	_obox(img, u, v + 0.5, 6.0, 15.0, 1.6, 11, LOG, WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
+		_obox(img, u + d, v, 0.0, 2.0, 2.0, 15, LOG, WOOD_LINE)
+	_obox(img, u, v + 0.5, 3.0, 15.0, 1.6, 11, LOG, WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
 		if right:
 			return TRIM[2]
 		if k == 0 or k == 10 or along < 0.6 or along > 14.4:
@@ -660,7 +660,7 @@ func _sign(img: Image, u: float, v: float) -> void:
 		if (absf(f.x) < 0.6 or absf(f.y) < 0.5 or absf(absf(f.x) - absf(f.y)) < 0.4) and maxf(absf(f.x), absf(f.y)) < 2.6:
 			return Color("#CFE6FA")
 		return TRIM[0])
-	_snow_cap(img, u, v, 21.0, 16.0, 3.0, 3)
+	_snow_cap(img, u, v, 15.0, 16.0, 3.0, 3)
 
 
 func _snowman(img: Image, u: float, v: float) -> void:
@@ -713,13 +713,39 @@ static func _bobble_hat(img: Image, hx: int, hy: int, knit: Array) -> void:
 	_rect(img, hx, hy + 1, hx + 5, hy + 1, knit[1])
 
 
-## Knits a jumper over the fur between two columns: stripes, with a dark hem.
-static func _jumper(img: Image, x0: int, x1: int, y0: int, y1: int, knit: Array) -> void:
-	for y in range(y0, y1 + 1):
-		for x in range(x0, x1 + 1):
+## Knits a jumper over a cat on all fours (neck: the row its collar is on) from the hips to a roll
+## neck right under the chin, with sleeves on the front legs. Neck, hem and cuffs are in the jumper's own
+## colour, so they never pass for fur.
+static func _jumper(img: Image, neck: int, knit: Array) -> void:
+	var edge := Color(knit[0]).darkened(0.24)
+	for y in range(8, 14):
+		for x in range(8, 18):
+			if img.get_pixel(x, y).a < 0.5 or (x > 13 and y <= neck):
+				continue
+			var col: Color = knit[1] if y == 11 and x % 2 == 0 and x > 8 else knit[0]
+			img.set_pixel(x, y, edge if x == 8 or y == 13 else col)
+	for x in range(14, 18):  # Sleeves, down to a cuff.
+		for y in range(13, 16):
 			if img.get_pixel(x, y).a > 0.5:
-				var col: Color = knit[1] if x == x0 or x == x1 else (knit[1] if (y - y0) == 2 and x % 2 == 0 else knit[0])
-				img.set_pixel(x, y, col.darkened(0.14) if y == y1 else col)
+				img.set_pixel(x, y, edge if y == 15 else knit[0])
+	_rect(img, 14, neck, 18, neck, Color(knit[0]).lightened(0.16))
+	_rect(img, 14, neck + 1, 17, neck + 1, edge)
+
+
+## The same on a sitting cat. Call it before the head is drawn, and _roll_neck after it.
+static func _jumper_sitting(img: Image, knit: Array) -> void:
+	var edge := Color(knit[0]).darkened(0.24)
+	for y in range(9, 16):
+		for x in range(8, 18):
+			if img.get_pixel(x, y).a < 0.5 or (y == 15 and x < 14):
+				continue
+			var col: Color = knit[1] if y == 13 and x % 2 == 0 and x < 14 else knit[0]
+			img.set_pixel(x, y, edge if y == (15 if x > 13 else 14) or (x == 14 and y > 12) else col)
+
+
+static func _roll_neck(img: Image, hx: int, hy: int, knit: Array) -> void:
+	_rect(img, hx, hy + 6, hx + 5, hy + 6, Color(knit[0]).lightened(0.16))
+	_rect(img, hx, hy + 7, hx + 5, hy + 7, Color(knit[0]).darkened(0.24))
 
 
 ## Rows 0-4: each cat in a jumper; rows 5-9: each cat in a jumper and a Santa hat. Columns: 0-3 the
@@ -732,14 +758,16 @@ func _make_winter_cats() -> Image:
 			var img := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
 			var knit: Array = KNITS[row % 5]
 			if col < 9:
-				_cat_walk(img, p, col % 4 if col < 8 else -1, col >= 4 and col < 8, 0)
-				_jumper(img, 8, 14, 8, 13, knit)
+				var away := col >= 4 and col < 8
+				_cat_walk(img, p, col % 4 if col < 8 else -1, away, 0)
+				_jumper(img, 7 if away else 9, knit)
 				if row >= 5:
-					_santa_hat(img, 14, 3 if col < 4 or col == 8 else 2)
+					_santa_hat(img, 14, 2 if away else 3)
 			else:
 				_cat_sit_body(img, p, 0, false, false)
-				_jumper(img, 8, 15, 10, 14, knit)
+				_jumper_sitting(img, knit)
 				_cat_head(img, p, 12, 4, "smile")
+				_roll_neck(img, 12, 4, knit)
 				if row >= 5:
 					_santa_hat(img, 12, 4)
 			sheet.blit_rect(_finish(img, Vector2(12, 17)), Rect2i(0, 0, CAT_W, CAT_H), Vector2i(col * CAT_W, row * CAT_H))
@@ -775,6 +803,7 @@ func _skier(img: Image, p: Dictionary, row: int, col: int) -> void:
 	var knit: Array = KNITS[(row + 1) % 5]
 	var ski: Color = [TRIM[0], GOLD[1], Color("#3F8FD0"), Color("#6DBE5A"), Color("#E87AB0")][row]
 	var skate := col >= 4
+	var scarf: Color = knit[1] if row != 4 else Color("#3E9B62")  # Cream would pass for fur on a white cat.
 	var duck: int = [0, 1, 2, 1, 0, 0][col]
 	var x := 13
 	var y := 8 + duck
@@ -784,16 +813,18 @@ func _skier(img: Image, p: Dictionary, row: int, col: int) -> void:
 	for pt in [Vector2i(3, 13), Vector2i(2, 13), Vector2i(1, 12), Vector2i(0, 11), Vector2i(0, 10)]:
 		_put(body, x + pt.x, y + pt.y, fur)
 	# Legs, jumper, head, scarf.
-	_rect(body, x + 4, y + 13, x + 5, 25, fur)
-	_rect(body, x + 8, y + 13, x + 9, 25 if col != 5 else 22, fur)
-	_rect(body, x + 4, y + 7, x + 9, y + 14, knit[0])
+	var trousers := Color("#3C4A78")
+	_rect(body, x + 4, y + 12, x + 9, y + 14, trousers)
+	_rect(body, x + 4, y + 13, x + 5, 25, trousers.darkened(0.2))
+	_rect(body, x + 8, y + 13, x + 9, 25 if col != 5 else 22, trousers)
+	_rect(body, x + 4, y + 7, x + 9, y + 12, knit[0])
 	_rect(body, x + 4, y + 10, x + 9, y + 10, knit[1])
-	_rect(body, x + 4, y + 7, x + 4, y + 13, knit[0].darkened(0.18))
+	_rect(body, x + 4, y + 7, x + 4, y + 12, knit[0].darkened(0.18))
 	_cat_head(body, p, x + 5, y, "smile" if col == 2 or col == 5 else "open")
-	_rect(body, x + 5, y + 6, x + 10, y + 7, knit[1])
+	_rect(body, x + 5, y + 6, x + 10, y + 7, scarf)
 	var wave := col % 2
-	_rect(body, x + 2, y + 7, x + 4, y + 7, knit[1])
-	_rect(body, x, y + 6 + wave, x + 1, y + 7 + wave, knit[1])
+	_rect(body, x + 2, y + 7, x + 4, y + 7, scarf)
+	_rect(body, x, y + 6 + wave, x + 1, y + 7 + wave, scarf)
 	if row % 2 == 0:
 		_santa_hat(body, x + 5, y)
 	else:
@@ -834,8 +865,9 @@ func _make_chairs() -> Image:
 			var p := _cat_palette(CATS[col - 1])
 			var cat := Image.create(CAT_W, CAT_H, false, Image.FORMAT_RGBA8)
 			_cat_sit_body(cat, p, 1, false, false)
-			_jumper(cat, 8, 15, 10, 14, KNITS[(col + 2) % 5])
+			_jumper_sitting(cat, KNITS[(col + 2) % 5])
 			_cat_head(cat, p, 12, 4, "smile" if col % 2 == 0 else "open")
+			_roll_neck(cat, 12, 4, KNITS[(col + 2) % 5])
 			if col % 2 == 1:
 				_santa_hat(cat, 12, 4)
 			else:
