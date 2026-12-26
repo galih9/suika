@@ -18,8 +18,8 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##   shots.png      20x20, 4 columns (turning) x 9 rows: apple, pumpkin and honey, each at level 1 to 3.
 ##   rats.png       40x48 frames, 10 columns x 4 rows: Street, Runner and Pot Rat, and Pot Rat without
 ##                  its pot. Feet at (20, 44). 0-3 walking, 4-5 bothering a cat, 6 hit, 7-8 running
-##                  off, seen from behind, 9 making off with a fruit, which goes at (20, 8).
-##   king.png       64x72, the same 10 columns. Feet at (32, 66), its fruit at (32, 8).
+##                  off, seen from behind, 9 making off with a fruit, hugged to its tummy at (20, 36).
+##   king.png       64x72, the same 10 columns. Feet at (32, 66), its fruit at (32, 52).
 ##   pot.png        24x20, 4 columns: the pot flying off.
 ##   market_fx.png  32x32, 4 columns x 6 rows: apple, pumpkin and honey bursting, a puff of dust, the
 ##                  stars of a merge, and a gold coin turning.
@@ -53,6 +53,10 @@ const FURS := [
 ]
 
 
+## While this is on, _layer() draws no outlines of its own, see _whole().
+var _fused := false
+
+
 func _draw_all() -> void:
 	_dir = HARVEST
 	_save("guards.png", _sheet.bind(48, 56, 7, 9, _guard))
@@ -71,6 +75,22 @@ func _draw_all() -> void:
 	_save("marks.png", _sheet.bind(40, 40, 3, 1, _mark))
 
 
+func _layer(part: Callable, line: Color = LINE) -> void:
+	if _fused:
+		part.call()
+	else:
+		super(part, line)
+
+
+## Everything `part` draws gets one outline around it all. For characters: a limb with an outline of its
+## own looks like a loose piece, which kiki doesn't like.
+func _whole(part: Callable) -> void:
+	_layer(func() -> void:
+		_fused = true
+		part.call()
+		_fused = false)
+
+
 # --- The cats -------------------------------------------------------------------------------------
 
 func _guard(col: int, row: int) -> void:
@@ -79,14 +99,13 @@ func _guard(col: int, row: int) -> void:
 	if col >= 5:
 		_run_home(c, level, col - 5)
 		return
-	var bob := 1 if col == 1 else 0
 	match GUARDS[row / 3]:
 		"apple":
-			_apple_cat(c, level, col, bob)
+			_apple_cat(c, level, col)
 		"pumpkin":
-			_pumpkin_cat(c, level, col, bob)
+			_pumpkin_cat(c, level, col)
 		"honey":
-			_honey_cat(c, level, col, bob)
+			_honey_cat(c, level, col)
 
 
 ## Two feet, a body and a tail, standing at y. `feet` is how far each foot is off the ground.
@@ -187,37 +206,35 @@ func _garland(x0: float, x1: float, y: float, sag := 1.6) -> void:
 			_ellipse(lerpf(x0, x1, t), y + sin(t * PI) * sag, 1.7, 1.5, FALL[i % 3]))
 
 
+## A short, soft arm or leg, part of the body around it.
 func _limb(c: Dictionary, points: Array) -> void:
-	_layer(func() -> void:
-		_stroke(points, 3.0, Color(c["fur"]) if float(points[0][0]) < 24.0 else Color(c["shade"]))
-		_ellipse(points[-1][0], points[-1][1], 2.1, 2.0, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
+	_stroke(points, 4.4, Color(c["fur"]) if float(points[0][0]) < 24.0 else Color(c["shade"]))
 
 
-func _apple_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
+func _apple_cat(c: Dictionary, level: int, col: int) -> void:
 	var fy := 52
-	var hy := 33 + bob + (2 if col in [2, 4] else 0) - (1 if col == 3 else 0)
-	_trunk(c, fy, true, -1.0)
-	if col != 2:
-		_limb(c, [[29, fy - 10], [32, fy - 5]] if col != 3 else [[29, hy + 6], [34, hy + 1], [33, hy - 8]])
-	_limb(c, [[19, fy - 10], [16, fy - 5]] if col != 2 else [[19, fy - 10], [14, fy - 13], [13, fy - 17]])
-	_small_head(c, hy, ANGRY if col >= 2 else CALM, true)
+	var hy := 34 + (1 if col in [1, 2] else 0) - (2 if col == 3 else 0) + (2 if col == 4 else 0)
+	var mood := ANGRY if col == 4 else CALM
+	_whole(func() -> void:
+		_trunk(c, fy, true, -1.0)
+		_limb(c, [[19, fy - 10], [17.4, fy - 6]])
+		_limb(c, [[29, fy - 10], [30.6, fy - 6]] if col < 2 or col == 4 else ([[29, hy + 6], [32.6, hy + 4]] if col == 2 else [[30, hy + 5], [33, hy - 3]]))
+		_small_head(c, hy, mood, true))
 	_rank(level, hy)
-	# The basket on its back, full of apples.
-	var by := hy + 7
 	var tones: Array = [RED, LEAF, HONEY][level]
+	var by := hy + 7
 	_layer(func() -> void:
-		for p in [[20.5, by], [27, by], [24, by - 1]]:
-			_ellipse(p[0], p[1], 2.5, 2.3, tones[1])
+		for p in [[21.5, by], [26.5, by], [24, by - 1]]:
+			_ellipse(p[0], p[1], 2.4, 2.2, tones[1])
 			_put(int(p[0]) - 1, int(p[1]) - 1, tones[2]))
-	_layer(func() -> void: _poly([[17, by + 1], [31, by + 1], [29, by + 10], [19, by + 10]], WOOD[2]))
-	for y in range(by + 3, by + 10):
-		for x in range(17, 31):
+	_layer(func() -> void: _poly([[18, by + 1], [30, by + 1], [28.4, by + 9], [19.6, by + 9]], WOOD[2]))
+	for y in range(by + 3, by + 9):
+		for x in range(18, 30):
 			if _at(x, y).is_equal_approx(WOOD[2]) and (x / 2 + (y - by) / 2) % 2 == 0:
 				_put(x, y, WOOD[1])
-	_rect(17, by + 1, 30, by + 2, WOOD[3])
+	_rect(18, by + 1, 29, by + 2, WOOD[3])
 	if col == 2:
-		_limb(c, [[29, hy + 7], [35, hy + 7], [35, hy + 1]])
-		_ball(35, hy - 3, 3.6, tones, true)
+		_ball(35, hy + 2, 3.6, tones, true)
 
 
 ## An apple, or anything round with a shine; `leaf` puts a stalk and a leaf on it.
@@ -247,74 +264,59 @@ func _pumpkin_tones(level: int) -> Array:
 	return [AMBER, CREAM, HONEY][level]
 
 
-func _pumpkin_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
+func _pumpkin_cat(c: Dictionary, level: int, col: int) -> void:
 	var fy := 52
-	var hy := 35 + bob + (2 if col == 2 else 0) - (1 if col == 3 else 0)
-	_trunk(c, fy, true, 1.0)
-	_small_head(c, hy, ANGRY if col == 4 else CALM, true)
+	var hy := 36 + (1 if col in [1, 2] else 0) - (2 if col == 3 else 0) + (2 if col == 4 else 0)
+	var mood := ANGRY if col == 4 else CALM
+	_whole(func() -> void:
+		_trunk(c, fy, true, 1.0)
+		_limb(c, [[17, hy + 4], [15, hy - 4 if col != 3 else hy - 7]])
+		_limb(c, [[31, hy + 4], [33, hy - 4 if col != 3 else hy - 7]])
+		_small_head(c, hy, mood, true))
 	_rank(level, hy)
-	# A little orange cape.
-	_layer(func() -> void: _poly([[19, hy + 6], [29, hy + 6], [32, fy - 2], [28, fy - 4], [24, fy - 1], [20, fy - 4], [16, fy - 2]], AMBER[1]))
+	_layer(func() -> void: _poly([[19, hy + 6], [29, hy + 6], [31, fy - 2], [27.5, fy - 4], [24, fy - 1], [20.5, fy - 4], [17, fy - 2]], AMBER[1]))
 	_rect(19, hy + 7, 28, hy + 7, AMBER[2])
-	if col == 3:
-		_limb(c, [[17, hy + 7], [14, hy - 1], [15, hy - 10]])
-		_limb(c, [[31, hy + 7], [34, hy - 1], [33, hy - 10]])
-		return
-	_limb(c, [[17, hy + 7], [12, hy], [15, hy - 8]])
-	_limb(c, [[31, hy + 7], [36, hy], [33, hy - 8]])
-	_gourd(24.0, hy - 10.0, 8.0, _pumpkin_tones(level))
+	if col != 3:
+		_gourd(24.0, hy - 10.0, 8.0, _pumpkin_tones(level))
 
 
-func _honey_cat(c: Dictionary, level: int, col: int, bob: int) -> void:
+func _honey_cat(c: Dictionary, level: int, col: int) -> void:
 	var fy := 52
-	var hy := 33 + bob + (2 if col in [2, 4] else 0) - (1 if col == 3 else 0)
-	_trunk(c, fy, true, -1.0)
-	# A bee's striped jumper and wings.
-	for y in range(hy + 5, fy - 2):
-		for x in range(16, 32):
-			var p := _at(x, y)
-			if p.is_equal_approx(Color(c["fur"])) or p.is_equal_approx(Color(c["shade"])):
-				_put(x, y, Color("#3A2E3A") if ((y - hy) / 2) % 2 == 1 else (HONEY[1] if x < 28 else HONEY[0]))
-	for s: float in [-1.0, 1.0]:  # Its feelers.
-		_stroke([[24 + s * 2.4, hy - 6], [24 + s * 4.0, hy - 11]], 1.0, LINE)
-		_ellipse(24.0 + s * 4.0, hy - 11.6, 1.5, 1.5, Color("#3A2E3A"))
-	var hand := Vector2(35, fy - 15)
-	if col == 2:
-		hand = Vector2(36, hy + 6)
-	elif col == 3:
-		hand = Vector2(33, hy - 8)
-	if col != 2 and col != 3:
-		_limb(c, [[29, fy - 10], [33, fy - 13], [hand.x, hand.y]])
-	_small_head(c, hy, ANGRY if col >= 2 else CALM, true)
-	_rank(level, hy)
-	var flap := 1.0 if col % 2 == 1 else 0.0
-	for s: float in [-1.0, 1.0]:
-		_layer(func() -> void: _ellipse(24.0 + s * 4.0, hy + 8.6 - flap, 3.4, 2.6 + flap * 0.5, Color("#E6F6FF")), Color("#7FA6BE"))
-	if col == 2 or col == 3:
-		_limb(c, [[29, hy + 7], [34, hy + 5 if col == 2 else hy], [hand.x, hand.y]])
-	# The dipper, with honey on it until it's thrown.
-	var hx := int(hand.x)
-	var top := int(hand.y)
+	var hy := 34 + (1 if col in [1, 2] else 0) - (2 if col == 3 else 0) + (2 if col == 4 else 0)
+	var mood := ANGRY if col == 4 else CALM
+	var hand := Vector2(36, hy + 6) if col != 3 else Vector2(33, hy - 4)
 	_layer(func() -> void:
-		_stroke([[hand.x, hand.y + 2], [hand.x, hand.y - 4]], 1.4, WOOD[2])
-		_ellipse(hand.x, hand.y - 6.0, 2.4, 2.8, WOOD[2]))
-	_rect(hx - 2, top - 7, hx + 1, top - 7, WOOD[1])
-	_rect(hx - 2, top - 5, hx + 1, top - 5, WOOD[1])
+		_stroke([[hand.x, hand.y + 1], [hand.x, hand.y - 6]], 1.4, WOOD[2])
+		_ellipse(hand.x, hand.y - 8.0, 2.4, 2.8, WOOD[2]))
 	if col != 3:
 		_layer(func() -> void:
-			_ellipse(hand.x, hand.y - 7.0, 3.5, 3.0, HONEY[1])
-			_rect(hx - 2, top - 6, hx - 1, top - 2, HONEY[1])
-			_rect(hx + 1, top - 6, hx + 1, top - 4, HONEY[1]))
-		_put(hx - 1, top - 8, HONEY[2])
+			_ellipse(hand.x, hand.y - 9.0, 3.5, 3.0, HONEY[1])
+			_rect(35, int(hand.y) - 8, 35, int(hand.y) - 4, HONEY[1]))
+		_put(35, int(hand.y) - 10, HONEY[2])
+	_whole(func() -> void:
+		_trunk(c, fy, true, -1.0)
+		for y in range(hy + 5, fy - 2):
+			for x in range(17, 31):
+				var p := _at(x, y)
+				if p.is_equal_approx(Color(c["fur"])) or p.is_equal_approx(Color(c["shade"])):
+					_put(x, y, Color("#3A2E3A") if ((y - hy) / 2) % 2 == 1 else (HONEY[1] if x < 28 else HONEY[0]))
+		_limb(c, [[29, fy - 10], [hand.x - 1.0, hand.y]])
+		_small_head(c, hy, mood, true))
+	for s: float in [-1.0, 1.0]:
+		_stroke([[24 + s * 2.4, hy - 7], [24 + s * 4.0, hy - 11]], 1.0, LINE)
+	_rank(level, hy)
+	for s: float in [-1.0, 1.0]:
+		_layer(func() -> void: _ellipse(24.0 + s * 3.6, hy + 9.0 - col % 2, 3.0, 2.4, Color("#E6F6FF")), Color("#7FA6BE"))
 
 
 func _run_home(c: Dictionary, level: int, step: int) -> void:
 	var fy := 52 - step
-	_trunk(c, fy, false, 1.0 if step == 0 else -1.0, [0, 3] if step == 0 else [3, 0])
-	_small_head(c, 34 - step, SAD, false)
+	_whole(func() -> void:
+		_trunk(c, fy, false, 1.0 if step == 0 else -1.0, [0, 3] if step == 0 else [3, 0])
+		_limb(c, [[19, fy - 10], [14.4, 36 if step == 0 else 39]])
+		_limb(c, [[29, fy - 10], [33.6, 39 if step == 0 else 36]])
+		_small_head(c, 34 - step, SAD, false))
 	_rank(level, 34 - step)
-	_limb(c, [[19, fy - 10], [13, 30 if step == 0 else 33]])
-	_limb(c, [[29, fy - 10], [35, 33 if step == 0 else 30]])
 
 
 # --- The helpers ----------------------------------------------------------------------------------
@@ -581,8 +583,6 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 	var tail := func() -> void:
 		var s := 1.0 if kind != 0 else -1.0
 		_stroke([[x + s * 5 * k, y - 5 * k], [x + s * 12 * k, y - 3 * k], [x + s * 15 * k, y - (8 + step * 2) * k], [x + s * 13 * k, y - (13 + step * 2) * k]], 2.0 * k, PINK)
-	if not away:
-		_layer(tail)
 	if kind == 4 and not away:
 		_cape(x, by, y, k, step)
 	if kind == 0:  # A sack for the loot, over the shoulder.
@@ -591,29 +591,28 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 			_ellipse(x + 7.4, by - 2.2, 5.0, 5.4, Color("#CDA468"))
 			_rect(int(x) + 4, int(by) - 9, int(x) + 6, int(by) - 6, Color("#CDA468")))
 		_rect(int(x) + 9, int(by) - 2, int(x) + 11, int(by), Color("#E8574A"))
-	for s: float in [-1.0, 1.0]:
-		var up := 3.0 * k if float(step) == s else 0.0
-		_layer(func() -> void:
-			_ellipse(x + s * 4.6 * k * fat, foot - up, 3.6 * k, 1.9 * k, PINK))
-	_layer(func() -> void:
+	var hands := _rat_hands(col, kind, by, hy, k * (1.0 if kind != 4 else 1.05), step)
+	_whole(func() -> void:
+		if not away:
+			tail.call()
+		for s: float in [-1.0, 1.0]:
+			var up := 3.0 * k if float(step) == s else 0.0
+			_ellipse(x + s * 4.6 * k * fat, foot - up, 3.6 * k, 1.9 * k, PINK)
 		_ellipse(x, by + 1.0, 8.0 * k * fat, 8.4 * k, f[0])
 		_ellipse(x - 0.6, by + 0.6, 7.2 * k * fat, 7.8 * k, f[1])
-		if not away:
-			_ellipse(x, by + 2.0 * k, 4.8 * k * fat, 5.6 * k, f[3]))
-	if kind == 1 and not away:  # A runner's vest.
-		_rect(int(x) - 3, int(by) - 3, int(x) + 2, int(by) + 3, Color("#48A8F8"))
-		_rect(int(x) - 1, int(by) - 2, int(x), int(by) + 2, WHITE)
-	if away:
-		_layer(tail)
-		if kind == 4:
-			_cape(x, by, y, k, step)
-	var hands := _rat_hands(col, kind, by, hy, k * (1.0 if kind != 4 else 1.05), step)
-	var over := col in [4, 5, 9]
-	if not over:
+		if away:
+			tail.call()
+		else:
+			_ellipse(x, by + 2.0 * k, 4.8 * k * fat, 5.6 * k, f[3])
+			if kind == 1:  # A runner's vest.
+				_rect(int(x) - 3, int(by) - 3, int(x) + 2, int(by) + 3, Color("#48A8F8"))
+				_rect(int(x) - 1, int(by) - 2, int(x), int(by) + 2, WHITE)
 		_rat_arms(x, by, hands, k, fat, f)
-	_rat_head(col, kind, x + sway, hy, k, away)
-	if over:
-		_rat_arms(x, by, hands, k, fat, f)
+		_rat_head(kind, x + sway, hy, k, away))
+	if kind == 4 and away:
+		_cape(x, by, y, k, step)
+		_whole(func() -> void: _rat_head(kind, x + sway, hy, k, away))
+	_rat_face(col, kind, x + sway, hy, k, away)
 	if kind == 4 and col < 6:  # A big fork for a sceptre.
 		var hx := x + float(hands[1][0])
 		var top := by + float(hands[1][1])
@@ -622,7 +621,7 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 			_rect(int(hx) - 3, int(top) - 18, int(hx) + 4, int(top) - 16, GOLD)
 			for t in [-3, 0, 3]:
 				_rect(int(hx) + t, int(top) - 24, int(hx) + t + 1, int(top) - 18, GOLD))
-		_layer(func() -> void: _ellipse(hx, top, 3.4, 3.4, PINK))
+		_ellipse(hx, top, 3.0, 3.0, PINK)
 	if kind == 2 and col < 6:
 		var hx := x + float(hands[1][0])
 		var top := by + float(hands[1][1])
@@ -634,12 +633,12 @@ func _rat_body(col: int, kind: int, x: float, y: float, k: float) -> void:
 
 func _rat_hands(col: int, kind: int, by: float, hy: float, k: float, step: int) -> Array:
 	match col:
-		4, 5:  # Shaking both fists in turn.
-			return [[-10 * k, (-12 if step > 0 else -5) * k], [10 * k, (-5 if step > 0 else -12) * k]]
+		4, 5:  # Batting with both paws in turn.
+			return [[(-12 if step > 0 else -9) * k, (-6 if step > 0 else 0) * k], [(9 if step > 0 else 12) * k, (0 if step > 0 else -6) * k]]
 		6:
 			return [[-12 * k, -6 * k], [12 * k, -6 * k]]
 		9:
-			return [[-12 * k, hy - by - 9 * k], [12 * k, hy - by - 9 * k]]
+			return [[-9 * k, 0.0], [9 * k, 0.0]]
 	if kind == 1:
 		return [[-8, -2 + step * 2], [8, -2 - step * 2]]
 	if kind == 0:
@@ -647,28 +646,34 @@ func _rat_hands(col: int, kind: int, by: float, hy: float, k: float, step: int) 
 	return [[-10 * k, (2 + step) * k], [11 * k, (-1 - step) * k]]
 
 
+## Short arms with pink paws, part of the body.
 func _rat_arms(x: float, by: float, hands: Array, k: float, fat: float, f: Array) -> void:
 	for i in [0, 1]:
 		var s := -1.0 if i == 0 else 1.0
-		_layer(func() -> void:
-			_stroke([[x + s * 5.0 * k * fat, by - 3.0 * k], [x + s * maxf(absf(float(hands[i][0])), 5.0 * k * fat), by - 2.0 * k], [x + float(hands[i][0]), by + float(hands[i][1])]], 3.0 * k, f[1] if i == 0 else f[0])
-			_ellipse(x + float(hands[i][0]), by + float(hands[i][1]), 2.2 * k, 2.1 * k, PINK))
+		var hand := Vector2(x + float(hands[i][0]), by + float(hands[i][1]))
+		var elbow := x + s * maxf(absf(float(hands[i][0])) - 1.0, 5.0 * k * fat)
+		_stroke([[x + s * 5.0 * k * fat, by - 3.0 * k], [elbow, by - 2.0 * k], [hand.x, hand.y]], 3.8 * k, f[1] if i == 0 else f[0])
+		_ellipse(hand.x, hand.y, 2.0 * k, 1.9 * k, PINK)
 
 
-func _rat_head(col: int, kind: int, x: float, y: float, k: float, away: bool) -> void:
+func _rat_head(kind: int, x: float, y: float, k: float, away: bool) -> void:
+	var f: Array = FURS[kind]
+	for s: float in [-1.0, 1.0]:
+		_ellipse(x + s * 9.0 * k, y - 5.6 * k, 5.4 * k, 5.4 * k, f[0] if s > 0.0 else f[1])
+		if not away:
+			_ellipse(x + s * 9.0 * k, y - 5.0 * k, 3.4 * k, 3.4 * k, PINK)
+	_ellipse(x, y, 9.6 * k, 8.0 * k, f[0])
+	_ellipse(x - 0.6, y - 0.6, 8.8 * k, 7.2 * k, f[1])
+	_ellipse(x - 2.0 * k, y - 4.0 * k, 4.4 * k, 1.8 * k, f[2])
+	if not away:
+		_ellipse(x, y + 5.0 * k, 5.2 * k, 4.0 * k, f[2])
+
+
+## A rat's face and what it wears on its head.
+func _rat_face(col: int, kind: int, x: float, y: float, k: float, away: bool) -> void:
 	var f: Array = FURS[kind]
 	var ink := Color("#1E1E26")
 	var hurt := col == 6
-	_layer(func() -> void:
-		for s: float in [-1.0, 1.0]:
-			_ellipse(x + s * 9.0 * k, y - 5.6 * k, 5.4 * k, 5.4 * k, f[0] if s > 0.0 else f[1])
-			if not away:
-				_ellipse(x + s * 9.0 * k, y - 5.0 * k, 3.4 * k, 3.4 * k, PINK)
-		_ellipse(x, y, 9.6 * k, 8.0 * k, f[0])
-		_ellipse(x - 0.6, y - 0.6, 8.8 * k, 7.2 * k, f[1])
-		_ellipse(x - 2.0 * k, y - 4.0 * k, 4.4 * k, 1.8 * k, f[2])
-		if not away:
-			_ellipse(x, y + 5.0 * k, 5.2 * k, 4.0 * k, f[2]))
 	var ix := roundi(x)
 	var iy := roundi(y)
 	if not away:
