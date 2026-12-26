@@ -1169,7 +1169,7 @@ func _whack_picture() -> void:
 
 ## Drinks on the table, and a happy cat with one in its paw next to one that waits.
 func _sip_picture() -> void:
-	_blit("burrow_field.png", Rect2i(50, 87, 140, 30), Vector2i.ZERO)
+	_blit("sip_field.png", Rect2i(50, 87, 140, 30), Vector2i.ZERO)
 	_blit("sip_table.png", Rect2i(20, 4, 140, 26), Vector2i(0, 30))
 	_blit("sip_cats.png", Rect2i(40, 0, 40, 28), Vector2i(20, 6))
 	_blit("sip_small.png", Rect2i(4 * 24, 0, 24, 26), Vector2i(41, -1))

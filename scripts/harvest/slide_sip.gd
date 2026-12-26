@@ -6,7 +6,7 @@ extends RefCounted
 ## each want a certain drink: it's taken as soon as it's on the table and adds time. Only the clock ends
 ## the round. A drink that stays over the line spills, which costs time.
 ##
-## Places are in art pixels of burrow_field.png, x from 0 to 180. The table is seen at an angle, so what's
+## Places are in art pixels of sip_field.png, x from 0 to 180. The table is seen at an angle, so what's
 ## round on it is SQUASH times as high as it's wide. Drinks are counted from 0.
 
 const DRINKS := 10

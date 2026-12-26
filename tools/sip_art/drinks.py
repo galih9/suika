@@ -6,7 +6,11 @@ import numpy as np
 from PIL import Image,ImageDraw
 W,H,CX,FY,S,TILT=56,64,28,60,8,.34
 NAMES=['Cherry Shot','Lemonade','Strawberry Milk','Grape Soda','Orange Juice','Pear Cooler','Apple Cider','Blueberry Shake','Watermelon Punch','Harvest Punch']
-YY,XX=np.mgrid[0:H*S,0:W*S];XX=(XX+.5)/S;YY=(YY+.5)/S
+def size(w,h):
+    """the size of the pictures from here on"""
+    global W,H,XX,YY
+    W,H=w,h;YY,XX=np.mgrid[0:H*S,0:W*S];XX=(XX+.5)/S;YY=(YY+.5)/S
+size(W,H)
 def rgb(s):return np.array([int(s[i:i+2],16) for i in(0,2,4)],float)
 def ramp(cols,v):
     """v 0..1 dark to light, in clean steps with a short blend between them"""

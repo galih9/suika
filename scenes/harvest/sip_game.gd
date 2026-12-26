@@ -4,7 +4,9 @@ extends FestivalGame
 ## the drink up the table to the three cats who are waiting for theirs.
 ## Art: tools/sip_art/make_sheets.py, whose header lists every sheet.
 
-const FIELD := preload("res://assets/harvest/burrow_field.png")
+const FIELD := preload("res://assets/harvest/sip_field.png")
+const SIDE := preload("res://assets/harvest/sip_side.png")
+const LIGHTS := preload("res://assets/harvest/sip_lights.png")
 const TABLE := preload("res://assets/harvest/sip_table.png")
 const DRINKS := preload("res://assets/harvest/sip_drinks.png")
 const ORDERS := preload("res://assets/harvest/sip_orders.png")
@@ -13,9 +15,10 @@ const GUESTS := preload("res://assets/harvest/sip_cats.png")
 const GUARDS := preload("res://assets/harvest/guards.png")
 const MARKET_FX := preload("res://assets/harvest/market_fx.png")
 
-## Rows of burrow_field.png, and places on it: 0 to 180 across the middle of the screen.
+## Rows of sip_field.png, and places on it: 0 to 180 across the middle of the screen.
 const FIELD_ROWS := 400
 const TABLE_ROW := 150
+const LIGHTS_ROW := 60  # The lamps hang over the stalls.
 const SEAT_X: Array[int] = [34, 90, 146]
 const GUEST_ROW := 130  # The top of a cat that's all the way up.
 const PAW := Vector2(16, 145)  # Where it holds its drink, from the middle of the cat.
@@ -50,7 +53,7 @@ const PUDDLES: Array[Color] = [
 
 var sip := SlideSip.new()
 var _zoom := PX
-var _up := 0  # The row of burrow_field.png at the top of the screen, less than 0 when there's room above it.
+var _up := 0  # The row of sip_field.png at the top of the screen, less than 0 when there's room above it.
 var _finger := -1  # The one that aims.
 var _queued := false  # Let go before the next drink was there: it goes as soon as it is.
 var _slid := 9.0  # Seconds since the last one.
@@ -318,7 +321,7 @@ func _paint_ground() -> void:
 	var span := Vector2(-_left() / _zoom, (size.x - _left()) / _zoom)
 	if _up < 0:  # More sky.
 		_box(span.x, _up, span.y - span.x, -_up, Color("#6FC0EE"))
-	_canvas.draw_texture_rect_region(FIELD, Rect2(-30 * PX, 0, 240 * PX, FIELD_ROWS * PX), Rect2(0, 0, 240, FIELD_ROWS))
+	_paint_field(FIELD, -30.0, 1.0)
 	# On both sides the place goes on, mirrored each time so it has no seam.
 	var left := -30.0
 	var right := 210.0
@@ -326,10 +329,15 @@ func _paint_ground() -> void:
 	while left > span.x or right < span.y:
 		left -= 240.0
 		for x: float in [left, right]:
-			_canvas.draw_texture_rect_region(FIELD, Rect2(x * PX, 0, 240 * PX * turn, FIELD_ROWS * PX), Rect2(0, 0, 240, FIELD_ROWS))
+			_paint_field(SIDE, x, turn)
 		right += 240.0
 		turn = -turn
-	_box(span.x, FIELD_ROWS, span.y - span.x, 40, Color("#6B4028"))  # By the phone's bottom edge.
+	_box(span.x, FIELD_ROWS, span.y - span.x, 40, Color("#A08D80"))  # By the phone's bottom edge.
+
+
+func _paint_field(place: Texture2D, x: float, turn: float) -> void:
+	_canvas.draw_texture_rect_region(place, Rect2(x * PX, 0, 240 * PX * turn, FIELD_ROWS * PX), Rect2(0, 0, 240, FIELD_ROWS))
+	_canvas.draw_texture_rect_region(LIGHTS, Rect2(x * PX, LIGHTS_ROW * PX, 240 * PX * turn, 24 * PX), Rect2(0, 0, 240, 24))
 
 
 ## How far a cat has come up from behind the table, 0 to 1.

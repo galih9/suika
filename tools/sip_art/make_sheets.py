@@ -5,12 +5,16 @@ Don't run it over sheets that were edited by hand.
   sip_drinks.png  56x64, the ten drinks, foot at (28, 60)
   sip_orders.png  40x46, the same for the order bubbles and the next drink, foot at (20, 43)
   sip_small.png   24x26, the same in a cat's paw, foot at (12, 23)
-  sip_table.png   180x250, the table: rows 150 to 400 of burrow_field.png
+  sip_table.png   180x250, the table: rows 150 to 400 of sip_field.png
+  sip_field.png   240x400, the market square, with the sky of burrow_field.png
+  sip_side.png    240x400, the square next to it, for wide screens
+  sip_lights.png  240x24, a string of lamps; it goes on without a seam
   sip_cats.png    40x32, 2 columns (waiting; happy with a paw up) x 5 cats, middle at x 18, paws on row 24
 """
 import math
-from PIL import Image,ImageDraw
+from PIL import Image
 from drinks import PICS
+from scene import table,field,lights
 OUT='assets/harvest/'
 LINE=(42,31,46,255)
 h=lambda s:tuple(int(s[i:i+2],16) for i in(0,2,4))+(255,)
@@ -23,27 +27,11 @@ def sheet(name,w,hh,foot,scale):
         s.alpha_composite(i.crop((0,b[1],i.width,b[3])),(k*w+foot[0]-round(28*z),foot[1]+2-(b[3]-b[1])))
     s.save(OUT+name)
 
-def table():
-    TOP,NEAR,LEFT=154,362,90
-    im=Image.new('RGBA',(180,400));p=im.load();d=ImageDraw.Draw(im)
-    W=[h('8A5530'),h('A56A3C'),h('B4773F'),h('C0824A'),h('DDAA68'),h('EBC182')]
-    d.polygon([(12,160),(168,160),(180,388),(0,388)],fill=(30,45,20,90))
-    for x in(8,160):
-        d.rectangle((x-1,376,x+13,396),fill=LINE);d.rectangle((x,376,x+12,395),fill=W[1]);d.rectangle((x,376,x+3,395),fill=W[3])
-    for y in range(TOP,NEAR+7):
-        w=66+16*(y-TOP)/(NEAR-TOP);o=int(w+6)
-        for x in range(LEFT-o,LEFT+o):
-            u=x+.5-LEFT
-            if y==TOP or x in(LEFT-o,LEFT+o-1):c=LINE
-            elif y<TOP+5 or y>=NEAR or abs(u)>w:c=W[5] if y==TOP+1 or x<LEFT-o+2 else W[4]
-            elif y==TOP+5 or abs(u)>w-1:c=W[0]
-            else:
-                k=(u/w+1)*3.5;a=k-int(k);c=W[2] if int(k)%2 else W[3];q=y-40
-                if a*w/3.5<1 or (int(k)*37+q)%53<9 and .38<a<.46 or (int(k)*61+q)%71<12 and .68<a<.74:c=W[1]
-            if 0<=x<180:p[x,y]=c
-    for y in range(NEAR+7,NEAR+17):
-        for x in range(1,179):p[x,y]=LINE if y in(NEAR+7,NEAR+16) or x in(1,178) else W[2] if y<NEAR+10 else W[1]
-    im.crop((0,150,180,400)).save(OUT+'sip_table.png')
+def scenery():
+    table().crop((0,150,180,400)).save(OUT+'sip_table.png')
+    old=Image.open(OUT+'burrow_field.png').convert('RGBA')
+    field(old).save(OUT+'sip_field.png');field(old,True).save(OUT+'sip_side.png')
+    lights().save(OUT+'sip_lights.png')
 
 def tint(i,m):
     p=i.load()
@@ -86,4 +74,4 @@ def cats():
 sheet('sip_drinks.png',56,64,(28,60),lambda k:1.)
 sheet('sip_orders.png',40,46,(20,43),lambda k:.68)
 sheet('sip_small.png',24,26,(12,23),lambda k:(12.5+k*.55)/[27,34,41,47,46,51,55,58,60,59][k])
-table();cats()
+scenery();cats()
