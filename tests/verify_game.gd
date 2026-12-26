@@ -95,6 +95,7 @@ const TESTS: Array[String] = [
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
 	"_test_grand_building",
+	"_test_harvest_market",
 	"_test_simplify_mode",
 	"_test_away_earnings",
 	"_test_reward_balance",
@@ -3846,7 +3847,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 101, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies and the 3 potions of the Ruby Shop")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 102, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -5837,6 +5838,65 @@ func _test_pier_and_boat_shop() -> void:
 
 
 ## Grand buildings: phases built by paid cats, then the Cat Music Festival earning.
+## The Cat Harvest Market: its stages, its goings-on, and its lights at night.
+func _test_harvest_market() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_night := SaveManager.is_night()
+	var id := MergeBoard.HARVEST
+	_assert(MergeBoard.is_grand(id) and MergeBoard.footprint(Vector2i.ZERO, id).size() == 81 and MergeGrand.phase_count(id) == 3, "The Cat Harvest Market must be a 9x9 grand building with three stages before it opens")
+	for spot in MergeGrand.BUILDINGS[id]["spots"]:
+		_assert(maxf(absf(spot[0]), absf(spot[1])) < 36.0, "Visitors must stay inside the market")
+	SaveManager.set_night(false)
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i])
+	SaveManager.add_cash(20000)
+	var at := Vector2i(3, 3)
+	var bushes := {at: id}
+	for i in range(6):
+		bushes[Vector2i(1 + i * 2, 14)] = MergeBoard.BUSH
+	SaveManager.set_merge_items(bushes, true, null, null, {at: {"phase": 0, "work": 0.0, "hired": 8}})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in range(int(seconds / 0.05)):
+			cats.step(0.05)
+	var phases := []
+	board.grand_phase_done.connect(func(_id: int, done: int, _p: Vector2) -> void: phases.append(done))
+	for phase in range(3):
+		run.call(60.0)
+		var crew := int(board.grand_info(at)["working"]) + int(board.grand_info(at)["resting"])  # One may be between two wages.
+		_assert(crew == 8, "All 8 cats must be at the site in stage %d (got %d)" % [phase + 1, crew])
+		board._items[at].get_meta("grand")["work"] = MergeGrand.work_for(id, phase) - 20.0
+		run.call(10.0)
+	_assert(phases == [1, 2, 3] and board.grand_info(at)["open"], "Three stages must open the market (got %s)" % str(phases))
+	var pays := []
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: pays.append(amount))
+	run.call(150.0)
+	_assert(pays.size() >= 5 and pays.all(func(p: int) -> bool: return p == Economy.GRAND_PAY[id]), "Visitors must pay at the market (%d did)" % pays.size())
+	var market: Sprite2D = board._items[at]
+	var parts := market.get_children().filter(func(n: Node) -> bool: return n.has_meta("part"))
+	_assert(parts.size() == 2 and parts.all(func(n: Node) -> bool: return (n as CanvasItem).material == null), "By day the pole and the front stalls must look plain")
+	board.night = 1.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(parts.all(func(n: Node) -> bool: return (n as CanvasItem).material != null), "At night the pole and the front stalls must glow")
+	_assert(board._night.band_light(market).r > 1.5, "The dancers must stand in the market's light")
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_night(prev_night)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
+
+
 func _test_grand_building() -> void:
 	var prev_items := SaveManager.get_merge_items()
 	var prev_looks := SaveManager.get_bush_looks()

@@ -67,17 +67,20 @@ const LIGHTS := {
 	83: {"reach": 2.4, "color": COLD, "own": 0.1, "halos": [[16, 22, 10], [16, 38, 12]]},
 	86: {"front": true, "reach": 3.0, "own": 0.3, "halos": [[31, 48, 14]]},
 	87: {"front": true, "reach": 6.5, "color": PINK, "own": 0.62, "halos": [[88, 88, 14], [160, 60, 16], [170, 92, 16], [104, 160, 16], [124, 90, 14], [186, 100, 14]]},
+	101: {"cats": 0.85, "reach": 8.0, "own": 0.52, "halos": [[92, 134, 15], [196, 134, 15], [121, 123, 12], [167, 123, 12], [67, 150, 12], [221, 150, 12], [144, 51, 16], [122, 69, 13], [166, 91, 13], [77, 108, 12], [211, 108, 12], [77, 175, 13], [211, 175, 13], [101, 210, 12], [187, 210, 12], [144, 165, 28]]},
 }
 ## Pictures of what shines, for the ids above.
 const GLOW_FILES := {
 	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
 	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
 	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
-	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4",
 }
 ## Too low or too thin to stand in the way of a light.
 const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85, 95, 96, 97]
-const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87]
+const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101]
+## Grand buildings with a picture of what shines on their "middle" and "front" too (see MergeGrand).
+const GLOWING_PARTS := {101: {"middle": "harvest_4_pole", "front": "harvest_4_front"}}
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
 const MARGIN := 48.0  # Map pixels round the land.
 const MAX_MAP := 2048.0
@@ -97,7 +100,7 @@ var _paper: Node2D  # Moonlight and shadows, then the pools on top.
 var _pools: Node2D
 var _ground: Sprite2D
 var _halos: Node2D
-var _materials := {}  # Item id (or -1 for any without a light) -> ShaderMaterial
+var _materials := {}  # Item id (or -1 for any without a light, or the name of a part's picture) -> ShaderMaterial
 var _seen := []
 var _cells_seen := -1
 var _next_check := 0.0
@@ -235,6 +238,35 @@ func _dress(item: Sprite2D, id: int, cell: Vector2i) -> void:
 	if item.material != _materials[key]:
 		item.material = _materials[key]
 	_place(item, _board.footprint_center(cell, id))
+
+
+## Lights a part of an open grand building like the building itself, if there's a picture of what shines
+## on it. Returns whether there is.
+func dress_part(item: Sprite2D, part: CanvasItem) -> bool:
+	var id := int(item.get_meta("level"))
+	if not part.has_meta("part") or not GLOWING_PARTS.has(id):
+		return false
+	var file: String = GLOWING_PARTS[id][part.get_meta("part")]
+	if not _materials.has(file):
+		var m := _new_material(ITEM_SHADER)
+		m.set_shader_parameter("glow_map", load("res://assets/merge/night/%s.png" % file))
+		_materials[file] = m
+		_tune(m)
+	part.self_modulate = Color.WHITE
+	part.material = _materials[file] if amount > 0.0 else null
+	part.set_instance_shader_parameter("foot", item.get_instance_shader_parameter("foot"))
+	return true
+
+
+## The colour of a building's own band. It stands in the same light as the building or, if the building
+## lights up everyone inside, as its visitors.
+func band_light(item: Sprite2D) -> Color:
+	if not is_light(item):
+		return Color.WHITE
+	var info: Dictionary = LIGHTS[int(item.get_meta("level"))]
+	if info.has("cats") and amount > 0.0:
+		return _in_light(Color.BLACK.lerp(WARM, float(info["cats"])))
+	return _board.untinted(float(info["own"]))
 
 
 func _place(item: Sprite2D, at: Vector2) -> void:
@@ -455,6 +487,12 @@ func _cat_light(s: Sprite2D) -> Color:
 	if parent is Sprite2D:  # Part of a building it's sitting at.
 		at = parent.position + s.position
 	var light: Color = cell_light.get(_board.local_to_cell(at), Color.BLACK)
+	if parent is Sprite2D and is_light(parent):  # Some buildings light up everyone inside.
+		light = light.lerp(WARM, float(LIGHTS[int(parent.get_meta("level"))].get("cats", 0.0)))
+	return _in_light(light)
+
+
+func _in_light(light: Color) -> Color:
 	var full := MOONLIGHT.lerp(Color.WHITE, CAT_FLOOR) + light * 0.8
 	var tint := _board.moon_tint()
 	var out := Color(minf(full.r, 1.0) / tint.r, minf(full.g, 1.0) / tint.g, minf(full.b, 1.0) / tint.b)

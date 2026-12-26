@@ -1,8 +1,8 @@
 class_name MergeGrand
 extends RefCounted
 
-## Grand buildings: big projects that go up in phases and then open for business. The first one is
-## the Cat Music Festival. While one is being built, the player picks how many cats work on it (up to
+## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
+## Festival and the Cat Harvest Market. While one is being built, the player picks how many cats work on it (up to
 ## Economy.MAX_WORKERS). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
@@ -33,10 +33,13 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 
 ## Places are in the art's iso units (8 a tile) from the footprint centre: u, v and height.
 ## "phases": what the site looks like in each, and its posts: [first column in cat_workers.png, u, v,
-## height, facing left]. "gate": where cats come in, just outside the footprint. "inside": where the
-## way from the gate splits up. "spots": where visitors go: [u, v, height, sits down]. "shows": who
+## height, facing left]. "bar": where the board with their progress hangs. "gate": where cats come in, just outside the footprint. "inside": where the
+## way from the gate splits up. "spots": where visitors go: [u, v, height, sits down]; a fifth value makes the cat stand
+## at a counter there with its back to us, and says if it looks to the left. "shows": who
 ## is on stage in each: [part, u, v]. The open building's sheet has a column per show and a row per
-## blink of its lights; "front" is what stands nearer than the visitors, with the same rows.
+## blink of its lights ("blinks"); "front" is what stands nearer than the visitors, with the same rows.
+## "middle" is what stands in the centre, over the cats behind it. "ring": cats of its own that dance
+## round the centre: [how many, how far from it, height, seconds for a round].
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
 		"phases": [
@@ -49,6 +52,8 @@ const BUILDINGS := {
 				[0, -8.0, 4.0, 2.0, true], [0, -14.0, 15.0, 2.0, true], [4, -0.5, 24.5, 0.0, false], [6, 18.5, 30.0, 0.0, false],
 			]},
 		],
+		"bar": Vector2(0.0, 72.0),
+		"blinks": 2,
 		"open": preload("res://assets/merge/festival_3.png"),
 		"front": preload("res://assets/merge/festival_3_front.png"),
 		"gate": Vector2(6.0, 34.0),
@@ -65,8 +70,38 @@ const BUILDINGS := {
 		],
 		"stage_height": 12.0,
 	},
+	MergeBoard.HARVEST: {
+		"phases": [
+			{"texture": preload("res://assets/merge/harvest_1.png"), "posts": [
+				[4, -4.5, 3.0, 0.0, false], [2, 1.0, 14.0, 0.0, false], [4, -15.0, -5.0, 0.0, false], [0, -25.5, -15.0, 0.0, true],
+				[0, 9.0, 23.0, 0.0, true], [2, -21.0, 7.0, 0.0, false], [4, 12.0, -7.0, 0.0, false], [0, 8.0, -20.0, 0.0, false],
+			]},
+			{"texture": preload("res://assets/merge/harvest_2.png"), "posts": [
+				[6, -30.0, -14.5, 41.0, false], [6, 0.0, 14.0, 3.0, true], [0, -26.0, 14.0, 9.0, false], [4, -9.0, -20.0, 3.0, false],
+				[0, 12.0, 30.0, 8.0, true], [2, 29.0, -12.0, 8.0, false], [0, 12.0, -9.0, 3.0, false], [6, 18.5, -21.0, 3.0, false],
+			]},
+			{"texture": preload("res://assets/merge/harvest_3.png"), "posts": [
+				[6, 7.5, 3.5, 34.0, true], [6, -23.5, -13.5, 3.0, true], [6, -13.5, -23.5, 3.0, false], [0, 14.0, 6.5, 3.0, false],
+				[2, -11.0, 8.5, 3.0, false], [6, 14.0, -23.5, 3.0, false], [0, 1.5, 28.0, 3.0, false], [4, 27.0, 0.0, 3.0, true],
+			]},
+		],
+		"bar": Vector2(0.0, 80.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/harvest_4.png"),
+		"middle": preload("res://assets/merge/harvest_4_pole.png"),
+		"front": preload("res://assets/merge/harvest_4_front.png"),
+		"gate": Vector2(0.0, 38.0),
+		"inside": Vector2(0.0, 21.0),
+		"spots": [
+			[-24.0, -14.5, 3.0, false, true], [-14.5, -24.0, 3.0, false, false], [-24.0, 13.0, 3.0, false, true], [13.0, -24.0, 3.0, false, false],
+			[-18.0, 12.0, 8.0, true], [-18.0, 17.0, 8.0, true], [12.0, -18.0, 8.0, true], [17.0, -18.0, 8.0, true],
+			[-11.0, -18.0, 8.0, true], [13.0, 14.0, 9.0, true], [10.0, 3.0, 3.0, false], [3.0, 10.0, 3.0, false],
+		],
+		"ring": [8, 12.5, 3.0, 16.0],
+		"shows": [{"key": "grand.show_harvest", "band": []}],
+		"stage_height": 3.0,
+	},
 }
-const BLINKS := 2
 
 const FADE := 0.3  # Seconds to step out of or into sight.
 const HIRE_GAP := 0.6  # Between two cats setting off for work.
@@ -76,7 +111,6 @@ const SHOW_BEAT := 0.34
 const DANCE_BEAT := 0.17
 const FRONT_DEPTH := 1000.0  # In front of every cat (see _sort).
 ## The little board at the front corner of a site: how far the phase is, and a light for each place.
-const BAR_AT := Vector2(0.0, 72.0)
 const BAR_SIZE := Vector2(66.0, 15.0)
 
 static var _textures := {}
@@ -109,15 +143,15 @@ static func texture(item_id: int, stage: int, frame: int) -> Texture2D:
 	var info: Dictionary = BUILDINGS[item_id]
 	if stage > 0:
 		return info["phases"][stage - 1]["texture"]
-	return _cut(info["open"], (info["shows"] as Array).size(), frame)
+	return _cut(info["open"], (info["shows"] as Array).size(), int(info["blinks"]), frame)
 
 
-static func _cut(sheet: Texture2D, columns: int, frame: int) -> Texture2D:
+static func _cut(sheet: Texture2D, columns: int, rows: int, frame: int) -> Texture2D:
 	var key := [sheet, frame]
 	if not _textures.has(key):
 		var at := AtlasTexture.new()
 		at.atlas = sheet
-		var size := Vector2(sheet.get_width() / float(columns), sheet.get_height() / float(BLINKS))
+		var size := Vector2(sheet.get_width() / float(columns), sheet.get_height() / float(rows))
 		at.region = Rect2(Vector2(frame % columns, frame / columns) * size, size)
 		_textures[key] = at
 	return _textures[key]
@@ -141,6 +175,11 @@ static func any_unfinished() -> bool:
 		var id := int(items[cell])
 		return BUILDINGS.has(id) and int(states.get(cell, new_state())["phase"]) < phase_count(id)
 	)
+
+
+## Where the board of a building site hangs, from the footprint's centre.
+static func bar_at(item_id: int) -> Vector2:
+	return BUILDINGS[item_id]["bar"]
 
 
 static func state_of(item: Sprite2D) -> Dictionary:
@@ -220,11 +259,11 @@ func update_sites(delta: float) -> void:
 		_sort(item)
 
 
-## What a building has besides its picture. "bar" is there while it's being built, "front" and "band"
+## What a building has besides its picture. "bar" is there while it's being built, "parts" (its middle and front) and "band"
 ## once it's open.
 func _site(item: Sprite2D) -> Dictionary:
 	if not _sites.has(item):
-		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "front": null, "band": [], "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1}
+		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "parts": [], "band": [], "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1}
 		if is_open(item):
 			_open_up(item, _sites[item])
 		else:
@@ -334,22 +373,22 @@ func set_simplified(on: bool) -> void:
 	for site in _sites.values():
 		for part in site["band"]:
 			(part["sprite"] as Sprite2D).visible = not on
-		if site["front"] != null:
-			(site["front"] as Sprite2D).visible = not on
+		for part: Sprite2D in site["parts"]:
+			part.visible = not on
 
 
 # --- The board in front of a site --------------------------------------------------------------
 
 func _add_bar(item: Sprite2D, site: Dictionary) -> void:
 	var bar := Node2D.new()
-	bar.position = item.position + BAR_AT
+	bar.position = item.position + bar_at(_id(item))
 	bar.draw.connect(_draw_bar.bind(bar, site))
 	_board.add_child(bar)  # Over every item, but under the menus.
 	site["bar"] = bar
 
 
 func _refresh_bar(item: Sprite2D, site: Dictionary, workers: Array[Dictionary]) -> void:
-	(site["bar"] as Node2D).position = item.position + BAR_AT
+	(site["bar"] as Node2D).position = item.position + bar_at(_id(item))
 	var state := state_of(item)
 	var done := float(state["work"]) / work_for(_id(item), int(state["phase"]))
 	var working := workers.filter(func(c: Dictionary) -> bool: return _at_post(c) and float(c["paid"]) > 0.0).size()
@@ -384,14 +423,18 @@ func _draw_bar(bar: Node2D, site: Dictionary) -> void:
 
 func _open_up(item: Sprite2D, site: Dictionary) -> void:
 	var info: Dictionary = BUILDINGS[_id(item)]
-	var front := Sprite2D.new()
-	front.texture = _cut(info["front"], 1, 0)
-	front.centered = false
-	front.offset = -MergeBoard.item_anchor(front.texture)
-	front.set_meta("depth", FRONT_DEPTH)
-	front.visible = not _board.is_simplify_mode()
-	item.add_child(front)
-	site["front"] = front
+	for part in ["middle", "front"]:
+		if not info.has(part):
+			continue
+		var s := Sprite2D.new()
+		s.texture = _cut(info[part], 1, int(info["blinks"]), 0)
+		s.centered = false
+		s.offset = -MergeBoard.item_anchor(s.texture)
+		s.set_meta("depth", FRONT_DEPTH if part == "front" else 0.0)
+		s.set_meta("part", part)
+		s.visible = not _board.is_simplify_mode()
+		item.add_child(s)
+		(site["parts"] as Array).append(s)
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -405,7 +448,13 @@ func _start_show(item: Sprite2D, site: Dictionary, show: int) -> void:
 	site["beat"] = -1
 	var cats := range(MergeCustomers.VARIANTS)
 	cats.shuffle()  # Another line-up every time.
-	for member in info["shows"][show]["band"]:
+	var line_up: Array = info["shows"][show]["band"].duplicate()
+	if info.has("ring"):
+		for i in range(int(info["ring"][0])):
+			line_up.append([DANCER, 0.0, 0.0])  # _turn_ring puts them in their places.
+			if cats.size() < line_up.size():
+				cats.append(i % MergeCustomers.VARIANTS)
+	for member in line_up:
 		var dances := int(member[0]) == DANCER
 		var s := Sprite2D.new()
 		s.texture = MergeCustomers.FUN if dances else BAND
@@ -421,19 +470,35 @@ func _start_show(item: Sprite2D, site: Dictionary, show: int) -> void:
 		item.add_child(s)
 		s.create_tween().tween_property(s, "modulate:a", 1.0, 0.4)
 		(site["band"] as Array).append({"sprite": s, "part": int(member[0]), "cat": cats.pop_back()})
+	if info.has("ring"):
+		_turn_ring(site, info["ring"])
+
+
+## The cats that dance round the centre go on a little, hand in paw.
+static func _turn_ring(site: Dictionary, ring: Array) -> void:
+	for i in range((site["band"] as Array).size()):
+		var s: Sprite2D = site["band"][i]["sprite"]
+		var at := Vector2.from_angle(TAU * (float(i) / float(ring[0]) + float(site["t"]) / float(ring[3]))) * float(ring[1])
+		s.position = _iso(at, float(ring[2])).round()
+		s.flip_h = at.x > at.y
+		s.set_meta("depth", at.x + at.y)
 
 
 func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 	var info: Dictionary = BUILDINGS[_id(item)]
 	var shows := (info["shows"] as Array).size()
 	site["t"] = float(site["t"]) + delta
-	if float(site["t"]) >= Economy.SHOW_TIME:
+	if shows > 1 and float(site["t"]) >= Economy.SHOW_TIME:
 		_start_show(item, site, (int(site["show"]) + 1 + randi() % (shows - 1)) % shows)
+	if info.has("ring"):
+		_turn_ring(site, info["ring"])
 	var beat := int(float(site["t"]) / SHOW_BEAT)
+	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
 		site["beat"] = beat
-		_board.set_item_frame(item, int(site["show"]) + shows * (beat % BLINKS))
-		(site["front"] as Sprite2D).texture = _cut(info["front"], 1, beat % BLINKS)
+		_board.set_item_frame(item, int(site["show"]) + shows * (beat % blinks))
+		for part: Sprite2D in site["parts"]:
+			part.texture = _cut(info[part.get_meta("part")], 1, blinks, beat % blinks)
 		for part in site["band"]:
 			var s: Sprite2D = part["sprite"]
 			if int(part["part"]) == DANCER:
@@ -632,6 +697,12 @@ func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
 		var poses: Array = MergeCustomers.IDLE_POSES[(idle + int(t / 2.0)) % MergeCustomers.IDLE_POSES.size()]
 		var step := int(fmod(t, 2.0) / MergeCustomers.IDLE_STEP)
 		s.frame = row + (int(poses[step]) if step < poses.size() else MergeCustomers.SMILE)
+		return
+	if spot.size() > 4:
+		# At a counter: looking over the goods, shifting its paws now and then.
+		s.flip_h = spot[4]
+		s.texture = MergeCustomers.SHEET
+		s.frame = row + MergeCustomers.WALK_BACK + (1 if fmod(t + float(idle), 3.0) < 0.3 else 0)
 		return
 	s.texture = MergeCustomers.FUN
 	s.flip_h = (int(t / 2.4) + idle) % 2 == 1

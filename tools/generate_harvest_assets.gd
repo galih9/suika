@@ -7,12 +7,18 @@ extends "res://tools/generate_festival_assets.gd"
 ## touched up by hand; to draw some again: ... -- --only=harvest_4.png,harvest_4_front.png
 ## The drawing helpers (boxes, roofs, outlines, cats' heads) are the festival's.
 ##
-## harvest_4.png        288x248: the open market. Ground, the shops along the two back edges, benches.
+## harvest_1.png        288x248: phase 1, the field is cleared; tents, timber and the log for the pole.
+## harvest_2.png        288x248: phase 2, paving, foundations and the first shops in bare boards.
+## harvest_3.png        288x248: phase 3, every shop has its walls and roof; the pole stands, still bare.
+## harvest_4.png        288x248: the whole open market.
 ## harvest_4_pole.png   288x248: the leaf and flower pole, drawn between the dancers behind and
 ##                      in front of it.
 ## harvest_4_front.png  288x248: the stalls along the two front edges, drawn over the dancers.
 ##
-## All three share one canvas; the footprint's front corner is on the bottom edge. The site runs
+## night/harvest_4*.png What shines on each of those at night: windows, counters, lanterns, little
+##                      bulbs, and the light they throw on what is near them.
+##
+## All share one canvas; the footprint's front corner is on the bottom edge. The site runs
 ## from -36 to 36 along u and v (8 units to a tile).
 
 const Decor := preload("res://tools/generate_land_decor.gd")
@@ -34,12 +40,29 @@ const GOLD := [Color("#FFF08A"), Color("#FFD545"), Color("#F0B02A"), Color("#C98
 const GREEN := [Color("#C9DE72"), Color("#94BC4A"), Color("#6A9A3A"), Color("#4A7A34"), Color("#2F552A")]
 
 
+## Colours nothing else uses, so the night picture can tell them apart.
+const PANE := [Color("#FFE18B"), Color("#F7C35F")]
+const INSIDE := [Color("#6B3E2D"), Color("#5A3227")]
+const SHELF := Color("#8A5535")
+
+var _raw := false  # Still being built: bare boards, no awnings, signs or goods.
+var _lamps: Array[Vector2] = []  # The lanterns on that picture.
+var _bulbs: Array[Vector2] = []  # Little lights that only show at night, on the picture being drawn.
+var _bulb_on: Array[Color] = []  # What each of them hangs on: something else there later covers it.
+
+
 func _init() -> void:
 	super()
 	_c = Vector2(MARKET_W * 0.5, MARKET_H - MARKET_W * 0.25)
-	_save(_make_market, "harvest_4.png")
+	_save(_make_market_1, "harvest_1.png")
+	_save(_make_market_2, "harvest_2.png")
+	_save(_make_market_3, "harvest_3.png")
+	_save(_make_open, "harvest_4.png")
 	_save(_make_pole, "harvest_4_pole.png")
 	_save(_make_market_front, "harvest_4_front.png")
+	_save(_night_of.bind(_make_open), "night/harvest_4.png")
+	_save(_night_of.bind(_make_pole), "night/harvest_4_pole.png")
+	_save(_night_of.bind(_make_market_front), "night/harvest_4_front.png")
 	print("Harvest market art written to ", DIR)
 
 
@@ -49,6 +72,14 @@ static func _market_canvas() -> Image:
 
 # --- The three layers --------------------------------------------------------------------------
 
+func _make_open() -> Image:
+	var img := _make_market()
+	for layer in [_make_pole(), _make_market_front()]:
+		img.blend_rect(layer, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+	return img
+
+
+## The ground, the shops along the two back edges and the benches.
 func _make_market() -> Image:
 	var img := _market_canvas()
 	_market_ground(img)
@@ -94,10 +125,249 @@ func _make_market_front() -> Image:
 	return img
 
 
+# --- The building site -------------------------------------------------------------------------
+
+## Paints every ground pixel paint(u, v) has a colour for.
+func _paint_ground(img: Image, paint: Callable) -> void:
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - _c
+			var col: Color = paint.call((q.x * 0.5 + q.y) * 0.5, (q.y - q.x * 0.5) * 0.5)
+			if col.a > 0.0:
+				img.set_pixel(x, y, col)
+
+
+## Phase 1: a cleared field with a ragged edge. The ring and the paths are marked out with chalk.
+func _make_market_1() -> Image:
+	var img := _market_canvas()
+	_paint_ground(img, func(u: float, v: float) -> Color:
+		var far := maxf(absf(u), absf(v)) + maxf(absf(u) + absf(v) - 69.0, 0.0)
+		var edge := 34.0 + 1.1 * sin(u * 0.9) + 0.9 * sin(v * 1.3 + 1.0)
+		if far > edge:
+			return CLEAR
+		if far > edge - 1.4:
+			return Color("#A97848")
+		var r := Vector2(u, v).length()
+		if r < 4.4:
+			return Color("#6B4226") if r < 3.2 else Color("#8A5C37")
+		if absf(r - RING) < 0.55 and fposmod(Vector2(u, v).angle() * 12.0, TAU) < 4.4:
+			return Color("#FFF6E4")
+		if r > RING and absf(minf(absf(u), absf(v)) - PATH_HALF) < 0.45 and fposmod(maxf(absf(u), absf(v)), 4.0) < 2.6:
+			return Color("#FFF6E4")
+		return Color("#BB8A56") if minf(absf(u), absf(v)) < 2.4 and fposmod(u * 0.7 + v * 0.7, 5.0) < 4.0 else _earth(u, v))
+	# The back corner's plot is roped off, its footings poured.
+	_rope(img, [[-32.0, -19.0], [-32.0, -32.0], [-19.0, -32.0]])
+	for spot in [[-29.0, -29.0], [-22.0, -29.0], [-29.0, -22.0], [-22.0, -22.0]]:
+		_obox(img, spot[0], spot[1], 0.0, 4.0, 4.0, 5, STONE, Color("#4E4A4C"))
+	_rope(img, [[-32.0, -18.5], [-18.5, -18.5], [-18.5, -32.0]])
+	_logs(img, 13.0, -28.0, 13.0)
+	_planks(img, -28.0, 12.0, 7.0, 12.0, 4)
+	_tent(img, 27.0, -25.0, 13.0, 14.0, 8.0, 17.0, true, [Color("#FFF3D8"), Color("#E8793A"), Color("#EBD9B8"), Color("#C95A24")], WOOD_LINE)
+	_heap(img, -8.0, -6.0, 13.0, 12, [Color("#B98550"), Color("#97663A"), Color("#6F4827")], Color("#4E2F1A"))
+	_bricks(img, 16.5, -15.5, 8.0, 6.0, 9)
+	_mixer(img, 27.0, -8.5)
+	_tent(img, -25.0, 26.0, 14.0, 12.0, 7.0, 16.0, false, [Color("#FFF3D8"), Color("#7FA63E"), Color("#E6E0C4"), Color("#5E822C")], WOOD_LINE)
+	_barrel(img, -17.0, 13.5, [Color("#FFD27A"), Color("#E8A02C"), Color("#B87A1C")])
+	_barrel(img, -14.5, 17.0, [Color("#FF9A8A"), Color("#E2584E"), Color("#B23A3E")])
+	# The tree for the pole, stripped of its bark, on two trestles.
+	for u in [-8.0, 8.0]:
+		_obox(img, u, 11.0, 0.0, 2.0, 6.0, 5, WOOD)
+	_roll(img, false, -14.0, 14.0, 11.0, 5.0, 1.7, [Color("#FFE9C2"), Color("#EFC78C"), Color("#C2935A")], [Color("#D9A066"), Color("#F2CD97")], WOOD_LINE)
+	_wheelbarrow(img, 17.0, 1.5)
+	_obox(img, 28.5, 10.0, 0.0, 9.0, 9.0, 2, WOOD)
+	for i in range(3):
+		_obox(img, 28.5, 10.0, 2.0 + float(i) * 3.0, 8.0, 8.0, 2, STONE, Color("#6B6464"))
+	_plan_table(img, 13.5, 22.0)
+	_crate(img, -8.0, 26.0, 0.0, 6.0)
+	_crate(img, -9.0, 32.0, 0.0, 5.0)
+	_hay(img, -15.0, 30.5, 0.0)
+	_hay(img, 25.0, 24.0, 0.0)
+	_hay(img, 25.0, 24.0, 6.0)
+	_paw_sign(img, 5.0, 31.5)
+	_cone(img, 31.0, 27.0)
+	_barrier(img, true, 32.5, -1.0, 9.0)
+	return img
+
+
+## A shop's walls in bare boards, closed, with a sheet over the top until the roof comes.
+func _shell(img: Image, u: float, v: float, ex: float, ey: float, wall: int, sheet: Array) -> void:
+	_obox(img, u, v, 0.0, ex, ey, wall, PLY, WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
+		return _boards(right, along, k, ey if right else ex, wall))
+	_obox(img, u, v, wall - 3.0, ex + 1.2, ey + 1.2, 5, sheet, Color("#1D4566"), func(uu: float, vv: float) -> Color:
+		return Color(sheet[0]).lightened(0.25) if fposmod(uu + vv, 5.0) < 0.8 else sheet[0])
+
+
+## A finished foundation: a low wall of stones with a floor of planks.
+func _footing(img: Image, u: float, v: float, ex: float, ey: float, h: int) -> void:
+	_obox(img, u, v, 0.0, ex, ey, h, STONE, Color("#4E4A4C"), func(uu: float, vv: float) -> Color:
+			if absf(uu - u) > ex * 0.5 - 1.0 or absf(vv - v) > ey * 0.5 - 1.0:
+				return STONE[0]
+			return PLY[2] if fposmod(vv - v, 2.0) < 0.5 else PLY[0],
+		func(right: bool, along: float, k: int) -> Color:
+			var gap := k % 3 == 2 or fposmod(along + float((k / 3) % 2) * 1.5, 3.0) < 0.45
+			var col: Color = STONE[2] if right else STONE[1]
+			return col.darkened(0.15) if gap else col)
+
+
+## Phase 2: the ground is level and half paved, the first shops stand in bare boards.
+func _make_market_2() -> Image:
+	var img := _market_canvas()
+	_obox(img, 0.0, 0.0, 0.0, 71.0, 71.0, 3, [Color("#C99A66"), Color("#C08A58"), Color("#96643E")], Color("#5C3A2A"), func(u: float, v: float) -> Color:
+		var r := Vector2(u, v).length()
+		if r < RING:
+			if r > RING - 4.2 and Vector2(u, v).angle() < 0.5:  # The coloured band is three quarters round.
+				return _ground_at(u, v)
+			return Color("#A89F96") if fposmod(u, 4.0) < 0.5 or fposmod(v, 4.0) < 0.5 else STONE[0]
+		if minf(absf(u), absf(v)) < PATH_HALF:
+			return _ground_at(u, v) if u < -PATH_HALF or v < -PATH_HALF else Color("#DEC08F")
+		return _earth(u, v))
+	_c.y -= 3.0
+	var blue := [Color("#7FC4F0"), Color("#4C97CC"), Color("#2F6D9E")]
+	var green := [Color("#A9CF6A"), Color("#7FA63E"), Color("#5E822C")]
+	_shell(img, -28.0, -28.0, 14.0, 14.0, 25, blue)
+	_scaffold(img, -30.0, -14.5)
+	_shell(img, -13.5, -30.0, 12.0, 9.0, 26, green)
+	_footing(img, 13.5, -30.0, 12.0, 9.0, 6)
+	_planks(img, 14.0, -30.0, 7.0, 4.0, 3)
+	_footing(img, -30.0, 13.5, 9.0, 12.0, 6)
+	_crate(img, -30.0, 11.5, 6.0, 5.0)
+	_shell(img, 28.0, -28.0, 13.0, 13.0, 23, blue)
+	_footing(img, -28.0, 28.0, 13.0, 13.0, 6)
+	_bricks(img, -29.0, 26.0, 7.0, 5.0, 8)
+	# The stone bed is ready; the pole lies next to it, painted and waiting.
+	var bed := _layer(img)
+	_lathe(bed, 0.0, 0.0, 0.0, 5, func(_k: int) -> float: return 12.0, STONE, Color("#8A5C37"))
+	_add(img, bed, Color("#4E3A34"))
+	for u in [-8.0, 8.0]:
+		_obox(img, u, 9.5, 0.0, 2.0, 5.0, 5, WOOD)
+	_roll(img, false, -15.0, 15.0, 9.5, 5.0, 1.3, [Color("#FFF1D6"), Color("#F6D9A8"), Color("#D9A066")], [Color("#D9A066"), Color("#F2CD97")], WOOD_LINE)
+	_mixer(img, -17.0, -14.0)
+	_heap(img, -15.0, -20.0, 10.0, 9, [Color("#F6DFA0"), Color("#E6C27A"), Color("#C4995A")], Color("#7A5630"))
+	_logs(img, 16.0, -17.0, 9.0)
+	_wheelbarrow(img, -20.0, 1.0)
+	_pipes(img, 20.0, -9.0, 7.0)
+	# The kiosks' floors along the front, with what they'll be built from.
+	_footing(img, 30.0, -13.5, 9.0, 12.0, 5)
+	_reel(img, 17.0, 17.0, Color("#E8793A"))
+	_footing(img, 30.0, 13.5, 9.0, 12.0, 5)
+	_crate(img, 30.0, 11.0, 5.0, 6.0)
+	_footing(img, -13.5, 30.0, 12.0, 9.0, 5)
+	_planks(img, -13.5, 30.0, 9.0, 5.0, 3)
+	_footing(img, 13.5, 30.0, 12.0, 9.0, 5)
+	_obox(img, 28.5, 29.0, 0.0, 8.0, 8.0, 2, WOOD)
+	for i in range(3):
+		_obox(img, 28.5, 29.0, 2.0 + float(i) * 3.0, 7.0, 7.0, 2, [Color("#FFE4B0"), Color("#E8793A"), Color("#B9582A")], Color("#5C3A2A"))
+	_cone(img, -3.0, 33.5)
+	_cone(img, 33.5, -3.0)
+	_c.y += 3.0
+	return img
+
+
+## Phase 3: walls and roofs are done, still without paint. The pole and the arches stand bare, and
+## the signs for the roofs wait beside their shops.
+func _make_market_3() -> Image:
+	_raw = true
+	var img := _make_market()
+	var pole := _make_pole()
+	img.blend_rect(pole, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+	_c.y -= 3.0
+	# A ladder against the pole.
+	var ladder := _layer(img)
+	for side in [0, 7]:
+		_line(ladder, _p(6.0, 2.0) + Vector2(side, 0), _p(1.0, 0.0, 70.0) + Vector2(side - 1, 0), PLY[1] if side == 0 else WOOD[1], 1)
+	for i in range(12):
+		var at := _p(6.0, 2.0).lerp(_p(1.0, 0.0, 70.0) - Vector2(1, 0), (float(i) + 0.7) / 12.4)
+		_line(ladder, at, at + Vector2(7, 0), PLY[0], 1)
+	_add(img, ladder, WOOD_LINE)
+	# Baskets of leaves and flowers, ready to go up.
+	for spot in [[-11.0, 1.0, 3], [-5.0, 10.0, 0], [4.0, 11.5, 1]]:
+		_obox(img, spot[0], spot[1], 0.0, 3.6, 3.6, 5, WOOD)
+		var one := _layer(img)
+		var at := _p(spot[0], spot[1], 6.0)
+		for i in range(3):
+			_bouquet(one, at + Vector2(i * 3 - 3, -(i % 2) * 2), 2.8, spot[2] if i != 1 else 2)
+		_add(img, one, Decor.FALL_LINE)
+	_giant_pumpkin(img, _p(18.5, -13.0, 5.0))
+	_giant_apple(img, _p(-15.0, 21.0, 8.0))
+	_c.y += 3.0
+	img.blend_rect(_make_market_front(), Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+	_raw = false
+	return img
+
+
+# --- Night -------------------------------------------------------------------------------------
+
+## Where light comes from, in iso units with its height, and how far it reaches in px.
+const LIGHTS := [
+	[0.0, 0.0, 20.0, 62.0], [-19.0, 6.8, 27.0, 34.0], [6.8, -19.0, 27.0, 34.0],
+	[-25.0, -13.5, 12.0, 30.0], [-25.0, 13.5, 12.0, 30.0], [-13.5, -25.0, 12.0, 30.0], [13.5, -25.0, 12.0, 30.0],
+	[-20.5, -20.5, 12.0, 26.0], [-26.0, 35.0, 12.0, 24.0], [35.0, -26.0, 12.0, 24.0],
+	[-33.5, 0.0, 22.0, 24.0], [0.0, -33.5, 22.0, 24.0], [33.5, 0.0, 22.0, 26.0], [0.0, 33.5, 22.0, 26.0],
+	[30.0, -7.5, 11.0, 24.0], [-7.5, 30.0, 11.0, 24.0], [35.0, 13.5, 11.0, 26.0], [13.5, 35.0, 11.0, 26.0],
+	[35.0, -13.5, 11.0, 24.0], [-13.5, 35.0, 11.0, 24.0], [30.0, 30.0, 14.0, 22.0],
+]
+
+
+## What shines on a picture of the open market, and what its lights fall on. Alpha is how lit it is.
+func _night_of(draw: Callable) -> Image:
+	_bulbs.clear()
+	_bulb_on.clear()
+	_lamps.clear()
+	var art: Image = draw.call()
+	var out := _layer(art)
+	var spots := LIGHTS.map(func(l: Array) -> Array: return [_p(l[0], l[1], float(l[2]) + 3.0), l[3]])
+	for y in range(art.get_height()):
+		for x in range(art.get_width()):
+			var c := art.get_pixel(x, y)
+			if c.a < 0.5:
+				continue
+			if _is_any(c, PANE):
+				out.set_pixel(x, y, Color("#FFF0A8") if c.is_equal_approx(PANE[0]) else Color("#FFD060"))
+				continue
+			if _is_any(c, INSIDE) or c.is_equal_approx(SHELF):
+				out.set_pixel(x, y, Color("#E89038") if c.is_equal_approx(INSIDE[1]) else (Color("#A8602E") if c.is_equal_approx(SHELF) else Color("#F7B04A")))
+				continue
+			var light := 0.0
+			for s in spots:
+				var d := Vector2(float(x) + 0.5 - (s[0] as Vector2).x, (float(y) + 0.5 - (s[0] as Vector2).y) * 1.3).length() / float(s[1])
+				light = maxf(light, 1.0 - d)
+			# Rings of light with a dithered edge, like the pools on the ground.
+			var step := light * 5.0 + (0.25 if (x + y) % 2 == 0 else -0.25)
+			var alpha := clampf(roundf(step) / 5.0, 0.0, 0.8)
+			if alpha > 0.0:
+				var warm := Color(minf(c.r * 1.12 + 0.03, 1.0), minf(c.g * 1.02, 1.0), c.b * 0.82)
+				out.set_pixel(x, y, Color(warm, alpha))
+	for l in _lamps:
+		for y in range(-4, 4):
+			for x in range(-4, 4):
+				var r := Vector2(float(x) + 0.5, float(y) + 0.5).length()
+				if r < 4.0:
+					_put(out, int(l.x) + x, int(l.y) + y, Color("#FFF8D0") if r < 2.4 else Color("#FFC95C"))
+	for i in range(_bulbs.size()):
+		var at := _bulbs[i].floor()
+		if _bulb_on[i].a < 0.5 or not art.get_pixelv(Vector2i(at)).is_equal_approx(_bulb_on[i]):
+			continue
+		var col: Color = [Color("#FFD867"), Color("#FFB45C"), Color("#FFF2B0")][i % 3]
+		_rect(out, int(at.x), int(at.y), int(at.x) + 1, int(at.y) + 1, col)
+		_put(out, int(at.x), int(at.y), Color("#FFFFF0"))
+	return out
+
+
+func _hang(img: Image, at: Vector2) -> void:
+	_bulbs.append(at)
+	_bulb_on.append(img.get_pixelv(Vector2i(at.floor())))
+
+
+static func _is_any(c: Color, of: Array) -> bool:
+	return of.any(func(o: Color) -> bool: return c.is_equal_approx(o))
+
+
 # --- Ground ------------------------------------------------------------------------------------
 
 func _market_ground(img: Image) -> void:
-	_obox(img, 0.0, 0.0, 0.0, 71.0, 71.0, 3, [LAWN[0], Color("#C08A58"), Color("#96643E")], Color("#5C3A2A"), _ground_at)
+	_obox(img, 0.0, 0.0, 0.0, 71.0, 71.0, 3, [LAWN[0], Color("#C08A58"), Color("#96643E")], Color("#5C3A2A"), _ground_at if not _raw else _bare_ground_at)
+	if _raw:
+		return
 	# Fallen leaves on the lawns, fewer on the paving.
 	for i in range(170):
 		var u := float(absi(hash(i * 31 + 7)) % 680) / 10.0 - 34.0
@@ -161,6 +431,22 @@ static func _ring_at(u: float, v: float, r: float) -> Color:
 	return Color("#FBEBCF")
 
 
+## Phase 3: the paths are done, the lawns are still earth and the ring has no leaves yet.
+static func _bare_ground_at(u: float, v: float) -> Color:
+	var r := Vector2(u, v).length()
+	if r < RING - 4.2:
+		var slab := fposmod(u, 4.0) < 0.5 or fposmod(v, 4.0) < 0.5
+		return Color("#D9C6A8") if slab else Color("#F3E3CB")
+	if r < RING or minf(absf(u), absf(v)) < PATH_HALF or maxf(absf(u), absf(v)) > 34.3:
+		return _ground_at(u, v)
+	return _earth(u, v)
+
+
+static func _earth(u: float, v: float) -> Color:
+	var h := posmod(hash(Vector2i(floori(u * 1.5), floori(v * 1.5))), 41)
+	return Color("#B5834F") if h == 0 else (Color("#DDB381") if h == 1 else Color("#C99A66"))
+
+
 # --- Shops -------------------------------------------------------------------------------------
 
 ## The goods on the counters: three colours to a shop.
@@ -187,12 +473,25 @@ static func _timber(right: bool, along: float, k: int, long: float, wall: int, w
 	if window and absf(along - long * 0.5) < 2.3 and k > 8 and k < 18:
 		if absf(along - long * 0.5) > 1.6 or k == 9 or k == 17 or k == 13 or absf(along - long * 0.5) < 0.3:
 			return beam
-		return Color("#FFE08A") if k > 13 else Color("#F7C25E")
+		return PANE[0] if k > 13 else PANE[1]
 	return plaster
 
 
+## A wall of bare boards between posts, with a brace across it.
+static func _boards(right: bool, along: float, k: int, long: float, wall: int) -> Color:
+	var pal: Array = [PLY[1], WOOD[1], WOOD[2]] if not right else [PLY[2], WOOD[2], BEAM_DARK]
+	if along < 1.0 or along > long - 1.0 or k < 2 or k >= wall - 2:
+		return pal[1]
+	if absf(along / long - float(k) / float(wall)) < 0.07:
+		return pal[1]
+	return pal[0].darkened(0.12) if k % 4 == 0 else pal[0]
+
+
 ## The open side of a shop: boards, a counter with goods on it, and the lit inside behind them.
+## Without wares it's still boarded up.
 static func _counter(right: bool, along: float, k: int, long: float, wall: int, wares: int) -> Color:
+	if wares < 0:
+		return _boards(right, along, k, long, wall)
 	if along < 1.0 or along > long - 1.0 or k >= wall - 4:
 		return BEAM_DARK if right else BEAM
 	if k < 7:
@@ -206,10 +505,10 @@ static func _counter(right: bool, along: float, k: int, long: float, wall: int, 
 		return col.lightened(0.25) if k == 11 else col
 	# Shelves with more goods at the back.
 	if k == 15:
-		return Color("#8A5534")
+		return SHELF
 	if k > 15 and k < 18 and q > 0.5:
 		return Color(WARES[wares][int((along + 1.0) / 1.5) % 3]).darkened(0.25)
-	return Color("#6B3E2C") if k > 12 else Color("#5A3226")
+	return INSIDE[0] if k > 12 else INSIDE[1]
 
 
 ## A shop at a back edge with a pitched roof along the edge. to_right: its counter is on the right
@@ -219,9 +518,12 @@ func _edge_shop(img: Image, to_right: bool, u: float, v: float, roof: Array, str
 	var ey := 12.0 if to_right else 9.0
 	var wall := 26
 	_obox(img, u, v, 0.0, ex, ey, wall, [PLASTER[0], PLASTER[1], PLASTER[2]], WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
-		if right == to_right:
-			return _counter(right, along, k, 12.0, wall, wares)
+		if right == to_right or _raw:
+			return _counter(right, along, k, 12.0 if right == to_right else 9.0, wall, wares if not _raw else -1)
 		return _timber(right, along, k, 9.0, wall))
+	if _raw:
+		_pitched_roof(img, to_right, u, v, wall, ex, ey, 13.0, [PLY[0], PLY[2]])
+		return
 	# The keeper looks out over the counter.
 	var at := _p(u + ex * 0.5, v) if to_right else _p(u, v + ey * 0.5)
 	_keeper(img, at + Vector2(-3, -18), keeper, to_right)
@@ -309,16 +611,18 @@ func _awning(img: Image, to_right: bool, u: float, v: float, ex: float, ey: floa
 ## what it sells on top.
 func _corner_shop(img: Image, u: float, v: float, size: float, wall: int, roof: Array, sign: Callable) -> void:
 	_obox(img, u, v, 0.0, size, size, wall, PLASTER, WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
+		if _raw:
+			return _boards(right, along, k, size, wall)
 		var door := along - size * (0.3 if right else 0.7)
 		if absf(door) < 2.1 and k < 16:
 			if absf(door) > 1.5 or k == 15:
 				return BEAM_DARK
 			if k > 9 and k < 14 and absf(door) < 1.0:
-				return Color("#FFE08A")
+				return PANE[0]
 			return Color("#A8452E") if right else Color("#C95A3A")
 		return _timber(right, along + size * (-0.22 if right else 0.22), k, size, wall) if k > 8 and k < 18 and along > 1.0 and along < size - 1.0 else _timber(right, along, k, size, wall, false))
 	# Flower boxes under the windows.
-	for right in [false, true]:
+	for right in [false, true] if not _raw else []:
 		var at := _p(u + size * 0.5, v - size * 0.22, 8.0) if right else _p(u - size * 0.22, v + size * 0.5, 8.0)
 		for i in range(-5, 5):
 			var y := floori(at.y + (-0.5 if right else 0.5) * (float(i) + 0.5))
@@ -327,11 +631,14 @@ func _corner_shop(img: Image, u: float, v: float, size: float, wall: int, roof: 
 			_put(img, x, y, Color("#5E8A38"))
 			_put(img, x, y + 1, WOOD[2])
 	var one := _layer(img)
+	if _raw:
+		roof = [PLY[0], PLY[2]]
 	_hip(one, u, v, wall - 2.0, size + 2.6, size + 2.6, 15.0, func(right: bool, along: float, up: float) -> Color:
 		var pal := roof if not right else [Color(roof[0]).darkened(0.16), Color(roof[1]).darkened(0.16)]
 		return Color(pal[0]).lightened(0.25) if (not right and along > 0.96) else _shingle(along * (1.0 - up), up, 17.0, 20.0, pal))
 	_add(img, one, WOOD_LINE)
-	sign.call(img, _p(u, v, wall + 10))
+	if not _raw:
+		sign.call(img, _p(u, v, wall + 10))
 
 
 ## Like _hip, for a base that is longer one way: the front ridge then leans on screen.
@@ -357,7 +664,9 @@ func _hip_over(img: Image, u: float, v: float, z: float, ex: float, ey: float, h
 ## A low kiosk for the front edges, with goods on both sides in sight, under a striped roof.
 func _kiosk(img: Image, u: float, v: float, ex: float, ey: float, stripe: Array, wares: int) -> void:
 	_obox(img, u, v, 0.0, ex, ey, 20, PLASTER, WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
-		return _counter(right, along, k, ey if right else ex, 24, wares))
+		return _counter(right, along, k, ey if right else ex, 24, wares if not _raw else -1))
+	if _raw:
+		stripe = [Color("#F6E8D2"), Color("#EBD9B8")]
 	var one := _layer(img)
 	_hip_over(one, u, v, 18.0, ex + 2.6, ey + 2.6, 10.0, func(right: bool, along: float, up: float) -> Color:
 		var n := 8.0 if (ey if right else ex) > 10.0 else 6.0
@@ -365,6 +674,8 @@ func _kiosk(img: Image, u: float, v: float, ex: float, ey: float, stripe: Array,
 		col = col.darkened(0.14) if right else col
 		return col.darkened(0.12) if up < 0.14 else col)
 	_add(img, one, LINE)
+	if _raw:
+		return
 	var top := _p(u, v, 29.0)
 	match wares:
 		4: _sunflower(img, top)
@@ -553,6 +864,19 @@ static func _flower(img: Image, at: Vector2, i: int) -> void:
 
 ## The way in: an arch of autumn leaves across a path. The path runs along u (across_v) or v.
 func _leaf_arch(img: Image, across_v: bool, u: float, v: float) -> void:
+	if _raw:
+		for i in range(13):  # Only the bent lath it will grow on.
+			var a := PI * float(i) / 12.0
+			var b := PI * float(i + 1) / 12.0
+			if i < 12:
+				var from := Vector2(-6.4 * cos(a), 9.0 + 23.0 * sin(a))
+				var to := Vector2(-6.4 * cos(b), 9.0 + 23.0 * sin(b))
+				var lath := _layer(img)
+				_line(lath, _p(u, v + from.x, from.y) if across_v else _p(u + from.x, v, from.y), _p(u, v + to.x, to.y) if across_v else _p(u + to.x, v, to.y), WOOD[1], 2)
+				_add(img, lath, WOOD_LINE)
+		for a in [-6.4, 6.4]:
+			_obox(img, u if across_v else u + a as float, v + a as float if across_v else v, 0.0, 3.2, 3.2, 8, WOOD)
+		return
 	var one := _layer(img)
 	var n := 15
 	var spots: Array[Vector2] = []
@@ -570,6 +894,8 @@ func _leaf_arch(img: Image, across_v: bool, u: float, v: float) -> void:
 	_add(img, one, Decor.FALL_LINE)
 	for i in range(1, n, 3):
 		_flower(img, spots[i], i / 3)
+	for i in range(0, n, 2):
+		_hang(img, spots[i])
 
 
 func _hay(img: Image, u: float, v: float, z: float) -> void:
@@ -621,6 +947,8 @@ func _log_bench(img: Image, u: float, v: float) -> void:
 
 ## A lamp post with a pumpkin lantern hanging over a little heap of leaves.
 func _lamp(img: Image, u: float, v: float) -> void:
+	if _raw:
+		return
 	var foot := _p(u, v)
 	var heap := _layer(img)
 	_bouquet(heap, foot + Vector2(-2, 0), 3.0, 0)
@@ -629,6 +957,7 @@ func _lamp(img: Image, u: float, v: float) -> void:
 	_add(img, heap, Decor.FALL_LINE)
 	var one := _layer(img)
 	var at := foot + Vector2(0, -27)
+	_lamps.append(at.floor())
 	_ball(one, at.x, at.y, 4.0, 3.6, [Color("#FFE88A"), Color("#FFB23E"), Color("#E87A24")])
 	_rect(one, floori(at.x) - 1, floori(at.y) - 1, floori(at.x), floori(at.y) + 1, Color("#FFF6C0"))
 	_rect(one, floori(at.x), floori(at.y) - 5, floori(at.x), floori(at.y) - 4, Color("#6E9A34"))
@@ -677,7 +1006,7 @@ func _make_pole() -> Image:
 	_lathe(bed, 0.0, 0.0, 0.0, 5, func(_k: int) -> float: return 12.0, STONE, Color("#7A9A44"))
 	_add(img, bed, Color("#4E3A34"))
 	var plants := _layer(img)
-	for i in range(9):
+	for i in range(9 if not _raw else 0):
 		var a := TAU * float(i) / 9.0 + 0.2
 		_bouquet(plants, _p(0, 0, 6.0) + Vector2(cos(a) * 8.0, sin(a) * 3.4), 3.2, [3, 0, 3, 1, 3, 2][i % 6])
 	_add(img, plants, Decor.FALL_LINE)
@@ -691,6 +1020,14 @@ func _make_pole() -> Image:
 	_add(img, bar, WOOD_LINE)
 	# A wreath hangs from each end, in the plane of the bar.
 	for s in [-1.0, 1.0]:
+		if _raw:
+			var hoop := _layer(img)
+			for i in range(24):
+				var a := TAU * float(i) / 24.0
+				var b := TAU * float(i + 1) / 24.0
+				_line(hoop, _p(s * 11.0 + cos(a) * 4.0, 0.0, z - 11.0 + sin(a) * 8.0), _p(s * 11.0 + cos(b) * 4.0, 0.0, z - 11.0 + sin(b) * 8.0), PLY[1], 2)
+			_add(img, hoop, WOOD_LINE)
+			continue
 		var one := _layer(img)
 		var spots: Array[Vector2] = []
 		for i in range(16):
@@ -700,6 +1037,11 @@ func _make_pole() -> Image:
 		_add(img, one, Color("#23401F"))
 		for i in range(1, 16, 3):
 			_flower(img, spots[i], i)
+		for i in range(0, 16, 2):
+			_hang(img, spots[i])
+	if _raw:
+		_c.y += 3.0
+		return img
 	# Leaves wind all the way up the pole and along the bar.
 	var leaf := _layer(img)
 	for i in range(27):
@@ -709,6 +1051,10 @@ func _make_pole() -> Image:
 	_add(img, leaf, Color("#23401F"))
 	for i in range(9):
 		_flower(img, _p(0, 0, 15.0 + float(i) * 10.0) + Vector2([-2, 1, 0][i % 3], 0), i)
+	for i in range(21):  # A string of lights winds down between the flowers.
+		_hang(img, _p(0, 0, 12.0 + float(i) * 5.0) + Vector2(roundf(sin(float(i) * 1.1) * 3.0), 0))
+	for a in [-10.5, -6.5, -2.5, 2.5, 6.5, 10.5]:
+		_hang(img, _p(a, 0.0, z - 1.0))
 	for a in [-9.0, -4.5, 4.5, 9.0]:
 		_flower(img, _p(a, 0.0, z), int(absf(a)))
 	# A crown of leaves and flowers on the top.

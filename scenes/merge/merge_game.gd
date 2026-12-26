@@ -1091,7 +1091,8 @@ func place_from_stash(item_id: int) -> bool:
 		AudioManager.play_pop(0.6)
 		var needs_water := item_id == MergeBoard.PIER or item_id == MergeBoard.BOAT_SHOP
 		var why := MergeBoard.ground_hint(item_id) if needs_water else "grand.no_room" if MergeBoard.is_grand(item_id) else "merge.no_room"
-		_toasts.show_toast(Loc.t(why), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
+		var across := MergeBoard.item_size(item_id)
+		_toasts.show_toast(Loc.t(why, ["%dx%d" % [across, across]] if MergeBoard.is_grand(item_id) else []), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
 		return false
 	SaveManager.take_from_stash(item_id)
 	AudioManager.play_unlock()
@@ -1230,7 +1231,7 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		if info["open"] and item_id == MergeBoard.FESTIVAL:
 			_festival_modal.open(String(info["show"]))
 		elif info["open"]:
-			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.now_playing", [Loc.t(info["show"])]) + "\n" + Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) + "\n" + Loc.t("grand.move_hint"), PixelIcons.get_icon("music"), UITheme.GOLD, 2.6)
+			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t(info["show"]) + "\n" + Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) + "\n" + Loc.t("grand.move_hint"), MergeBoard.item_texture(item_id), UITheme.GOLD, 2.6)
 		else:
 			_grand_modal.open(cell)
 	elif MergeBoard.is_bush(item_id):
