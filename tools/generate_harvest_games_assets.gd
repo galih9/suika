@@ -23,7 +23,10 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##   pot.png        24x20, 4 columns: the pot flying off.
 ##   market_fx.png  32x32, 4 columns x 7 rows: apple, pumpkin and honey bursting, a puff of dust, the
 ##                  stars of a merge, a gold coin turning, and the scratch of a rat.
-##   arena.png      240x400: the market green. The gate row starts at (40, 102), the 5x5 cells of 32x38 at
+##   honey.png      64x72, 4 columns x 4 rows, for a rat that honey slows down (the game also tints it yellow):
+##                  the puddle under it and the drops running off it, then both for King Rat. Feet at (32, 66).
+##   arena.png      240x400, 2 columns: the market green, and the same place without the cells, to go on
+##                  with on both sides of it on wide screens (mirrored). The gate row starts at (40, 102), the 5x5 cells of 32x38 at
 ##                  (40, 128), the row of fruit boxes at y 318 and the tray at y 346.
 ##   crate.png      32x28, 2 columns: the inside of a fruit box, and its front. One box below each of the five
 ##                  columns at y 318, with two fruits between the two layers, their middles at (9, 9) and
@@ -31,6 +34,7 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##   fruits.png     16x16, ten fruits, two for each box.
 ##   card.png       28x46, 3 columns: a cat in the tray, picked, too expensive.
 ##   tray.png       26x28, six pictures for the cards: the three cats, hay, jukebox, fish bowl.
+##   menu.png       140x56: the game's picture in the market's menu.
 ##   marks.png      40x40, 3 columns: a free cell, a cell to merge in, a cell that can't be used.
 
 const HARVEST := "res://assets/harvest/"
@@ -71,12 +75,14 @@ func _draw_all() -> void:
 	_save("king.png", _sheet.bind(64, 72, 10, 1, _king))
 	_save("pot.png", _sheet.bind(24, 20, 4, 1, _flying_pot))
 	_save("market_fx.png", _sheet.bind(32, 32, 4, 7, _market_fx))
-	_save("arena.png", _sheet.bind(240, 400, 1, 1, _arena))
+	_save("honey.png", _sheet.bind(64, 72, 4, 4, _honey_on_rat))
+	_save("arena.png", _sheet.bind(240, 400, 2, 1, _arena))
 	_save("crate.png", _sheet.bind(32, 28, 2, 1, _crate))
 	_save("fruits.png", _sheet.bind(16, 16, 10, 1, _fruit))
 	_save("card.png", _sheet.bind(28, 46, 3, 1, _card))
 	_save("tray.png", _sheet.bind(26, 28, 6, 1, _tray_picture))
 	_save("marks.png", _sheet.bind(40, 40, 3, 1, _mark))
+	_save("menu.png", _sheet.bind(140, 56, 1, 1, _menu_picture))
 
 
 func _layer(part: Callable, line: Color = LINE) -> void:
@@ -765,6 +771,32 @@ func _cape(x: float, by: float, y: float, k: float, step: int) -> void:
 		_put(roundi(x + (-11.0 + i * 4.6 + step) * k), roundi(y - 2.6 * k), Color("#3A2E3A"))
 
 
+## Honey on a rat: a puddle it stands in, and drops running off it. Rows 2 and 3 are for King Rat.
+func _honey_on_rat(col: int, row: int) -> void:
+	var k := 0.82 if row < 2 else 1.5
+	if row % 2 == 0:
+		var wide: float = (12.0 + [0.0, 0.8, 1.4, 0.8][col]) * k
+		_layer(func() -> void:
+			_ellipse(32.0, 66.0, wide, 3.6 * k, HONEY[1])
+			_ellipse(32.0 - 10.0 * k, 67.0, 4.0 * k, 2.0 * k, HONEY[1])
+			_ellipse(32.0 + 11.0 * k, 65.4, 3.6 * k, 1.9 * k, HONEY[1]), HONEY[0].darkened(0.4))
+		_ellipse(32.0 - 8.0 * k, 65.2, 3.0 * k, 0.9, HONEY[2])
+		return
+	# Threads down from the ears, the arms and the chin, each at its own pace.
+	for drop in [[-9.5, -21.0, 0], [9.0, -19.0, 2], [-5.0, -10.0, 1], [5.5, -9.0, 3]]:
+		var step := posmod(col + int(drop[2]), 4)
+		var x := roundi(32.0 + float(drop[0]) * k)
+		var y := roundi(66.0 + float(drop[1]) * k)
+		var long: int = roundi([2.0, 4.0, 6.0, 7.0][step] * k)
+		var thick := 1 if row < 2 else 2
+		_layer(func() -> void:
+			_ellipse(x + 0.5 * thick, y, 1.6 * thick, 1.4 * thick, HONEY[1])
+			if step < 3:
+				_rect(x, y, x + thick - 1, y + long, HONEY[1])
+			_ellipse(x + 0.5 * thick, y + long + (2 if step == 3 else 0), 1.3 * thick, 1.6 * thick, HONEY[1]), HONEY[0].darkened(0.4))
+		_put(x, y - 1, HONEY[2])
+
+
 # --- Effects --------------------------------------------------------------------------------------
 
 func _market_fx(col: int, row: int) -> void:
@@ -834,7 +866,8 @@ const BOX_Y := 318
 const TRAY_Y := 346
 
 
-func _arena(_col: int, _row: int) -> void:
+func _arena(col: int, _row: int) -> void:
+	var field := col == 0
 	# An autumn afternoon.
 	var sky := [Color("#6FC0EE"), Color("#8CD0F2"), Color("#AEDFF4"), Color("#D2ECEE"), Color("#F6EFD2"), Color("#FFE2AE")]
 	for y in range(100):
@@ -859,7 +892,7 @@ func _arena(_col: int, _row: int) -> void:
 	# The lawn.
 	var lawn := [Color("#A3C04E"), Color("#93B244")]
 	_rect(0, 90, 239, 399, Color("#86A33E"))
-	for r in range(-1, 5):
+	for r in range(-1, 5 if field else -1):
 		for c in range(5):
 			var tone: Color = lawn[posmod(r + c, 2)]
 			if r < 0:
@@ -872,20 +905,20 @@ func _arena(_col: int, _row: int) -> void:
 		var y := rng.randi_range(GRID_Y + 2, BOX_Y - 4)
 		var under := _at(x, y)
 		_dots([[x, y], [x + 1, y + 1], [x + 2, y]], under.darkened(0.1) if i % 3 else under.lightened(0.16))
-	for i in range(60):  # Trodden earth where the rats come in.
+	for i in range(60 if field else 0):  # Trodden earth where the rats come in.
 		var x := rng.randi_range(GX, 198)
 		var y := rng.randi_range(GATE_Y + 6, GRID_Y - 2)
 		_rect(x, y, x + 1, y, Color("#A88448"))
-	for c in range(160):  # The grass starts ragged.
+	for c in range(160 if field else 0):  # The grass starts ragged.
 		_rect(GX + c, GRID_Y - [0, 1, 2, 1, 0, 3, 1][(c * 5 + c / 7) % 7], GX + c, GRID_Y, lawn[posmod(c / 32, 2)])
 	for i in range(34):  # Fallen leaves, more of them at the sides.
 		var x := rng.randi_range(2, 235)
-		if i % 3:
+		if i % 3 and field:
 			x = rng.randi_range(2, 36) if i % 2 else rng.randi_range(203, 235)
 		_fallen_leaf(x, rng.randi_range(GRID_Y, BOX_Y - 6), i)
-	_sides()
-	_fence()
-	_box_row()
+	_sides(field)
+	_fence(field)
+	_box_row(field)
 	_tray()
 
 
@@ -909,10 +942,11 @@ func _fallen_leaf(x: int, y: int, i: int) -> void:
 
 
 ## Hay, pumpkins and flowers along both edges, a phone shows only ten pixels of them.
-func _sides() -> void:
+func _sides(field: bool) -> void:
 	for side in [0, 1]:
 		var at := func(px: float) -> float: return px if side == 0 else 239.0 - px
-		_rect(0 if side == 0 else 202, GRID_Y - 2, 37 if side == 0 else 239, GRID_Y - 1, Color("#7A9638"))
+		if field:
+			_rect(0 if side == 0 else 202, GRID_Y - 2, 37 if side == 0 else 239, GRID_Y - 1, Color("#7A9638"))
 		for i in range(5):
 			var y := GRID_Y + 26 + i * CELL_H
 			match (i + side * 2) % 4:
@@ -941,10 +975,10 @@ func _sides() -> void:
 
 
 ## The market's fence. The rats have gnawed a hole in it at the top of every column.
-func _fence() -> void:
+func _fence(gnawed: bool) -> void:
 	for x in range(0, 240, 8):
 		var column := posmod(x - GX, 32)
-		var hole := x >= GX and x < GX + 160 and column in [8, 16]
+		var hole := gnawed and x >= GX and x < GX + 160 and column in [8, 16]
 		var h := GATE_Y - 20 + (2 if (x / 8) % 2 == 0 else 0)
 		_layer(func() -> void:
 			_rect(x, h, x + 6, GATE_Y + 5 if not hole else GATE_Y - 15, WOOD[2])
@@ -954,7 +988,7 @@ func _fence() -> void:
 			if hole:  # Gnawed edges.
 				_rect(x + 1, GATE_Y - 14, x + 2, GATE_Y - 13, WOOD[1])
 				_rect(x + 4, GATE_Y - 14, x + 5, GATE_Y - 12, WOOD[1]))
-	for c in range(5):
+	for c in range(5 if gnawed else 0):
 		var x := GX + c * 32
 		_layer(func() -> void:  # The dark behind the hole.
 			_ellipse(x + 15.5, GATE_Y + 3.0, 8.6, 14.0, Color("#3A2430"))
@@ -972,9 +1006,9 @@ func _fence() -> void:
 
 
 ## The grass the fruit boxes stand on, and their shadows.
-func _box_row() -> void:
+func _box_row(boxes: bool) -> void:
 	_rect(0, BOX_Y, 239, TRAY_Y, Color("#86A33E"))
-	for c in range(5):
+	for c in range(5 if boxes else 0):
 		_rect(GX + c * 32 + 1, BOX_Y + 24, GX + c * 32 + 31, BOX_Y + 25, Color("#6C8632"))
 
 
@@ -1096,3 +1130,23 @@ func _mark(col: int, _row: int) -> void:
 		for s in [3, 36]:
 			_rect(4, s, 35, s, Color("#E8921E"))
 			_rect(s, 4, s, 35, Color("#E8921E"))
+
+
+## The game in one small picture: a cat, hay in the way, and two rats after the fruit.
+func _menu_picture(_col: int, _row: int) -> void:
+	_blit("arena.png", Rect2i(50, 82, 140, 56), Vector2i.ZERO)
+	_rect(0, 40, 139, 55, Color("#93B244"))
+	for x in range(0, 140, 32):
+		_rect(x, 40, x + 15, 55, Color("#A3C04E"))
+	_blit("rats.png", Rect2i(40, 48, 40, 48), Vector2i(38, 1))
+	_blit("king.png", Rect2i(64, 0, 64, 72), Vector2i(72, 0))
+	_blit("rats.png", Rect2i(0, 0, 40, 48), Vector2i(112, 4))
+	_blit("guards.png", Rect2i(144, 0, 48, 56), Vector2i(-8, 1))
+	_blit("shots.png", Rect2i(20, 0, 20, 20), Vector2i(30, 2))
+	_blit("fruits.png", Rect2i(0, 0, 16, 16), Vector2i(32, 40))
+	_blit("fruits.png", Rect2i(16, 0, 16, 16), Vector2i(60, 40))
+	for c in [[0, 0], [139, 0], [0, 55], [139, 55]]:  # Rounded corners, so it sits on its card.
+		var sx := 1 if int(c[0]) == 0 else -1
+		var sy := 1 if int(c[1]) == 0 else -1
+		for p in [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 1]]:
+			_put(int(c[0]) + int(p[0]) * sx, int(c[1]) + int(p[1]) * sy, CLEAR)

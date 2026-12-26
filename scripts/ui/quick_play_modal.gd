@@ -27,6 +27,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.DANCE, "item": MergeBoard.FESTIVAL, "hint": "load.dance"},
 	{"mode": GameMode.Mode.DJ, "item": MergeBoard.FESTIVAL, "hint": "load.dj"},
 	{"mode": GameMode.Mode.BAND, "item": MergeBoard.FESTIVAL, "hint": "load.band"},
+	{"mode": GameMode.Mode.GUARD, "item": MergeBoard.HARVEST, "hint": "load.guard"},
 ]
 
 var _dim: ColorRect
@@ -89,6 +90,8 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.DJ_SCENE
 		GameMode.Mode.BAND:
 			return SceneManager.BAND_SCENE
+		GameMode.Mode.GUARD:
+			return SceneManager.GUARD_SCENE
 	return SceneManager.GAME_SCENE
 
 
@@ -221,7 +224,7 @@ func _make_row(g: Dictionary) -> Control:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(art)
 	var tex := TextureRect.new()
-	tex.texture = FestivalModal.picture(mode, true) if GameMode.FESTIVAL.has(mode) else MergeBoard.item_texture(item_id)
+	tex.texture = FestivalModal.picture(mode, true) if FestivalModal.has_picture(mode) else MergeBoard.item_texture(item_id)
 	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

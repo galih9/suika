@@ -43,6 +43,7 @@ const MUSIC_PATHS := {
 	GameMode.Mode.DANCE: "res://assets/audio/music/festival_dance_loop.wav",
 	GameMode.Mode.DJ: "res://assets/audio/music/festival_dj_loop.wav",
 	GameMode.Mode.BAND: "res://assets/audio/music/festival_band_loop.wav",
+	GameMode.Mode.GUARD: "res://assets/audio/music/harvest_guard_loop.wav",
 }
 ## The sound of each weather over the island: its loop, how loud, and its pitch.
 const WEATHER_SOUNDS := {
@@ -80,6 +81,12 @@ var _stream_whoosh: AudioStreamWAV
 var _stream_slice: AudioStreamWAV
 var _stream_heart_loss: AudioStreamWAV
 var _stream_splash: AudioStreamWAV
+var _stream_throw: AudioStreamWAV
+var _stream_splat: AudioStreamWAV
+var _stream_squeak: AudioStreamWAV
+var _stream_clang: AudioStreamWAV
+var _stream_scratch: AudioStreamWAV
+var _last_ms := {}  # Sound -> when it last started, for those that come in crowds (see _play_spaced).
 var _last_whoosh_ms: int = -100000
 var _stream_splash_combo: AudioStream
 var _splash_player: AudioStreamPlayer
@@ -156,6 +163,11 @@ func _exit_tree() -> void:
 	_stream_slice = null
 	_stream_heart_loss = null
 	_stream_splash = null
+	_stream_throw = null
+	_stream_splat = null
+	_stream_squeak = null
+	_stream_clang = null
+	_stream_scratch = null
 	_stream_splash_combo = null
 	_land_streams.clear()
 	_stream_toast = null
@@ -188,6 +200,11 @@ func _build_streams() -> void:
 	_stream_slice = _synth_slice(0.13, 0.40)
 	_stream_heart_loss = _synth_chime([330.0, 220.0], 0.22, 0.36)
 	_stream_splash = _synth_explosion(260.0, 90.0, 0.42, 0.42, 0.88)
+	_stream_throw = _synth_tone(300.0, 620.0, 0.08, 0.12)
+	_stream_splat = _synth_explosion(230.0, 80.0, 0.12, 0.26, 0.6)
+	_stream_squeak = _synth_chime([1568.0, 2093.0, 1318.5], 0.16, 0.16)
+	_stream_clang = _synth_chime([1244.5, 1864.7], 0.3, 0.22)
+	_stream_scratch = _synth_slice(0.1, 0.2)
 
 
 func _synth_tone(start_hz: float, end_hz: float, duration: float, volume: float) -> AudioStreamWAV:
@@ -365,6 +382,37 @@ func play_splash() -> void:
 ## A paw slaps the water: the splash, short and high.
 func play_paddle() -> void:
 	_play_stream(_stream_splash, randf_range(2.1, 2.6))
+
+
+## The sounds of Protect the Fruit. Many can come at once, so each only starts again after a moment.
+func play_throw(pitch: float) -> void:
+	_play_spaced(_stream_throw, pitch * randf_range(0.94, 1.06), 90)
+
+
+func play_splat(pitch: float) -> void:
+	_play_spaced(_stream_splat, pitch * randf_range(0.92, 1.1), 90)
+
+
+## A rat is beaten.
+func play_squeak(pitch: float) -> void:
+	_play_spaced(_stream_squeak, pitch * randf_range(0.94, 1.08), 60)
+
+
+## A cooking pot flies off.
+func play_clang() -> void:
+	_play_spaced(_stream_clang, randf_range(0.95, 1.05), 60)
+
+
+func play_scratch() -> void:
+	_play_spaced(_stream_scratch, randf_range(1.1, 1.3), 180)
+
+
+func _play_spaced(stream: AudioStream, pitch: float, gap_ms: int) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_last_ms.get(stream, -100000)) < gap_ms:
+		return
+	_last_ms[stream] = now
+	_play_stream(stream, pitch)
 
 
 # --- Asset-based sounds -----------------------------------------------------------------------

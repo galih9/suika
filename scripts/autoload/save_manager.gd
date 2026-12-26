@@ -43,8 +43,8 @@ const KEY_BASKET_HIGH_SCORE := "basket_high_score"
 const KEY_CAKE_HIGH_SCORE := "cake_high_score"
 const KEY_CAFE_HIGH_SCORE := "cafe_high_score"
 const KEY_BOAT_HIGH_SCORE := "boat_high_score"
-## The Cat Music Festival's mini-games: each has <name>_high_score and <name>_tutorial_seen.
-const FESTIVAL_KEYS := {GameMode.Mode.DANCE: "dance", GameMode.Mode.DJ: "dj", GameMode.Mode.BAND: "band"}
+## The mini-games of the Cat Music Festival and the Cat Harvest Market: each has <name>_high_score and <name>_tutorial_seen.
+const FESTIVAL_KEYS := {GameMode.Mode.DANCE: "dance", GameMode.Mode.DJ: "dj", GameMode.Mode.BAND: "band", GameMode.Mode.GUARD: "guard"}
 const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
@@ -865,7 +865,7 @@ func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
 			return _cafe_high_score
 		GameMode.Mode.BOAT:
 			return _boat_high_score
-		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND:
+		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND, GameMode.Mode.GUARD:
 			return int(_festival_high_scores.get(mode, 0))
 		_:
 			return _high_score
@@ -925,7 +925,7 @@ func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMA
 				_save()
 				return true
 			return false
-		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND:
+		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND, GameMode.Mode.GUARD:
 			if score > get_high_score(mode):
 				_festival_high_scores[mode] = score
 				_save()

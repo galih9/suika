@@ -3,7 +3,7 @@ extends Control
 
 ## What the Cat Music Festival's three mini-games share: the pixel canvas, the song's clock, the
 ## buttons and score on top, the how-to card, forest challenges and the summary. The games themselves
-## are dance_game.gd, dj_game.gd and band_game.gd; each fills in the functions under "For the games".
+## are dance_game.gd, dj_game.gd and band_game.gd, and scenes/harvest/guard_game.gd; each fills in the functions under "For the games".
 ## Everything is painted again every frame in art pixels, PX screen pixels each, with (0, 0) at the
 ## top left of the 180 px wide middle of the screen. Art: tools/generate_festival_games_assets.gd,
 ## whose header lists every sheet.
@@ -572,7 +572,8 @@ func close_tutorial() -> void:
 	AudioManager.play_click()
 	_tutorial_layer.visible = false
 	SaveManager.set_festival_tutorial_seen(mode, true)
-	AudioManager.seek_music(fposmod(clock + AudioManager.music_latency(), FestivalSongs.length(mode)))
+	if FestivalSongs.SONGS.has(mode):
+		AudioManager.seek_music(fposmod(clock + AudioManager.music_latency(), FestivalSongs.length(mode)))
 	if clock <= 0.0:
 		_announce()
 

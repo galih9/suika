@@ -47,7 +47,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -61,6 +61,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	10: [300, 75, 1200],  # Dance Floor (18 for 3 tiles, 60 for 5, 126 for 7)
 	11: [200, 50, 900],  # DJ Cats (2 or 3 a beat, up to 4 times that in a combo)
 	12: [200, 50, 900],  # Cat Band (the same)
+	13: [200, 50, 900],  # Protect the Fruit (5 to 50 a rat, 10 a wave; about 190 by wave 6, 850 by wave 11)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops

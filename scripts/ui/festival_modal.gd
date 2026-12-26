@@ -1,16 +1,19 @@
 class_name FestivalModal
 extends Control
 
-## Opens when the player taps the finished Cat Music Festival: who is on stage, and its three
-## mini-games to pick from. Emits play_pressed(mode); the scene starts the game.
+## Opens when the player taps a finished grand building: what's on, and its mini-games to pick from. Each
+## grand building has one of its own (see GAMES). Emits play_pressed(mode); the scene starts the game.
 
 signal play_pressed(mode: int)
 signal closed
 
-const PICTURES := preload("res://assets/festival/menu.png")
+## The mini-games of each grand building, and their pictures in the same order.
+const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST}
+const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
 const PICTURE := Vector2(140.0, 56.0)
 const CARD_ROWS := 48.0  # What a card shows of it, so all three fit on a short screen.
 
+var _building := MergeBoard.FESTIVAL
 var _show_key := "grand.show_rock"
 var _dim: ColorRect
 var _card: PanelContainer
@@ -28,13 +31,21 @@ var _is_open := false
 ## A mini-game's picture, whole or only its square middle.
 static func picture(mode: int, square: bool = false) -> Texture2D:
 	var at := AtlasTexture.new()
-	at.atlas = PICTURES
 	var width := PICTURE.y if square else PICTURE.x
-	at.region = Rect2((PICTURE.x - width) * 0.5, PICTURE.y * GameMode.FESTIVAL.find(mode), width, PICTURE.y)
+	for building: int in GAMES:
+		var row := (GAMES[building] as Array).find(mode)
+		if row >= 0:
+			at.atlas = PICTURES[building]
+			at.region = Rect2((PICTURE.x - width) * 0.5, PICTURE.y * row, width, PICTURE.y)
 	return at
 
 
-func _init() -> void:
+static func has_picture(mode: int) -> bool:
+	return GAMES.values().any(func(modes: Array) -> bool: return modes.has(mode))
+
+
+func _init(building: int = MergeBoard.FESTIVAL) -> void:
+	_building = building
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
@@ -78,7 +89,7 @@ func _ready() -> void:
 	_games.add_theme_constant_override("h_separation", 12)
 	_games.add_theme_constant_override("v_separation", 10)
 	col.add_child(_games)
-	for mode in GameMode.FESTIVAL:
+	for mode: int in GAMES[_building]:
 		_games.add_child(_make_game(mode))
 	_info_label = UITheme.make_label("", 19, UITheme.TEXT_MUTED)
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -94,7 +105,7 @@ func _fit_width() -> void:
 	if not is_inside_tree():
 		return
 	var wide := WideLayout.is_wide(get_viewport())
-	_games.columns = GameMode.FESTIVAL.size() if wide else 1
+	_games.columns = (GAMES[_building] as Array).size() if wide else 1
 	for pic in _pictures:
 		pic.custom_minimum_size = Vector2(PICTURE.x, CARD_ROWS) * (3.0 if wide else 4.0)
 	_card.reset_size()
@@ -141,10 +152,10 @@ func _make_game(mode: int) -> Control:
 
 
 func refresh_language() -> void:
-	_title_label.text = Loc.t(MergeBoard.item_name_key(MergeBoard.FESTIVAL))
+	_title_label.text = Loc.t(MergeBoard.item_name_key(_building))
 	_subtitle_label.text = Loc.t("festival.subtitle")
-	_info_label.text = Loc.t("grand.now_playing", [Loc.t(_show_key)]) + "  ·  " + Loc.t("grand.pays", [int(MergeCustomers.pay_for(MergeBoard.FESTIVAL))]) + "\n" + Loc.t("grand.move_hint")
-	for mode in GameMode.FESTIVAL:
+	_info_label.text = Loc.t("grand.now_playing", [Loc.t(_show_key)]) + "  ·  " + Loc.t("grand.pays", [int(MergeCustomers.pay_for(_building))]) + "\n" + Loc.t("grand.move_hint")
+	for mode: int in GAMES[_building]:
 		_names[mode].text = GameMode.get_minigame_name(mode)
 		_bests[mode].text = Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(mode as GameMode.Mode))])
 		UITheme.set_button_content(_buttons[mode], "play", Loc.t("menu.play"), 28, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 26.0)

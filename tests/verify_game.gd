@@ -91,6 +91,7 @@ const TESTS: Array[String] = [
 	"_test_cafe_rush",
 	"_test_boat_dash",
 	"_test_festival_games",
+	"_test_protect_the_fruit",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -6973,6 +6974,175 @@ func _test_festival_games() -> void:
 	await get_tree().process_frame
 
 
+func _test_protect_the_fruit() -> void:
+	# The rules: buying and merging.
+	var g := FruitGuard.new(5)
+	var spot := Vector2i(2, 3)
+	_assert(g.buy(FruitGuard.APPLE, spot) and g.gold == 150.0 and not g.buy(FruitGuard.HONEY, spot) and g.gold == 150.0, "A cat costs its price, and another kind can't go on top of it")
+	_assert(g.buy(FruitGuard.APPLE, spot) and g.units[spot]["level"] == 2, "The same cat on top must merge")
+	_assert(not g.buy(FruitGuard.APPLE, spot) and not g.buy(FruitGuard.APPLE, Vector2i(5, 0)), "A level 1 can't merge into a level 2, nor stand off the green")
+	_assert(g.buy(FruitGuard.APPLE, Vector2i(0, 0)) and g.buy(FruitGuard.APPLE, Vector2i(0, 0)) and not g.buy(FruitGuard.HAY, Vector2i(1, 1)), "Without gold nothing can be bought")
+	_assert(not g.merge(spot, spot) and g.merge(Vector2i(0, 0), spot) and g.units[spot]["level"] == 3 and g.units.size() == 1, "Two alike on the green must merge into one")
+	g.units[Vector2i(1, 1)] = g.units[spot].duplicate()
+	_assert(not g.merge(Vector2i(1, 1), spot), "Level 3 is the top")
+
+	# Honey slows, a pumpkin takes the pot off, and rats steal.
+	g = FruitGuard.new(5)
+	g.next_wave = 999.0
+	g._add_rat(FruitGuard.STREET, 1, 9)
+	g._add_rat(FruitGuard.STREET, 3, 9)
+	g._land({"kind": FruitGuard.HONEY, "level": 1, "col": 1}, g.rats[0])
+	g.tick(1.0)
+	_assert(is_equal_approx(g.rats[0]["walked"], g.rats[1]["walked"] * FruitGuard.HONEY_SPEED) and g.rats[0]["slow"] > 0.0, "Honey must slow a rat down")
+	g.rats.clear()
+	g._add_rat(FruitGuard.POT, 1, 1)
+	var hp: float = g.rats[0]["hp"]
+	g._land({"kind": FruitGuard.APPLE, "level": 1, "col": 1}, g.rats[0])
+	_assert(is_equal_approx(hp - g.rats[0]["hp"], 3.0 * FruitGuard.POT_SHIELD), "A pot must hold off apples")
+	g._land({"kind": FruitGuard.PUMPKIN, "level": 1, "col": 1}, g.rats[0])
+	_assert(not g.rats[0]["pot"], "A pumpkin must knock the pot off")
+	g.rats[0]["y"] = FruitGuard.STEAL_Y
+	var stolen := g.tick(0.05).filter(func(e: Dictionary) -> bool: return e["type"] == "steal")
+	_assert(stolen.size() == 1 and stolen[0]["fruits"] == [2] and g.fruits_left() == 9 and g.rats.is_empty(), "A rat must take a fruit from the box of its column")
+
+	# A blocker holds a rat up, a goldfish pays, and the jukebox speeds up what's around it.
+	g = FruitGuard.new(5)
+	g.next_wave = 999.0
+	g.gold = 1000.0
+	g.buy(FruitGuard.HAY, Vector2i(0, 1))
+	g._add_rat(FruitGuard.STREET, 0, 1)
+	var bites := 0
+	for i in range(200):
+		bites += g.tick(0.05).filter(func(e: Dictionary) -> bool: return e["type"] == "bite").size()
+	_assert(bites > 2 and g.rats[0]["biting"] and g.rats[0]["y"] < 1.0 and g.units[Vector2i(0, 1)]["hp"] < 80.0, "Hay must hold a rat up while it's being eaten")
+	g.buy(FruitGuard.FISH_BOWL, Vector2i(4, 4))
+	g.buy(FruitGuard.FISH_BOWL, Vector2i(2, 4))
+	g.buy(FruitGuard.JUKEBOX, Vector2i(1, 3))
+	var coins := {}
+	for i in range(1200):
+		for e in g.tick(0.05):
+			if e["type"] == "coin":
+				coins[e["cell"].x] = int(coins.get(e["cell"].x, 0)) + 1
+	_assert(int(coins[4]) == 10 and int(coins[2]) >= 14, "A goldfish must bring gold, more often by a jukebox (got %s)" % coins)
+	for number in range(1, 21):
+		var kinds := g.kinds_in(number)
+		_assert(kinds.has(FruitGuard.KING) == (number % 5 == 0) and FruitGuard.rat_hp(FruitGuard.STREET, number + 1) > FruitGuard.rat_hp(FruitGuard.STREET, number), "Every 5th wave has the King, and every wave is tougher")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.GUARD
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var music := SaveManager.is_music_enabled()
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Protect the Fruit must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene.guard.time == 0.0, "The rats must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_festival_tutorial_seen(mode) and not scene.is_tutorial_open(), "The how-to card must be remembered")
+	scene.start_run(7)
+	scene.set_process(false)
+	var up := Vector2(0, scene._up_shift())
+	var card := func(i: int) -> Vector2: return scene._to_screen(scene.card_middle(i) + up)
+	var on := func(cell: Vector2i) -> Vector2: return scene._to_screen(scene._feet(cell) - Vector2(0, 2) + up)
+	var drag := func(from: Vector2, to: Vector2) -> void:
+		scene._on_pad_input(_touch_event(from, true))
+		var move := InputEventScreenDrag.new()
+		move.position = to
+		scene._on_pad_input(move)
+		scene._on_pad_input(_touch_event(to, false))
+	var guard: FruitGuard = scene.guard
+	guard.gold = 400.0
+	drag.call(card.call(0), on.call(Vector2i(1, 2)))
+	_assert(guard.units.has(Vector2i(1, 2)) and guard.gold == 350.0, "Dragging a card onto the green must place a cat")
+	drag.call(card.call(0), on.call(Vector2i(1, 2)))
+	_assert(guard.units[Vector2i(1, 2)]["level"] == 2, "Dragging a card onto the same cat must merge")
+	drag.call(card.call(2), card.call(4))
+	_assert(guard.units.size() == 1 and guard.gold == 300.0, "Letting go off the green must cost nothing")
+	scene._on_pad_input(_touch_event(card.call(3), true))
+	scene._on_pad_input(_touch_event(card.call(3), false))
+	_assert(scene._picked == FruitGuard.HAY and guard.gold == 300.0, "A tapped card must wait for a cell")
+	var tap: Vector2 = scene._to_screen(scene._feet(Vector2i(3, 1)) - Vector2(0, 12) + up)
+	scene._on_pad_input(_touch_event(tap, true))
+	scene._on_pad_input(_touch_event(tap, false))
+	_assert(guard.units.has(Vector2i(3, 1)) and scene._picked.is_empty(), "A tap on a cell must place the tapped card")
+	drag.call(card.call(1), on.call(Vector2i(0, 4)))
+	drag.call(card.call(1), on.call(Vector2i(4, 4)))
+	drag.call(on.call(Vector2i(0, 4)), on.call(Vector2i(4, 4)))
+	_assert(guard.units.size() == 3 and guard.units[Vector2i(4, 4)]["level"] == 2, "Dragging a cat onto one like it must merge them")
+	guard.wave = 4
+	guard.next_wave = 0.1
+	guard._add_rat(FruitGuard.STREET, 1, 1)
+	scene._process(0.2)
+	_assert(guard.wave == 5 and scene._wave_label.text.contains("5"), "The wave must be on the screen")
+	var shown := {}
+	for i in range(3000):
+		if scene.is_over():
+			break
+		if i % 50 == 0 and not guard.rats.is_empty():
+			guard.rats[0]["slow"] = 2.0
+			await get_tree().process_frame  # Painted in every kind of state.
+		scene._process(0.1)
+		shown["fallen"] = shown.has("fallen") or not scene._fallen.is_empty()
+		for thief in scene._thieves:
+			shown["thief"] = true
+	_assert(scene.is_over() and scene._over_layer.visible and guard.fruits_left() == 0, "It must end once all the fruit is gone")
+	_assert(guard.beaten > 0 and shown.has("fallen") and shown.has("thief"), "Rats must have been beaten and have stolen on the way")
+	_assert(SaveManager.get_high_score(mode) >= guard.score and guard.score > 0, "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.guard.fruits_left() == 10, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.GUARD_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.guard.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_music_enabled(music)
+
+	# The market's popup, Quick Play and the missions, once it's finished.
+	var id := MergeBoard.HARVEST
+	var plots := SaveManager.get_merge_plots()
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i])  # It's 9x9.
+	for done in [false, true]:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": 3 if done else 1, "work": 0.0, "hired": 0}})
+		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Protect the Fruit only once the market is finished")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == done, "Missions for it must only come up once the market is finished")
+		var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+		get_tree().root.add_child(home)
+		await get_tree().process_frame
+		home._on_item_tapped(id, Vector2.ZERO, Vector2i.ZERO)
+		_assert(home._harvest_modal.is_open() == done and home._grand_modal.is_open() != done and not home._festival_modal.is_open(), "Tapping the market must open its games once it's finished")
+		if done:
+			var played := []
+			home._harvest_modal.play_pressed.disconnect(home.launch_minigame)
+			home._harvest_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
+			home._harvest_modal.get_play_button(mode).pressed.emit()
+			_assert(played == [mode], "Its Play must start Protect the Fruit")
+		home.queue_free()
+		await get_tree().process_frame
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	await get_tree().process_frame
+
+
 func _touch_event(at: Vector2, down: bool, finger: int = 0) -> InputEventScreenTouch:
 	var e := InputEventScreenTouch.new()
 	e.position = at
@@ -7196,7 +7366,7 @@ func _test_wide_screens() -> void:
 		var free := Rect2(0.0, WideLayout.top_inset(root), view.size.x, view.size.y - WideLayout.top_inset(root))
 		_assert(WideLayout.is_wide(root) and free.position.y > 100.0, "A landscape tablet must count as wide, with room kept for the ad")
 		_assert(home._box_button.get_global_rect().end.x - home._store_button.get_global_rect().position.x <= home.NAV_WIDTH + 1.0, "The island's buttons must stay together on a wide screen")
-		var popups := {home._store_modal: [], home._potion_modal: [], home._quick_modal: [], home._settings_modal: [], home._language_modal: [], home._skin_modal: [], home._leaderboard_modal: [], home._power_up_modal: [], home._missions_modal: [], home._juice_modal: [MergeBoard.JUICE_STAND, 0], home._festival_modal: ["grand.show_rock"], home._box_modal: []}
+		var popups := {home._store_modal: [], home._potion_modal: [], home._quick_modal: [], home._settings_modal: [], home._language_modal: [], home._skin_modal: [], home._leaderboard_modal: [], home._power_up_modal: [], home._missions_modal: [], home._juice_modal: [MergeBoard.JUICE_STAND, 0], home._festival_modal: ["grand.show_rock"], home._harvest_modal: ["grand.show_rock"], home._box_modal: []}
 		for popup: Control in popups:
 			popup.callv("open", popups[popup])
 			await get_tree().create_timer(0.4).timeout
@@ -7269,6 +7439,14 @@ func _test_wide_screens() -> void:
 		var last: Vector2 = dance._to_screen(dance._corner(Vector2i(6, 6)) + Vector2(24, 24))
 		_assert(free.has_point(first) and free.has_point(last), "The whole dance floor must be on a %s screen" % wide_size)
 		dance.queue_free()
+		await get_tree().process_frame
+		var guard: Node = load(SceneManager.GUARD_SCENE).instantiate()
+		add_child(guard)
+		await get_tree().process_frame
+		var gate: Vector2 = guard._to_screen(Vector2(0, guard._row(guard.GRID_Y - 40)))
+		var card: Vector2 = guard._to_screen(guard.card_middle(5) + Vector2(14, 23 + guard._up_shift()))
+		_assert(free.has_point(gate) and free.has_point(card), "Protect the Fruit must fit from the fence to the cards on a %s screen" % wide_size)
+		guard.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL

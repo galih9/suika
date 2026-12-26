@@ -1597,7 +1597,7 @@ func _target(col: int, row: int) -> void:
 # --- Menu -----------------------------------------------------------------------------------------
 
 func _blit(path: String, from: Rect2i, at: Vector2i) -> void:
-	_img.blend_rect(Image.load_from_file(ProjectSettings.globalize_path(DIR + path)), from, at)
+	_img.blend_rect(Image.load_from_file(ProjectSettings.globalize_path(_dir + path)), from, at)
 
 
 ## Each game in one picture, put together from its own art.
