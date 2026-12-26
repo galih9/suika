@@ -21,8 +21,8 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##                  falling over, 8 lying down before it disappears, 9 making off with a fruit, hugged to its tummy at (20, 36).
 ##   king.png       64x72, the same 10 columns. Feet at (32, 66), its fruit at (32, 52).
 ##   pot.png        24x20, 4 columns: the pot flying off.
-##   market_fx.png  32x32, 4 columns x 6 rows: apple, pumpkin and honey bursting, a puff of dust, the
-##                  stars of a merge, and a gold coin turning.
+##   market_fx.png  32x32, 4 columns x 7 rows: apple, pumpkin and honey bursting, a puff of dust, the
+##                  stars of a merge, a gold coin turning, and the scratch of a rat.
 ##   arena.png      240x400: the market green. The gate row starts at (40, 102), the 5x5 cells of 32x38 at
 ##                  (40, 128), the row of fruit boxes at y 318 and the tray at y 346.
 ##   crate.png      32x28, 2 columns: the inside of a fruit box, and its front. One box below each of the five
@@ -70,7 +70,7 @@ func _draw_all() -> void:
 	_save("rats.png", _sheet.bind(40, 48, 10, 4, _rat))
 	_save("king.png", _sheet.bind(64, 72, 10, 1, _king))
 	_save("pot.png", _sheet.bind(24, 20, 4, 1, _flying_pot))
-	_save("market_fx.png", _sheet.bind(32, 32, 4, 6, _market_fx))
+	_save("market_fx.png", _sheet.bind(32, 32, 4, 7, _market_fx))
 	_save("arena.png", _sheet.bind(240, 400, 1, 1, _arena))
 	_save("crate.png", _sheet.bind(32, 28, 2, 1, _crate))
 	_save("fruits.png", _sheet.bind(16, 16, 10, 1, _fruit))
@@ -768,6 +768,9 @@ func _cape(x: float, by: float, y: float, k: float, step: int) -> void:
 # --- Effects --------------------------------------------------------------------------------------
 
 func _market_fx(col: int, row: int) -> void:
+	if row == 6:
+		_scratch(col)
+		return
 	var t := float(col) / 3.0
 	match row:
 		0, 1, 2:
@@ -801,6 +804,24 @@ func _market_fx(col: int, row: int) -> void:
 				_rect(roundi(16 + v.x), roundi(16 + v.y) - s, roundi(16 + v.x), roundi(16 + v.y) + s, tone)
 		5:
 			_coin(16.0, 16.0, 6.0, [1.0, 0.7, 0.25, 0.7][col])
+
+
+## Three claws raking down to the left: they start, are all there, and wear off from the top.
+func _scratch(col: int) -> void:
+	var from: float = [0.0, 0.0, 0.35, 0.7][col]
+	var to: float = [0.45, 1.0, 1.0, 1.0][col]
+	_layer(func() -> void:
+		for i in range(3):
+			var x := 14.0 + i * 6.5
+			var y := 5.0 + absf(i - 1.0) * 2.0
+			for n in range(19):
+				var t := n / 18.0
+				if t < from or t > to:
+					continue
+				# Thickest in the middle, bent a little.
+				var wide := roundi(2.4 * sin(PI * clampf(t, 0.08, 0.92))) if col < 3 else 0
+				var px := roundi(x - 9.0 * t - 2.0 * sin(PI * t))
+				_rect(px, roundi(y + n), px + wide, roundi(y + n), WHITE if t > 0.25 else Color("#FFE9B0")))
 
 
 # --- The green ------------------------------------------------------------------------------------
