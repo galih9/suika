@@ -186,6 +186,11 @@ func start_tutorial() -> void:
 	_tutorial.start()
 
 
+## Remembers how much the island earns now: mini-games and daily missions pay by it.
+func _note_income() -> void:
+	SaveManager.note_income(MergeAway.cash_rate(_board) * 60.0)
+
+
 ## Pays what the island earned while it wasn't on screen, and tells the player: with a card after a longer
 ## time away from the game, or else (after a mini-game, say) with a small popup.
 func _catch_up() -> void:
@@ -254,7 +259,10 @@ func _build_hud() -> void:
 	# Daily missions, with a badge counting rewards waiting to be claimed.
 	_missions_button = UITheme.make_icon_button("trophy", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.GOLD_SHADOW, 84.0, 40.0)
 	_missions_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_missions_button.pressed.connect(func() -> void: _missions_modal.open())
+	_missions_button.pressed.connect(func() -> void:
+		_note_income()
+		_missions_modal.open()
+	)
 	top_row.add_child(_missions_button)
 	_missions_badge = UITheme.make_label("", 20, Color.WHITE, true)
 	_missions_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1111,7 +1119,7 @@ func _on_grand_phase_done(item_id: int, phases_done: int, screen_pos: Vector2) -
 		_fx_layer.add_child(burst)
 	var item := Loc.t(MergeBoard.item_name_key(item_id))
 	var title := Loc.t("grand.opened", [item]) if opened else Loc.t("grand.phase_done", [phases_done])
-	_toasts.show_toast(title, Loc.t("grand.pays", [MergeCustomers.pay_for(item_id)]) if opened else item, PixelIcons.get_icon("star"), UITheme.GOLD, 2.6, true)
+	_toasts.show_toast(title, Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) if opened else item, PixelIcons.get_icon("star"), UITheme.GOLD, 2.6, true)
 	AudioManager.play_unlock()
 
 
@@ -1169,7 +1177,7 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		if info["open"] and item_id == MergeBoard.FESTIVAL:
 			_festival_modal.open(String(info["show"]))
 		elif info["open"]:
-			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.now_playing", [Loc.t(info["show"])]) + "\n" + Loc.t("grand.pays", [MergeCustomers.pay_for(item_id)]) + "\n" + Loc.t("grand.move_hint"), PixelIcons.get_icon("music"), UITheme.GOLD, 2.6)
+			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.now_playing", [Loc.t(info["show"])]) + "\n" + Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) + "\n" + Loc.t("grand.move_hint"), PixelIcons.get_icon("music"), UITheme.GOLD, 2.6)
 		else:
 			_grand_modal.open(cell)
 	elif MergeBoard.is_bush(item_id):
@@ -1183,17 +1191,16 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_board.show_support_area(cell)
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id), PixelIcons.get_icon("land"), UITheme.GREEN, 2.2)
 	elif MergeBoard.is_support(item_id):
-		# Show what it reaches, and how many stands it's helping.
+		# Show what it reaches, and how many shops it's helping.
 		_board.show_support_area(cell)
 		var n := _board.stands_reached(cell).size()
-		var kind := "boosting_shops" if MergeBoard.support_helps(item_id, MergeBoard.DOJO) else "boosting"
-		var sub := Loc.t("merge." + kind, [n]) if n > 0 else Loc.t("merge." + kind + "_none")
+		var sub := Loc.t("merge.boosting_shops", [n]) if n > 0 else Loc.t("merge.boosting_shops_none")
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id) + "
 " + sub, PixelIcons.get_icon("land"), UITheme.GREEN if n > 0 else UITheme.ORANGE, 2.2)
 	elif item_id == MergeBoard.PIER:
 		_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("store.desc_%d" % item_id), MergeBoard.item_texture(item_id), UITheme.GREEN, 2.2)
 	elif Economy.DECOR_BEAUTY.has(item_id):
-		# How pretty it makes the stands around it.
+		# How pretty it makes the shops around it.
 		var pts := int(Economy.DECOR_BEAUTY[item_id])
 		var near := _board.stands_beautified(cell)
 		var line := Loc.t("beauty.deco", [pts]) + "
@@ -1249,6 +1256,7 @@ func _forest_cleared_fx(at: Vector2) -> void:
 
 ## Off to the forest's mini-game: beating the target there clears this forest.
 func _on_forest_challenge(cell: Vector2i) -> void:
+	_note_income()
 	AudioManager.play_click()
 	var mode := MergeBoard.forest_challenge_mode(cell)
 	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
@@ -1302,6 +1310,7 @@ func _on_juice_play_confirmed() -> void:
 
 ## Starts a normal run (not a forest challenge) of a mini-game.
 func launch_minigame(mode: int) -> void:
+	_note_income()
 	AudioManager.play_click()
 	SceneManager.forest_challenge = {}
 	SceneManager.selected_mode = mode as GameMode.Mode

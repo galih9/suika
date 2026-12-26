@@ -279,8 +279,8 @@ func set_simplified(on: bool) -> void:
 	_sand.set_simplified(on)
 
 
-## Cash a customer pays after drinking at this Juice Stand tier.
-static func pay_for(item_id: int) -> int:
+## Cash a customer pays at this shop, before any bonus.
+static func pay_for(item_id: int) -> float:
 	if MergeBoard.is_grill(item_id):
 		return Economy.GRILL_PAY
 	if MergeBoard.is_orchard(item_id):
@@ -290,7 +290,7 @@ static func pay_for(item_id: int) -> int:
 	if MergeBoard.is_cafe(item_id):
 		return Economy.CAFE_PAY
 	if MergeBoard.is_grand(item_id):
-		return int(Economy.GRAND_PAY[item_id])
+		return float(Economy.GRAND_PAY[item_id])
 	if MergeBoard.is_fruit_shop(item_id):
 		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
@@ -459,12 +459,12 @@ func new_cat(info: Dictionary, goal: Vector2) -> Dictionary:
 	return c
 
 
-## Customers come this much faster overall: the average toilet bonus over the Juice Stands.
+## Customers come this much faster overall: the average toilet and beauty bonus over the shops.
 func _toilet_boost() -> float:
 	var sum := 0.0
 	var n := 0
 	for item in _board.get_item_sprites():
-		if MergeBoard.is_juice_stand(int(item.get_meta("level"))):
+		if MergeBoard.is_small_shop(int(item.get_meta("level"))):
 			sum += _board.stand_draw(_board.anchor_of(item))
 			n += 1
 	return sum / float(n) if n > 0 else 1.0
@@ -716,7 +716,7 @@ func _update(c: Dictionary, delta: float) -> void:
 			if item_ok:
 				var dojo: Sprite2D = c["item"]
 				door = dojo.position + seat_ground(_seat(c))
-				_pay(dojo, pay_for(int(dojo.get_meta("level"))), door - Vector2(0.0, 18.0))
+				_pay(dojo, _worth(dojo), door - Vector2(0.0, 18.0))
 			s.visible = not _simplified
 			s.modulate.a = 0.0
 			s.create_tween().tween_property(s, "modulate:a", 1.0, 0.3)
@@ -729,11 +729,7 @@ func _update(c: Dictionary, delta: float) -> void:
 			_animate_seated(c, s, t)
 			if t >= DRINK_TIME:
 				var item: Sprite2D = c["item"]
-				# Cherry trees and trash cans in range make each juice worth more; the fraction
-				# carries over so small bonuses still add up.
-				var worth := float(pay_for(int(item.get_meta("level")))) * _board.juice_multiplier(_board.anchor_of(item)) + _carry
-				var amount := floori(worth)
-				_carry = worth - float(amount)
+				var amount := _worth(item)
 				var at := item.position + seat_offset(_seat(c))
 				_pay(item, amount, at - Vector2(0.0, 18.0))
 				_leave(c, item.position + seat_ground(_seat(c)))
@@ -777,6 +773,15 @@ func _update(c: Dictionary, delta: float) -> void:
 				c["to"] = home - Vector2(0.0, 1.0)
 				c["bush"] = bush
 				s.flip_h = false
+
+
+## What the next customer of `shop` pays, with its cherry trees, trash cans and garden beauty. The fraction
+## carries over, so small amounts still add up.
+func _worth(shop: Sprite2D) -> int:
+	var worth := pay_for(int(shop.get_meta("level"))) * _board.juice_multiplier(_board.anchor_of(shop)) + _carry
+	var amount := floori(worth)
+	_carry = worth - float(amount)
+	return amount
 
 
 ## A customer of `shop` pays `amount`, or double if a Lucky Cat smiles on it, and leaves a tip if

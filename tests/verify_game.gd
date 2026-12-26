@@ -97,6 +97,7 @@ const TESTS: Array[String] = [
 	"_test_grand_building",
 	"_test_simplify_mode",
 	"_test_away_earnings",
+	"_test_reward_balance",
 	"_test_next_goal",
 	"_test_undo",
 	"_test_customer_limit",
@@ -4099,7 +4100,7 @@ func _test_cash_store_and_merge_island() -> void:
 	var fruit_cash := SaveManager.get_cash()
 	for i in range(200):
 		crowd.step(0.1)
-	_assert(SaveManager.get_cash() >= fruit_cash + 3 * MergeCustomers.pay_for(fs + 2), "Fruit Shop customers must pay for their fruit")
+	_assert(SaveManager.get_cash() >= fruit_cash + floori(3 * MergeCustomers.pay_for(fs + 2)), "Fruit Shop customers must pay for their fruit")
 
 	# Customers prefer pathways: with a path along the island's edge, the route follows it.
 	var route_items := {}
@@ -6005,6 +6006,46 @@ func _festival_scene(mode: int) -> FestivalGame:
 
 ## The Cat Music Festival's three mini-games (scripts/festival, scenes/festival) and the popup that
 ## opens them.
+func _test_reward_balance() -> void:
+	# What a shop's seats bring in at most: every merge has to beat the two items that went into it.
+	var worth := func(id: int) -> float: return MergeCustomers.pay_for(id) * MergeCustomers.seats_for(id).size()
+	for id in [MergeBoard.JUICE_STAND, MergeBoard.JUICE_STAND + 1, MergeBoard.JUICE_STAND + 2, MergeBoard.JUICE_STAND + 3, MergeBoard.JUICE_STAND + 4, MergeBoard.DOJO, MergeBoard.FRUIT_SHOP, MergeBoard.FRUIT_SHOP + 1]:
+		_assert(worth.call(id + 1) > 2.0 * worth.call(id), "Merging two of item %d must not lower the income" % id)
+
+	# Rewards grow with the island's best income, and stay as they were on a new one.
+	var prev_income: float = SaveManager._best_income
+	SaveManager._best_income = 0.0
+	_assert(Economy.cash_for_run(500) == 110 and Economy.mission_cash(60) == 60 and DailyMissions.cash_goal(45) == 45, "A new island must get the plain rewards")
+	SaveManager.note_income(300.7)
+	SaveManager.note_income(20.0)
+	_assert(SaveManager.get_best_income() == 300.0, "Only the best income may count, in whole cash")
+	_assert(Economy.cash_for_run(500) == 330 and Economy.mission_cash(60) == 180 and DailyMissions.cash_goal(45) == 900, "Rewards and cash missions must grow with the island")
+	SaveManager.note_income(1.0e6)
+	_assert(is_equal_approx(Economy.reward_scale(), Economy.REWARD_SCALE_MOST), "Rewards must stop growing at some point")
+	_assert(SaveManager.parse_save(SaveManager.export_save()).get_value(SaveManager.SECTION_MERGE, SaveManager.KEY_BEST_INCOME) == 1.0e6, "The best income must be in the cloud save")
+	SaveManager._best_income = prev_income
+
+	# Support items and decorations help every shop but the grand buildings, up to a point.
+	var prev_items := SaveManager.get_merge_items()
+	var cafe := Vector2i(2, 2)
+	SaveManager.set_merge_items({cafe: MergeBoard.CAFE, Vector2i(1, 2): MergeBoard.CHERRY, Vector2i(1, 3): MergeBoard.TOILET, Vector2i(5, 2): MergeBoard.BENCH}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.3).timeout
+	var board: MergeBoard = scene._board
+	var beauty := Economy.beauty_bonus(int(Economy.DECOR_BEAUTY[MergeBoard.BENCH]))
+	_assert(is_equal_approx(board.juice_multiplier(cafe), 1.0 + Economy.CHERRY_JUICE_BONUS + beauty), "A cherry tree and a bench must raise what a café earns")
+	_assert(is_equal_approx(board.stand_draw(cafe), 1.0 + Economy.TOILET_CUSTOMER_BONUS + beauty), "A toilet must bring a café customers")
+	_assert(board.stands_beautified(Vector2i(5, 2)) == 1, "A bench must count the café it makes prettier")
+	_assert(not MergeBoard.support_helps(MergeBoard.CHERRY, MergeBoard.FESTIVAL) and MergeBoard.support_helps(MergeBoard.LUCKY_CAT, MergeBoard.FESTIVAL), "Grand buildings only take the cat furniture")
+	SaveManager.set_merge_items({cafe: MergeBoard.CAFE, Vector2i(1, 1): MergeBoard.CHERRY, Vector2i(1, 2): MergeBoard.CHERRY, Vector2i(1, 3): MergeBoard.CHERRY, Vector2i(1, 4): MergeBoard.CHERRY}, true)
+	await get_tree().process_frame
+	_assert(is_equal_approx(board.juice_multiplier(cafe), 1.0 + Economy.SUPPORT_MAX_BONUS), "Many cherry trees must stop at the limit")
+	scene.queue_free()
+	SaveManager.set_merge_items(prev_items, true)
+	await get_tree().process_frame
+
+
 ## The island earns and builds on while it isn't on screen: during mini-games and with the game closed.
 func _test_away_earnings() -> void:
 	var prev_items := SaveManager.get_merge_items()

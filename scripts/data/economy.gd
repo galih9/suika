@@ -8,6 +8,10 @@ extends RefCounted
 const RUN_BASE_CASH := 10
 ## Plus one cash for every this many points scored.
 const POINTS_PER_CASH := 5
+## Runs and daily missions pay more on an island that earns more: this much extra, as a share, for every
+## cash a minute of its best income so far (see SaveManager.get_best_income), up to REWARD_SCALE_MOST times.
+const REWARD_PER_INCOME := 1.0 / 150.0
+const REWARD_SCALE_MOST := 10.0
 
 ## Store price of each Merge Mode box level (index = level). A bought level-2 box costs a bit
 ## more than two level-1 boxes, so merging stays the cheaper way up.
@@ -20,7 +24,9 @@ const BOX_TAP_PAY: Array[int] = [15, 35, 90]
 const JUICE_TABLE_PRICE := 100
 
 ## Cash a customer pays after drinking at each Juice Stand tier (table ... store).
-const CUSTOMER_PAY: Array[int] = [1, 1, 2, 2, 3, 5]
+## A merged stand earns a little more than the two that went into it, seats included (measured with the
+## stand on its own and plenty of cats). Fractions add up from one customer to the next.
+const CUSTOMER_PAY: Array[float] = [1.0, 2.25, 4.75, 5.5, 12.0, 13.5]
 
 ## How many customers each bush level sends, counted in level-1 bushes. Two merged bushes send a bit
 ## more than they did apart, and free a tile.
@@ -57,13 +63,14 @@ const FOREST_CHALLENGE_TARGETS := {
 	12: [200, 50, 900],  # Cat Band (the same)
 }
 
-## Support items: how far each reaches (tiles, diagonals included) and what it adds to Juice
-## Stands in range. Several stack (bonuses add up).
+## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops
+## (all but grand buildings) in range. Several stack (bonuses add up).
 const SUPPORT_RADIUS := {11: 2, 12: 2, 13: 1, 38: 2, 39: 2, 40: 2, 41: 2, 42: 2}  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
 const TOILET_CUSTOMER_BONUS := 0.5  # +50% chance a new customer picks that stand
 const CHERRY_JUICE_BONUS := 0.5  # +50% cash per juice
 const TRASH_JUICE_BONUS := 0.25  # +25% cash per juice
-## The cat furniture among them helps every kind of shop, not just Juice Stands.
+const SUPPORT_MAX_BONUS := 1.0  # Toilets together, and Cherry Blossoms and Trash Cans together, add no more than this.
+## The cat furniture among them helps grand buildings too.
 const CAT_TREE_CUSTOMER_BONUS := 0.4  # +40% chance a new customer picks that shop
 const LUCKY_CAT_CHANCE := 0.25  # Chance a customer pays double, per Lucky Cat in range...
 const LUCKY_CAT_MAX_CHANCE := 0.75  # ...up to this.
@@ -72,8 +79,8 @@ const SPEAKER_MAX_BONUS := 1.0  # ...up to this (twice as fast).
 const SIGNPOST_SPEED := 1.5  # How fast cats walk near a Signpost (several don't add up).
 const TIP_SHARE := 0.25  # What a customer adds to a Tip Jar in range, as a share of what it paid.
 const TIP_JAR_CAPACITY := 25  # A full jar gets no more tips until it's emptied.
-## Garden beauty: decorations within BEAUTY_RADIUS tiles of a Juice Stand add their points; each
-## point brings BEAUTY_STEP more customers and cash per juice there, up to BEAUTY_MAX_POINTS.
+## Garden beauty: decorations within BEAUTY_RADIUS tiles of a shop (not a grand building) add their points;
+## each point brings BEAUTY_STEP more customers and cash there, up to BEAUTY_MAX_POINTS.
 const DECOR_BEAUTY := {
 	15: 1, 24: 1, 22: 1, 28: 1,  # Hedge, Fence, Pine, Bamboo
 	23: 2, 25: 2, 27: 2, 19: 2, 20: 2, 21: 2,  # Flower Bed, Bench, Stone Lantern, Vending Machines
@@ -98,19 +105,19 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 250, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 420, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320, 87: 1500, 88: 60, 89: 60, 90: 60, 91: 90, 92: 90, 93: 60, 94: 60}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 350, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 600, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320, 87: 2500, 88: 60, 89: 60, 90: 60, 91: 90, 92: 90, 93: 60, 94: 60}
 ## Cash a customer pays after training inside each Dojo tier.
-const DOJO_PAY: Array[int] = [3, 5]
+const DOJO_PAY: Array[float] = [3.0, 6.75]
 ## Cash a customer pays for a skewer at the Grill Stall.
-const GRILL_PAY := 2
+const GRILL_PAY := 3.0
 ## Cash a customer pays for fruit at each Fruit Shop tier (crate, counter, stall).
-const FRUIT_PAY: Array[int] = [2, 2, 3]
+const FRUIT_PAY: Array[float] = [2.0, 2.25, 3.5]
 ## Cash a customer pays for the apples it catches at the Apple Orchard.
-const ORCHARD_PAY := 2
+const ORCHARD_PAY := 2.0
 ## Cash a customer pays for a slice of cake at the Bakery.
-const BAKERY_PAY := 3
+const BAKERY_PAY := 3.0
 ## Cash a customer pays for a drink or a slice of cake at the Cat Café.
-const CAFE_PAY := 4
+const CAFE_PAY := 5.0
 
 ## Rubies, the second currency. What one pays when collected, by level: a merged ruby is worth more than
 ## the two that went into it.
@@ -158,7 +165,7 @@ const MAX_WORKERS := 8
 const WORKER_WAGE := 2
 const WAGE_TIME := 10.0
 ## Cash a visitor pays at each grand building once it's open.
-const GRAND_PAY := {87: 10}
+const GRAND_PAY := {87: 16}
 ## The Cat Music Festival: seconds between visitors, how long each stays, and how long a show lasts.
 const FESTIVAL_VISITOR_EVERY := 4.0
 const FESTIVAL_VISIT_TIME := 20.0
@@ -240,8 +247,18 @@ static func land_price(plots_owned: int) -> int:
 	return LAND_BASE_PRICE * maxi(plots_owned, 1)
 
 
+## How many times the plain reward runs and daily missions pay on this player's island.
+static func reward_scale() -> float:
+	return clampf(1.0 + SaveManager.get_best_income() * REWARD_PER_INCOME, 1.0, REWARD_SCALE_MOST)
+
+
 static func cash_for_run(score: int) -> int:
-	return RUN_BASE_CASH + floori(float(maxi(score, 0)) / float(POINTS_PER_CASH))
+	return floori(float(RUN_BASE_CASH + floori(float(maxi(score, 0)) / float(POINTS_PER_CASH))) * reward_scale())
+
+
+## A daily mission's cash (`base` on a new island), rounded to fives.
+static func mission_cash(base: int) -> int:
+	return roundi(float(base) * reward_scale() / 5.0) * 5
 
 
 static func box_price(level: int) -> int:
@@ -287,7 +304,7 @@ static func customer_gap(plots_owned: int) -> float:
 	return CUSTOMER_GAP * pow(float(CUSTOMERS_AT_START) / float(customer_limit(plots_owned)), 1.5)
 
 
-static func customer_pay(juice_tier: int) -> int:
+static func customer_pay(juice_tier: int) -> float:
 	return CUSTOMER_PAY[clampi(juice_tier, 0, CUSTOMER_PAY.size() - 1)]
 
 

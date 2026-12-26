@@ -143,7 +143,7 @@ func _make_game(mode: int) -> Control:
 func refresh_language() -> void:
 	_title_label.text = Loc.t(MergeBoard.item_name_key(MergeBoard.FESTIVAL))
 	_subtitle_label.text = Loc.t("festival.subtitle")
-	_info_label.text = Loc.t("grand.now_playing", [Loc.t(_show_key)]) + "  ·  " + Loc.t("grand.pays", [MergeCustomers.pay_for(MergeBoard.FESTIVAL)]) + "\n" + Loc.t("grand.move_hint")
+	_info_label.text = Loc.t("grand.now_playing", [Loc.t(_show_key)]) + "  ·  " + Loc.t("grand.pays", [int(MergeCustomers.pay_for(MergeBoard.FESTIVAL))]) + "\n" + Loc.t("grand.move_hint")
 	for mode in GameMode.FESTIVAL:
 		_names[mode].text = GameMode.get_minigame_name(mode)
 		_bests[mode].text = Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(mode as GameMode.Mode))])

@@ -42,6 +42,7 @@ const REWARDS := {
 ## The ruby mission: how many rubies it pays, and its goals, well above those of the others. The score to
 ## reach is the hardest forest challenge of that game (see hard_score).
 const RUBY_REWARD := 3
+const CASH_PER_MINUTE := 15.0  # See cash_goal.
 const RUBY_GOALS := {
 	PLAY_ANY: [8, 10],
 	FRUIT_MERGES: [120, 150],
@@ -124,7 +125,15 @@ static func generate_ruby(day: String, list: Array) -> Dictionary:
 	else:
 		var goals: Array = RUBY_GOALS[kind]
 		m["goal"] = int(goals[rng.randi_range(0, goals.size() - 1)])
+		if kind == CUSTOMER_CASH:
+			m["goal"] = cash_goal(m["goal"])
 	return m
+
+
+## Cash to earn from customers: `base` on a new island, or a minute of the island's best income for every
+## CASH_PER_MINUTE of it if that's more, so a big island doesn't get there in seconds.
+static func cash_goal(base: int) -> int:
+	return maxi(base, roundi(float(base) / CASH_PER_MINUTE * SaveManager.get_best_income() / 10.0) * 10)
 
 
 static func hard_score(mode: int) -> int:
@@ -192,6 +201,8 @@ static func generate(day: String) -> Array:
 		else:
 			var goals: Array = GOALS[kind]
 			m["goal"] = int(goals[rng.randi_range(0, goals.size() - 1)])
+			if kind == CUSTOMER_CASH:
+				m["goal"] = cash_goal(m["goal"])
 		out.append(m)
 	return out
 
@@ -297,9 +308,10 @@ static func claim(index: int) -> int:
 	m["claimed"] = true
 	data["list"] = list
 	SaveManager.set_daily_missions(data)
-	SaveManager.add_cash(int(m["reward"]))
+	var cash := cash_reward(m)
+	SaveManager.add_cash(cash)
 	SaveManager.add_to_stash(reward_box(m))
-	return int(m["reward"])
+	return cash
 
 
 ## Pays the finished ruby mission's rubies. Returns how many (0 if not claimable).
@@ -313,6 +325,11 @@ static func claim_ruby() -> int:
 	SaveManager.set_daily_missions(data)
 	SaveManager.add_rubies(int(m["rubies"]))
 	return int(m["rubies"])
+
+
+## What a mission pays: more on an island that earns more (see Economy.reward_scale).
+static func cash_reward(m: Dictionary) -> int:
+	return Economy.mission_cash(int(m["reward"]))
 
 
 ## The box a mission gives besides its cash (older saved missions give the smallest one).

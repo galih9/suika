@@ -145,7 +145,7 @@ static func _shop(board: MergeBoard, item: Sprite2D, id: int) -> Dictionary:
 		"draw": board.customer_weight(at),
 		"busy": MergeCustomers.HOP_TIME + walk + stay / board.serve_speed(at),
 		"after": walk + MergeCustomers.HOP_TIME + (0.0 if MergeBoard.is_dojo(id) else _rest_time(board)),
-		"pay": float(MergeCustomers.pay_for(id)) * board.juice_multiplier(at) * (1.0 + board.double_pay_chance(at)),
+		"pay": MergeCustomers.pay_for(id) * board.juice_multiplier(at) * (1.0 + board.double_pay_chance(at)),
 	}
 
 
@@ -163,7 +163,7 @@ static func visitor_rate(board: MergeBoard, item: Sprite2D) -> float:
 	var inside := 2.0 * MergeGrand._iso(info["gate"]).distance_to(MergeGrand._iso(info["inside"])) / MergeCustomers.WALK_SPEED
 	var busy := MergeCustomers.HOP_TIME + _walk_time(board, gate) + inside + Economy.FESTIVAL_VISIT_TIME / board.serve_speed(at)
 	var visitors := minf(1.0 / every, float((info["spots"] as Array).size()) / (busy + every * 0.5))
-	return visitors * float(MergeCustomers.pay_for(id)) * (1.0 + board.double_pay_chance(at)) * Economy.AWAY_SHARE
+	return visitors * MergeCustomers.pay_for(id) * (1.0 + board.double_pay_chance(at)) * Economy.AWAY_SHARE
 
 
 ## Seconds from the bush nearest to `to` (board-local) to there.

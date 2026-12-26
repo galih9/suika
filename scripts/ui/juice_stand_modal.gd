@@ -156,7 +156,7 @@ func open(item_id: int = MergeBoard.JUICE_STAND, beauty: int = -1) -> void:
 		return
 	_is_open = true
 	_item_id = item_id
-	_beauty = beauty if MergeBoard.is_juice_stand(item_id) else -1
+	_beauty = beauty if MergeBoard.is_small_shop(item_id) else -1
 	refresh_language()
 	visible = true
 	AudioManager.play_click()

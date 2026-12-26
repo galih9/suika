@@ -190,7 +190,7 @@ func _make_row(m: Dictionary, index: int) -> Control:
 		var face := UITheme.RUBY if ruby else UITheme.GOLD
 		var shadow := UITheme.RUBY_SHADOW if ruby else UITheme.GOLD_SHADOW
 		UITheme.style_chunky_button(claim, face, shadow, Color.WHITE, 24, 26)
-		UITheme.set_button_content(claim, "ruby" if ruby else "coin", "+%s" % UITheme.format_number(int(m["rubies" if ruby else "reward"])), 26, Color.WHITE, shadow.darkened(0.2), 26.0)
+		UITheme.set_button_content(claim, "ruby" if ruby else "coin", "+%s" % UITheme.format_number(int(m["rubies"]) if ruby else DailyMissions.cash_reward(m)), 26, Color.WHITE, shadow.darkened(0.2), 26.0)
 		claim.disabled = not done
 		claim.modulate = Color.WHITE if done else Color(1, 1, 1, 0.55)
 		claim.pressed.connect(_on_claim.bind(index, claim))

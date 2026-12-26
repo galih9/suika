@@ -604,7 +604,7 @@ func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
 		"dance":
 			_show_dance(c, s, t)
 			if t * float(c["speed"]) >= Economy.FESTIVAL_VISIT_TIME:
-				_cats._pay(item, MergeCustomers.pay_for(_id(item)), item.position + s.position - Vector2(0.0, 18.0))
+				_cats._pay(item, int(MergeCustomers.pay_for(_id(item))), item.position + s.position - Vector2(0.0, 18.0))
 				var info: Dictionary = BUILDINGS[_id(item)]
 				c["way"] = [_iso(info["inside"]), _iso(info["gate"])]
 				s.texture = MergeCustomers.SHEET

@@ -91,6 +91,8 @@ const KEY_FORESTS_CLEARED := "forests_cleared"
 const KEY_MERGE_TUTORIAL := "tutorial_done"
 ## Ids of the island goals that are done (see IslandGoals).
 const KEY_GOALS := "goals"
+## The most cash a minute the island has brought in so far (see Economy.reward_scale).
+const KEY_BEST_INCOME := "best_income"
 const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
 const KEY_MERGE_BOX := "storage_box"
@@ -165,6 +167,7 @@ var _box: Array[int] = []
 var _boxed_grand: Array[Dictionary] = []
 ## Seconds the island wasn't on screen and hasn't been paid for yet: in mini-games, and with the game away.
 var _away_played := 0.0
+var _best_income := 0.0
 var _away_offline := 0.0
 
 
@@ -224,6 +227,7 @@ func _load() -> void:
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
 		_goals = Array(_config.get_value(SECTION_MERGE, KEY_GOALS)) if _config.has_section_key(SECTION_MERGE, KEY_GOALS) else null
+		_best_income = maxf(float(_config.get_value(SECTION_MERGE, KEY_BEST_INCOME, 0.0)), 0.0)
 		_stash.clear()
 		var stash: Variant = _config.get_value(SECTION_MERGE, KEY_MERGE_STASH, [])
 		if stash is Array:
@@ -282,6 +286,7 @@ func _load() -> void:
 		_forests_cleared = 0
 		_merge_tutorial_done = false
 		_goals = null
+		_best_income = 0.0
 		_missions = {}
 		_stash.clear()
 		_stashed_grand.clear()
@@ -345,6 +350,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_WEATHER, _weather)
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
+	_config.set_value(SECTION_MERGE, KEY_BEST_INCOME, _best_income)
 	if _goals != null:
 		_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(_goals))
 	elif _config.has_section_key(SECTION_MERGE, KEY_GOALS):
@@ -427,6 +433,7 @@ func reset_progress() -> void:
 	_forests_cleared = 0
 	_merge_tutorial_done = false
 	_goals = null
+	_best_income = 0.0
 	_missions = {}
 	_stash.clear()
 	_stashed_grand.clear()
@@ -468,8 +475,9 @@ static func hash_of(config: ConfigFile) -> String:
 	var portable := _portable(config)
 	for section in portable.get_sections():
 		for key in portable.get_section_keys(section):
-			# (Goals change on their own the first time. When one is reached, the cash it pays tells.)
-			if key != KEY_PLAYED_SECONDS and key != KEY_GOALS:
+			# (Goals change on their own the first time. When one is reached, the cash it pays tells. The best
+			# income follows from the island.)
+			if key != KEY_PLAYED_SECONDS and key != KEY_GOALS and key != KEY_BEST_INCOME:
 				parts.append("%s/%s=%s" % [section, key, var_to_str(portable.get_value(section, key))])
 	parts.sort()
 	return "\n".join(parts).sha256_text()
@@ -1332,6 +1340,19 @@ func set_daily_missions(data: Dictionary) -> void:
 
 func is_merge_tutorial_done() -> bool:
 	return _merge_tutorial_done
+
+
+func get_best_income() -> float:
+	return _best_income
+
+
+## The island brings in this much cash a minute now. Only a new best counts, so putting shops away for a
+## while doesn't make mini-games pay less. Whole amounts only: less isn't worth a write.
+func note_income(per_minute: float) -> void:
+	var income := floorf(per_minute)
+	if income > _best_income:
+		_best_income = income
+		_save()
 
 
 func has_goals() -> bool:

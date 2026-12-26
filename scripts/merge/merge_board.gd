@@ -1179,12 +1179,17 @@ static func is_shop(item_id: int) -> bool:
 	return not MergeCustomers.seats_for(item_id).is_empty()
 
 
+## A shop that isn't a grand building: these are what garden beauty and every support item help.
+static func is_small_shop(item_id: int) -> bool:
+	return is_shop(item_id) and not is_grand(item_id)
+
+
 ## Whether this support item does something for this kind of item (if it's in range). The first
-## three only help Juice Stands, a Signpost only helps cats walk, the others help every shop.
+## three help every shop but grand buildings, a Signpost only helps cats walk, the others help every shop.
 static func support_helps(support_id: int, item_id: int) -> bool:
 	match support_id:
 		TOILET, CHERRY, TRASH:
-			return is_juice_stand(item_id)
+			return is_small_shop(item_id)
 		SIGNPOST:
 			return false
 	return is_shop(item_id)
@@ -1203,10 +1208,10 @@ func supports_for(anchor: Vector2i) -> Dictionary:
 	return out
 
 
-## Garden beauty points around the Juice Stand at `anchor`: every decoration (see
+## Garden beauty points around the shop at `anchor`: every decoration (see
 ## Economy.DECOR_BEAUTY) with a tile within BEAUTY_RADIUS of the stand's tiles counts.
 func beauty_of(anchor: Vector2i) -> int:
-	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
+	if not _items.has(anchor) or not is_small_shop(int(_items[anchor].get_meta("level"))):
 		return 0
 	var id := int(_items[anchor].get_meta("level"))
 	var stand := footprint(anchor, id)
@@ -1228,7 +1233,7 @@ func beauty_of(anchor: Vector2i) -> int:
 	return points
 
 
-## Juice stands a decoration at `anchor` makes prettier (within BEAUTY_RADIUS of it).
+## Shops a decoration at `anchor` makes prettier (within BEAUTY_RADIUS of it).
 func stands_beautified(anchor: Vector2i) -> int:
 	if not _items.has(anchor):
 		return 0
@@ -1236,7 +1241,7 @@ func stands_beautified(anchor: Vector2i) -> int:
 	var n := 0
 	for a in _items.keys():
 		var id := int(_items[a].get_meta("level"))
-		if not is_juice_stand(id):
+		if not is_small_shop(id):
 			continue
 		var near := false
 		for t in footprint(a, id):
@@ -1250,13 +1255,14 @@ func stands_beautified(anchor: Vector2i) -> int:
 	return n
 
 
-## What one juice from the stand at `anchor` is worth, as a multiple of the base price (support
-## items and garden beauty only help Juice Stands).
+## What a customer of the shop at `anchor` pays, as a multiple of the base price (support items and
+## garden beauty help every shop but the grand buildings).
 func juice_multiplier(anchor: Vector2i) -> float:
-	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
+	if not _items.has(anchor) or not is_small_shop(int(_items[anchor].get_meta("level"))):
 		return 1.0
 	var s := supports_for(anchor)
-	return 1.0 + Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0)) + Economy.beauty_bonus(beauty_of(anchor))
+	var support := Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0))
+	return 1.0 + minf(support, Economy.SUPPORT_MAX_BONUS) + Economy.beauty_bonus(beauty_of(anchor))
 
 
 ## How strongly the shop at `anchor` draws customers (1 = normal).
@@ -1413,9 +1419,9 @@ func _animate_items() -> void:
 
 ## How strongly a Juice Stand draws customers thanks to Toilets and garden beauty (1 = normal).
 func stand_draw(anchor: Vector2i) -> float:
-	if not _items.has(anchor) or not is_juice_stand(int(_items[anchor].get_meta("level"))):
+	if not _items.has(anchor) or not is_small_shop(int(_items[anchor].get_meta("level"))):
 		return 1.0
-	return 1.0 + Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0)) + Economy.beauty_bonus(beauty_of(anchor))
+	return 1.0 + minf(Economy.TOILET_CUSTOMER_BONUS * int(supports_for(anchor).get(TOILET, 0)), Economy.SUPPORT_MAX_BONUS) + Economy.beauty_bonus(beauty_of(anchor))
 
 
 ## Shops the support item at `anchor` reaches and helps (see support_helps).
