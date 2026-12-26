@@ -24,8 +24,11 @@ extends "res://tools/generate_festival_games_assets.gd"
 ##   market_fx.png  32x32, 4 columns x 6 rows: apple, pumpkin and honey bursting, a puff of dust, the
 ##                  stars of a merge, and a gold coin turning.
 ##   arena.png      240x400: the market green. The gate row starts at (40, 102), the 5x5 cells of 32x38 at
-##                  (40, 128), the fruit table at y 318 and the tray at y 346.
-##   fruits.png     16x16, ten fruits, for the table.
+##                  (40, 128), the row of fruit boxes at y 318 and the tray at y 346.
+##   crate.png      32x28, 2 columns: the inside of a fruit box, and its front. One box below each of the five
+##                  columns at y 318, with two fruits between the two layers, their middles at (9, 9) and
+##                  (23, 9).
+##   fruits.png     16x16, ten fruits, two for each box.
 ##   card.png       28x46, 3 columns: a cat in the tray, picked, too expensive.
 ##   tray.png       26x28, six pictures for the cards: the three cats, hay, jukebox, fish bowl.
 ##   marks.png      40x40, 3 columns: a free cell, a cell to merge in, a cell that can't be used.
@@ -69,6 +72,7 @@ func _draw_all() -> void:
 	_save("pot.png", _sheet.bind(24, 20, 4, 1, _flying_pot))
 	_save("market_fx.png", _sheet.bind(32, 32, 4, 6, _market_fx))
 	_save("arena.png", _sheet.bind(240, 400, 1, 1, _arena))
+	_save("crate.png", _sheet.bind(32, 28, 2, 1, _crate))
 	_save("fruits.png", _sheet.bind(16, 16, 10, 1, _fruit))
 	_save("card.png", _sheet.bind(28, 46, 3, 1, _card))
 	_save("tray.png", _sheet.bind(26, 28, 6, 1, _tray_picture))
@@ -796,7 +800,7 @@ const GX := 40
 const GATE_Y := 102
 const GRID_Y := 128
 const CELL_H := 38  # A little taller than wide, so a cat doesn't hide what the one behind it is doing.
-const TABLE_Y := 318
+const BOX_Y := 318
 const TRAY_Y := 346
 
 
@@ -835,7 +839,7 @@ func _arena(_col: int, _row: int) -> void:
 	rng.seed = 7
 	for i in range(190):  # Tufts of grass.
 		var x := rng.randi_range(1, 236)
-		var y := rng.randi_range(GRID_Y + 2, TABLE_Y - 4)
+		var y := rng.randi_range(GRID_Y + 2, BOX_Y - 4)
 		var under := _at(x, y)
 		_dots([[x, y], [x + 1, y + 1], [x + 2, y]], under.darkened(0.1) if i % 3 else under.lightened(0.16))
 	for i in range(60):  # Trodden earth where the rats come in.
@@ -848,10 +852,10 @@ func _arena(_col: int, _row: int) -> void:
 		var x := rng.randi_range(2, 235)
 		if i % 3:
 			x = rng.randi_range(2, 36) if i % 2 else rng.randi_range(203, 235)
-		_fallen_leaf(x, rng.randi_range(GRID_Y, TABLE_Y - 6), i)
+		_fallen_leaf(x, rng.randi_range(GRID_Y, BOX_Y - 6), i)
 	_sides()
 	_fence()
-	_fruit_table()
+	_box_row()
 	_tray()
 
 
@@ -937,21 +941,44 @@ func _fence() -> void:
 				_rect(x - 2 + k / 2, GATE_Y - 25 + sag + k, x + 2 - k / 2, GATE_Y - 25 + sag + k, tone)
 
 
-func _fruit_table() -> void:
-	_rect(0, TABLE_Y, 239, TRAY_Y, Color("#86A33E"))
-	_rect(36, TABLE_Y + 24, 203, TABLE_Y + 26, Color(0.15, 0.2, 0.05, 0.35))
-	_layer(func() -> void:
-		_rect(38, TABLE_Y + 5, 201, TABLE_Y + 12, WHITE)
-		_rect(38, TABLE_Y + 13, 201, TABLE_Y + 23, WHITE))
-	for y in range(TABLE_Y + 5, TABLE_Y + 24):
-		for x in range(38, 202):
-			var a := (x / 4) % 2 == 0
-			var b := ((y - TABLE_Y) / 4) % 2 == 0
-			var tone := Color("#E8474A") if a and b else (Color("#F7A6A0") if a or b else Color("#FFF8F0"))
-			_put(x, y, tone.darkened(0.12) if y >= TABLE_Y + 13 else tone)
-	for x in range(38, 202):
-		_rect(x, TABLE_Y + 22 + (1 if x % 8 in [2, 3, 4, 5] else 0), x, TABLE_Y + 23, Color("#B8303A"))
-	_rect(38, TABLE_Y + 12, 201, TABLE_Y + 12, Color("#C43C42"))
+## The grass the fruit boxes stand on, and their shadows.
+func _box_row() -> void:
+	_rect(0, BOX_Y, 239, TRAY_Y, Color("#86A33E"))
+	for c in range(5):
+		_rect(GX + c * 32 + 1, BOX_Y + 24, GX + c * 32 + 31, BOX_Y + 25, Color("#6C8632"))
+
+
+## A wooden box full of straw. The fruits go behind the front, so they sit in it.
+func _crate(col: int, _row: int) -> void:
+	if col == 0:
+		_layer(func() -> void:
+			_rect(2, 7, 29, 20, WOOD[1])
+			_rect(2, 7, 29, 8, WOOD[3]))
+		_rect(3, 9, 28, 20, WOOD[0])
+		for x in range(3, 29):  # Straw, up to a ragged line.
+			var top: int = 11 + [1, 0, 1, 2, 0, 1, 0][(x * 3) % 7]
+			_rect(x, top, x, 20, STRAW[1] if x % 3 else STRAW[0])
+			_put(x, top, STRAW[2])
+		return
+	_layer(func() -> void: _rect(2, 14, 29, 23, WOOD[2]))
+	for y in [14, 19]:  # Two boards.
+		_rect(2, y, 29, y, WOOD[3])
+		_rect(2, y + 4, 29, y + 4, WOOD[1])
+	_rect(2, 18, 29, 18, WOOD[0])
+	for x in [2, 26]:  # The corner posts, with nails.
+		_rect(x, 13, x + 3, 23, WOOD[3])
+		_rect(x + 3, 14, x + 3, 23, WOOD[1])
+		_dots([[x + 1, 16], [x + 1, 21]], WOOD[0])
+	for p in [[9, 16], [20, 21], [10, 22]]:
+		_rect(p[0], p[1], p[0] + 2, p[1], WOOD[1])
+	for x in [8, 13, 22]:  # Straw over the edge.
+		_rect(x, 13, x + 1, 14, STRAW[2])
+	# A label with a paw.
+	_rect(11, 15, 20, 22, CREAM[1])
+	_rect(11, 22, 20, 22, CREAM[0])
+	_rect(14, 19, 17, 20, RED[1])
+	_rect(15, 18, 16, 18, RED[1])
+	_dots([[13, 18], [14, 16], [17, 16], [18, 18]], RED[1])
 
 
 func _tray() -> void:
