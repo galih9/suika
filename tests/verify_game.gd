@@ -100,6 +100,7 @@ const TESTS: Array[String] = [
 	"_test_pier_and_boat_shop",
 	"_test_grand_building",
 	"_test_harvest_market",
+	"_test_ski_resort",
 	"_test_simplify_mode",
 	"_test_away_earnings",
 	"_test_reward_balance",
@@ -4192,7 +4193,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 102, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 103, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -6242,6 +6243,93 @@ func _test_harvest_market() -> void:
 	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
 
 
+## The Winter Skiing Resort: a site that isn't square, its stages, everyone on the mountain, and warm clothes.
+func _test_ski_resort() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_night := SaveManager.is_night()
+	var id := MergeBoard.SKI_RESORT
+	var info: Dictionary = MergeGrand.BUILDINGS[id]
+	_assert(MergeBoard.is_grand(id) and MergeBoard.item_dims(id) == Vector2i(10, 15) and MergeBoard.footprint(Vector2i.ZERO, id).size() == 150 and MergeGrand.phase_count(id) == 4, "The Winter Skiing Resort must be a 10x15 grand building with four stages before it opens")
+	_assert((Economy.GRAND_WORK[id] as Array).size() == 4 and Economy.GRAND_PAY[id] > Economy.GRAND_PAY[MergeBoard.HARVEST], "The biggest building must have work for every stage and pay best")
+	for spot in info["spots"]:
+		_assert(absf(spot[0]) < 40.0 and absf(spot[1]) < 60.0, "Visitors must stay inside the resort")
+	for phase: Dictionary in info["phases"]:
+		_assert((phase["posts"] as Array).size() == Economy.MAX_WORKERS and (phase["texture"] as Texture2D).get_size() == MergeGrand.texture(id, 0, 0).get_size(), "Every stage needs a post for each worker and a picture as big as the resort's")
+	for i in range(MergeCustomers.WARDROBE.size()):
+		_assert(MergeCustomers.WARDROBE[i].get_size() == Vector2(336, 100), "The winter clothes are drawn over sheets of this size")
+	_assert(MergeCustomers.OUTFITS.get_size() == Vector2(336, 100 * MergeCustomers.WARDROBE.size() * MergeCustomers.LOOKS), "Every cat sheet needs every winter look")
+	SaveManager.set_night(false)
+	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 2), Vector2i(1, 2)] as Array[Vector2i])
+	SaveManager.add_cash(20000)
+	var at := Vector2i(2, 1)
+	var bushes := {at: id}
+	for i in range(6):
+		bushes[Vector2i(1 + i * 2, 20)] = MergeBoard.BUSH
+	SaveManager.set_merge_items(bushes, true, null, null, {at: {"phase": 0, "work": 0.0, "hired": 8}})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in range(int(seconds / 0.05)):
+			cats.step(0.05)
+	var phases := []
+	board.grand_phase_done.connect(func(_id: int, done: int, _p: Vector2) -> void: phases.append(done))
+	for phase in range(4):
+		run.call(60.0)
+		var crew := int(board.grand_info(at)["working"]) + int(board.grand_info(at)["resting"])
+		_assert(crew == 8, "All 8 cats must be at the site in stage %d (got %d)" % [phase + 1, crew])
+		_assert(not cats._customers.any(func(c: Dictionary) -> bool: return c.has("look")), "Nobody dresses up before the resort is open")
+		board._items[at].get_meta("grand")["work"] = MergeGrand.work_for(id, phase) - 20.0
+		run.call(10.0)
+	_assert(phases == [1, 2, 3, 4] and board.grand_info(at)["open"], "Four stages must open the resort (got %s)" % str(phases))
+	var pays := []
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: pays.append(amount))
+	var looks := {}
+	for i in range(18):
+		run.call(10.0)
+		for c in cats._customers:
+			if c.has("look"):
+				looks[int(c["look"])] = true
+				var s: Sprite2D = c["sprite"]
+				_assert(int(c["look"]) < 0 or s.texture is AtlasTexture, "A cat must keep its warm clothes on, whatever it does")
+	_assert(pays.size() >= 5 and pays.all(func(p: int) -> bool: return p == Economy.GRAND_PAY[id]), "Visitors must pay at the resort (%d did)" % pays.size())
+	_assert(looks.size() == MergeCustomers.LOOKS + 1, "Some cats must dress up, in every look, and some not (got %s)" % str(looks.keys()))
+	var resort: Sprite2D = board._items[at]
+	var life: Dictionary = cats.get_grand()._sites[resort]["life"]
+	var high := 0.0
+	var low := 0.0
+	for i in range(160):
+		cats.step(0.1)
+		var y: float = (life["skiers"][0] as Sprite2D).position.y
+		high = minf(high, y)
+		low = maxf(low, y)
+	_assert(high < -130.0 and low > 40.0, "A skier must come all the way down the mountain (from %d to %d)" % [high, low])
+	board.set_simplify_mode(true)
+	_assert((life["nodes"] as Array).all(func(n: CanvasItem) -> bool: return not n.visible), "Simplify Mode must hide the skiers")
+	board.set_simplify_mode(false)
+	_assert((life["nodes"] as Array).all(func(n: CanvasItem) -> bool: return n.visible), "And show them again")
+	var front: Array = resort.get_children().filter(func(n: Node) -> bool: return n.has_meta("part"))
+	board.night = 1.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(front.size() == 1 and (front[0] as CanvasItem).material != null, "At night the balcony and the sign must glow")
+	_assert(board._night.band_light(resort).r > 1.5, "The skiers must be in the resort's light")
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_night(prev_night)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
+
+
 func _test_grand_building() -> void:
 	var prev_items := SaveManager.get_merge_items()
 	var prev_looks := SaveManager.get_bush_looks()
@@ -6257,7 +6345,7 @@ func _test_grand_building() -> void:
 		for phase in info["phases"]:
 			_assert((phase["posts"] as Array).size() == Economy.MAX_WORKERS, "Every phase must have a post for each worker")
 		for stage in range(MergeGrand.phase_count(grand_id) + 1):
-			_assert(MergeBoard.item_texture(grand_id, stage).get_width() == MergeBoard.item_size(grand_id) * 32, "Grand building pictures must be as wide as the footprint")
+			_assert(MergeBoard.item_texture(grand_id, stage).get_width() == (MergeBoard.item_dims(grand_id).x + MergeBoard.item_dims(grand_id).y) * 16, "Grand building pictures must be as wide as the footprint")
 
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.set_merge_plots([Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i])

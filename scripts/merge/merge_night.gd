@@ -68,19 +68,20 @@ const LIGHTS := {
 	86: {"front": true, "reach": 3.0, "own": 0.3, "halos": [[31, 48, 14]]},
 	87: {"front": true, "reach": 6.5, "color": PINK, "own": 0.62, "halos": [[88, 88, 14], [160, 60, 16], [170, 92, 16], [104, 160, 16], [124, 90, 14], [186, 100, 14]]},
 	101: {"cats": 0.85, "reach": 8.0, "own": 0.52, "halos": [[92, 134, 15], [196, 134, 15], [121, 123, 12], [167, 123, 12], [67, 150, 12], [221, 150, 12], [144, 51, 16], [122, 69, 13], [166, 91, 13], [77, 108, 12], [211, 108, 12], [77, 175, 13], [211, 175, 13], [101, 210, 12], [187, 210, 12], [144, 165, 28]]},
+	102: {"cats": 0.8, "reach": 10.0, "own": 0.5, "halos": [[22, 270, 16], [47, 271, 15], [84, 221, 13], [84, 263, 30], [186, 272, 15], [206, 282, 15], [228, 281, 15], [252, 269, 15], [196, 259, 11], [339, 230, 14], [308, 253, 16], [240, 103, 16], [162, 142, 14], [200, 189, 14], [128, 223, 14], [164, 266, 14], [157, 330, 22]]},
 }
 ## Pictures of what shines, for the ids above.
 const GLOW_FILES := {
 	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
 	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
 	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
-	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4", 102: "ski_5",
 }
 ## Too low or too thin to stand in the way of a light.
 const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85, 95, 96, 97]
-const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101]
+const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101, 102]
 ## Grand buildings with a picture of what shines on their "middle" and "front" too (see MergeGrand).
-const GLOWING_PARTS := {101: {"middle": "harvest_4_pole", "front": "harvest_4_front"}}
+const GLOWING_PARTS := {101: {"middle": "harvest_4_pole", "front": "harvest_4_front"}, 102: {"front": "ski_5_front"}}
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
 const MARGIN := 48.0  # Map pixels round the land.
 const MAX_MAP := 2048.0

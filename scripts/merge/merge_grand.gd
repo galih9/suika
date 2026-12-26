@@ -2,7 +2,7 @@ class_name MergeGrand
 extends RefCounted
 
 ## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
-## Festival and the Cat Harvest Market. While one is being built, the player picks how many cats work on it (up to
+## Festival, the Cat Harvest Market and the Winter Skiing Resort. While one is being built, the player picks how many cats work on it (up to
 ## Economy.MAX_WORKERS). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
@@ -39,7 +39,8 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 ## is on stage in each: [part, u, v]. The open building's sheet has a column per show and a row per
 ## blink of its lights ("blinks"); "front" is what stands nearer than the visitors, with the same rows.
 ## "middle" is what stands in the centre, over the cats behind it. "ring": cats of its own that dance
-## round the centre: [how many, how far from it, height, seconds for a round].
+## round the centre: [how many, how far from it, height, seconds for a round]. "ways": for spots that
+## can't be walked to straight from "inside", the turns in between. "ski": see MergeSki.
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
 		"phases": [
@@ -101,8 +102,44 @@ const BUILDINGS := {
 		"shows": [{"key": "grand.show_harvest", "band": []}],
 		"stage_height": 3.0,
 	},
+	MergeBoard.SKI_RESORT: {
+		"phases": [
+			{"texture": preload("res://assets/merge/ski_1.png"), "posts": [
+				[4, -9.0, -8.0, 0.0, false], [2, 11.0, 12.0, 0.0, false], [4, -26.0, -3.0, 0.0, false], [0, 13.0, 26.0, 0.0, false],
+				[0, 14.0, 41.0, 0.0, true], [4, -2.0, 14.0, 0.0, false], [2, -10.0, 44.0, 0.0, true], [0, 20.0, -24.0, 0.0, false],
+			]},
+			{"texture": preload("res://assets/merge/ski_2.png"), "posts": [
+				[4, -10.0, -14.0, 75.0, false], [0, 18.0, 21.0, 11.0, false], [4, -10.0, -1.0, 75.0, true], [2, 8.0, 49.0, 3.0, true],
+				[0, -31.0, 48.0, 8.0, false], [4, -2.0, -26.0, 75.0, true], [2, 27.0, -10.0, 3.0, false], [0, 12.0, 39.0, 3.0, true],
+			]},
+			{"texture": preload("res://assets/merge/ski_3.png"), "posts": [
+				[6, 19.0, 32.0, 41.0, false], [4, -6.0, 2.0, 87.0, false], [0, 31.0, 29.0, 23.0, false], [4, -5.5, 12.5, 61.0, true],
+				[0, 19.0, 32.0, 23.0, true], [2, 37.0, 8.0, 23.0, true], [4, -9.0, -6.0, 114.0, true], [4, -13.0, 56.0, 3.0, false],
+			]},
+			{"texture": preload("res://assets/merge/ski_4.png"), "posts": [
+				[4, -6.0, 2.0, 87.0, false], [6, 17.5, 34.0, 3.0, false], [0, 5.0, 50.0, 3.0, true], [6, -9.0, 57.5, 3.0, true],
+				[4, -5.5, 12.5, 61.0, true], [6, -20.0, 49.5, 3.0, true], [0, 32.0, -12.5, 3.0, false], [4, -9.0, -6.0, 114.0, true],
+			]},
+		],
+		"bar": Vector2(-40.0, 109.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/ski_5.png"),
+		"front": preload("res://assets/merge/ski_5_front.png"),
+		"gate": Vector2(-4.0, 62.0),
+		"inside": Vector2(-4.0, 56.0),
+		"spots": [
+			[-21.5, 49.5, 3.0, false, true], [-21.5, 54.5, 3.0, false, true], [8.0, 51.0, 3.0, true], [2.0, 56.5, 3.0, true],
+			[17.0, 36.5, 3.0, false], [12.0, 45.0, 3.0, true], [25.0, 35.5, 3.0, true], [-5.0, 53.0, 3.0, false],
+			[-14.0, 56.5, 3.0, false], [14.0, 40.5, 3.0, false], [-19.0, 58.0, 3.0, true], [7.0, 47.0, 3.0, false],
+		],
+		"ways": {4: [Vector2(5.0, 51.0)], 6: [Vector2(5.0, 51.0), Vector2(17.0, 38.0)], 9: [Vector2(5.0, 51.0)], 5: [Vector2(5.0, 51.0)]},
+		"ski": true,
+		"shows": [{"key": "grand.show_ski", "band": []}],
+		"stage_height": 3.0,
+	},
 }
 
+const WINTER_REACH := 5  # Tiles round the Skiing Resort where cats may dress up.
 const FADE := 0.3  # Seconds to step out of or into sight.
 const HIRE_GAP := 0.6  # Between two cats setting off for work.
 const WORK_BEAT := 0.32  # Seconds a frame.
@@ -230,6 +267,18 @@ func _save(item: Sprite2D, write: bool = true) -> void:
 	SaveManager.set_grand_state(_board.anchor_of(item), state_of(item), write)
 
 
+## Whether a place on the island is at an open building whose cats like to dress up for winter, or close to it.
+func is_wintry(at: Vector2) -> bool:
+	var cell := _board.local_to_cell(at)
+	for item in _sites:
+		if not is_instance_valid(item) or (item as Node).is_queued_for_deletion() or not is_open(item) or not BUILDINGS[_id(item)].has("ski"):
+			continue
+		var near := Rect2i(_board.anchor_of(item), MergeBoard.item_dims(_id(item))).grow(WINTER_REACH)
+		if near.has_point(cell):
+			return true
+	return false
+
+
 ## Cats working here or on their way, first come first.
 func _workers(item: Sprite2D) -> Array[Dictionary]:
 	return _cats._customers.filter(func(c: Dictionary) -> bool:
@@ -263,7 +312,7 @@ func update_sites(delta: float) -> void:
 ## once it's open.
 func _site(item: Sprite2D) -> Dictionary:
 	if not _sites.has(item):
-		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "parts": [], "band": [], "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1}
+		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "parts": [], "band": [], "life": {}, "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1}
 		if is_open(item):
 			_open_up(item, _sites[item])
 		else:
@@ -375,6 +424,8 @@ func set_simplified(on: bool) -> void:
 			(part["sprite"] as Sprite2D).visible = not on
 		for part: Sprite2D in site["parts"]:
 			part.visible = not on
+		if not (site["life"] as Dictionary).is_empty():
+			MergeSki.show_all(site["life"], not on)
 
 
 # --- The board in front of a site --------------------------------------------------------------
@@ -435,6 +486,8 @@ func _open_up(item: Sprite2D, site: Dictionary) -> void:
 		s.visible = not _board.is_simplify_mode()
 		item.add_child(s)
 		(site["parts"] as Array).append(s)
+	if info.has("ski"):
+		site["life"] = MergeSki.open_up(item, not _board.is_simplify_mode())
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -492,6 +545,8 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 		_start_show(item, site, (int(site["show"]) + 1 + randi() % (shows - 1)) % shows)
 	if info.has("ring"):
 		_turn_ring(site, info["ring"])
+	if info.has("ski") and not _board.is_simplify_mode():
+		MergeSki.update(site["life"], delta)
 	var beat := int(float(site["t"]) / SHOW_BEAT)
 	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
@@ -607,8 +662,14 @@ func _go_in(c: Dictionary, s: Sprite2D) -> void:
 	var spot: Array = info["spots"][int(c["seat"])]
 	s.position = _iso(info["gate"])
 	c["speed"] = _board.serve_speed(_board.anchor_of(item))
-	c["way"] = [_iso(info["inside"]), _iso(Vector2(spot[0], spot[1]), spot[2])]
+	c["way"] = [_iso(info["inside"])] + _turns(c) + [_iso(Vector2(spot[0], spot[1]), spot[2])]
 	_step_to(c, "walk")
+
+
+## The turns on the way from the gate to a visitor's spot.
+static func _turns(c: Dictionary) -> Array:
+	var ways: Dictionary = BUILDINGS[_id(c["item"])].get("ways", {})
+	return (ways.get(int(c["seat"]), []) as Array).map(func(at: Vector2) -> Vector2: return _iso(at, MergeSki.FLOOR))
 
 
 func _take_post(c: Dictionary, s: Sprite2D) -> void:
@@ -671,7 +732,9 @@ func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
 			if t * float(c["speed"]) >= Economy.FESTIVAL_VISIT_TIME:
 				_cats._pay(item, int(MergeCustomers.pay_for(_id(item))), item.position + s.position - Vector2(0.0, 18.0))
 				var info: Dictionary = BUILDINGS[_id(item)]
-				c["way"] = [_iso(info["inside"]), _iso(info["gate"])]
+				c["way"] = _turns(c)
+				c["way"].reverse()
+				c["way"].append_array([_iso(info["inside"]), _iso(info["gate"])])
 				s.texture = MergeCustomers.SHEET
 				_step_to(c, "back")
 		"out":

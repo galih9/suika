@@ -29,6 +29,12 @@ const PROPS := preload("res://assets/merge/cat_props.png")
 const MEALS := preload("res://assets/merge/cat_meals.png")
 const PLAY := preload("res://assets/merge/cat_play.png")
 const FUN := preload("res://assets/merge/cat_fun.png")
+## Every one of these sheets once more for each winter look (a jumper, a Santa hat, or both), one below the
+## other in this order. See tools/generate_ski_assets.gd.
+const OUTFITS := preload("res://assets/merge/cat_outfits.png")
+const WARDROBE: Array[Texture2D] = [SHEET, ACTIONS, MEALS, PLAY, ORCHARD_CATS, FUN]
+const LOOKS := 3
+const DRESS_CHANCE := 0.6  # That a cat near the Skiing Resort puts something warm on.
 const FUN_PROPS := preload("res://assets/merge/cat_fun_props.png")
 const FUN_PROP_COLUMNS := 3  # A marshmallow: white, toasted, half eaten.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
@@ -239,6 +245,8 @@ const BAKERY_SEATS := [[-5.5, 5.5, 4.0], [5.5, -5.5, 4.0], [5.5, 5.5, 4.0]]
 ## Cat Café: a pouf on either side of its two tables, the left table first.
 const CAFE_SEATS := [[-8.5, 8.5, 5.0], [-3.0, 3.0, 5.0], [3.0, -3.0, 5.0], [8.5, -8.5, 5.0]]
 
+static var _outfits := {}
+
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
 var _spawn_timer := 2.0
@@ -351,9 +359,37 @@ func step(delta: float) -> void:
 		try_spawn()
 	for c in _customers.duplicate():
 		_update(c, delta)
+		_dress_up(c)
 	_boats.update_boats(delta)
 	_grand.update_sites(delta)
 	_sand.update(delta)
+
+
+## One of the cat sheets in winter clothes.
+static func dressed(sheet: Texture2D, look: int) -> Texture2D:
+	var at := look * WARDROBE.size() + WARDROBE.find(sheet)
+	if not _outfits.has(at):
+		var tex := AtlasTexture.new()
+		tex.atlas = OUTFITS
+		tex.region = Rect2(Vector2(0.0, float(at * sheet.get_height())), sheet.get_size())
+		_outfits[at] = tex
+	return _outfits[at]
+
+
+## A cat that comes near the Skiing Resort may put on a jumper, a Santa hat or both, and wears it until it's
+## home. It makes up its mind once.
+func _dress_up(c: Dictionary) -> void:
+	var sprite: Variant = c["sprite"]
+	if c.get("worker", false) or not is_instance_valid(sprite) or (sprite as Node).is_queued_for_deletion():
+		return
+	var s := sprite as Sprite2D
+	if not c.has("look"):
+		var at := s.position + ((s.get_parent() as Sprite2D).position if s.get_parent() is Sprite2D else Vector2.ZERO)
+		if not _grand.is_wintry(at):
+			return
+		c["look"] = randi() % LOOKS if randf() < DRESS_CHANCE else -1
+	if int(c["look"]) >= 0 and WARDROBE.has(s.texture):
+		s.texture = dressed(s.texture, int(c["look"]))
 
 
 ## Seconds between two customers, on average.

@@ -1102,8 +1102,8 @@ func place_from_stash(item_id: int) -> bool:
 		AudioManager.play_pop(0.6)
 		var needs_water := item_id == MergeBoard.PIER or item_id == MergeBoard.BOAT_SHOP
 		var why := MergeBoard.ground_hint(item_id) if needs_water else "grand.no_room" if MergeBoard.is_grand(item_id) else "merge.no_room"
-		var across := MergeBoard.item_size(item_id)
-		_toasts.show_toast(Loc.t(why, ["%dx%d" % [across, across]] if MergeBoard.is_grand(item_id) else []), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
+		var across := MergeBoard.item_dims(item_id)
+		_toasts.show_toast(Loc.t(why, ["%dx%d" % [across.x, across.y]] if MergeBoard.is_grand(item_id) else []), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
 		return false
 	SaveManager.take_from_stash(item_id)
 	AudioManager.play_unlock()

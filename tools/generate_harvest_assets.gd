@@ -309,13 +309,13 @@ const LIGHTS := [
 
 
 ## What shines on a picture of the open market, and what its lights fall on. Alpha is how lit it is.
-func _night_of(draw: Callable) -> Image:
+func _night_of(draw: Callable, lights: Array = LIGHTS) -> Image:
 	_bulbs.clear()
 	_bulb_on.clear()
 	_lamps.clear()
 	var art: Image = draw.call()
 	var out := _layer(art)
-	var spots := LIGHTS.map(func(l: Array) -> Array: return [_p(l[0], l[1], float(l[2]) + 3.0), l[3]])
+	var spots := lights.map(func(l: Array) -> Array: return [_p(l[0], l[1], float(l[2]) + 3.0), l[3]])
 	for y in range(art.get_height()):
 		for x in range(art.get_width()):
 			var c := art.get_pixel(x, y)
