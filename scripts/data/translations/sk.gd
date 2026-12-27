@@ -609,6 +609,8 @@ const STRINGS := {
 	"grand.show_jazz": "Džezový večer",
 	"grand.show_dj": "DJ párty",
 	"grand.move_hint": "Chvíľu podrž a potom potiahni, ak to chceš presunúť",
+	"grand.rush": "Dokončiť fázu hneď: %d",
+	"grand.rush_sure": "Ťukni znova a miň %d",
 	"grand.no_room": "Potrebuje voľné miesto %s. Vyčisti les alebo rozšír ostrov",
 	"merge.harvest": "Mačací dožinkový trh",
 	"store.desc_101": "Veľká stavba: zaplať až 8 mačkám, aby ju postavili v 3 fázach, potom návštevníci prídu nakupovať, posedieť si a tancovať okolo stĺpa (9x9)",

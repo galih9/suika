@@ -99,6 +99,7 @@ const TESTS: Array[String] = [
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
 	"_test_grand_building",
+	"_test_grand_rush",
 	"_test_harvest_market",
 	"_test_ski_resort",
 	"_test_simplify_mode",
@@ -6181,6 +6182,65 @@ func _test_pier_and_boat_shop() -> void:
 	SaveManager.set_piers(prev_piers)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 	await get_tree().process_frame
+
+
+## Rubies finish a phase of a grand building at once, after a second tap.
+func _test_grand_rush() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_rubies := SaveManager.get_rubies()
+	var id := MergeBoard.FESTIVAL
+	_assert(Economy.rush_price(2400.0) == 4 and Economy.rush_price(1801.0) == 4 and Economy.rush_price(1800.0) == 3 and Economy.rush_price(0.5) == 1, "The price must follow the work that's left, at least 1")
+
+	SaveManager.spend_rubies(prev_rubies)
+	SaveManager.set_merge_plots([Vector2i.ZERO] as Array[Vector2i])
+	var at := Vector2i.ZERO
+	SaveManager.set_merge_items({at: id}, true, null, null, {at: {"phase": 0, "work": 700.0, "hired": 3}})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)
+	board.get_customers().step(0.05)
+	var modal: GrandModal = scene._grand_modal
+	modal.open(at)
+	modal.set_process(false)
+	_assert(board.grand_info(at)["rush"] == 3, "1,700 work left must cost 3 rubies (got %d)" % board.grand_info(at)["rush"])
+
+	# Too few: nothing happens, however often it's tapped.
+	SaveManager.add_rubies(2)
+	for i in range(3):
+		modal._on_rush_pressed()
+	_assert(board.grand_info(at)["phase"] == 0 and SaveManager.get_rubies() == 2 and modal._hint_label.text == Loc.t("store.not_enough_rubies"), "Without enough rubies it must only say so")
+
+	# The first tap asks, and is forgotten after a while. The second pays, once, and the cats stay hired.
+	SaveManager.add_rubies(9)
+	modal._on_rush_pressed()
+	_assert(board.grand_info(at)["phase"] == 0 and SaveManager.get_rubies() == 11, "The first tap must only ask")
+	modal._process(GrandModal.ASK_TIME + 0.1)
+	modal._on_rush_pressed()
+	_assert(board.grand_info(at)["phase"] == 0, "An old first tap must not count")
+	modal._on_rush_pressed()
+	var info := board.grand_info(at)
+	_assert(info["phase"] == 1 and info["work"] == 0.0 and info["hired"] == 3 and SaveManager.get_rubies() == 8, "The second tap must pay 3 rubies and finish the phase (got %s, %d left)" % [str(info), SaveManager.get_rubies()])
+	_assert(SaveManager.get_grand()[at]["phase"] == 1 and modal.is_open(), "It must be saved, and the popup go on with the next phase")
+	modal._on_rush_pressed()
+	_assert(board.grand_info(at)["phase"] == 1 and SaveManager.get_rubies() == 8, "A third tap must not buy the next phase")
+
+	# The last phase opens the building.
+	modal._on_rush_pressed()
+	_assert(board.grand_info(at)["open"] and SaveManager.get_rubies() == 0 and not modal.is_open() and MergeGrand.any_open(), "The last phase must open the building and close the popup")
+	SaveManager.add_rubies(50)
+	_assert(not board.rush_grand(at) and not board.rush_grand(Vector2i(20, 20)) and SaveManager.get_rubies() == 50, "An open building, or none, must not take rubies")
+
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.spend_rubies(SaveManager.get_rubies())
+	SaveManager.add_rubies(prev_rubies)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
 
 
 ## Grand buildings: phases built by paid cats, then the Cat Music Festival earning.

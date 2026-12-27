@@ -2,9 +2,13 @@ class_name GrandModal
 extends Control
 
 ## Opens when the player taps a grand building that's still being built (see MergeGrand): how far its
-## phase is, and how many cats should work on it. It keeps up with the building while it's open.
+## phase is, and how many cats should work on it. It keeps up with the building while it's open. Rubies
+## finish the phase at once; that takes a second tap, as they're rare and it can't be undone.
 
 signal closed
+
+const ASK_TIME := 4.0  # Seconds the ruby button waits for its second tap.
+const NOTE_TIME := 4.0  # And how long it says that there aren't enough.
 
 var _board: MergeBoard
 var _cell := MergeBoard.NO_CELL
@@ -21,6 +25,11 @@ var _workers_label: Label
 var _wage_label: Label
 var _status_label: Label
 var _hint_label: Label
+var _rush_button: Button
+var _rush_look := ""  # What the ruby button shows now.
+var _ask_phase := -1  # The phase it asks about, or -1.
+var _ask_left := 0.0
+var _note_left := 0.0
 var _close_button: Button
 var _is_open := false
 
@@ -106,6 +115,13 @@ func _ready() -> void:
 	_more_button = _make_step_button(row, "+1", 1)
 
 	_status_label = _make_line(col, 22, UITheme.GREEN_SHADOW, true)
+	_rush_button = Button.new()
+	_rush_button.custom_minimum_size = Vector2(0, 80)
+	_rush_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_chunky_button(_rush_button, UITheme.RUBY, UITheme.RUBY_SHADOW, Color.WHITE, 28, 26)
+	_rush_button.pressed.connect(_on_rush_pressed)
+	col.add_child(_rush_button)
+
 	_hint_label = _make_line(col, 19, UITheme.TEXT_MUTED, false)
 
 	_close_button = Button.new()
@@ -136,8 +152,12 @@ func _make_step_button(row: Control, text: String, by: int) -> Button:
 	return button
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _is_open:
+		_note_left = maxf(_note_left - delta, 0.0)
+		_ask_left = maxf(_ask_left - delta, 0.0)
+		if _ask_left <= 0.0:
+			_ask_phase = -1
 		refresh_language()
 
 
@@ -174,8 +194,44 @@ func refresh_language() -> void:
 	else:
 		_status_label.text = Loc.t("grand.time_left", [ceili((float(info["need"]) - float(info["work"])) / float(hired) / 60.0)])
 	_status_label.add_theme_color_override("font_color", color)
-	_hint_label.text = Loc.t("grand.move_hint")
+	if _ask_phase != phase:
+		_ask_phase = -1  # The cats finished that one themselves.
+	_refresh_rush(int(info["rush"]))
+	_hint_label.text = Loc.t("store.not_enough_rubies" if _note_left > 0.0 else "grand.move_hint")
+	_hint_label.add_theme_color_override("font_color", UITheme.DANGER_SHADOW if _note_left > 0.0 else UITheme.TEXT_MUTED)
 	_close_button.text = Loc.t("skin.done")
+
+
+func _refresh_rush(price: int) -> void:
+	_rush_button.modulate.a = 1.0 if SaveManager.get_rubies() >= price else 0.55  # A tap still says why.
+	var text := Loc.t("grand.rush_sure" if _ask_phase >= 0 else "grand.rush", [price])
+	if text != _rush_look:
+		_rush_look = text
+		UITheme.set_button_content(_rush_button, "ruby", text, 26, Color.WHITE, UITheme.RUBY_SHADOW.darkened(0.2), 32.0)
+
+
+## The first tap asks, the second one pays.
+func _on_rush_pressed() -> void:
+	var info := _board.grand_info(_cell)
+	if not _is_open or info.is_empty() or info["open"]:
+		return
+	if SaveManager.get_rubies() < int(info["rush"]):
+		_ask_phase = -1
+		_note_left = NOTE_TIME
+		AudioManager.play_pop(0.6)
+	elif _ask_phase != int(info["phase"]):
+		_ask_phase = int(info["phase"])
+		_ask_left = ASK_TIME
+		_note_left = 0.0
+		AudioManager.play_click()
+	else:
+		_ask_phase = -1
+		if _board.rush_grand(_cell):
+			var burst := PixelBurst.new()
+			burst.color = UITheme.RUBY
+			burst.position = _rush_button.get_global_rect().get_center() - get_global_rect().position
+			add_child(burst)
+	refresh_language()
 
 
 func _change_workers(by: int) -> void:
@@ -192,6 +248,8 @@ func open(cell: Vector2i) -> void:
 		return
 	_is_open = true
 	_cell = cell
+	_ask_phase = -1
+	_note_left = 0.0
 	refresh_language()
 	if not _is_open:
 		return

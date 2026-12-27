@@ -609,6 +609,8 @@ const STRINGS := {
 	"grand.show_jazz": "Wieczór jazzowy",
 	"grand.show_dj": "Impreza z DJ-em",
 	"grand.move_hint": "Przytrzymaj chwilę, a potem przeciągnij, by przenieść",
+	"grand.rush": "Ukończ etap teraz: %d",
+	"grand.rush_sure": "Dotknij znów, by wydać %d",
 	"grand.no_room": "Potrzebuje wolnego miejsca %s. Oczyść las albo powiększ wyspę",
 	"merge.harvest": "Koci Targ Żniwny",
 	"store.desc_101": "Wielka budowla: zapłać nawet 8 kotom, by zbudowały ją w 3 etapach, a potem goście przychodzą na zakupy, odpoczynek i tańce wokół słupa (9x9)",

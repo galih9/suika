@@ -609,6 +609,8 @@ const STRINGS := {
 	"grand.show_jazz": "ジャズナイト",
 	"grand.show_dj": "DJパーティー",
 	"grand.move_hint": "長押ししてからドラッグで移動",
+	"grand.rush": "フェーズをすぐ完了：%d",
+	"grand.rush_sure": "もう一度タップで%d個使う",
 	"grand.no_room": "%sの空きが必要です。森を開拓するか島を広げよう",
 	"merge.harvest": "ネコの収穫市場",
 	"store.desc_101": "大型建築：最大8匹のネコにお金を払って3段階で建てよう。完成するとお客さんが買い物をしたり、座ったり、柱のまわりで踊ったりするよ（9x9）",

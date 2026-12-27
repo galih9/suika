@@ -609,6 +609,8 @@ const STRINGS := {
 	"grand.show_jazz": "Jazz night",
 	"grand.show_dj": "DJ party",
 	"grand.move_hint": "Hold it for a moment, then drag to move it",
+	"grand.rush": "Finish phase now: %d",
+	"grand.rush_sure": "Tap again to spend %d",
 	"grand.no_room": "It needs a free %s space. Clear forests or expand the island",
 	"merge.harvest": "Cat Harvest Market",
 	"store.desc_101": "Grand building: pay up to 8 cats to build it in 3 phases, then visitors come to shop, sit and dance round the pole (9x9)",

@@ -609,6 +609,8 @@ const STRINGS := {
 	"grand.show_jazz": "Malam jazz",
 	"grand.show_dj": "Parti DJ",
 	"grand.move_hint": "Tahan sebentar, kemudian seret untuk mengalihkannya",
+	"grand.rush": "Siapkan fasa ini: %d",
+	"grand.rush_sure": "Ketik lagi untuk guna %d",
 	"grand.no_room": "Perlukan ruang kosong %s. Bersihkan hutan atau besarkan pulau",
 	"merge.harvest": "Pasar Tuaian Kucing",
 	"store.desc_101": "Bangunan agung: bayar sehingga 8 kucing untuk membinanya dalam 3 fasa, kemudian pengunjung datang membeli-belah, duduk dan menari mengelilingi tiang (9x9)",

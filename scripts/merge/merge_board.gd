@@ -1331,6 +1331,11 @@ func set_workers(anchor: Vector2i, count: int) -> void:
 		_customers.get_grand().set_workers(_items[anchor], count)
 
 
+## Pays rubies to finish the phase the grand building at `anchor` is in. Returns false if there aren't enough.
+func rush_grand(anchor: Vector2i) -> bool:
+	return _is_grand_at(anchor) and _customers.get_grand().rush(_items[anchor])
+
+
 ## Tester tool: opens every grand building that's still being built. Returns how many.
 func finish_grand_buildings() -> int:
 	return _customers.get_grand().finish_all()

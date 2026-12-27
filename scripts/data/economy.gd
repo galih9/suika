@@ -155,6 +155,11 @@ static func ruby_pay(tier: int) -> int:
 	return RUBY_PAY[clampi(tier, 0, RUBY_PAY.size() - 1)]
 
 
+## Rubies to finish this much building work at once.
+static func rush_price(work_left: float) -> int:
+	return maxi(ceili(work_left / RUSH_WORK), 1)
+
+
 ## Whether an item is paid for with rubies, not cash.
 static func costs_rubies(item_id: int) -> bool:
 	return RUBY_PRICES.has(item_id)
@@ -165,6 +170,9 @@ static func costs_rubies(item_id: int) -> bool:
 ## and the Winter Skiing Resort in 5 + 8 + 10 + 12.
 const GRAND_WORK := {87: [2400, 4800], 101: [2400, 3840, 4800], 102: [2400, 3840, 4800, 5760]}
 const MAX_WORKERS := 8
+## Rubies can finish a phase at once: one for every RUSH_WORK of the work that's left (10 minutes for one cat,
+## 75 seconds for 8), rounded up. The whole Cat Music Festival comes to 12, the Winter Skiing Resort to 29.
+const RUSH_WORK := 600.0
 ## Each cat at work is paid this much every WAGE_TIME seconds.
 const WORKER_WAGE := 2
 const WAGE_TIME := 10.0

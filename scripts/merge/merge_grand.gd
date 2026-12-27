@@ -243,12 +243,13 @@ func info(item: Sprite2D) -> Dictionary:
 	var state := state_of(item)
 	var out := {
 		"id": id, "phase": int(state["phase"]), "phases": phase_count(id), "open": is_open(item),
-		"hired": int(state["hired"]), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "",
+		"hired": int(state["hired"]), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "", "rush": 0,
 	}
 	if out["open"]:
 		out["show"] = BUILDINGS[id]["shows"][int(_site(item)["show"])]["key"]
 		return out
 	out["need"] = work_for(id, int(state["phase"]))
+	out["rush"] = _rush_price(item)
 	for c in _workers(item):
 		if _at_post(c):
 			out["working" if float(c["paid"]) > 0.0 else "resting"] += 1
@@ -261,6 +262,21 @@ func set_workers(item: Sprite2D, count: int) -> void:
 		return
 	state_of(item)["hired"] = clampi(count, 0, Economy.MAX_WORKERS)
 	_save(item)
+
+
+## Rubies to finish the phase it's in right now. It gets cheaper while the cats work.
+static func _rush_price(item: Sprite2D) -> int:
+	var state := state_of(item)
+	return Economy.rush_price(work_for(_id(item), int(state["phase"])) - float(state["work"]))
+
+
+## Pays rubies to finish the phase at once; hired cats go on with the next one. Returns false (and changes
+## nothing) if there aren't enough.
+func rush(item: Sprite2D) -> bool:
+	if is_open(item) or not SaveManager.spend_rubies(_rush_price(item)):
+		return false
+	_finish_phase(item, _site(item))
+	return true
 
 
 func _save(item: Sprite2D, write: bool = true) -> void:
