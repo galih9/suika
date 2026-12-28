@@ -588,6 +588,8 @@ const STRINGS := {
 	"store.desc_85": "Dekorasi: lantai kayu untuk petak air. Dermaga saling menyambung, dan barang lain bisa berdiri di atasnya",
 	"merge.boat_shop": "Toko Perahu",
 	"store.desc_86": "Dekorasi: 2 petak di darat atau dermaga, 2 petak di air di depannya. Hingga 2 kucing naik perahu pisangnya (2x2)",
+	"merge.ring_center": "Pusat Pelampung",
+	"store.desc_103": "Dekorasi: kucing mengambil pelampung di sini lalu bisa berenang di petak air, untuk menyeberang atau sekadar bersenang-senang (2x1)",
 	"land.has_pier": "Pindahkan dulu Dermaga dan Toko Perahu dari air ini",
 	"land.pier_hint": "Dermaga dipasang di petak air yang kosong",
 	"land.boat_hint": "Setengah belakang butuh darat atau Dermaga, setengah depan butuh air terbuka",

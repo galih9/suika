@@ -183,6 +183,10 @@ static func _rest_time(board: MergeBoard) -> float:
 	for item: Sprite2D in board.get_item_sprites():
 		var id := int(item.get_meta("level"))
 		if MergeCustomers.REST_SPOTS.has(id):
+			if id == MergeBoard.RING_CENTER:
+				if board.get_customers().get_rings().can_swim(item):
+					kinds[id] = MergeRings.SWIM_TIME
+				continue
 			kinds[id] = MergeBoats.RIDE_TIME + MergeBoats.WAIT_FOR_FRIEND if id == MergeBoard.BOAT_SHOP else MergeCustomers.REST_TIME
 	if kinds.is_empty():
 		return 0.0

@@ -588,6 +588,8 @@ const STRINGS := {
 	"store.desc_85": "Decoration: a wooden deck for water tiles. Piers join up, and other items can stand on them",
 	"merge.boat_shop": "Boat Shop",
 	"store.desc_86": "Decoration: 2 tiles on land or piers, 2 on water in front. Up to 2 cats ride its banana boat (2x2)",
+	"merge.ring_center": "Lifebuoy Ring Center",
+	"store.desc_103": "Decoration: cats take a life ring here and can then swim over water tiles, to get across or just for fun (2x1)",
 	"land.has_pier": "Take the Piers and Boat Shops off this water first",
 	"land.pier_hint": "A Pier goes on a free water tile",
 	"land.boat_hint": "The back half needs land or Piers, the front half open water",

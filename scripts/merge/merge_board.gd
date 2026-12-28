@@ -178,6 +178,7 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/potion_purgatory.png"),
 	preload("res://assets/merge/harvest_4.png"),
 	preload("res://assets/merge/ski_5.png"),
+	preload("res://assets/merge/ring_center.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -219,7 +220,8 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## with rubies, burns down every Forest on the land it is dragged to. The Teleportation Potion puts everything else
 ## there in the cardboard box, and the Purgatory Potion destroys it all and leaves rubies.
 ## Then the second and third grand buildings, the Cat Harvest Market (9x9) and the Winter Skiing Resort (10x15).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102]]
+## And the Lifebuoy Ring Center (2x1), where cats take a life ring to swim over water (see MergeRings).
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -280,6 +282,7 @@ const TELEPORT_POTION := 99
 const PURGATORY_POTION := 100
 const HARVEST := 101  # 9x9, a grand building
 const SKI_RESORT := 102  # 10x15, a grand building
+const RING_CENTER := 103  # 2x1
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4}
@@ -304,13 +307,13 @@ const AUTOTILE_ITEMS: Array[int] = [PATH, HEDGE, FLOWERBED, FENCE, FAIRY_LIGHTS,
 const GROUND_ITEMS: Array[int] = [PATH]
 ## Tint of each support item's influence area.
 const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("#5CBF4A"), 38: Color("#4FB3A5"), 39: Color("#FFD04A"), 40: Color("#8E7BD0"), 41: Color("#FF9A6B"), 42: Color("#FFC46B")}
-const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night", 90: "merge.potion_rain", 91: "merge.potion_storm", 92: "merge.potion_sand", 93: "merge.potion_snow", 94: "merge.potion_leaves", 95: "merge.ruby_1", 96: "merge.ruby_2", 97: "merge.ruby_3", 98: "merge.potion_fire", 99: "merge.potion_teleport", 100: "merge.potion_purgatory", 101: "merge.harvest", 102: "merge.ski"}
+const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night", 90: "merge.potion_rain", 91: "merge.potion_storm", 92: "merge.potion_sand", 93: "merge.potion_snow", 94: "merge.potion_leaves", 95: "merge.ruby_1", 96: "merge.ruby_2", 97: "merge.ruby_3", 98: "merge.potion_fire", 99: "merge.potion_teleport", 100: "merge.potion_purgatory", 101: "merge.harvest", 102: "merge.ski", 103: "merge.ring_center"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
 ## Tiles per side for square items bigger than one tile (id -> size).
 const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
-const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1), 102: Vector2i(10, 15)}
+const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1), 102: Vector2i(10, 15), 103: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
 ## How far (viewport px) a press may move and still count as a tap.
 const TAP_SLOP := 14.0
@@ -394,6 +397,7 @@ const WALK_COST_ITEM := 8.0
 const WALK_COST_GRAND := 40.0  # Round a grand building, not through it.
 const WALK_COST_WATER := 60.0  # Far round rather than through, but never stuck.
 var _walk_grid: AStarGrid2D
+var _swim_grid: AStarGrid2D  # The same for cats with a life ring (see MergeRings).
 var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
 var _loop_steps := {}  # Item id -> the step of its loop that is showing (see ITEM_LOOPS).
 var _time := 0.0
@@ -835,6 +839,13 @@ const SIMPLE_GLYPHS := {
 		"XXXXX",
 		".XXX.",
 	],
+	"ring": [
+		".XXX.",
+		"XX.XX",
+		"X...X",
+		"XX.XX",
+		".XXX.",
+	],
 	"hedge": [
 		".....",
 		".XXX.",
@@ -936,6 +947,7 @@ static func _simple_style(item_id: int) -> Dictionary:
 		87: return {"fill": Color("#7A4FC0"), "border": Color("#38215F"), "glyph": "note"}
 		101: return {"fill": Color("#D9782D"), "border": Color("#6B3310"), "glyph": "fruit"}
 		102: return {"fill": Color("#CFE1F5"), "border": Color("#3E5C8C"), "glyph": "snow"}
+		103: return {"fill": Color("#2FA89A"), "border": Color("#14544C"), "glyph": "ring"}
 		88: return {"fill": Color("#5CC0F5"), "border": Color("#1C4F7C"), "glyph": "flask"}
 		89: return {"fill": Color("#4A3FA0"), "border": Color("#1C1748"), "glyph": "flask"}
 		90: return {"fill": Color("#6FA8CF"), "border": Color("#274A66"), "glyph": "flask"}
@@ -1451,44 +1463,69 @@ func stands_reached(anchor: Vector2i) -> Array[Vector2i]:
 
 ## Points (board-local) a customer walks through from `from` to `to`, ending at `to`: the
 ## cheapest way over the island, preferring pathways. Straight there if either end is off it.
-func walk_route(from: Vector2, to: Vector2) -> Array[Vector2]:
+## With a life ring (`swims`), open water is as good as grass.
+func walk_route(from: Vector2, to: Vector2, swims: bool = false) -> Array[Vector2]:
 	var route: Array[Vector2] = []
-	var a := local_to_cell(from)
-	var b := local_to_cell(to)
-	var grid := _get_walk_grid()
-	if a != b and grid.is_in_boundsv(a) and grid.is_in_boundsv(b) and _cell_set.has(a) and _cell_set.has(b):
-		var cells := grid.get_id_path(a, b)
-		for i in range(1, cells.size() - 1):
-			route.append(cell_to_local(cells[i]))
+	var cells := _walk_cells(from, to, swims)
+	for i in range(1, cells.size() - 1):
+		route.append(cell_to_local(cells[i]))
 	route.append(to)
 	return route
 
 
-func _get_walk_grid() -> AStarGrid2D:
-	if _walk_grid != null:
-		return _walk_grid
+## The tiles of walk_route, or none if it goes straight there.
+func _walk_cells(from: Vector2, to: Vector2, swims: bool) -> Array[Vector2i]:
+	var a := local_to_cell(from)
+	var b := local_to_cell(to)
+	if a == b or not _cell_set.has(a) or not _cell_set.has(b):
+		return [] as Array[Vector2i]
+	return _get_walk_grid(swims).get_id_path(a, b)
+
+
+## What walk_route weighs up: the "cost" of the way (see WALK_COST_GRASS), and whether it's "wet", through water.
+func walk_cost(from: Vector2, to: Vector2, swims: bool = false) -> Dictionary:
+	var cells := _walk_cells(from, to, swims)
+	var cost := 0.0
+	var wet := false
+	for i in range(1, cells.size()):
+		cost += _get_walk_grid(swims).get_point_weight_scale(cells[i]) * Vector2(cells[i] - cells[i - 1]).length()
+		wet = wet or is_water(cells[i])
+	return {"cost": cost, "wet": wet}
+
+
+func _get_walk_grid(swims: bool = false) -> AStarGrid2D:
+	if swims:
+		if _swim_grid == null:
+			_swim_grid = _make_walk_grid(true)
+		return _swim_grid
+	if _walk_grid == null:
+		_walk_grid = _make_walk_grid(false)
+	return _walk_grid
+
+
+func _make_walk_grid(swims: bool) -> AStarGrid2D:
 	var lo := Vector2i(1 << 20, 1 << 20)
 	var hi := -lo
 	for c in _cells:
 		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
 		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-	_walk_grid = AStarGrid2D.new()
-	_walk_grid.region = Rect2i(lo, hi - lo + Vector2i.ONE) if not _cells.is_empty() else Rect2i(0, 0, 1, 1)
-	_walk_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	_walk_grid.update()
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(lo, hi - lo + Vector2i.ONE) if not _cells.is_empty() else Rect2i(0, 0, 1, 1)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
 	for y in range(lo.y, hi.y + 1):
 		for x in range(lo.x, hi.x + 1):
 			var c := Vector2i(x, y)
 			if not _cell_set.has(c):
-				_walk_grid.set_point_solid(c, true)
-			elif is_water(c):
-				_walk_grid.set_point_weight_scale(c, WALK_COST_WATER)
+				grid.set_point_solid(c, true)
+			elif is_water(c) and not swims:
+				grid.set_point_weight_scale(c, WALK_COST_WATER)
 			elif _occ.has(c):
 				var id := int(_items[_occ[c]].get_meta("level"))
-				_walk_grid.set_point_weight_scale(c, WALK_COST_PATH if id == PATH else WALK_COST_GRAND if is_grand(id) else WALK_COST_ITEM)
+				grid.set_point_weight_scale(c, WALK_COST_PATH if id == PATH else WALK_COST_GRAND if is_grand(id) else WALK_COST_ITEM)
 			else:
-				_walk_grid.set_point_weight_scale(c, WALK_COST_GRASS)
-	return _walk_grid
+				grid.set_point_weight_scale(c, WALK_COST_GRASS)
+	return grid
 
 
 func anchor_of(item: Sprite2D) -> Vector2i:
@@ -1803,6 +1840,7 @@ func _build_island() -> void:
 	_island_rect = _compute_island_rect()
 	_land_version += 1
 	_walk_grid = null
+	_swim_grid = null
 	_signpost_cells = null
 	queue_redraw()
 
@@ -1950,6 +1988,7 @@ func autotile_mask(cell: Vector2i, item_id: int) -> int:
 ## Gives every decoration the frame that joins it to its matching neighbours.
 func _refresh_autotiles() -> void:
 	_walk_grid = null  # Items moved: customers' walking costs change.
+	_swim_grid = null
 	_signpost_cells = null
 	if _simplify_mode:
 		return
@@ -2317,9 +2356,14 @@ func is_open_water(cell: Vector2i) -> bool:
 	return has_cell(cell) and is_water(cell) and not _occ.has(cell)
 
 
+func has_open_water() -> bool:
+	return _cells.any(is_open_water)
+
+
 func _on_land_looks_changed() -> void:
 	_lands = SaveManager.get_land_looks()
 	_walk_grid = null
+	_swim_grid = null
 	_refresh_autotiles()
 	if _customers != null:
 		_customers.forget_routes()

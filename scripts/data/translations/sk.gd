@@ -588,6 +588,8 @@ const STRINGS := {
 	"store.desc_85": "Dekorácia: drevená podlaha na vodné políčka. Móla sa spájajú a môžu na nich stáť iné veci",
 	"merge.boat_shop": "Požičovňa lodiek",
 	"store.desc_86": "Dekorácia: 2 políčka na pevnine alebo móle, 2 na vode pred nimi. Až 2 mačky sa vozia na banánovom člne (2x2)",
+	"merge.ring_center": "Požičovňa kolies",
+	"store.desc_103": "Dekorácia: mačky si tu vezmú plávacie koleso a potom plávajú po vodných políčkach, na druhý breh aj len tak pre radosť (2x1)",
 	"land.has_pier": "Najprv z tejto vody odprac móla a požičovne lodiek",
 	"land.pier_hint": "Mólo patrí na voľné vodné políčko",
 	"land.boat_hint": "Zadná polovica potrebuje pevninu alebo mólo, predná voľnú vodu",

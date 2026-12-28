@@ -36,7 +36,7 @@ const OPENS := {
 	11: [90, 91, 92, 93, 94, 49, 50],  # Weather potions, festive decorations
 	12: [37],  # Cat Café
 	13: [55, 56, 57, 58, 59, 60, 85, 26, 18],  # The other land potions, Pier, Fountain, Fishpond
-	14: [86],  # Boat Shop
+	14: [86, 103],  # Boat Shop, Lifebuoy Ring Center
 	15: [61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84],  # Land decorations
 	16: [39, 42],  # Lucky Cat, Tip Jar
 	18: [87],  # Cat Music Festival
