@@ -588,6 +588,8 @@ const STRINGS := {
 	"store.desc_85": "Hiasan: lantai kayu untuk petak air. Jeti bersambung, dan barang lain boleh berdiri di atasnya",
 	"merge.boat_shop": "Kedai Bot",
 	"store.desc_86": "Hiasan: 2 petak di darat atau jeti, 2 petak di air di hadapannya. Sehingga 2 kucing menaiki bot pisangnya (2x2)",
+	"merge.ring_center": "Pusat Pelampung",
+	"store.desc_103": "Hiasan: kucing mengambil pelampung di sini lalu boleh berenang di petak air, untuk menyeberang atau sekadar berseronok (2x1)",
 	"land.has_pier": "Alihkan Jeti dan Kedai Bot dari air ini dahulu",
 	"land.pier_hint": "Jeti diletakkan di petak air yang kosong",
 	"land.boat_hint": "Separuh belakang perlukan darat atau Jeti, separuh depan perlukan air terbuka",

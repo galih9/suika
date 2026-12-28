@@ -588,6 +588,8 @@ const STRINGS := {
 	"store.desc_85": "Dekoracja: drewniany pokład na pola wody. Pomosty się łączą i można na nich stawiać inne rzeczy",
 	"merge.boat_shop": "Wypożyczalnia łódek",
 	"store.desc_86": "Dekoracja: 2 pola na lądzie lub pomoście, 2 na wodzie przed nimi. Do 2 kotów pływa na bananowej łodzi (2x2)",
+	"merge.ring_center": "Wypożyczalnia kół",
+	"store.desc_103": "Dekoracja: koty biorą tu koło ratunkowe i pływają po polach wody, na drugi brzeg albo dla zabawy (2x1)",
 	"land.has_pier": "Najpierw zabierz z tej wody pomosty i wypożyczalnie łódek",
 	"land.pier_hint": "Pomost stawia się na wolnym polu wody",
 	"land.boat_hint": "Tylna połowa wymaga lądu lub pomostu, przednia otwartej wody",

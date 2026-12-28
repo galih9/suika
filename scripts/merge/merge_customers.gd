@@ -10,7 +10,8 @@ extends Node
 ## (The earlier human sheet, customers.png, has a different layout and isn't used any more.)
 ## After paying, a cat may stop on its way home: a nap on a Bench or under a Cherry Tree, a drink
 ## at a Fountain or from a Vending Machine, a go at the fish in a Pond, or a butterfly to chase at
-## a Flowerbed (see REST_SPOTS and rest_pose), or a ride from the Boat Shop (see MergeBoats). Cat furniture gives it more to do: climbing the Cat
+## a Flowerbed (see REST_SPOTS and rest_pose), a ride from the Boat Shop (see MergeBoats) or a swim from the
+## Lifebuoy Ring Center, whose life rings also let cats cross water (see MergeRings). Cat furniture gives it more to do: climbing the Cat
 ## Tree, dancing by the Speaker, toasting marshmallows at the Campfire... (see fun_pose).
 ## Now and then one goes to play on an empty land of sand instead (see MergeSand).
 ## Customers aren't saved: they only come by while Merge Mode is open. What they would have paid in the
@@ -149,6 +150,8 @@ const REST_SPOTS := {
 	MergeBoard.SWING: [[0.0, 0.0, 8.0, 0.0, 6.0]],
 	# Its porch, with the water towards the lower left. The rest of the visit is up to MergeBoats.
 	MergeBoard.BOAT_SHOP: [[6.0, -4.0, 0.0, 6.0, -4.0], [6.0, -4.0, 0.0, 6.0, -4.0]],
+	# On its deck, by the rings. The swim is up to MergeRings.
+	MergeBoard.RING_CENTER: [[2.5, 3.2, 0.0, 2.5, 3.2], [-3.0, 3.2, 0.0, -3.0, 3.2], [7.0, 3.2, 0.0, 7.0, 3.2]],
 }
 ## Stops in fun_pose: cats hop up to those off the ground (and down again).
 const FUN_ITEMS: Array[int] = [MergeBoard.CAT_TREE, MergeBoard.SPEAKER, MergeBoard.CAMPFIRE, MergeBoard.CAT_BOX, MergeBoard.YARN, MergeBoard.HAMMOCK, MergeBoard.PICNIC, MergeBoard.SWING]
@@ -254,6 +257,7 @@ var _carry := 0.0  # Fractions of cash from juice bonuses, paid once they add up
 var _tips := 0.0  # The same for coins that go in a Tip Jar.
 var _simplified := false
 var _boats: MergeBoats
+var _rings: MergeRings
 var _grand: MergeGrand
 var _sand: MergeSand
 
@@ -261,6 +265,7 @@ var _sand: MergeSand
 func setup(board: MergeBoard) -> void:
 	_board = board
 	_boats = MergeBoats.new(board, self)
+	_rings = MergeRings.new(board, self)
 	_grand = MergeGrand.new(board, self)
 	_sand = MergeSand.new(board, self)
 
@@ -358,9 +363,12 @@ func step(delta: float) -> void:
 		_spawn_timer = spawn_every() * randf_range(0.8, 1.2)
 		try_spawn()
 	for c in _customers.duplicate():
+		_rings.undress(c)
 		_update(c, delta)
 		_dress_up(c)
+		_rings.dress(c)
 	_boats.update_boats(delta)
+	_rings.update(delta)
 	_grand.update_sites(delta)
 	_sand.update(delta)
 
@@ -404,6 +412,10 @@ func customer_limit() -> int:
 
 func get_boats() -> MergeBoats:
 	return _boats
+
+
+func get_rings() -> MergeRings:
+	return _rings
 
 
 func get_grand() -> MergeGrand:
@@ -591,7 +603,7 @@ func _hop(s: Sprite2D, c: Dictionary, t: float) -> void:
 
 func _rest_taken(item: Sprite2D, spot: int) -> bool:
 	for c in _customers:
-		if c.get("rest_item") == item and int(c.get("rest_spot", -1)) == spot and ["to_rest", "rest", "boat"].has(c["state"]):
+		if c.get("rest_item") == item and int(c.get("rest_spot", -1)) == spot and ["to_rest", "rest", "boat", "swim"].has(c["state"]):
 			return true
 	return false
 
@@ -604,6 +616,8 @@ func _free_rest_spot(from: Vector2) -> Array:
 	for item in _board.get_item_sprites():
 		var id := int(item.get_meta("level"))
 		if not REST_SPOTS.has(id) or item.z_index > 0:
+			continue
+		if id == MergeBoard.RING_CENTER and not _rings.can_swim(item):
 			continue
 		var d: float = (item as Sprite2D).position.distance_to(from)
 		if best.has(id) and d >= float(best[id][0]):
@@ -779,10 +793,14 @@ func _update(c: Dictionary, delta: float) -> void:
 			if _follow(c, s, item.position + _iso(spot[3], spot[4]), delta):
 				if int(item.get_meta("level")) == MergeBoard.BOAT_SHOP:
 					_boats.arrive(c, s)
+				elif int(item.get_meta("level")) == MergeBoard.RING_CENTER:
+					_rings.arrive(c, s)
 				else:
 					_settle_rest(c, s)
 		"boat":
 			_boats.update_cat(c, s, delta)
+		"swim":
+			_rings.update_cat(c, s, delta)
 		"grand":
 			_grand.update_cat(c, s, delta)
 		"sand":
@@ -842,14 +860,21 @@ func _pay(shop: Sprite2D, amount: int, at: Vector2) -> void:
 func forget_routes() -> void:
 	for c in _customers:
 		c.erase("route")
+		c.erase("fetch")
 
 
 ## Walks along the board's route to target (pathways first, see MergeBoard.walk_route), working it
-## out again whenever the target changes. Returns true on arrival.
+## out again whenever the target changes, and past a Lifebuoy Ring Center if that helps (see
+## MergeRings.plan). Returns true on arrival.
 func _follow(c: Dictionary, s: Sprite2D, target: Vector2, delta: float) -> bool:
 	if not c.has("route") or not (c["route_to"] as Vector2).is_equal_approx(target):
-		c["route"] = _board.walk_route(s.position, target)
+		c["route"] = _rings.plan(c, s.position, target)
 		c["route_to"] = target
+	if c.has("fetch"):
+		_rings.fetch(c, s, delta)
+		return false
+	if MergeRings.has_ring(c) and _rings.is_wet(s.position):
+		delta *= MergeRings.SWIM_SPEED
 	var route: Array = c["route"]
 	if route.is_empty():
 		return true

@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Generates the decorations made for each land look of the Merge island (three per look), and the
-## Pier and Boat Shop that go on water. Also the Forest, the Pine Tree and the Apple Orchard.
+## Pier, Boat Shop and Lifebuoy Ring Center that go with water. Also the Forest, the Pine Tree and the Apple Orchard.
 ## Run from the project folder:
 ##   godot --headless --path . --script res://tools/generate_land_decor.gd
 ## Output goes to res://assets/merge/. Files that already exist are left alone, so they can be
@@ -54,6 +54,8 @@ func _init() -> void:
 	_save(_make_pier, "pier.png")
 	_save(_make_boat_shop, "boat_shop.png")
 	_save(_make_banana_boat, "banana_boat.png")
+	_save(_make_ring_center, "ring_center.png")
+	_save(_make_life_rings, "life_rings.png")
 	_save(_make_forest, "forest.png")
 	_save(_make_pine, "pine.png")
 	_save(_make_orchard, "orchard.png")
@@ -1539,6 +1541,137 @@ static func _boat_frame(coming: bool, ripple: int) -> Image:
 		_rect(one, floori(at.x) - 1, floori(at.y) - (3 if end == bow else 1), floori(at.x), floori(at.y), col)
 	_add(img, one, BANANA_LINE)
 	return img
+
+
+## The life rings cats take from the Lifebuoy Ring Center, in the order of the rows of life_rings.png: red
+## and white, a slice of watermelon, yellow and blue. Each is light, main, dark, then the same for the patches
+## in between.
+const RINGS := [
+	[Color("#FF8A7D"), Color("#F2584E"), Color("#C23A3E"), Color("#FFFFFF"), Color("#FFF6EA"), Color("#D8CEC8")],
+	[Color("#FF8C9C"), Color("#F9566F"), Color("#CF3553"), Color("#8FDB62"), Color("#4DAF4A"), Color("#2C7F3C")],
+	[Color("#FFF08A"), Color("#FFD23B"), Color("#E09A1F"), Color("#7CCBF5"), Color("#3E9BE0"), Color("#2A6FB4")],
+]
+const RING_LINE := Color("#4A2530")
+
+
+## A life ring `rx` by `ry` px to its outer edge round `c`, with a hole `hole` times as big. `slope` hangs it
+## flat on a wall that goes down by that much per pixel. `part`: 0 all of it, -1 the far half, 1 the near half.
+static func _life_ring(img: Image, c: Vector2, rx: float, ry: float, hole: float, ring: int, slope := 0.0, part := 0) -> void:
+	var pal: Array = RINGS[ring]
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5) - c
+			q.y -= floorf(q.x * slope)
+			if (part < 0 and q.y >= 0.0) or (part > 0 and q.y < 0.0):
+				continue
+			var d := Vector2(q.x / rx, q.y / ry)
+			if d.length() > 1.0 or Vector2(q.x / (rx * hole), q.y / (ry * hole)).length() < 1.0:
+				continue
+			var patch := posmod(roundi(d.angle() / (PI * 0.25)), 2) == 0
+			var lit := d.dot(Vector2(0.5, 0.85))
+			# The tube is round: bright along the top of its outside, dark underneath.
+			var tone := 0 if lit < -0.45 else (2 if lit > 0.8 else 1)
+			_put(img, x, y, pal[tone + (3 if patch else 0)])
+
+
+## The Lifebuoy Ring Center (2x1): a closed little beach hut with rings hanging on the long front wall, the
+## door in the gable end, a big ring on the roof and more rings lying ready on the deck.
+func _make_ring_center() -> Image:
+	var img := _canvas(2, 1, 72)
+	var white := [Color("#FFF8E8"), Color("#DCD3C6")]
+	var teal := [Color("#35B8A8"), Color("#23897F")]
+	var deck := _layer(img)
+	_box(deck, 0.0, 0.0, 0.0, 15.0, 7.0, 2, [DECK[0], DECK_SIDE[0], DECK_SIDE[1]], func(u: float, _v: float) -> Color:
+		return DECK[2] if fposmod(u, 3.0) >= 2.25 else DECK[0])
+	_add(img, deck, WOOD_LINE)
+
+	var u0 := -7.0
+	var u1 := 3.4
+	var v0 := -3.2
+	var v1 := 1.5
+	var h := 18.0
+	var hut := _layer(img)
+	var up := Vector2(0.0, -h)
+	var boards := func(side: int) -> Callable:
+		return func(_s: float, t: float) -> Color:
+			if t < 0.13:
+				return teal[side]
+			return Color(white[side]).darkened(0.07) if fposmod(t * h, 4.0) < 1.0 else white[side]
+	_panel(hut, _p(u0, v1, 2.0), _p(u1, v1) - _p(u0, v1), up, boards.call(0))
+	_panel(hut, _p(u1, v1, 2.0), _p(u1, v0) - _p(u1, v1), up, boards.call(1))
+	var rise := 6.0
+	_panel(hut, _p(u1, v1, 2.0 + h), _p(u1, v0) - _p(u1, v1), Vector2(0.0, -rise), func(s: float, t: float) -> Color:
+		return white[1] if t < 1.0 - absf(s - 0.5) * 2.0 else Color.TRANSPARENT)
+	_add(img, hut, SEA_LINE)
+
+	# Two rings on their pegs.
+	var front := _p(u1, v1) - _p(u0, v1)
+	for i in range(2):
+		var one := _layer(img)
+		var at := (_p(u0, v1, 9.0) + front * (0.23 + 0.46 * float(i))).floor()
+		_life_ring(one, at, 4.7, 4.9, 0.5, i, 0.5)
+		_add(img, one, RING_LINE)
+	var wall := _p(u1, v0) - _p(u1, v1)
+	_panel(img, _p(u1, v1, 2.0) + wall * 0.3, wall * 0.6, Vector2(0.0, -13.0), func(s: float, t: float) -> Color:
+		if s < 0.17 or s > 0.83 or t > 0.92:
+			return SEA_LINE
+		return Color("#BDEBFA") if t > 0.52 and t < 0.8 and s > 0.32 and s < 0.7 else Color("#FF9A3D"))
+
+	# The striped roof: only the slope over the rings shows.
+	var roof := _layer(img)
+	var out := 0.8
+	var top := _p(u0 - out, (v0 + v1) * 0.5, 2.0 + h + rise + 1.5)
+	var eave := _p(u0 - out, v1 + out, h + 0.5)
+	var along := _p(u1 + out, 0.0) - _p(u0 - out, 0.0)
+	_panel(roof, top, along, eave - top, func(s: float, t: float) -> Color:
+		var col: Color = teal[0] if int(s * 7.0) % 2 == 0 else white[0]
+		return col.lightened(0.25) if t < 0.14 else (col.darkened(0.12) if t > 0.8 else col))
+	var tip := top + along
+	var back := _p(u1 + out, v0 - 0.2, 2.5 + h)
+	for k in range(2):
+		_line(roof, tip + Vector2(0, k), back + Vector2(0, k), teal[1], 2)
+	_line(roof, tip, eave + along, teal[1], 2)
+	_add(img, roof, SEA_LINE)
+
+	# The sign: a big ring standing on the ridge.
+	var mid := top + along * 0.5
+	var peg := _layer(img)
+	_rect(peg, floori(mid.x) - 3, floori(mid.y) - 4, floori(mid.x) - 2, floori(mid.y) - 1, WOOD[1])
+	_rect(peg, floori(mid.x) + 2, floori(mid.y) - 2, floori(mid.x) + 3, floori(mid.y) + 1, WOOD[2])
+	_add(img, peg, SEA_LINE)
+	var big := _layer(img)
+	_life_ring(big, (mid + Vector2(0.0, -9.0)).floor(), 8.0, 7.6, 0.42, 0, 0.5)
+	_add(img, big, RING_LINE)
+
+	# Two rings lying ready on the porch.
+	for i in range(2):
+		var one := _layer(img)
+		_life_ring(one, _p(5.9, 0.9, 3.6 + 3.0 * float(i)).floor(), 5.0, 2.7, 0.4, 2 - 2 * i)
+		_add(img, one, RING_LINE)
+	return img
+
+
+## The rings as cats wear them, in 24x20 frames like theirs (see MergeRings, which puts the two together): the
+## far half (behind the cat), the near half (in front of it) and two frames of ripples. A row for each of RINGS.
+func _make_life_rings() -> Image:
+	var sheet := Image.create(96, 20 * RINGS.size(), false, Image.FORMAT_RGBA8)
+	var at := Vector2(11.0, 12.0)
+	for ring in range(RINGS.size()):
+		var whole := Image.create(24, 20, false, Image.FORMAT_RGBA8)
+		_life_ring(whole, at, 8.6, 4.4, 0.55, ring)
+		_outline(whole, RING_LINE)
+		for y in range(20):
+			for x in range(24):
+				var col := whole.get_pixel(x, y)
+				if col.a > 0.0:
+					sheet.set_pixel(x + (0 if y < int(at.y) else 24), y + ring * 20, col)
+		for i in range(2):
+			for spot in [[2, 16, 3], [7, 18, 4], [14, 18, 3], [19, 16, 2], [0, 13, 2], [22, 13, 2]]:
+				var x: int = int(spot[0]) + (i if int(spot[0]) > 10 else -i)
+				for k in range(int(spot[2]) - i):
+					if x + k >= 0 and x + k < 24:
+						sheet.set_pixel(48 + i * 24 + x + k, ring * 20 + int(spot[1]), SEA_FOAM)
+	return sheet
 
 
 # --- Forest, Pine Tree and Apple Orchard -------------------------------------------------------

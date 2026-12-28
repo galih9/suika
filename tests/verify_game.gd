@@ -98,6 +98,7 @@ const TESTS: Array[String] = [
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
+	"_test_ring_center",
 	"_test_grand_building",
 	"_test_grand_rush",
 	"_test_harvest_market",
@@ -4194,7 +4195,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 103, "Merge Mode must have boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 104, "Merge Mode must have a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -5075,7 +5076,7 @@ func _test_cat_stops() -> void:
 		MergeBoard.VENDING + 1: [MergeCustomers.MEALS, MergeCustomers.BITE],
 		MergeBoard.VENDING + 2: [MergeCustomers.MEALS, MergeCustomers.BITE],
 	}
-	_assert(must_show.size() + MergeCustomers.FUN_ITEMS.size() == MergeCustomers.REST_SPOTS.size() - 1, "Every stop must be tested (the Boat Shop has its own test)")
+	_assert(must_show.size() + MergeCustomers.FUN_ITEMS.size() == MergeCustomers.REST_SPOTS.size() - 2, "Every stop must be tested (the Boat Shop and the Lifebuoy Ring Center have tests of their own)")
 	for id in must_show.keys():  # _test_cat_fun_poses covers the others.
 		for idle in range(6):
 			for length in [MergeCustomers.REST_TIME * 0.8, MergeCustomers.REST_TIME * 1.3]:
@@ -6024,6 +6025,116 @@ func _test_land_decorations() -> void:
 					if img.get_pixel(x, y).a > 0.0 and (q.y + q.x * 0.5 > float(d.x) * 8.0 + 1.0 or q.y - q.x * 0.5 > float(d.y) * 8.0 + 1.0):
 						spill += 1
 			_assert(spill == 0, "Land decoration %d must stay on its tiles" % id)
+
+
+## The Lifebuoy Ring Center: cats fetch a ring there to cross water, or stop for a swim just for fun.
+func _test_ring_center() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_lands := SaveManager.get_land_looks()
+	var prev_piers := SaveManager.get_piers()
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, MergeBoard.Land.SPRING)
+	var id := MergeBoard.RING_CENTER
+	_assert(Economy.STORE_ITEMS.has(id) and Economy.item_price(id) > 0 and Economy.store_tab_of(id) == 2 and Levels.level_for(id) == 14, "The Lifebuoy Ring Center must be sold with the decorations from level 14")
+
+	# Land, a land of water, then land again: no way round.
+	var plots: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0)]
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_piers({})
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.WATER)
+	var shore := {Vector2i(1, 1): MergeBoard.BUSH, Vector2i(20, 3): MergeBoard.JUICE_STAND}
+	SaveManager.set_merge_items(shore, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var rings := cats.get_rings()
+	var walk := func(until: Callable) -> int:
+		var steps := 0
+		while steps < 4000 and not until.call():
+			cats._spawn_timer = INF
+			cats.step(0.05)
+			steps += 1
+		return steps
+	var clear_cats := func() -> void:
+		for c in cats._customers.duplicate():
+			(c["sprite"] as Sprite2D).free()
+		cats._customers.clear()
+
+	_assert(cats.try_spawn(), "A cat must come")
+	var c: Dictionary = cats._customers[0]
+	walk.call(func() -> bool: return c["state"] == "drink")
+	_assert(not c.has("ring"), "Without a center there are no rings")
+	clear_cats.call()
+
+	# With a center on the near shore the cat fetches a ring first, and is never in the water without it.
+	shore[Vector2i(4, 5)] = id
+	SaveManager.set_merge_items(shore, true)
+	cats.try_spawn()
+	c = cats._customers[0]
+	var seen := {"swam": false, "waded": false, "drawn": false}
+	var arrived: int = walk.call(func() -> bool:
+		if rings.is_wet((c["sprite"] as Sprite2D).position):
+			seen["swam"] = seen["swam"] or c.has("ring")
+			seen["waded"] = seen["waded"] or not c.has("ring")
+			seen["drawn"] = seen["drawn"] or (c.has("bare") and float(c["sunk"]) >= MergeRings.SINK)
+		return c["state"] == "drink")
+	_assert(arrived < 4000 and seen["swam"] and seen["drawn"] and not seen["waded"], "A cat must fetch a ring, then swim over (%s)" % seen)
+	_assert(c.has("ring") and not c.has("bare"), "The ring must be put aside for the drink")
+	var home: int = walk.call(func() -> bool: return cats._customers.is_empty())
+	_assert(home < 4000, "The cat must swim home again")
+
+	# The center is taken away while a cat is on its way there: it goes on without.
+	cats.try_spawn()
+	c = cats._customers[0]
+	walk.call(func() -> bool: return c.has("fetch"))
+	_assert(c.has("fetch"), "The cat must head for the center")
+	shore.erase(Vector2i(4, 5))
+	SaveManager.set_merge_items(shore, true)
+	await get_tree().process_frame
+	_assert(int(walk.call(func() -> bool: return c["state"] == "drink")) < 4000 and not c.has("ring"), "Without the center the cat must still get there")
+	clear_cats.call()
+
+	# A short walk on dry land isn't worth a ring.
+	SaveManager.set_merge_items({Vector2i(1, 1): MergeBoard.BUSH, Vector2i(4, 1): MergeBoard.JUICE_STAND, Vector2i(4, 5): id}, true)
+	cats.try_spawn()
+	c = cats._customers[0]
+	walk.call(func() -> bool: return c["state"] == "drink")
+	_assert(not c.has("ring"), "Cats that stay on land need no ring")
+
+	# On the way home: a swim for fun, on open water only, and the ring goes back.
+	c["state"] = "leave"
+	cats._maybe_rest(c, 2.0)
+	_assert(c["state"] == "to_rest" and int((c["rest_item"] as Sprite2D).get_meta("level")) == id, "A cat must stop for a swim")
+	var rests := {"dry": false}
+	var tiles := {}
+	var swum: int = walk.call(func() -> bool:
+		if c["state"] == "swim" and c["swim_step"] == "float":
+			tiles[board.local_to_cell((c["sprite"] as Sprite2D).position)] = true
+			rests["dry"] = rests["dry"] or not rings.is_wet((c["sprite"] as Sprite2D).position)
+		return c["state"] == "leave")
+	_assert(swum < 4000 and tiles.size() >= 2 and not rests["dry"], "It must paddle about on the water (%d places)" % tiles.size())
+	_assert(not c.has("ring") and not c.has("bare") and (c["sprite"] as Sprite2D).texture == MergeCustomers.SHEET, "It must hand its ring back afterwards")
+
+	# The water goes while cats are in it: they come ashore, and nobody stops at a center without water.
+	cats._maybe_rest(c, 2.0)
+	walk.call(func() -> bool: return c["state"] == "swim" and rings.is_wet((c["sprite"] as Sprite2D).position))
+	_assert(rings.swimming_count() == 1, "One cat must be swimming")
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.SPRING)
+	_assert(int(walk.call(func() -> bool: return c["state"] == "leave")) < 4000 and not c.has("ring"), "Without water the cat must bring its ring back")
+	_assert(cats._free_rest_spot(Vector2.ZERO).is_empty(), "Without water nobody goes swimming")
+
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_piers(prev_piers)
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, prev_lands[plot])
+	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 
 
 ## Piers go on water and carry other items; the Boat Shop needs land behind and water in front, and
