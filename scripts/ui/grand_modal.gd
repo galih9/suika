@@ -188,6 +188,9 @@ func refresh_language() -> void:
 	if hired == 0:
 		_status_label.text = Loc.t("grand.hire_hint")
 		color = UITheme.TEXT_MUTED
+	elif info["cut_off"]:
+		_status_label.text = Loc.t("grand.cut_off")
+		color = UITheme.DANGER_RED
 	elif int(info["resting"]) > 0:
 		_status_label.text = Loc.t("grand.no_cash")
 		color = UITheme.DANGER_RED

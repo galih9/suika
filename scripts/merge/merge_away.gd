@@ -55,7 +55,7 @@ static func work_out(board: MergeBoard, seconds: float, cash: int) -> Dictionary
 	var sites: Array[Dictionary] = []
 	for item: Sprite2D in board.get_item_sprites():
 		var id := int(item.get_meta("level"))
-		if MergeBoard.is_grand(id) and not MergeGrand.is_open(item):
+		if MergeBoard.is_grand(id) and not MergeGrand.is_open(item) and board.get_customers().get_grand().can_reach(item):
 			sites.append({"item": item, "anchor": board.anchor_of(item), "id": id, "state": MergeGrand.state_of(item).duplicate(), "opened": false, "moved": false})
 	var earned := 0.0
 	var wages := 0
@@ -153,7 +153,7 @@ static func _shop(board: MergeBoard, item: Sprite2D, id: int) -> Dictionary:
 static func visitor_rate(board: MergeBoard, item: Sprite2D) -> float:
 	var cats := board.get_customers()
 	var bushes := cats._bushes()
-	if bushes.is_empty():
+	if bushes.is_empty() or not cats.get_grand().can_reach(item):
 		return 0.0
 	var id := int(item.get_meta("level"))
 	var at := board.anchor_of(item)
@@ -162,7 +162,7 @@ static func visitor_rate(board: MergeBoard, item: Sprite2D) -> float:
 	var every := Economy.FESTIVAL_VISITOR_EVERY / (1.0 + board.cat_tree_bonus(at))
 	var inside := 2.0 * MergeGrand._iso(info["gate"]).distance_to(MergeGrand._iso(info["inside"])) / MergeCustomers.WALK_SPEED
 	var busy := MergeCustomers.HOP_TIME + _walk_time(board, gate) + inside + Economy.FESTIVAL_VISIT_TIME / board.serve_speed(at)
-	var visitors := minf(1.0 / every, float((info["spots"] as Array).size()) / (busy + every * 0.5))
+	var visitors := minf(1.0 / every, float(cats.get_grand().spots_now(id).size()) / (busy + every * 0.5))
 	return visitors * MergeCustomers.pay_for(id) * (1.0 + board.double_pay_chance(at)) * Economy.AWAY_SHARE
 
 

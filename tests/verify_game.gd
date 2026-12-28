@@ -103,6 +103,7 @@ const TESTS: Array[String] = [
 	"_test_grand_rush",
 	"_test_harvest_market",
 	"_test_ski_resort",
+	"_test_summer_island",
 	"_test_simplify_mode",
 	"_test_away_earnings",
 	"_test_reward_balance",
@@ -4195,7 +4196,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 104, "Merge Mode must have a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 105, "Merge Mode must have a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -6498,6 +6499,131 @@ func _test_ski_resort() -> void:
 	SaveManager.add_cash(prev_cash)
 	SaveManager.set_night(prev_night)
 	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
+
+
+## The Summer Melon Island: only on open water, cats swim over to build and visit it, and day and night differ.
+func _test_summer_island() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_lands := SaveManager.get_land_looks()
+	var prev_piers := SaveManager.get_piers()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_night := SaveManager.is_night()
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, MergeBoard.Land.SPRING)
+	var id := MergeBoard.SUMMER_ISLAND
+	var info: Dictionary = MergeGrand.BUILDINGS[id]
+	_assert(MergeBoard.is_grand(id) and MergeBoard.item_dims(id) == Vector2i(20, 20) and MergeGrand.phase_count(id) == 2, "The Summer Melon Island must be a 20x20 grand building with two building stages")
+	_assert((info["spots"] as Array).size() == MergeSummer.DOORS.size(), "Every spot of the island needs a way to it")
+	for phase: Dictionary in info["phases"]:
+		_assert((phase["posts"] as Array).size() == Economy.MAX_WORKERS and (phase["depth"] as Texture2D).get_size() == (phase["texture"] as Texture2D).get_size(), "Every stage needs a post for each worker and a depth picture")
+	for gate in range(MergeSummer.GATES.size()):
+		for seat in range(-1, MergeSummer.DOORS.size()):
+			var spot: Array = info["spots"][maxi(seat, 0)]
+			var way := MergeSummer.way_in(gate, seat, Vector3(spot[0], spot[1], spot[2]))
+			_assert(way.size() >= 1 and way[0][1] and (seat < 0 or not way[-1][1]), "Cats must swim to the beach and walk from there")
+			var out := MergeSummer.way_out(gate, seat, Vector3(spot[0], spot[1], spot[2]))
+			_assert(out.size() == way.size() and out[-1][1], "And go back the same way")
+
+	# 3x3 lands of water, with dry land next to them.
+	SaveManager.set_night(false)
+	var plots: Array[Vector2i] = [Vector2i.ZERO]
+	for y in range(3):
+		for x in range(3):
+			plots.append(Vector2i(x + 1, y))
+	SaveManager.set_piers({})
+	SaveManager.set_merge_plots(plots)
+	var at := Vector2i(10, 2)
+	var dry := func(_c: Vector2i) -> bool: return false
+	var wet := func(c: Vector2i) -> bool: return c.x >= 8
+	_assert(not MergeBoard.ground_suits(at, id, dry) and MergeBoard.ground_suits(at, id, wet) and not MergeBoard.ground_suits(Vector2i(7, 2), id, wet), "The island must go on water, and only there")
+	for plot in plots.slice(1):
+		SaveManager.set_land_look(plot, MergeBoard.Land.WATER)
+	SaveManager.add_cash(50000)
+	var items := {at: id}
+	for i in range(6):
+		items[Vector2i(1 + i % 2 * 3, 1 + i)] = MergeBoard.BUSH
+	SaveManager.set_merge_items(items, true, null, null, {at: {"phase": 0, "work": 0.0, "hired": 8}})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in range(int(seconds / 0.05)):
+			cats._spawn_timer = INF
+			cats.step(0.05)
+	run.call(20.0)
+	_assert(cats.count() == 0 and board.grand_info(at)["cut_off"], "Without a Lifebuoy Ring Center nobody can come, and the player must be told")
+	_assert((MergeAway.work_out(board, 600.0, 1000)["sites"] as Array).is_empty(), "Nor does the work go on while the player is away")
+
+	items[Vector2i(6, 4)] = MergeBoard.RING_CENTER
+	SaveManager.set_merge_items(items, true)
+	var phases := []
+	board.grand_phase_done.connect(func(_id: int, done: int, _p: Vector2) -> void: phases.append(done))
+	var swam := false
+	for phase in range(2):
+		for i in range(30):
+			run.call(5.0)
+			swam = swam or cats._customers.any(func(c: Dictionary) -> bool: return c["state"] == "grand" and c.get("afloat", false) and c.has("bare"))
+		var state := board.grand_info(at)
+		_assert(int(state["working"]) + int(state["resting"]) == 8, "All 8 cats must be at the site in stage %d (got %s)" % [phase + 1, state])
+		board._items[at].get_meta("grand")["work"] = MergeGrand.work_for(id, phase) - 20.0
+		run.call(10.0)
+	_assert(swam, "Workers must swim ashore in their rings")
+	_assert(phases == [1, 2] and board.grand_info(at)["open"], "Two stages must open the island (got %s)" % str(phases))
+	var pays := []
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: pays.append(amount))
+	var used := {}
+	var island: Sprite2D = board._items[at]
+	var watch := func(seconds: float) -> void:
+		for i in range(int(seconds / 2.0)):
+			run.call(2.0)
+			for c in cats._customers:
+				if c["state"] == "grand" and c["step"] == "dance":
+					used[int(c["seat"])] = true
+	watch.call(260.0)
+	_assert(pays.size() >= 8 and pays.all(func(p: int) -> bool: return p == Economy.GRAND_PAY[id]), "Visitors must pay on the island (%d did)" % pays.size())
+	_assert(used.keys().any(func(s: int) -> bool: return info["by_day"].has(s)) and not used.keys().any(func(s: int) -> bool: return info["by_night"].has(s)), "By day visitors dance, and nobody sits by the cold bonfire (got %s)" % str(used.keys()))
+	_assert(MergeAway.visitor_rate(board, island) > 0.0, "The island must earn while the player is away")
+	var life: Dictionary = cats.get_grand()._sites[island]["life"]
+	_assert((life["ball"] as Node2D).visible and not (life["fire"] as Node2D).visible and (life["lava"] as Node2D).visible, "By day they play ball, and the fire is out")
+	for i in range(int(MergeSummer.BOAT_ROUND * 10.0)):
+		MergeSummer.update(life, 0.1, false)
+		for s: Sprite2D in life["riders"]:
+			_assert(absf(s.position.x) < 320.0 and s.position.y > -80.0 and s.position.y < 160.0, "The boat's cats must stay at the island")
+
+	board.night = 1.0
+	run.call(60.0)
+	used.clear()
+	watch.call(120.0)
+	_assert((life["fire"] as Node2D).visible and not (life["ball"] as Node2D).visible, "At night the bonfire burns and the ball is put away")
+	_assert(used.keys().any(func(s: int) -> bool: return info["by_night"].has(s)) and not used.keys().any(func(s: int) -> bool: return info["by_day"].has(s)), "At night visitors sit by the bonfire (got %s)" % str(used.keys()))
+	board.set_simplify_mode(true)
+	_assert((life["nodes"] as Array).all(func(n: CanvasItem) -> bool: return not n.visible), "Simplify Mode must hide the cats on the island")
+	board.set_simplify_mode(false)
+	_assert((life["lava"] as Node2D).visible, "And show them again")
+
+	# The island goes: everyone swims home and hands nothing strange in.
+	items.erase(at)
+	SaveManager.set_merge_items(items, true)
+	run.call(200.0)
+	_assert(cats._customers.all(func(c: Dictionary) -> bool: return c["state"] != "grand"), "Nobody may stay behind when the island is gone")
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_night(prev_night)
+	for plot in plots:
+		SaveManager.set_land_look(plot, prev_lands.get(plot, MergeBoard.Land.SPRING))
+	for plot in prev_lands.keys():
+		SaveManager.set_land_look(plot, prev_lands[plot])
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_piers(prev_piers)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
 
 

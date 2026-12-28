@@ -31,6 +31,7 @@ const NEAREST := 3  # Only this many of the closest centers are looked at.
 ## Where a cat stands to take a ring, in iso units from the center's middle: on its deck, so always dry.
 const PICK_UP := Vector2(2.5, 3.2)
 ## States in which a cat has its ring on. (It's put aside for a drink, a nap, a ride...)
+## At a grand building at sea it's only on in the water (c["afloat"], see MergeGrand).
 const WORN_IN: Array[String] = ["walk_in", "to_rest", "leave", "hop_in", "swim"]
 const FLOAT_POSES: Array[int] = [MergeCustomers.SITTING, MergeCustomers.BLINK, MergeCustomers.SITTING, MergeCustomers.EAR_FLICK, MergeCustomers.SMILE, MergeCustomers.SMILE]
 
@@ -267,10 +268,11 @@ func undress(c: Dictionary) -> void:
 ## Draws the ring on a cat that has one on, floating in it if it's in the water.
 func dress(c: Dictionary) -> void:
 	var sprite: Variant = c["sprite"]
-	if not has_ring(c) or not WORN_IN.has(c["state"]) or not is_instance_valid(sprite) or (sprite as Node).is_queued_for_deletion():
+	var ashore: bool = c["state"] == "grand" and not c.get("afloat", false)
+	if not has_ring(c) or ashore or not (WORN_IN.has(c["state"]) or c["state"] == "grand") or not is_instance_valid(sprite) or (sprite as Node).is_queued_for_deletion():
 		return
 	var s := sprite as Sprite2D
-	var wet := String(c["state"]) != "hop_in" and is_wet(s.position)
+	var wet: bool = c["state"] == "grand" or (String(c["state"]) != "hop_in" and is_wet(s.position))
 	c["bare"] = s.texture
 	c["sunk"] = SINK + (1.0 if fmod(_time + float(c["variant"]) * 0.3, BOB_TIME) < BOB_TIME * 0.5 else 0.0) if wet else 0.0
 	s.texture = worn(s.texture, int(c["ring"]), wet)

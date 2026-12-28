@@ -1498,6 +1498,7 @@ func _leave(c: Dictionary, from_local: Vector2) -> void:
 	if c["state"] == "rest" and is_instance_valid(toy) and not MergeBoard.ITEM_LOOPS.has(int((toy as Sprite2D).get_meta("level"))):
 		_board.set_item_frame(toy, 0)
 	s.position = from_local
+	s.material = null  # (See MergeGrand.hide_behind.)
 	s.offset = -FRAME_ANCHOR
 	s.scale = Vector2.ONE
 	s.texture = SHEET

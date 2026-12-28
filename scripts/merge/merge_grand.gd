@@ -2,7 +2,7 @@ class_name MergeGrand
 extends RefCounted
 
 ## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
-## Festival, the Cat Harvest Market and the Winter Skiing Resort. While one is being built, the player picks how many cats work on it (up to
+## Festival, the Cat Harvest Market, the Winter Skiing Resort and the Summer Melon Island. While one is being built, the player picks how many cats work on it (up to
 ## Economy.MAX_WORKERS). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
@@ -40,7 +40,10 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 ## blink of its lights ("blinks"); "front" is what stands nearer than the visitors, with the same rows.
 ## "middle" is what stands in the centre, over the cats behind it. "ring": cats of its own that dance
 ## round the centre: [how many, how far from it, height, seconds for a round]. "ways": for spots that
-## can't be walked to straight from "inside", the turns in between. "ski": see MergeSki.
+## can't be walked to straight from "inside", the turns in between. "ski": see MergeSki. "sea": it stands on open
+## water, and cats swim to it and land on a beach: see MergeSummer. "depth": how near each pixel of the picture is, so
+## cats can walk behind things (see hide_behind). "by_day", "by_night": spots only used then. A sixth value on a spot:
+## the cat toasts a marshmallow there.
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
 		"phases": [
@@ -137,9 +140,40 @@ const BUILDINGS := {
 		"shows": [{"key": "grand.show_ski", "band": []}],
 		"stage_height": 3.0,
 	},
+	MergeBoard.SUMMER_ISLAND: {
+		"phases": [
+			{"texture": preload("res://assets/merge/summer_1.png"), "depth": preload("res://assets/merge/summer_1_depth.png"), "posts": [
+				[0, -12.0, -14.0, 6.0, false], [2, 10.0, -2.0, 6.0, true], [4, 28.0, -6.0, 6.0, false], [6, 30.0, 14.0, 6.0, true],
+				[0, 44.0, -10.0, 6.0, false], [2, 14.0, 36.0, 6.0, true], [4, -20.0, 34.0, 6.0, false], [0, 46.0, 8.0, 6.0, true],
+			]},
+			{"texture": preload("res://assets/merge/summer_2.png"), "depth": preload("res://assets/merge/summer_2_depth.png"), "posts": [
+				[0, 38.0, -20.0, 5.0, false], [2, 52.0, -24.0, 5.0, true], [4, 32.0, 14.0, 5.0, false], [6, 20.0, 42.0, 5.0, true],
+				[0, 2.0, 28.0, 5.0, false], [2, -20.0, 50.0, 6.0, true], [4, 48.0, 30.0, 3.0, false], [0, 40.0, 36.0, 4.0, true],
+			]},
+		],
+		"bar": Vector2(0.0, 152.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/summer_3.png"),
+		"depth": preload("res://assets/merge/summer_3_depth.png"),
+		"gate": Vector2(36.0, 84.0),
+		"inside": Vector2(31.0, 60.0),
+		"spots": [
+			[28.5, 20.0, 5.0, false, true], [27.0, 13.5, 5.0, false, false], [25.5, 52.0, 2.0, false, true],
+			[40.0, -29.0, 5.0, false], [51.0, -30.0, 5.0, false], [54.0, -45.0, 5.0, false], [38.0, -47.0, 5.0, false],
+			[27.5, 50.5, 6.0, false, false, true], [47.0, 31.5, 6.0, false, true, true], [55.5, 51.0, 2.0, false, true, true], [45.0, 60.0, 2.0, false, false, true],
+			[52.0, 27.0, 2.0, true], [38.0, 65.0, 2.0, true], [0.0, 41.0, 5.0, true],
+		],
+		"by_day": [3, 4, 5, 6],
+		"by_night": [7, 8, 9, 10],
+		"sea": true,
+		"shows": [{"key": "grand.show_summer", "band": []}],
+		"stage_height": 5.0,
+	},
 }
 
 const WINTER_REACH := 5  # Tiles round the Skiing Resort where cats may dress up.
+const REACH_EVERY := 0.7  # Seconds between two looks at whether cats can get to an island.
+const DEPTH_SHADER := preload("res://shaders/grand_depth.gdshader")
 const FADE := 0.3  # Seconds to step out of or into sight.
 const HIRE_GAP := 0.6  # Between two cats setting off for work.
 const WORK_BEAT := 0.32  # Seconds a frame.
@@ -151,6 +185,7 @@ const FRONT_DEPTH := 1000.0  # In front of every cat (see _sort).
 const BAR_SIZE := Vector2(66.0, 15.0)
 
 static var _textures := {}
+static var _depth_materials := {}  # Depth picture -> ShaderMaterial
 
 var _board: MergeBoard
 var _cats: MergeCustomers
@@ -243,7 +278,7 @@ func info(item: Sprite2D) -> Dictionary:
 	var state := state_of(item)
 	var out := {
 		"id": id, "phase": int(state["phase"]), "phases": phase_count(id), "open": is_open(item),
-		"hired": int(state["hired"]), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "", "rush": 0,
+		"hired": int(state["hired"]), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "", "rush": 0, "cut_off": not bool(_site(item)["reach"]),
 	}
 	if out["open"]:
 		out["show"] = BUILDINGS[id]["shows"][int(_site(item)["show"])]["key"]
@@ -298,7 +333,7 @@ func is_wintry(at: Vector2) -> bool:
 ## Cats working here or on their way, first come first.
 func _workers(item: Sprite2D) -> Array[Dictionary]:
 	return _cats._customers.filter(func(c: Dictionary) -> bool:
-		return c.get("worker", false) and is_same(c["item"], item) and (["hop_out", "walk_in"].has(c["state"]) or (c["state"] == "grand" and c["step"] != "out"))
+		return c.get("worker", false) and is_same(c["item"], item) and (["hop_out", "walk_in"].has(c["state"]) or (c["state"] == "grand" and not ["out", "back"].has(c["step"])))
 	)
 
 
@@ -317,6 +352,7 @@ func update_sites(delta: float) -> void:
 	for item in _board.get_item_sprites():
 		if not BUILDINGS.has(_id(item)):
 			continue
+		_check_reach(item, _site(item), delta)
 		if is_open(item):
 			_update_open(item, _site(item), delta)
 		else:
@@ -328,7 +364,7 @@ func update_sites(delta: float) -> void:
 ## once it's open.
 func _site(item: Sprite2D) -> Dictionary:
 	if not _sites.has(item):
-		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "parts": [], "band": [], "life": {}, "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1}
+		_sites[item] = {"hire": 0.0, "broke": false, "bar": null, "look": [], "parts": [], "band": [], "life": {}, "show": 0, "t": 0.0, "crowd": 1.0, "beat": -1, "reach": true, "look_again": 0.0}
 		if is_open(item):
 			_open_up(item, _sites[item])
 		else:
@@ -336,12 +372,38 @@ func _site(item: Sprite2D) -> Dictionary:
 	return _sites[item]
 
 
+## Whether cats can get to a building: always on land. To one out at sea they need a Lifebuoy Ring Center, or
+## piers that lead up to it.
+func can_reach(item: Sprite2D) -> bool:
+	if not _is_at_sea(item):
+		return true
+	if _board.get_item_sprites().any(func(other: Sprite2D) -> bool: return _id(other) == MergeBoard.RING_CENTER):
+		return true
+	var bushes := _cats._bushes()
+	if bushes.is_empty():
+		return false
+	var home := _cats._nearest(bushes, item.position).position + Vector2(0.0, MergeCustomers.HOP_LAND)
+	var way := _board.walk_cost(home, item.position + entrance({"item": item, "home": home}))
+	return float(way["cost"]) > 0.0 and not way["wet"]
+
+
+func _check_reach(item: Sprite2D, site: Dictionary, delta: float) -> void:
+	site["look_again"] = float(site["look_again"]) - delta
+	if float(site["look_again"]) <= 0.0:
+		site["look_again"] = REACH_EVERY
+		site["reach"] = can_reach(item)
+
+
+static func _is_at_sea(item: Sprite2D) -> bool:
+	return BUILDINGS[_id(item)].has("sea")
+
+
 func _update_building(item: Sprite2D, site: Dictionary, delta: float) -> void:
 	var state := state_of(item)
 	var workers := _workers(item)
 	var hired := int(state["hired"])
 	site["hire"] = maxf(float(site["hire"]) - delta, 0.0)
-	if workers.size() < hired and float(site["hire"]) <= 0.0 and item.z_index == 0:
+	if workers.size() < hired and float(site["hire"]) <= 0.0 and item.z_index == 0 and site["reach"]:
 		_send_worker(item)
 		site["hire"] = HIRE_GAP
 	while workers.size() > hired:
@@ -415,7 +477,7 @@ func _finish_phase(item: Sprite2D, site: Dictionary) -> void:
 	else:
 		# On to the posts of the next phase.
 		for c in workers:
-			if c["state"] == "grand" and c["step"] != "enter":
+			if c["state"] == "grand" and not ["enter", "ashore", "land"].has(c["step"]):
 				_take_post(c, c["sprite"])
 	_board.refresh_item(item)
 	_save(item)
@@ -441,7 +503,10 @@ func set_simplified(on: bool) -> void:
 		for part: Sprite2D in site["parts"]:
 			part.visible = not on
 		if not (site["life"] as Dictionary).is_empty():
-			MergeSki.show_all(site["life"], not on)
+			if (site["life"] as Dictionary).has("lava"):
+				MergeSummer.show_all(site["life"], not on)
+			else:
+				MergeSki.show_all(site["life"], not on)
 
 
 # --- The board in front of a site --------------------------------------------------------------
@@ -504,6 +569,8 @@ func _open_up(item: Sprite2D, site: Dictionary) -> void:
 		(site["parts"] as Array).append(s)
 	if info.has("ski"):
 		site["life"] = MergeSki.open_up(item, not _board.is_simplify_mode())
+	if info.has("sea"):
+		site["life"] = MergeSummer.open_up(item, not _board.is_simplify_mode())
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -563,6 +630,11 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 		_turn_ring(site, info["ring"])
 	if info.has("ski") and not _board.is_simplify_mode():
 		MergeSki.update(site["life"], delta)
+	if info.has("sea") and not _board.is_simplify_mode():
+		MergeSummer.update(site["life"], delta, _board.night > 0.5)
+		for node: Sprite2D in site["life"]["nodes"]:
+			if node.visible and float(node.get_meta("depth")) > -FRONT_DEPTH:
+				hide_behind(item, node)
 	var beat := int(float(site["t"]) / SHOW_BEAT)
 	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
@@ -580,7 +652,7 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 	site["crowd"] = float(site["crowd"]) - delta * (1.0 + _board.cat_tree_bonus(_board.anchor_of(item)))
 	if float(site["crowd"]) <= 0.0:
 		site["crowd"] = Economy.FESTIVAL_VISITOR_EVERY * randf_range(0.8, 1.2)
-		if item.z_index == 0:
+		if item.z_index == 0 and site["reach"]:
 			_send_visitor(item)
 
 
@@ -599,15 +671,24 @@ func _send_worker(item: Sprite2D) -> void:
 func _send_visitor(item: Sprite2D) -> bool:
 	if _cats._bushes().is_empty():
 		return false
-	var free := range((BUILDINGS[_id(item)]["spots"] as Array).size()).filter(func(i: int) -> bool: return not _cats._is_taken(item, i))
+	var free := spots_now(_id(item)).filter(func(i: int) -> bool: return not _cats._is_taken(item, i))
 	if free.is_empty():
 		return false
 	_cats.send_cat(item, free.pick_random())
 	return true
 
 
+## The visitors' spots that are in use at this time of day.
+func spots_now(item_id: int) -> Array:
+	var info: Dictionary = BUILDINGS[item_id]
+	var shut: Array = info.get("by_day" if _board.night > 0.5 else "by_night", [])
+	return range((info["spots"] as Array).size()).filter(func(i: int) -> bool: return not shut.has(i))
+
+
 func _dismiss(c: Dictionary) -> void:
-	if c["state"] == "grand" and c["step"] != "enter":
+	if c["state"] == "grand" and ["ashore", "land"].has(c["step"]):
+		_swim_off(c, -1)
+	elif c["state"] == "grand" and c["step"] != "enter":
 		_step_to(c, "out")
 	elif c["state"] == "hop_out":
 		c["worker_gone"] = true  # Lands first, then turns round.
@@ -631,6 +712,8 @@ func entrance(c: Dictionary) -> Vector2:
 	c["entry"] = gate
 	c["entry_for"] = item.position
 	c["by_gate"] = true
+	if _is_at_sea(item):
+		return _nearest_beach(c, item)
 	if _can_stand(_board.local_to_cell(item.position + gate)):
 		return gate
 	var anchor := _board.anchor_of(item)
@@ -650,6 +733,23 @@ func entrance(c: Dictionary) -> Vector2:
 	return c["entry"]
 
 
+## The same for a building at sea: the nearest place a cat can swim ashore from, if the island goes on that far.
+func _nearest_beach(c: Dictionary, item: Sprite2D) -> Vector2:
+	var least := INF
+	for i in range(MergeSummer.GATES.size()):
+		var gate := _iso(MergeSummer.GATES[i][0])
+		var far := (item.position + gate).distance_to(c["home"])
+		if far < least and _board.has_cell(_board.local_to_cell(item.position + gate)):
+			least = far
+			c["entry"] = gate
+			c["beach"] = i
+	if least < INF:
+		return c["entry"]
+	# No water of its own on that side: from the edge of the footprint.
+	c["beach"] = 0
+	return c["entry"]
+
+
 func _can_stand(cell: Vector2i) -> bool:
 	return _board.has_cell(cell) and not _board.is_water(cell)
 
@@ -660,6 +760,9 @@ func arrive(c: Dictionary, s: Sprite2D) -> void:
 	c["idle"] = randi()
 	c["speed"] = 1.0
 	_step_to(c, "enter")
+	if _is_at_sea(c["item"]):
+		_go_ashore(c, s)
+		return
 	if c.get("worker", false) or not c["by_gate"]:
 		return
 	_go_in(c, s)  # Straight through the gate.
@@ -680,6 +783,54 @@ func _go_in(c: Dictionary, s: Sprite2D) -> void:
 	c["speed"] = _board.serve_speed(_board.anchor_of(item))
 	c["way"] = [_iso(info["inside"])] + _turns(c) + [_iso(Vector2(spot[0], spot[1]), spot[2])]
 	_step_to(c, "walk")
+
+
+## Swims to the beach, and on to its spot. (Workers only as far as the beach.)
+func _go_ashore(c: Dictionary, s: Sprite2D) -> void:
+	var item: Sprite2D = c["item"]
+	entrance(c)
+	s.get_parent().remove_child(s)
+	item.add_child(s)
+	s.position = c["entry"]
+	if not MergeRings.has_ring(c):  # Came over a pier: the island lends it one for the last bit.
+		c["ring"] = randi() % MergeRings.KINDS
+		c["lent"] = true
+	c["way"] = MergeSummer.way_in(int(c["beach"]), -1 if c.get("worker", false) else int(c["seat"]), _spot_place(c))
+	if not c.get("worker", false):
+		c["speed"] = _board.serve_speed(_board.anchor_of(item))
+	_step_to(c, "ashore" if c.get("worker", false) else "walk")
+
+
+## Back to the water from the end of its way in, then off for home. `seat` -1: from the beach.
+func _swim_off(c: Dictionary, seat: int) -> void:
+	c["way"] = MergeSummer.way_out(int(c["beach"]), seat, _spot_place(c))
+	_step_to(c, "back")
+
+
+static func _spot_place(c: Dictionary) -> Vector3:
+	if c.get("worker", false):
+		return Vector3.ZERO
+	var spot: Array = BUILDINGS[_id(c["item"])]["spots"][int(c["seat"])]
+	return Vector3(spot[0], spot[1], spot[2])
+
+
+## Lets what stands nearer to the viewer in the building's picture hide a sprite that is part of the building.
+static func hide_behind(item: Sprite2D, s: Sprite2D) -> void:
+	var info: Dictionary = BUILDINGS[_id(item)]
+	if not is_open(item):
+		info = info["phases"][int(state_of(item)["phase"])]
+	if not info.has("depth"):
+		return
+	var map: Texture2D = info["depth"]
+	if not _depth_materials.has(map):
+		var m := ShaderMaterial.new()
+		m.shader = DEPTH_SHADER
+		m.set_shader_parameter("depth_map", map)
+		m.set_shader_parameter("anchor", MergeBoard.item_anchor(map))
+		_depth_materials[map] = m
+	if s.material != _depth_materials[map]:
+		s.material = _depth_materials[map]
+	s.set_instance_shader_parameter("place", Vector3(s.position.x, s.position.y, float(s.get_meta("depth", 0.0))))
 
 
 ## The turns on the way from the gate to a visitor's spot.
@@ -721,7 +872,16 @@ func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
 		s.modulate.a = 1.0
 		return
 	var item: Sprite2D = c["item"]
+	_move_cat(c, s, item, delta)
+	if c["state"] == "grand" and s.get_parent() == item:
+		hide_behind(item, s)
+
+
+func _move_cat(c: Dictionary, s: Sprite2D, item: Sprite2D, delta: float) -> void:
 	var t := float(c["t"])
+	if _is_at_sea(item) and ["walk", "back", "ashore", "land"].has(c["step"]):
+		_move_at_sea(c, s, item, delta)
+		return
 	match String(c["step"]):
 		"enter":
 			s.modulate.a = 1.0 - minf(t / FADE, 1.0)
@@ -747,6 +907,11 @@ func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
 			_show_dance(c, s, t)
 			if t * float(c["speed"]) >= Economy.FESTIVAL_VISIT_TIME:
 				_cats._pay(item, int(MergeCustomers.pay_for(_id(item))), item.position + s.position - Vector2(0.0, 18.0))
+				if _is_at_sea(item):
+					for prop in s.get_children():
+						prop.queue_free()
+					_swim_off(c, int(c["seat"]))
+					return
 				var info: Dictionary = BUILDINGS[_id(item)]
 				c["way"] = _turns(c)
 				c["way"].reverse()
@@ -755,6 +920,15 @@ func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
 				_step_to(c, "back")
 		"out":
 			entrance(c)
+			if _is_at_sea(item):  # A worker: it turns up on the beach again.
+				s.modulate.a = 1.0 - minf(t / FADE, 1.0)
+				if t >= FADE:
+					var beach := MergeSummer.way_in(int(c["beach"]), -1)
+					s.texture = MergeCustomers.SHEET
+					s.frame = int(c["variant"]) * MergeCustomers.COLUMNS + MergeCustomers.STAND
+					s.position = beach[-1][0]
+					_swim_off(c, -1)
+				return
 			var fades: bool = c.get("worker", false) or not c["by_gate"]
 			s.modulate.a = 1.0 - minf(t / FADE, 1.0) if fades else 1.0
 			if t >= FADE or not fades:
@@ -762,6 +936,45 @@ func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
 				s.create_tween().tween_property(s, "modulate:a", 1.0, FADE)
 				if not c.get("worker", false):
 					_cats._maybe_rest(c)
+
+
+## On the way to or from a spot on an island: swimming, then walking.
+func _move_at_sea(c: Dictionary, s: Sprite2D, item: Sprite2D, delta: float) -> void:
+	var t := float(c["t"])
+	if c["step"] == "land":
+		s.modulate.a = 1.0 - minf(t / FADE, 1.0)
+		if t >= FADE:
+			_take_post(c, s)
+		return
+	s.modulate.a = minf(s.modulate.a + delta / FADE, 1.0)
+	var way: Array = c["way"]
+	c["afloat"] = way[0][1]
+	var there := _cats._walk(s, way[0][0], delta * (MergeRings.SWIM_SPEED if c["afloat"] else 1.0), t)
+	s.set_meta("depth", s.position.y + 5.0)
+	if not there:
+		return
+	way.pop_front()
+	if not way.is_empty():
+		return
+	c["afloat"] = false
+	if c["step"] == "ashore":
+		_step_to(c, "land")
+	elif c["step"] == "walk":
+		_step_to(c, "dance")
+		s.set_meta("depth", MergeSummer.seat_depth(_spot_place(c)))
+		if _seat_toasts(c):
+			MergeSummer.add_marshmallow(s)
+	else:
+		if c.has("lent"):
+			c.erase("lent")
+			c.erase("ring")
+		_cats._leave(c, item.position + s.position)
+		if not c.get("worker", false):
+			_cats._maybe_rest(c)
+
+
+static func _seat_toasts(c: Dictionary) -> bool:
+	return (BUILDINGS[_id(c["item"])]["spots"][int(c["seat"])] as Array).size() > 5
 
 
 func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
@@ -776,6 +989,10 @@ func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
 		var poses: Array = MergeCustomers.IDLE_POSES[(idle + int(t / 2.0)) % MergeCustomers.IDLE_POSES.size()]
 		var step := int(fmod(t, 2.0) / MergeCustomers.IDLE_STEP)
 		s.frame = row + (int(poses[step]) if step < poses.size() else MergeCustomers.SMILE)
+		return
+	if spot.size() > 5:
+		s.flip_h = spot[4]
+		MergeSummer.toast(s, int(c["variant"]), t, idle)
 		return
 	if spot.size() > 4:
 		# At a counter: looking over the goods, shifting its paws now and then.

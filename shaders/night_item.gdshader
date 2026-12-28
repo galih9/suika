@@ -12,6 +12,7 @@ uniform vec2 map_size = vec2(1.0);
 uniform vec3 ambient = vec3(1.0);
 uniform vec3 tint = vec3(1.0); // The board's own night tint, which is taken off again.
 uniform float night = 0.0;
+uniform float lift = 0.0; // How far the tint is taken off what shines too.
 // Footprint centre on the board, half the footprint's height, and how lit the item is by itself.
 instance uniform vec4 foot = vec4(0.0, 0.0, 8.0, 0.0);
 
@@ -34,5 +35,5 @@ void fragment() {
 	light /= max(1.0, max(light.r, max(light.g, light.b)));
 	vec4 glow = texture(glow_map, UV);
 	vec3 lit = mix(art.rgb, art.rgb * light, night) / tint;
-	COLOR = vec4(mix(lit, glow.rgb, glow.a * night), max(art.a, glow.a * night));
+	COLOR = vec4(mix(lit, glow.rgb / mix(vec3(1.0), tint, lift), glow.a * night), max(art.a, glow.a * night));
 }

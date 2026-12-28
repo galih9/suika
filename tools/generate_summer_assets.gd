@@ -2,19 +2,18 @@ extends "res://tools/generate_ski_assets.gd"
 
 ## Generates the art of the Summer Melon Island, the fourth grand building (20x20 tiles, all on water).
 ## Run from the project folder:
-##   godot --headless --path . --script res://tools/generate_summer_assets.gd -- --out=/some/folder
-## The art isn't in the game yet: it goes to the folder given, never to res://assets.
+##   godot --headless --path . --script res://tools/generate_summer_assets.gd
+## It writes to res://assets/merge, or to the folder given with -- --out=/some/folder. With
+## -- --only=summer_3.png,summer_lava.png it only draws those.
 ##
 ## summer_1.png, summer_2.png  640x470: the building site: a sandbank, then the island with its shells.
 ## summer_3.png                640x470: the open island by day (the bonfire isn't lit).
-## summer_N_depth.png          how near each pixel is (u + v), to put cats behind or in front of things.
-## summer_3_night.png          what shines on it in the dark.
-## summer_foam_N.png           4 steps of the surf round the open island; summer_N_foam.png for the sites.
-## summer_fire.png             4 frames of 72x72: the burning bonfire with its pit, its foot at (36, 54).
-## summer_torch.png            4 frames of 12x16: a flame on a tiki torch, its foot at (6, 14).
-##
-## The footprint's front corner is on the bottom edge. It runs from -80 to 80 both ways (8 units to a
-## tile), and the shallow water round the beaches is part of it.
+## summer_N_depth.png          how near each pixel is (u + v), to put cats behind or in front of things
+##                             (see shaders/grand_depth.gdshader).
+## summer_3_foam.png           4 steps of the surf round the open island, one below the other.
+## night/summer_3.png          what shines on it in the dark.
+## summer_lava.png             8 frames of the lava boiling in the crater.
+## summer_dancers.png, summer_ball.png, summer_fire.png, summer_torch.png: see below.
 
 const SUM_W := 640
 const SUM_H := 470
@@ -28,7 +27,10 @@ const RIND_LINE := Color("#173A26")
 const FLESH := [Color("#FF8A8F"), Color("#F9566A"), Color("#DB3854")]
 const SEED := Color("#4A1626")
 const BASALT := [Color("#BFA792"), Color("#9C8578"), Color("#7A6664"), Color("#594B52")]
-const FALLS := [Color("#FDFFFF"), Color("#C9F3FE"), Color("#8DDCF5"), Color("#4DB4E4")]  # The brook and the lake in the old crater.
+const LAVA := [Color("#FFF2A8"), Color("#FFC24A"), Color("#FF8B34"), Color("#EE5A2C"), Color("#B8392B")]
+const LAVA_STEPS := 8  # Frames of the boiling lava.
+const LAVA_AT := Vector2i(297, 120)
+const LAVA_SIZE := Vector2i(44, 24)
 const STRAW := [Color("#FBE08A"), Color("#EDC562"), Color("#D2A144"), Color("#A87830")]
 const STRAW_LINE := Color("#5A3A1A")
 const CANE := [Color("#EBCB84"), Color("#D3A95E"), Color("#A87E42"), Color("#7C5A30")]
@@ -40,7 +42,8 @@ const LEAF_2 := [Color("#A6E88C"), Color("#5EC06A"), Color("#369A5A"), Color("#2
 const VOLCANO := Vector2(-31.0, -31.0)
 const TOP := 166.0
 const RIM := 9.0  # Radius of the crater.
-const BROOK := [[-29.0, -26.0], [-24.0, -20.0], [-23.0, -13.0], [-15.0, -9.0], [-12.0, -3.0]]
+## Bubbles that rise in the crater: where, how big they get, and when in the round they do.
+const BUBBLES := [[-3.5, -4.0, 2.2, 0.0], [3.0, -5.0, 1.8, 0.4], [-5.5, 1.5, 1.9, 0.62], [0.5, 0.0, 2.6, 0.25], [5.0, 0.5, 1.7, 0.8], [-1.0, 5.0, 2.0, 0.5], [3.5, 4.5, 2.1, 0.1], [-6.0, -2.0, 1.4, 0.35], [0.0, -7.0, 1.5, 0.7]]
 const DANCE := Vector2(45.0, -36.0)
 const DANCE_R := 14.5
 const FIRE_AT := Vector2(42.0, 46.0)
@@ -60,6 +63,7 @@ const SUMMER_LIGHTS := [
 ]
 
 var _dir := ""
+var _lava_step := 0
 var _near: Image  # The depth picture that goes with the one being drawn.
 
 
@@ -69,27 +73,46 @@ func _init() -> void:
 		if arg.begins_with("--out="):
 			_dir = arg.substr(6)
 	if _dir.is_empty():
-		push_error("Say where the art should go: -- --out=/some/folder")
-		return
+		_dir = ProjectSettings.globalize_path("res://assets/merge")
 	_c = Vector2(SUM_W * 0.5, SUM_H - SUM_W * 0.25)
 	for i in range(3):
 		_phase = i + 1
-		_write(_make_summer, "summer_%d.png" % _phase)
-		if not _only.is_empty() and not _only.has("summer_%d.png" % _phase):
-			continue
-		_near.save_png(_dir.path_join("summer_%d_depth.png" % _phase))
-		for step in range(4):
-			_write(_surf.bind(step), "summer_%d_foam_%d.png" % [_phase, step])
+		if _wanted("summer_%d" % _phase):
+			var art := _make_summer()
+			var surf: Array = range(4).map(_surf_in_sight)
+			if _phase < 3:  # The surf only moves once the island is open.
+				art.blend_rect(surf[0], Rect2i(0, 0, SUM_W, SUM_H), Vector2i.ZERO)
+			else:
+				var foam := Image.create(SUM_W, SUM_H * 4, false, Image.FORMAT_RGBA8)
+				for step in range(4):
+					foam.blit_rect(surf[step], Rect2i(0, 0, SUM_W, SUM_H), Vector2i(0, step * SUM_H))
+				_store(foam, "summer_3_foam")
+			_store(art, "summer_%d" % _phase)
+			_near.convert(Image.FORMAT_L8)
+			_store(_near, "summer_%d_depth" % _phase)
 	_phase = 3
-	_write(_summer_night, "summer_3_night.png")
-	_write(_make_fire, "summer_fire.png")
-	_write(_make_torch_flames, "summer_torch.png")
+	for part in [["night/summer_3", _summer_night], ["summer_lava", _make_lava], ["summer_fire", _make_fire], ["summer_torch", _make_torch_flames], ["summer_dancers", _make_dancers], ["summer_ball", _make_ball]]:
+		if _wanted(part[0]):
+			_store((part[1] as Callable).call(), part[0])
 	print("Summer Melon Island art written to ", _dir)
 
 
-func _write(draw: Callable, file_name: String) -> void:
-	if _only.is_empty() or _only.has(file_name) or (file_name.contains("_foam_") and _only.has(file_name.left(8) + ".png")):
-		(draw.call() as Image).save_png(_dir.path_join(file_name))
+func _wanted(file_name: String) -> bool:
+	return _only.is_empty() or _only.has(file_name + ".png")
+
+
+func _store(img: Image, file_name: String) -> void:
+	img.save_png(_dir.path_join(file_name + ".png"))
+
+
+## The surf, but not where something stands in front of it.
+func _surf_in_sight(step: int) -> Image:
+	var img := _surf(step)
+	for y in range(SUM_H):
+		for x in range(SUM_W):
+			if _near.get_pixel(x, y).r > 0.04:
+				img.set_pixel(x, y, CLEAR)
+	return img
 
 
 # --- The lie of the land -----------------------------------------------------------------------
@@ -131,17 +154,11 @@ func _cone_z(u: float, v: float) -> float:
 		z = minf(z, 104.0)
 		var step := 26.0
 		return (floorf(z / step) + smoothstep(0.55, 1.0, fposmod(z, step) / step)) * step
-	# The volcano sleeps: its crater is a lake, with a rim that is lower where the brook runs out.
-	var rim := TOP * pow(1.0 - RIM / wide, 1.3)
+	# Lava boils in the crater, but the rim is closed all round: it never runs out.
 	if r < RIM + 1.0:
-		var lake := TOP * pow(1.0 - RIM / 37.0, 1.3) - 9.0
-		return lerpf(lake, rim, smoothstep(RIM - 1.6, RIM - 0.4, r)) if _stream(u, v) > 1.6 else lake
+		var rim := TOP * pow(1.0 - RIM / wide, 1.3)
+		return lerpf(TOP * pow(1.0 - RIM / 37.0, 1.3) - 6.0, rim, smoothstep(RIM - 2.0, RIM - 0.6, r))
 	return z
-
-
-## How far a point is from the middle of the brook that falls from the crater lake.
-func _stream(u: float, v: float) -> float:
-	return _near_path(Vector2(u, v), BROOK)
 
 
 func _ground_z(u: float, v: float) -> float:
@@ -153,8 +170,6 @@ func _ground_z(u: float, v: float) -> float:
 		return z + 5.0 * smoothstep(16.0, 34.0, d)
 	z += 3.0 * smoothstep(0.0, 0.8, d - _turf_line(u, v))
 	var hill := _cone_z(u, v)
-	if hill > 0.0 and _phase == 3 and Vector2(u, v).distance_to(VOLCANO) > RIM + 1.0 and _stream(u, v) < 2.4:
-		hill = maxf(hill - 2.6, 0.0)
 	return z + hill
 
 
@@ -253,23 +268,53 @@ func _volcano_color(u: float, v: float, z: float) -> Color:
 		if Vector2(gu, gv).length() < 1.0:
 			return _earth(u, v)
 		return BASALT[0 if light > 0.62 else (1 if light > 0.28 else (2 if light > -0.1 else 3))]
-	var run := _stream(u, v)
-	if r < RIM - 0.4 and run > 1.7:
-		var glint := sin(u * 1.3 + v * 0.4) + sin(v * 1.9)
-		return FALLS[0] if glint > 1.75 else (FALLS[3] if r > RIM - 2.0 else FALLS[2])
-	if run < 1.7:
-		if posmod(hash(Vector2i(floori(at.x / 2.0), floori(at.y / 6.0))), 5) == 0:
-			return FALLS[0]
-		return FALLS[1] if run < 0.6 else (FALLS[2] if run < 1.25 else FALLS[3])
-	if run < 2.5:
-		return RIND[2] if z < 100.0 else BASALT[2]
+	if r < RIM - 1.7:
+		return _lava_color(p)
 	var tone := 0 if light > 0.66 else (1 if light > 0.36 else (2 if light > 0.0 else 3))
 	# Its foot is green and striped like a melon, rock above, warm round the crater.
 	var green := 112.0 + 26.0 * _rough.get_noise_2d(p.angle() * 26.0, 5.0) + 10.0 * chip
-	if z < green:
+	if z < green and r > RIM + 3.0:
 		var stripe := fposmod(p.angle() / TAU * 21.0 + 0.13 * sin(z * 0.3) + 0.05 * sin(z * 0.9 + p.angle() * 9.0), 1.0)
 		return RIND[tone] if stripe < 0.42 else RIND_PALE[tone]
-	return BASALT[tone]
+	# The glow of the lava on the inside of the rim.
+	return BASALT[tone].lerp(LAVA[2], 0.45) if r < RIM + 0.4 else BASALT[tone]
+
+
+## The lava in the crater: bright where it boils, with a darker skin round the edge. `p` is from the middle.
+func _lava_color(p: Vector2) -> Color:
+	var time := float(_lava_step) / float(LAVA_STEPS)
+	for b in BUBBLES:
+		var k := fposmod(time + float(b[3]), 1.0)
+		var size := float(b[2])
+		var q := p - Vector2(b[0], b[1])
+		var far := q.length()
+		if k < 0.7:  # A dome that swells up, lit from the left.
+			var now := size * (0.35 + 0.65 * k / 0.7)
+			if far < now:
+				if far > now - 0.55:
+					return LAVA[3]
+				return LAVA[0] if (q - Vector2(-0.3, 0.1) * now).length() < now * 0.45 else LAVA[1]
+		elif absf(far - size * (0.9 + 1.6 * (k - 0.7))) < 0.4:  # It has burst: a ring runs out.
+			return LAVA[0]
+	var skin := sin(p.x * 0.9 + sin(p.y * 0.7 + time * TAU) * 0.9) + sin(p.y * 1.1 - sin(p.x * 0.6 - time * TAU) * 0.8)
+	skin += maxf(p.length() - RIM + 4.0, 0.0) * 0.35
+	return LAVA[4] if skin > 1.75 else (LAVA[3] if skin > 1.0 else (LAVA[2] if skin > -0.7 else LAVA[1]))
+
+
+## Every frame of the lava, cut out of the island: the same place in each (its top left corner is LAVA_AT).
+func _make_lava() -> Image:
+	var sheet := Image.create(LAVA_SIZE.x * LAVA_STEPS, LAVA_SIZE.y, false, Image.FORMAT_RGBA8)
+	for step in range(LAVA_STEPS):
+		_lava_step = step
+		var one := Image.create(SUM_W, SUM_H, false, Image.FORMAT_RGBA8)
+		_land(one)
+		for y in range(LAVA_SIZE.y):
+			for x in range(LAVA_SIZE.x):
+				var col := one.get_pixel(LAVA_AT.x + x, LAVA_AT.y + y)
+				if _is_any(col, LAVA):
+					sheet.set_pixel(step * LAVA_SIZE.x + x, y, col)
+	_lava_step = 0
+	return sheet
 
 
 ## The island itself, column by column from the front to the back.
@@ -1490,6 +1535,44 @@ func _make_fire() -> Image:
 			_put(one, 36 + roundi(13.0 * sin(float(s) * 2.3 + k * 2.0)), 26 - int(k * 25.0), Color("#FFD867"))
 		sheet.blit_rect(one, Rect2i(0, 0, 72, 72), Vector2i(step * 72, 0))
 	_c = keep
+	return sheet
+
+
+## The dance steps of cat_fun.png, with a garland of flowers instead of the collar.
+func _make_dancers() -> Image:
+	const COLLARS := [Color("#4FA6E2"), Color("#F2545B"), Color("#8CD14A"), Color("#B76CE0"), Color("#FFD04A")]
+	const PETALS := [Color("#FF7FA8"), Color("#FFF6EA"), Color("#FFD545")]
+	var cats := Image.load_from_file(ProjectSettings.globalize_path("res://assets/merge/cat_fun.png"))
+	cats.convert(Image.FORMAT_RGBA8)
+	var sheet := cats.get_region(Rect2i(4 * 24, 0, 4 * 24, 5 * 20))
+	for row in range(5):
+		for column in range(4):
+			var collar := Rect2i()
+			for y in range(20):
+				for x in range(24):
+					if sheet.get_pixel(column * 24 + x, row * 20 + y).is_equal_approx(COLLARS[row]):
+						var dot := Rect2i(x, y, 1, 1)
+						collar = dot if collar.size.x == 0 else collar.merge(dot)
+			if collar.size.x == 0:
+				continue
+			for i in range(collar.size.x + 2):
+				var low := 0 if i == 0 or i == collar.size.x + 1 else 1
+				for d in range(2):
+					var at := Vector2i(clampi(collar.position.x - 1 + i, 0, 23), clampi(collar.end.y - 2 + low + d, 0, 19))
+					sheet.set_pixelv(Vector2i(column * 24, row * 20) + at, PETALS[(i + d) % 3])
+	return sheet
+
+
+## A melon to play volleyball with: 4 frames of 8x8, turning.
+func _make_ball() -> Image:
+	var sheet := Image.create(32, 8, false, Image.FORMAT_RGBA8)
+	for step in range(4):
+		for y in range(8):
+			for x in range(8):
+				var q := Vector2(float(x) - 3.5, float(y) - 3.5)
+				if q.length() < 4.1:
+					var stripe := posmod(x + y + step, 4) < 2
+					sheet.set_pixel(step * 8 + x, y, RIND_LINE if q.length() > 3.1 else (RIND[1] if stripe else RIND_PALE[0]))
 	return sheet
 
 

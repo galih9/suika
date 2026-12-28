@@ -37,6 +37,7 @@ const LEAK := 0.22  # The share of a light that still gets behind things.
 
 ## Each light: "reach" in tiles, "color", "own" (how lit the item is by itself), and "halos": the glows
 ## in the air, [x, y, radius] in the item's picture. Lamps shine from the middle of their footprint.
+## "lift" makes the pools of light in its night picture brighter (0 to 1).
 ## With "front" the light comes out of the front corner, so it's darker behind the building.
 const LIGHTS := {
 	3: {"reach": 2.2, "own": 0.45, "halos": [[22, 23, 11]]},
@@ -69,17 +70,18 @@ const LIGHTS := {
 	87: {"front": true, "reach": 6.5, "color": PINK, "own": 0.62, "halos": [[88, 88, 14], [160, 60, 16], [170, 92, 16], [104, 160, 16], [124, 90, 14], [186, 100, 14]]},
 	101: {"cats": 0.85, "reach": 8.0, "own": 0.52, "halos": [[92, 134, 15], [196, 134, 15], [121, 123, 12], [167, 123, 12], [67, 150, 12], [221, 150, 12], [144, 51, 16], [122, 69, 13], [166, 91, 13], [77, 108, 12], [211, 108, 12], [77, 175, 13], [211, 175, 13], [101, 210, 12], [187, 210, 12], [144, 165, 28]]},
 	102: {"cats": 0.8, "reach": 10.0, "own": 0.5, "halos": [[22, 270, 16], [47, 271, 15], [84, 221, 13], [84, 263, 30], [186, 272, 15], [206, 282, 15], [228, 281, 15], [252, 269, 15], [196, 259, 11], [339, 230, 14], [308, 253, 16], [240, 103, 16], [162, 142, 14], [200, 189, 14], [128, 223, 14], [164, 266, 14], [157, 330, 22]]},
+	104: {"cats": 0.7, "reach": 12.0, "color": FIRE, "own": 0.12, "lift": 0.5, "halos": [[312, 376, 40], [478, 257, 16], [538, 283, 16], [426, 285, 16], [485, 310, 16], [66, 310, 14], [148, 351, 14], [128, 319, 14], [146, 203, 20], [320, 136, 34]]},
 }
 ## Pictures of what shines, for the ids above.
 const GLOW_FILES := {
 	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
 	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
 	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
-	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4", 102: "ski_5",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3",
 }
 ## Too low or too thin to stand in the way of a light.
 const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85, 95, 96, 97]
-const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101, 102]
+const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101, 102, 104]
 ## Grand buildings with a picture of what shines on their "middle" and "front" too (see MergeGrand).
 const GLOWING_PARTS := {101: {"middle": "harvest_4_pole", "front": "harvest_4_front"}, 102: {"front": "ski_5_front"}}
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
@@ -234,6 +236,7 @@ func _dress(item: Sprite2D, id: int, cell: Vector2i) -> void:
 		var m := _new_material(ITEM_SHADER)
 		if lit:
 			m.set_shader_parameter("glow_map", load("res://assets/merge/night/%s.png" % GLOW_FILES[id]))
+			m.set_shader_parameter("lift", float(LIGHTS[id].get("lift", 0.0)))
 		_materials[key] = m
 		_tune(m)
 	if item.material != _materials[key]:
