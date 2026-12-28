@@ -6607,6 +6607,8 @@ func _test_summer_island() -> void:
 	_assert((life["nodes"] as Array).all(func(n: CanvasItem) -> bool: return not n.visible), "Simplify Mode must hide the cats on the island")
 	board.set_simplify_mode(false)
 	_assert((life["lava"] as Node2D).visible, "And show them again")
+	for part in ["lava", "lava_light", "smoke", "smoke_glow"]:
+		_assert((life[part] as Node2D).visible and float((life[part] as Node2D).get_meta("depth")) < -MergeGrand.FRONT_DEPTH, "The %s is in sight, and not hidden like a cat behind the mountain" % part)
 
 	# The island goes: everyone swims home and hands nothing strange in.
 	items.erase(at)

@@ -13,6 +13,9 @@ extends "res://tools/generate_ski_assets.gd"
 ## summer_3_foam.png           4 steps of the surf round the open island, one below the other.
 ## night/summer_3.png          what shines on it in the dark.
 ## summer_lava.png             8 frames of the lava boiling in the crater.
+## summer_smoke.png            32 frames of the smoke over the crater, 8 in a row.
+## summer_smoke_glow.png       the light of the lava on that smoke, frame by frame.
+## summer_lava_light.png       3 sizes of the light round the crater, to add to what's under it.
 ## summer_dancers.png, summer_ball.png, summer_fire.png, summer_torch.png: see below.
 
 const SUM_W := 640
@@ -31,6 +34,12 @@ const LAVA := [Color("#FFF2A8"), Color("#FFC24A"), Color("#FF8B34"), Color("#EE5
 const LAVA_STEPS := 8  # Frames of the boiling lava.
 const LAVA_AT := Vector2i(297, 120)
 const LAVA_SIZE := Vector2i(44, 24)
+const SMOKE := [Color("#FBF4F2"), Color("#E3DAE2"), Color("#C3B7C8"), Color("#A093AC")]
+const SMOKE_STEPS := 32
+const SMOKE_SIZE := Vector2i(96, 128)
+const SMOKE_FOOT := Vector2(40.0, 120.0)  # Where it leaves the lava.
+const PUFFS := 16
+const LIGHT_SIZE := Vector2i(200, 132)
 const STRAW := [Color("#FBE08A"), Color("#EDC562"), Color("#D2A144"), Color("#A87830")]
 const STRAW_LINE := Color("#5A3A1A")
 const CANE := [Color("#EBCB84"), Color("#D3A95E"), Color("#A87E42"), Color("#7C5A30")]
@@ -91,7 +100,7 @@ func _init() -> void:
 			_near.convert(Image.FORMAT_L8)
 			_store(_near, "summer_%d_depth" % _phase)
 	_phase = 3
-	for part in [["night/summer_3", _summer_night], ["summer_lava", _make_lava], ["summer_fire", _make_fire], ["summer_torch", _make_torch_flames], ["summer_dancers", _make_dancers], ["summer_ball", _make_ball]]:
+	for part in [["night/summer_3", _summer_night], ["summer_lava", _make_lava], ["summer_smoke", _make_smoke.bind(false)], ["summer_smoke_glow", _make_smoke.bind(true)], ["summer_lava_light", _make_lava_light], ["summer_fire", _make_fire], ["summer_torch", _make_torch_flames], ["summer_dancers", _make_dancers], ["summer_ball", _make_ball]]:
 		if _wanted(part[0]):
 			_store((part[1] as Callable).call(), part[0])
 	print("Summer Melon Island art written to ", _dir)
@@ -1499,6 +1508,70 @@ func _shell_things() -> Array:
 		_crate(i, 20.0, 75.0, 0.0, 6.0)
 		_c.y += 7.0, true))
 	return out
+
+
+# --- Smoke and light over the crater ------------------------------------------------------------
+
+## Ordered dither: whether a pixel is on for an amount from 0 to 1.
+static func _dots(x: int, y: int, amount: float) -> bool:
+	const ORDER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+	return amount > (float(ORDER[posmod(y, 4) * 4 + posmod(x, 4)]) + 0.5) / 16.0
+
+
+## Round puffs that swell while they rise and drift off, and melt away at the top. The puffs that left last are
+## in front. With `glow` only the light of the lava on them, on the side that faces down.
+func _make_smoke(glow: bool) -> Image:
+	var sheet := Image.create(SMOKE_SIZE.x * 8, SMOKE_SIZE.y * SMOKE_STEPS / 8, false, Image.FORMAT_RGBA8)
+	for step in range(SMOKE_STEPS):
+		var puffs := []
+		for i in range(PUFFS):
+			var k := fposmod(float(step) / float(SMOKE_STEPS) + float(i) / float(PUFFS), 1.0)
+			var side := sin(float(i) * 2.4)
+			var at := SMOKE_FOOT + Vector2(side * (4.0 + 10.0 * k) + 26.0 * k * k + 2.0 * sin(k * 5.0 + float(i)), -98.0 * pow(k, 0.85))
+			var r := (5.0 + 9.0 * sqrt(k) + 2.5 * cos(float(i) * 1.7) * k) * minf(1.0, (1.0 - k) * 2.6) * minf(1.0, k * 20.0)
+			puffs.append([k, at, r])
+			# A smaller lump on its side, so that it isn't a plain ball.
+			puffs.append([k + 0.001, at + Vector2(-signf(side) * r * 0.75, r * 0.3), r * 0.62])
+		puffs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var corner := Vector2i(step % 8, step / 8) * SMOKE_SIZE
+		for y in range(SMOKE_SIZE.y):
+			for x in range(SMOKE_SIZE.x):
+				for puff in puffs:
+					var q := (Vector2(x, y) + Vector2(0.5, 0.5) - (puff[1] as Vector2)) / maxf(puff[2], 0.01)
+					if q.length() >= 1.0 or float(puff[2]) < 1.2:
+						continue
+					var col := CLEAR
+					if glow:
+						var up := (SMOKE_FOOT.y - float(y)) / 84.0
+						var warm := (0.62 + 0.75 * q.y - 0.25 * q.x) * (1.0 - up) * 1.25
+						if _dots(x, y, (warm - 0.62) * 3.0):
+							col = LAVA[1]
+						elif _dots(x, y, (warm - 0.3) * 3.0):
+							col = LAVA[2]
+						elif _dots(x, y, (warm - 0.08) * 3.0):
+							col = Color(LAVA[3], 0.55)
+					else:
+						var light := -q.x * 0.55 - q.y * 0.75
+						col = SMOKE[0 if light > 0.42 else (1 if light > -0.05 else (2 if light > -0.55 else 3))]
+					sheet.set_pixelv(corner + Vector2i(x, y), col)
+					break
+	return sheet
+
+
+## The light that hangs round the crater, in rings of dots, a little wider in each frame.
+func _make_lava_light() -> Image:
+	var sheet := Image.create(LIGHT_SIZE.x * 3, LIGHT_SIZE.y, false, Image.FORMAT_RGBA8)
+	for step in range(3):
+		for y in range(LIGHT_SIZE.y):
+			for x in range(LIGHT_SIZE.x):
+				var q := (Vector2(x, y) + Vector2(0.5, 0.5) - Vector2(LIGHT_SIZE) * 0.5) / (Vector2(LIGHT_SIZE) * 0.5)
+				var near := (1.0 - q.length() / (0.88 + 0.06 * float(step))) * 4.0
+				if near <= 0.0:
+					continue
+				var ring := floorf(near) + (1.0 if _dots(x, y, fposmod(near, 1.0)) else 0.0)
+				if ring > 0.0:
+					sheet.set_pixel(step * LIGHT_SIZE.x + x, y, Color(LAVA[3].lerp(LAVA[2], ring / 4.0), 0.15 * ring))
+	return sheet
 
 
 # --- Night and flames --------------------------------------------------------------------------

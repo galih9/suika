@@ -1,8 +1,9 @@
 class_name MergeSummer
 extends RefCounted
 
-## What goes on at the open Summer Melon Island (see MergeGrand): lava boils in the crater, cats dance by the
-## huts, sunbathe, play volleyball with a melon, swim round in life rings and come ashore from a banana boat.
+## What goes on at the open Summer Melon Island (see MergeGrand): lava boils in the crater, with smoke
+## and light over it, cats dance by the huts, sunbathe, play volleyball with a melon, swim round in life rings
+## and come ashore from a banana boat.
 ## At night they toast marshmallows round the bonfire. It's all for show; the visitors who pay come and go
 ## like at any grand building, but they swim over and land on a beach (see GATES).
 ##
@@ -12,6 +13,9 @@ extends RefCounted
 
 const FOAM := preload("res://assets/merge/summer_3_foam.png")
 const LAVA := preload("res://assets/merge/summer_lava.png")
+const LAVA_LIGHT := preload("res://assets/merge/summer_lava_light.png")
+const SMOKE := preload("res://assets/merge/summer_smoke.png")
+const SMOKE_GLOW := preload("res://assets/merge/summer_smoke_glow.png")
 const FIRE := preload("res://assets/merge/summer_fire.png")
 const TORCH := preload("res://assets/merge/summer_torch.png")
 const DANCERS := preload("res://assets/merge/summer_dancers.png")
@@ -21,6 +25,14 @@ const ANCHOR := Vector2(320.0, 310.0)  # The pixel of the island's pictures that
 const LAVA_AT := Vector2(297.0, 120.0)
 const LAVA_STEPS := 8
 const LAVA_BEAT := 0.22
+const CRATER := Vector2(319.0, 131.0)
+const LIGHT_FOOT := Vector2(100.0, 66.0)
+const LIGHT_BEAT := 0.45
+const LIGHT_BY_DAY := 0.3  # How much of the lava's light is left in the sun.
+const SMOKE_STEPS := 32
+const SMOKE_FOOT := Vector2(40.0, 120.0)
+const SMOKE_BEAT := 0.17
+const SMOKE_GLOW_BY_DAY := 0.6
 const FOAM_BEAT := 0.55
 const FLAME_BEAT := 0.13
 const BONFIRE := Vector3(42.0, 46.0, 2.0)
@@ -111,7 +123,13 @@ static func way_out(gate: int, seat: int, spot: Vector3 = Vector3.ZERO) -> Array
 static func open_up(item: Sprite2D, shown: bool) -> Dictionary:
 	var life := {"t": randf() * BOAT_ROUND, "nodes": [], "day": [], "night": [], "shown": shown}
 	life["foam"] = _add(item, life, FOAM, 1, 4, ANCHOR, -2000.0, "ground")
-	life["lava"] = _add(item, life, LAVA, LAVA_STEPS, 1, ANCHOR - LAVA_AT, -1000.0, "fire")
+	life["lava"] = _add(item, life, LAVA, LAVA_STEPS, 1, ANCHOR - LAVA_AT, -1300.0, "fire")
+	life["lava_light"] = _add(item, life, LAVA_LIGHT, 3, 1, ANCHOR - CRATER + LIGHT_FOOT, -1400.0, "fire")
+	var shine := CanvasItemMaterial.new()
+	shine.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	(life["lava_light"] as Sprite2D).material = shine
+	life["smoke"] = _add(item, life, SMOKE, 8, 4, ANCHOR - CRATER + SMOKE_FOOT, -1200.0, "smoke")
+	life["smoke_glow"] = _add(item, life, SMOKE_GLOW, 8, 4, ANCHOR - CRATER + SMOKE_FOOT, -1100.0, "fire")
 	life["dancers"] = DANCE_SPOTS.map(func(d: Array) -> Sprite2D: return _add_cat(item, life, DANCERS, d[0], 4))
 	life["loungers"] = LOUNGERS.map(func(d: Array) -> Sprite2D: return _add_cat(item, life, MergeCustomers.FUN, d[0]))
 	for s: Sprite2D in life["loungers"]:
@@ -147,7 +165,8 @@ static func seat_depth(at: Vector3) -> float:
 	return maxf(at.x + at.y, LOG_DEPTH) if at.z > 5.0 else at.x + at.y
 
 
-## `light`: "fire" for what shines by itself at night, "ground" for what is as dark as the ground.
+## `light`: "fire" for what shines by itself at night, "ground" for what is as dark as the ground,
+## "smoke" for what is in between.
 static func _add(item: Sprite2D, life: Dictionary, sheet: Texture2D, columns: int, rows: int, foot: Vector2, depth: float, light := "") -> Sprite2D:
 	var s := Sprite2D.new()
 	s.texture = sheet
@@ -189,6 +208,11 @@ static func update(life: Dictionary, delta: float, dark: bool) -> void:
 		_show_time(life, dark)
 	(life["foam"] as Sprite2D).frame = int(t / FOAM_BEAT) % 4
 	(life["lava"] as Sprite2D).frame = int(t / LAVA_BEAT) % LAVA_STEPS
+	(life["lava_light"] as Sprite2D).frame = [0, 1, 2, 1][int(t / LIGHT_BEAT) % 4]
+	(life["lava_light"] as Sprite2D).modulate.a = 1.0 if dark else LIGHT_BY_DAY
+	(life["smoke"] as Sprite2D).frame = int(t / SMOKE_BEAT) % SMOKE_STEPS
+	(life["smoke_glow"] as Sprite2D).frame = (life["smoke"] as Sprite2D).frame
+	(life["smoke_glow"] as Sprite2D).modulate.a = 1.0 if dark else SMOKE_GLOW_BY_DAY
 	for i in range(DANCE_SPOTS.size()):
 		var s: Sprite2D = life["dancers"][i]
 		s.frame = int(DANCE_SPOTS[i][1]) * 4 + (int(t / 0.24) + i * 2) % 4

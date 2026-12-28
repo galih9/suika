@@ -2790,7 +2790,7 @@ func _light_grand_parts() -> void:
 			if cats.has(part):
 				continue
 			if part.has_meta("light"):  # Flames are bright by themselves, surf is as dark as the sea.
-				(part as CanvasItem).self_modulate = untinted(1.0) if part.get_meta("light") == "fire" else Color.WHITE
+				(part as CanvasItem).self_modulate = untinted({"fire": 1.0, "smoke": 0.4}.get(part.get_meta("light"), 0.0))
 			elif not _night.dress_part(item, part):
 				(part as CanvasItem).self_modulate = lit
 				for prop in part.get_children():  # What a cat of its own holds.
