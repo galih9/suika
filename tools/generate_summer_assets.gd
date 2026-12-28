@@ -10,7 +10,7 @@ extends "res://tools/generate_ski_assets.gd"
 ## summer_N_depth.png          how near each pixel is (u + v), to put cats behind or in front of things.
 ## summer_3_night.png          what shines on it in the dark.
 ## summer_foam_N.png           4 steps of the surf round the open island; summer_N_foam.png for the sites.
-## summer_fire.png             4 frames of 48x64: the bonfire, its foot at (24, 56).
+## summer_fire.png             4 frames of 72x72: the burning bonfire with its pit, its foot at (36, 54).
 ## summer_torch.png            4 frames of 12x16: a flame on a tiki torch, its foot at (6, 14).
 ##
 ## The footprint's front corner is on the bottom edge. It runs from -80 to 80 both ways (8 units to a
@@ -27,8 +27,8 @@ const RIND_PALE := [Color("#C3EC7C"), Color("#9FDA5E"), Color("#7CC24C"), Color(
 const RIND_LINE := Color("#173A26")
 const FLESH := [Color("#FF8A8F"), Color("#F9566A"), Color("#DB3854")]
 const SEED := Color("#4A1626")
-const BASALT := [Color("#A08392"), Color("#7E6278"), Color("#5E475F"), Color("#433149")]
-const LAVA := [Color("#FFEBA0"), Color("#FFA062"), Color("#FF6468"), Color("#E6335C")]
+const BASALT := [Color("#BFA792"), Color("#9C8578"), Color("#7A6664"), Color("#594B52")]
+const FALLS := [Color("#FDFFFF"), Color("#C9F3FE"), Color("#8DDCF5"), Color("#4DB4E4")]  # The brook and the lake in the old crater.
 const STRAW := [Color("#FBE08A"), Color("#EDC562"), Color("#D2A144"), Color("#A87830")]
 const STRAW_LINE := Color("#5A3A1A")
 const CANE := [Color("#EBCB84"), Color("#D3A95E"), Color("#A87E42"), Color("#7C5A30")]
@@ -38,12 +38,9 @@ const LEAF_1 := [Color("#C6EE86"), Color("#86CE5A"), Color("#52A548"), Color("#3
 const LEAF_2 := [Color("#A6E88C"), Color("#5EC06A"), Color("#369A5A"), Color("#23754C"), Color("#174C38")]
 
 const VOLCANO := Vector2(-31.0, -31.0)
-const TOP := 188.0
+const TOP := 166.0
 const RIM := 9.0  # Radius of the crater.
-const STREAMS := [
-	[[-29.0, -26.0], [-24.0, -20.0], [-23.0, -13.0], [-15.0, -9.0], [-12.0, -3.0]],
-	[[-26.0, -31.0], [-18.0, -33.0], [-13.0, -30.0], [-7.0, -32.0]],
-]
+const BROOK := [[-29.0, -26.0], [-24.0, -20.0], [-23.0, -13.0], [-15.0, -9.0], [-12.0, -3.0]]
 const DANCE := Vector2(45.0, -36.0)
 const DANCE_R := 14.5
 const FIRE_AT := Vector2(42.0, 46.0)
@@ -55,9 +52,9 @@ const WAYS := [
 
 ## Where light comes from at night (see NIGHT_LIGHTS).
 const SUMMER_LIGHTS := [
-	[42.0, 46.0, 8.0, 84.0], [-31.0, -31.0, 128.0, 60.0], [-23.0, -15.0, 60.0, 36.0], [-12.0, -31.0, 50.0, 30.0], [-24.0, -20.0, 90.0, 40.0],
+	[42.0, 46.0, 8.0, 84.0], 
 	[31.0, -49.0, 20.0, 34.0], [59.0, -49.0, 20.0, 34.0], [31.0, -23.0, 20.0, 34.0], [59.0, -23.0, 20.0, 34.0], [45.0, -36.0, 4.0, 66.0],
-	[43.0, 0.0, 10.0, 46.0], [27.0, 20.0, 10.0, 36.0], [24.0, 55.0, 12.0, 36.0], [40.0, 4.0, 2.0, 40.0],
+	[29.0, 9.0, 16.0, 40.0], [46.0, -6.0, 14.0, 40.0], [27.0, 20.0, 10.0, 36.0], [24.0, 55.0, 12.0, 36.0], [40.0, 4.0, 2.0, 40.0],
 	[-9.0, 41.0, 18.0, 40.0], [-41.0, 40.0, 14.0, 38.0], [-9.0, 77.0, 14.0, 30.0], [-49.0, 77.0, 14.0, 30.0], [-28.0, 46.0, 14.0, 34.0], [-61.0, 26.0, 66.0, 40.0],
 	[10.0, 38.0, 14.0, 34.0],
 ]
@@ -134,7 +131,7 @@ func _cone_z(u: float, v: float) -> float:
 		z = minf(z, 104.0)
 		var step := 26.0
 		return (floorf(z / step) + smoothstep(0.55, 1.0, fposmod(z, step) / step)) * step
-	# The crater: a rim, lower where the lava runs out, and the lava a little below it.
+	# The volcano sleeps: its crater is a lake, with a rim that is lower where the brook runs out.
 	var rim := TOP * pow(1.0 - RIM / wide, 1.3)
 	if r < RIM + 1.0:
 		var lake := TOP * pow(1.0 - RIM / 37.0, 1.3) - 9.0
@@ -142,9 +139,9 @@ func _cone_z(u: float, v: float) -> float:
 	return z
 
 
-## How far a point is from the middle of the nearest lava stream.
+## How far a point is from the middle of the brook that falls from the crater lake.
 func _stream(u: float, v: float) -> float:
-	return minf(_near_path(Vector2(u, v), STREAMS[0]), _near_path(Vector2(u, v), STREAMS[1]))
+	return _near_path(Vector2(u, v), BROOK)
 
 
 func _ground_z(u: float, v: float) -> float:
@@ -257,24 +254,21 @@ func _volcano_color(u: float, v: float, z: float) -> Color:
 			return _earth(u, v)
 		return BASALT[0 if light > 0.62 else (1 if light > 0.28 else (2 if light > -0.1 else 3))]
 	var run := _stream(u, v)
-	if r < RIM - 0.4 or run < 1.9:
-		# Melon-juice lava, with a seed adrift here and there.
-		if r < RIM - 0.4 and run > 1.9:
-			var swirl := sin(u * 1.4 + 2.0 * sin(v * 0.8)) + sin(v * 1.7)
-			return LAVA[0] if swirl > 1.3 else (LAVA[1] if swirl > 0.2 else LAVA[2])
-		if posmod(hash(Vector2i(floori(at.x / 3.0), floori(at.y / 6.0))), 19) == 0 and run < 1.2:
-			return SEED
-		return LAVA[0] if run < 0.45 + 0.25 * sin(at.y * 0.35) else (LAVA[1] if run < 1.0 else (LAVA[2] if run < 1.5 else LAVA[3]))
-	if run < 2.7:
-		return BASALT[3]
+	if r < RIM - 0.4 and run > 1.7:
+		var glint := sin(u * 1.3 + v * 0.4) + sin(v * 1.9)
+		return FALLS[0] if glint > 1.75 else (FALLS[3] if r > RIM - 2.0 else FALLS[2])
+	if run < 1.7:
+		if posmod(hash(Vector2i(floori(at.x / 2.0), floori(at.y / 6.0))), 5) == 0:
+			return FALLS[0]
+		return FALLS[1] if run < 0.6 else (FALLS[2] if run < 1.25 else FALLS[3])
+	if run < 2.5:
+		return RIND[2] if z < 100.0 else BASALT[2]
 	var tone := 0 if light > 0.66 else (1 if light > 0.36 else (2 if light > 0.0 else 3))
 	# Its foot is green and striped like a melon, rock above, warm round the crater.
-	var green := 74.0 + 34.0 * _rough.get_noise_2d(p.angle() * 26.0, 5.0) + 10.0 * chip
+	var green := 112.0 + 26.0 * _rough.get_noise_2d(p.angle() * 26.0, 5.0) + 10.0 * chip
 	if z < green:
 		var stripe := fposmod(p.angle() / TAU * 21.0 + 0.13 * sin(z * 0.3) + 0.05 * sin(z * 0.9 + p.angle() * 9.0), 1.0)
 		return RIND[tone] if stripe < 0.42 else RIND_PALE[tone]
-	if z > TOP * 0.61 + 12.0 * chip:
-		return BASALT[tone].lerp(Color("#C2485A"), 0.42)
 	return BASALT[tone]
 
 
@@ -424,14 +418,12 @@ func _open_things() -> Array:
 	out.append(_at(33.0, -26.0, func(i: Image) -> void: _tiki_drum(i, 34.0, -26.0, 7.0, 13)))
 	out.append(_at(33.0, -22.0, func(i: Image) -> void: _tiki_drum(i, 38.0, -22.5, 5.6, 10)))
 	# The shops.
-	out.append(_at(27.0, -3.0, func(i: Image) -> void: _melon_house(i, 27.0, -3.0)))
-	out.append(_at(19.0, 20.0, func(i: Image) -> void: _ice_shop(i, 19.0, 20.0)))
+	out.append(_at(27.0, -6.0, func(i: Image) -> void: _melon_house(i, 28.0, -6.0)))
+	out.append(_at(19.0, 20.0, func(i: Image) -> void: _ice_shop(i, 18.0, 21.0)))
 	out.append(_at(17.0, 53.0, func(i: Image) -> void: _fruit_bar(i, 17.0, 53.0)))
-	for t in [[47.0, 25.0, GOLD[1]]]:
-		out.append(_at(t[0], t[1], func(i: Image) -> void: _parasol_table(i, t[0], t[1], t[2])))
 	out.append(_at(57.0, -10.0, func(i: Image) -> void: _boards_rack(i, 58.0, -10.0)))
 	# The beaches.
-	for b in [[62.0, 22.0, 1], [62.0, 36.0, 0]]:
+	for b in [[67.0, 26.0, 1], [64.0, 37.0, 0]]:
 		out.append(_at(b[0], b[1], func(i: Image) -> void: _towel_and_parasol(i, b[0], b[1], b[2])))
 	out.append(_at(23.0, 63.0, func(i: Image) -> void: _picture(i, "decor_sandcastle.png", 23.0, 63.0, 40.0)))
 	out.append(_at(51.0, 6.0, func(i: Image) -> void: _net(i, 54.0, 6.0)))
@@ -439,7 +431,7 @@ func _open_things() -> Array:
 		_c.y -= 2.0
 		_fire_pit(i, FIRE_AT.x, FIRE_AT.y)
 		_c.y += 2.0])
-	for l in [[42.0, 33.5, false], [29.5, 46.0, true]]:
+	for l in [[42.0, 31.5, false], [27.5, 46.0, true]]:
 		out.append(_at(l[0], l[1], func(i: Image) -> void: _log_seat(i, l[0], l[1], l[2])))
 	# The melon patch, the welcome arch and the dock.
 	for m in [[1.0, 27.5, 5.0], [9.0, 28.0, 6.0], [16.0, 26.0, 4.6], [-7.0, 29.0, 4.4], [5.0, 31.5, 4.4], [13.0, 31.0, 5.2]]:
@@ -635,54 +627,145 @@ func _melon_on_vine(img: Image, u: float, v: float, r: float) -> void:
 	_melon(img, at + Vector2(0, -r * 0.8), r * 1.25, r, 5.0)
 
 
-## The hero of the shops: a house in a giant melon, with a counter built on in front.
+const MELON_R := 13.0  # The melon house: its radius on the ground and its height.
+const MELON_H := 47.0
+
+
+## The hero of the shops: a house in a giant melon that sits on the ground on its broad side. The
+## stripes run from the stalk down, and the door, hatch and window follow the curve of the wall.
 func _melon_house(img: Image, u: float, v: float) -> void:
 	var at := _p(u, v)
-	var rx := 31.0
-	_shade(img, at.x + 3.0, at.y + 3.0, 34.0, 16.0)
-	var ball := _layer(img)
-	var mid := at + Vector2(0, -20.0)
-	for y in range(floori(mid.y) - 32, ceili(at.y) + 16):
-		for x in range(floori(at.x - rx) - 1, ceili(at.x + rx) + 1):
-			var d := Vector2((float(x) + 0.5 - mid.x) / rx, (float(y) + 0.5 - mid.y) / 30.0)
-			# It stands on a round foot, not on a point.
-			var foot := at.y + 13.0 * sqrt(maxf(1.0 - pow((float(x) + 0.5 - at.x) / 28.0, 2.0), 0.0)) - 1.0
-			if d.length() <= 1.0 and float(y) <= foot and (absf(float(x) + 0.5 - at.x) < 28.0 or float(y) < at.y):
-				_put(ball, x, y, _skin(d, 7.0) if not _raw else _board_skin(d))
-	_add(img, ball, RIND_LINE if not _raw else WOOD_LINE)
+	_shade(img, at.x + 4.0, at.y + 3.0, 44.0, 21.0)
+	_lathe_line(img, u, v, 0.0, 3, 39.0, WOOD)
+	_c.y -= 3.0
+	var body := _layer(img)
+	for x in range(floori(at.x - MELON_R * 2.9), ceili(at.x + MELON_R * 2.9)):
+		var half := (float(x) + 0.5 - at.x) * 0.5
+		var low := -1
+		var s := MELON_R * 1.5
+		while s > -MELON_R * 1.5:
+			var p := Vector2(s + half, s - half) * 0.5
+			var here := s
+			s -= 0.25
+			var far := p.length() / MELON_R
+			if far > 1.0:
+				continue
+			var z := MELON_H * pow(1.0 - pow(far, 2.5), 0.4)
+			var y := floori(_p(u, v).y + here - z)
+			if low < 0:
+				low = floori(_p(u, v).y + here) + 1
+			for yy in range(y, low):
+				_put(body, x, yy, _melon_wall(p.angle(), clampf(z - float(yy - y), 0.0, MELON_H)))
+			low = mini(low, y)
+	_add(img, body, RIND_LINE if not _raw else WOOD_LINE)
+	if not _raw:
+		_melon_details(img, u, v)
+	_c.y += 3.0
+
+
+## The wall of the melon at an angle round it (0 faces the lower right, a quarter turn the lower left).
+func _melon_wall(a: float, z: float) -> Color:
+	var out := pow(1.0 - pow(z / MELON_H, 2.5), 0.4)
+	var light := Vector3(cos(a) * out, sin(a) * out, z / MELON_H).normalized().dot(Vector3(-0.42, 0.62, 0.66))
+	var tone := 0 if light > 0.82 else (1 if light > 0.45 else (2 if light > 0.0 else 3))
 	if _raw:
-		return
-	# Round windows with a lit pane, one to each side in sight.
-	for w in [[-17.0, -20.0], [19.0, -20.0]]:
-		var pane := _layer(img)
-		var q := mid + Vector2(w[0], w[1] + 14.0)
-		_ellipse(pane, q.x, q.y, 5.4, 6.0, WHITE_WALL[1])
-		_ellipse(pane, q.x, q.y, 3.8, 4.4, PANE[1])
-		_ellipse(pane, q.x - 0.6, q.y - 1.0, 2.6, 2.6, PANE[0])
-		_rect(pane, floori(q.x), floori(q.y) - 5, floori(q.x), floori(q.y) + 4, WHITE_WALL[1])
-		_rect(pane, floori(q.x) - 4, floori(q.y), floori(q.x) + 4, floori(q.y), WHITE_WALL[1])
-		_add(img, pane, RIND_LINE)
-	# Stalk with a leaf.
+		if fposmod(z, 15.0) < 2.0 and z < 40.0:
+			return WOOD[2]
+		var board: Color = PLY[mini(tone, 2)]
+		return board.darkened(0.16) if fposmod(a / TAU * 30.0, 1.0) < 0.12 else board
+	# A window in front, between the hatch and the door: round at the top, with a white frame.
+	var d := (a - PI * 0.25) * MELON_R
+	var arch := 25.0 - 0.8 * d * d
+	if absf(d) < 2.9 and z > 9.0 and z < arch + 1.5:
+		if absf(d) > 2.2 or z < 11.0 or z > arch - 0.6 or absf(d) < 0.3 or absf(z - 17.0) < 0.7:
+			return WHITE_WALL[1]
+		return PANE[0] if z > 17.0 else PANE[1]
+	# The hatch of the shop.
+	var h := (a - PI * 0.5) * MELON_R
+	if h > -4.0 and h < 6.6 and z > 8.0 and z < 25.0:
+		if h < -3.3 or h > 5.9 or z > 23.5:
+			return WHITE_WALL[1]
+		if absf(z - 19.0) < 0.6:
+			return SHELF
+		if z > 19.0 and fposmod(h, 2.0) > 0.6:
+			return [FLESH[1], GOLD[1], RIND_PALE[1]][posmod(floori(h / 2.0), 3)]
+		return INSIDE[0] if z > 13.0 else INSIDE[1]
+	var stripe := fposmod(a / TAU * 14.0 + 0.10 * sin(z * 0.62) + 0.04 * sin(z * 1.5 + a * 5.0), 1.0)
+	return RIND[tone] if stripe < 0.42 else RIND_PALE[tone]
+
+
+func _melon_details(img: Image, u: float, v: float) -> void:
+	# The counter with slices on it, a cat behind it and an awning over it.
+	var cu := u - 1.2
+	_keeper(img, _p(cu, v + 11.0) + Vector2(-3, -20), 0, false)
+	_obox(img, cu, v + 13.6, -3.0, 12.0, 4.0, 11, [WOOD[0].lightened(0.25), WOOD[1], WOOD[2]], WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
+		if k > 8:
+			return Color("#FFE9C2") if not right else Color("#E8C894")
+		return (WOOD[2] if right else WOOD[1]).darkened(0.16 if fposmod(along, 2.0) < 0.5 else 0.0))
+	for i in range(2):
+		var o := _p(cu - 3.0 + 6.0 * float(i), v + 14.0, 8.0)
+		var one := _layer(img)
+		_panel(one, o - Vector2(5, 2), _p(2.6, 0) - _p(-2.4, 0), Vector2(0, -6), func(s: float, t: float) -> Color:
+			var q := Vector2((s - 0.5) * 2.0, 1.0 - t)
+			return CLEAR if absf(q.x) > q.y else (RIND[1] if q.y > 0.8 else (FLESH[0] if q.x < 0.0 else FLESH[1])))
+		_add(img, one, Color("#6E1A2E"))
+	_awning(img, false, cu, v + 9.5, 13.0, 3.0, 28.0, [FLESH[1], Color("#FFF6EA")])
+	# The porch: white walls, a green door, and a slice of melon for a gable.
+	var pu := u + 12.6
+	_obox(img, pu, v - 2.0, -3.0, 9.0, 9.0, 20, WHITE_WALL, WOOD_LINE, Callable(), func(right: bool, along: float, k: int) -> Color:
+		if k < 3:
+			return WOOD[2] if right else WOOD[1]
+		if right:
+			var d := along - 4.5
+			if absf(d) < 2.5 and k < 17:
+				if absf(d) > 1.9 or k == 16:
+					return WOOD_LINE
+				if k > 9 and k < 14 and absf(d) < 1.1:
+					return PANE[0]
+				return GOLD[0] if k == 8 and d > 1.0 else RIND[1]
+			return WHITE_WALL[2]
+		return WHITE_WALL[1].darkened(0.08) if k % 4 == 0 else WHITE_WALL[1])
+	var gable := _layer(img)
+	_panel(gable, _p(pu + 4.5, v + 2.5, 17.0), _p(0, -9.0) - _p(0, 0), Vector2(0, -15), func(s: float, t: float) -> Color:
+		var edge := 1.0 - absf(s - 0.5) * 2.0 - t
+		if edge < 0.0:
+			return CLEAR
+		if t < 0.13:
+			return RIND_PALE[1]
+		if t < 0.22:
+			return Color("#FFF6EA")
+		for q in [Vector2(0.3, 0.33), Vector2(0.5, 0.4), Vector2(0.7, 0.33), Vector2(0.5, 0.66)]:
+			if absf(s - q.x) < 0.045 and absf(t - q.y) < 0.075:
+				return SEED
+		return FLESH[1])
+	_add(img, gable, RIND_LINE)
+	var roof := _layer(img)
+	var ridge := _p(pu - 5.0, v - 2.0, 33.5)
+	var eave := _p(pu - 5.0, v + 3.4, 15.5)
+	var way := _p(10.6, 0) - _p(0, 0)
+	_panel(roof, eave, way, ridge - eave, func(s: float, t: float) -> Color:
+		var col: Color = RIND[1] if fposmod(s * 4.0 + 0.1 * sin(t * 14.0), 1.0) < 0.45 else RIND_PALE[1]
+		return col.lightened(0.2) if t > 0.9 else (col.darkened(0.14) if t < 0.12 else col))
+	_line(roof, ridge + way, _p(pu + 5.6, v - 6.9, 16.5), RIND[2], 2)
+	_line(roof, ridge + way, eave + way, RIND[1], 2)
+	_add(img, roof, RIND_LINE)
+	# The stalk curls on top, over two leaves that lie along the melon.
+	var tip := _p(u, v, MELON_H)
+	for l in [[-1.0, LEAF_1], [1.0, LEAF_2]]:
+		var leaf := _layer(img)
+		for i in range(24):
+			var k := float(i) / 23.0
+			var q := tip + Vector2(float(l[0]) * (2.0 + 17.0 * k), 1.0 + 6.0 * k * k)
+			_ellipse(leaf, q.x, q.y, 2.4, 1.0 + 3.2 * sin(PI * minf(k + 0.1, 1.0)), l[1][2])
+		for i in range(16):
+			var k := float(i) / 18.0
+			_put(leaf, floori(tip.x + float(l[0]) * (3.0 + 17.0 * k)), floori(tip.y + 1.0 + 6.0 * k * k), l[1][0])
+		_add(img, leaf, RIND_LINE)
 	var stalk := _layer(img)
-	Decor._limb(stalk, mid + Vector2(0, -28), mid + Vector2(1, -36), mid + Vector2(8, -38), 2.2, 1.4, [Color("#D2F07C"), Color("#8FBF4A"), Color("#5E8A38")])
+	var green := [Color("#D2F07C"), Color("#8FBF4A"), Color("#5E8A38")]
+	Decor._limb(stalk, tip + Vector2(0, 2), tip + Vector2(-1, -8), tip + Vector2(6, -10), 2.4, 1.6, green)
+	Decor._limb(stalk, tip + Vector2(6, -10), tip + Vector2(11, -11), tip + Vector2(10, -6), 1.6, 1.0, green)
 	_add(img, stalk, RIND_LINE)
-	var leaf := _layer(img)
-	_ellipse(leaf, mid.x - 9.0, mid.y - 31.0, 8.0, 3.6, LEAF_1[2])
-	_ellipse(leaf, mid.x - 10.0, mid.y - 32.0, 6.0, 2.0, LEAF_1[1])
-	_add(img, leaf, RIND_LINE)
-	# The counter, on the right face, under a striped awning.
-	_counter_stall(img, u + 13.0, v + 2.0, 6.0, 15.0, 19, true, [FLESH[1], RIND_PALE[1], FLESH[0]], [FLESH[1], Color("#FFF6EA")], 0)
-
-
-## Bare boards bent round a frame.
-static func _board_skin(d: Vector2) -> Color:
-	var across := d.x / maxf(sqrt(1.0 - d.y * d.y), 0.05)
-	var turn := asin(clampf(across, -1.0, 1.0)) / PI + 0.5
-	var shade := d.dot(Vector2(0.62, 0.78))
-	var col: Color = PLY[0] if shade < -0.3 else (PLY[1] if shade < 0.35 else PLY[2])
-	if absf(d.y - 0.1) < 0.04 or absf(d.y + 0.55) < 0.04:
-		return WOOD[2]
-	return col.darkened(0.16) if fposmod(turn * 11.0, 1.0) < 0.1 else col
 
 
 ## A slice of melon standing on its rind, painted on a slanted panel: s 0 to 1 across, t 0 to 1 up.
@@ -927,16 +1010,6 @@ func _fruit_bar(img: Image, u: float, v: float) -> void:
 	_add(img, tuft, RIND_LINE)
 
 
-func _parasol_table(img: Image, u: float, v: float, col: Color) -> void:
-	var at := _p(u, v).floor()
-	_shade(img, at.x + 2.0, at.y + 1.0, 14.0, 6.0)
-	for s in [[-5.0, 1.0], [2.0, -5.0], [1.5, 5.0]]:
-		_lathe_line(img, u + float(s[0]), v + float(s[1]), 0.0, 5, 3.6, [WOOD[0], WOOD[1], WOOD[2]])
-	_lathe_line(img, u, v, 0.0, 7, 2.0, [WOOD[1], WOOD[1], WOOD[2]])
-	_lathe_line(img, u, v, 7.0, 2, 8.0, [Color("#FFF6EA"), Color("#F2E2CE"), Color("#CDB9A4")])
-	_parasol(img, at + Vector2(0, -8), 26, 15.0, [col.lightened(0.2), col, col.darkened(0.2)])
-
-
 ## A lathed piece with a line round it.
 func _lathe_line(img: Image, u: float, v: float, z: float, h: int, r: float, pal: Array) -> void:
 	var one := _layer(img)
@@ -1040,32 +1113,70 @@ func _torch(img: Image, u: float, v: float) -> void:
 	_add(img, cup, STRAW_LINE)
 
 
-## The bonfire's pit: stones in a ring and logs stacked to a point. The flames are a picture of their own.
-func _fire_pit(img: Image, u: float, v: float) -> void:
+## The bonfire: a ring of stones, logs laid crosswise in a square, and flames out of the middle.
+## step 0 to 3 is burning, -1 is waiting for the night.
+func _fire_pit(img: Image, u: float, v: float, step := -1) -> void:
 	var at := _p(u, v).floor()
-	_ellipse(img, at.x, at.y, 26.0, 12.5, SAND[3])
-	_ellipse(img, at.x, at.y, 17.0, 8.0, Color("#7A5A44"))
-	var stones := 14
-	for pass_front in [false, true]:
-		if pass_front:
-			for l in [[-11, 2, 2, -24], [11, 2, -2, -24], [-5, 6, 1, -26], [6, 6, 0, -25], [0, -3, 0, -24]]:
-				var log_pic := _layer(img)
-				Decor._limb(log_pic, at + Vector2(l[0], l[1]), at + Vector2((l[0] + l[2]) * 0.5, (l[1] + l[3]) * 0.5), at + Vector2(l[2], l[3]), 2.6, 2.0, Decor.BARK)
-				_add(img, log_pic, WOOD_LINE)
-		for i in range(stones):
-			var turn := Vector2.from_angle(TAU * (float(i) + 0.5) / float(stones))
-			if (turn.y > 0.0) != pass_front:
+	if step < 0:
+		_ellipse(img, at.x, at.y, 31.0, 15.5, SAND[3])
+	_ellipse(img, at.x, at.y, 22.0, 11.0, Color("#8A6A50"))
+	_ellipse(img, at.x, at.y, 17.0, 8.0, Color("#5E4638") if step < 0 else Color("#C8482A"))
+	var bark := [Color("#C08450"), Color("#965E38"), Color("#6C4028")]
+	var sawn := [Color("#F7D9AC"), Color("#D9A066")]
+	var stone := func(front: bool) -> void:
+		for i in range(16):
+			var turn := Vector2.from_angle(TAU * (float(i) + 0.5) / 16.0)
+			if (turn.y > 0.0) != front:
 				continue
 			var one := _layer(img)
-			_ball(one, at.x + turn.x * 18.0, at.y + turn.y * 8.6 - 1.0, 3.6, 2.8, STONE)
+			var q := at + turn * Vector2(24.0, 12.0)
+			_ellipse(one, q.x, q.y - 1.0, 4.0, 3.2, STONE[1])
+			_ellipse(one, q.x - 0.8, q.y - 2.0, 2.4, 1.4, STONE[0])
+			_rect(one, floori(q.x) - 2, floori(q.y) + 1, floori(q.x) + 1, floori(q.y) + 1, STONE[2])
 			_add(img, one, Color("#4E4A4C"))
+	stone.call(false)
+	var beam := func(along_v: bool, off: float, z: float) -> void:
+		var mid := v if along_v else u
+		_roll(img, along_v, mid - 5.6, mid + 5.6, (u if along_v else v) + off, z, 1.05, bark, sawn, WOOD_LINE)
+	beam.call(false, -3.4, 0.0)
+	beam.call(true, -3.4, 4.0)
+	beam.call(false, -3.4, 8.0)
+	if step < 0:  # Dry twigs, ready to be lit.
+		for t in [[-7, -5, 1, -23], [7, -5, -1, -24], [-3, -2, 2, -25], [4, -2, -2, -22]]:
+			var twig := _layer(img)
+			_line(twig, at + Vector2(t[0], t[1]), at + Vector2(t[2], t[3]), bark[1], 2)
+			_add(img, twig, WOOD_LINE)
+	else:
+		var fire := _layer(img)
+		var foot := at + Vector2(0, -3)
+		# A tall tongue between two short ones, each flickering in its own time.
+		var tongues := [[-7.0, 4.6, 21.0, 1], [7.0, 4.8, 25.0, 3], [0.0, 8.0, 40.0, 0]]
+		for shade in [[1.0, 1.0, Color("#F2602E")], [0.74, 0.74, Color("#FF9A2E")], [0.5, 0.5, Color("#FFD84A")], [0.27, 0.28, Color("#FFF6C8")]]:
+			for t in tongues:
+				_tongue(fire, foot + Vector2(t[0], 0.0), float(t[1]) * float(shade[0]), float(t[2]) * float(shade[1]), step + int(t[3]), shade[2])
+		_add(img, fire, Color("#A8321E"))
+	beam.call(true, 3.4, 4.0)
+	beam.call(false, 3.4, 0.0)
+	beam.call(false, 3.4, 8.0)
+	stone.call(true)
+
+
+## One tongue of fire, like those of the campfire.
+static func _tongue(img: Image, foot: Vector2, half: float, h: float, step: int, col: Color) -> void:
+	var phase := float(step) * PI * 0.5
+	var tall := h + 1.8 * sin(phase)
+	for i in range(ceili(tall)):
+		var k := float(i) / tall
+		var w := half * sqrt(1.0 - k) * (0.72 + 1.2 * k * (1.0 - k))
+		var x := foot.x + sin(phase + k * 4.0) * 2.8 * k
+		_rect(img, floori(x - w), floori(foot.y) - i, maxi(floori(x + w) - 1, floori(x - w)), floori(foot.y) - i, col)
 
 
 ## A fallen trunk to sit on.
 func _log_seat(img: Image, u: float, v: float, along_v: bool) -> void:
 	var from := (v if along_v else u) - 8.0
-	_shade(img, _p(u, v).x, _p(u, v).y + 1.0, 18.0, 8.0)
-	_roll(img, along_v, from, from + 16.0, u if along_v else v, 0.0, 1.9, [Color("#C98E58"), Color("#A66F40"), Color("#7F5230")], [Color("#F2CD97"), Color("#D9A066")], WOOD_LINE)
+	_shade(img, _p(u, v).x, _p(u, v).y + 1.0, 17.0, 7.0)
+	_roll(img, along_v, from, from + 16.0, u if along_v else v, 0.0, 1.35, [Color("#C98E58"), Color("#A66F40"), Color("#7F5230")], [Color("#F2CD97"), Color("#D9A066")], WOOD_LINE)
 
 
 # --- The dock ----------------------------------------------------------------------------------
@@ -1309,8 +1420,8 @@ func _shell_things() -> Array:
 	out.append(_at(24.0, -56.0, func(i: Image) -> void: _hut(i, 24.0, -56.0, 13.0, 13.0, 25, 25.0, true, FLESH)))
 	out.append(_at(23.0, -34.0, func(i: Image) -> void: _hut(i, 23.0, -34.0, 13.0, 15.0, 25, 27.0, true, [GOLD[0], GOLD[1], GOLD[2]])))
 	out.append(_at(46.0, -58.0, func(i: Image) -> void: _hut(i, 46.0, -58.0, 15.0, 12.0, 24, 24.0, false, BLUE)))
-	out.append(_at(27.0, -3.0, func(i: Image) -> void: _melon_house(i, 27.0, -3.0)))
-	out.append(_at(19.0, 20.0, func(i: Image) -> void: _ice_shop(i, 19.0, 20.0)))
+	out.append(_at(27.0, -6.0, func(i: Image) -> void: _melon_house(i, 28.0, -6.0)))
+	out.append(_at(19.0, 20.0, func(i: Image) -> void: _ice_shop(i, 18.0, 21.0)))
 	out.append(_at(17.0, 53.0, func(i: Image) -> void: _fruit_bar(i, 17.0, 53.0)))
 	out.append(_at(-41.0, 35.0, func(i: Image) -> void: _shell(i, -41.0, 33.0, 20.0, 13.0, 26, BLUE)))
 	out.append(_at(-61.0, 26.0, func(i: Image) -> void:
@@ -1349,12 +1460,6 @@ func _shell_things() -> Array:
 
 func _summer_night() -> Image:
 	var out := _night_of(_make_summer, SUMMER_LIGHTS)
-	var art := _make_summer()
-	for y in range(SUM_H):
-		for x in range(SUM_W):
-			var c := art.get_pixel(x, y)
-			if c.a > 0.5 and _is_any(c, LAVA):
-				out.set_pixel(x, y, c.lightened(0.12))
 	return out
 
 
@@ -1374,14 +1479,17 @@ static func _flames(img: Image, at: Vector2, wide: float, tall: float, step: int
 
 
 func _make_fire() -> Image:
-	var sheet := Image.create(192, 64, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(288, 72, false, Image.FORMAT_RGBA8)
+	var keep := _c
+	_c = Vector2(36, 54)
 	for step in range(4):
-		var one := Image.create(48, 64, false, Image.FORMAT_RGBA8)
-		_flames(one, Vector2(24, 55), 14.0, 50.0, step)
+		var one := Image.create(72, 72, false, Image.FORMAT_RGBA8)
+		_fire_pit(one, 0.0, 0.0, step)
 		for s in range(6):  # Sparks.
 			var k := fposmod(float(step) / 4.0 + float(s) * 0.37, 1.0)
-			_put(one, 24 + roundi(12.0 * sin(float(s) * 2.3 + k * 2.0)), 30 - int(k * 28.0), Color("#FFD867"))
-		sheet.blit_rect(one, Rect2i(0, 0, 48, 64), Vector2i(step * 48, 0))
+			_put(one, 36 + roundi(13.0 * sin(float(s) * 2.3 + k * 2.0)), 26 - int(k * 25.0), Color("#FFD867"))
+		sheet.blit_rect(one, Rect2i(0, 0, 72, 72), Vector2i(step * 72, 0))
+	_c = keep
 	return sheet
 
 
