@@ -8,10 +8,11 @@ signal play_pressed(mode: int)
 signal closed
 
 ## The mini-games of each grand building, and their pictures in the same order.
-const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER}
+const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER}
 const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
-## Mini-games whose picture is a file of its own, PICTURE large.
+## Newer games have a picture (140x56) of their own instead of a row in their building's sheet.
 const OWN_PICTURES := {
+	GameMode.Mode.IGLOO: preload("res://assets/ski/igloo_menu.png"),
 	GameMode.Mode.HOOK: preload("res://assets/summer/hook_menu.png"),
 }
 const PICTURE := Vector2(140.0, 56.0)
