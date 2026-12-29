@@ -25,8 +25,10 @@ const IDS := {
 	GameMode.Mode.WHACK: "CgkIsO-U8bYREAIQEA",
 	GameMode.Mode.SIP: "CgkIsO-U8bYREAIQDw",
 	GameMode.Mode.IGLOO: "",
+	GameMode.Mode.ICE_HOLES: "",
 	GameMode.Mode.HOOK: "",
 	GameMode.Mode.COCO: "",
+	GameMode.Mode.SHOOTER: "",
 }
 
 ## The icons of the boards, small. The full-size ones for Play Console come from
@@ -48,6 +50,8 @@ const ICONS := {
 	GameMode.Mode.WHACK: preload("res://assets/leaderboards/whack_a_rat.png"),
 	GameMode.Mode.SIP: preload("res://assets/leaderboards/slide_and_sip.png"),
 	GameMode.Mode.IGLOO: preload("res://assets/leaderboards/build_the_igloo.png"),
+	GameMode.Mode.ICE_HOLES: preload("res://assets/leaderboards/patch_the_ice.png"),
 	GameMode.Mode.HOOK: preload("res://assets/leaderboards/hook_a_fish.png"),
 	GameMode.Mode.COCO: preload("res://assets/leaderboards/lucky_coco.png"),
+	GameMode.Mode.SHOOTER: preload("res://assets/leaderboards/fruit_shooter.png"),
 }
