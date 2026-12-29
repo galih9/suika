@@ -95,6 +95,7 @@ const TESTS: Array[String] = [
 	"_test_protect_the_fruit",
 	"_test_whack_a_rat",
 	"_test_slide_and_sip",
+	"_test_ski_race",
 	"_test_lucky_coco",
 	"_test_quick_play",
 	"_test_wide_screens",
@@ -1662,6 +1663,184 @@ func _test_slide_and_sip() -> void:
 	ch.queue_free()
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+func _test_ski_race() -> void:
+	# The rules. The player's cat is steered like a careful rival.
+	var drive := func(g: SkiRace, seconds: float) -> Array:
+		var all := []
+		for i in range(ceili(seconds / 0.05)):
+			if g.is_finished():
+				break
+			if i % 2 == 0 and g.time > 0.0:
+				g._think(g.cats[0], 1.0, 0.0)
+			all.append_array(g.tick(0.05))
+		return all
+	var won := 0
+	for sd in range(1, 13):
+		var g := SkiRace.new(sd)
+		_assert(g.cats.size() == 4 and not g.steer(1) and g.place() >= 1, "Level 1 must have four cats, waiting for the start")
+		for o in g.things:
+			_assert(o["kind"] in [SkiRace.Thing.ROCK, SkiRace.Thing.BOLT], "Level 1 must only have rocks and boosters")
+		var events := drive.call(g, 90.0) as Array
+		_assert(g.is_finished() and g.time > 20.0 and g.time < 45.0, "A race must take about half a minute (%.1f)" % g.time)
+		var end: Dictionary = events.filter(func(e: Dictionary) -> bool: return e["type"] == "finish")[0]
+		_assert(end["place"] == g.place() and g.points == g.bolts * SkiRace.BOLT_POINTS + SkiRace.PLACE_POINTS[g.place() - 1] + (SkiRace.LEVEL_POINTS if g.place() == 1 else 0), "The place and the boosters must make the points (%d)" % g.points)
+		won += int(g.place() == 1)
+	_assert(won >= 8, "Level 1 must be won by careful skiing (%d of 12)" % won)
+	# Each level adds something, and a row never closes the whole track.
+	var up := SkiRace.new(4)
+	var before := 0.0
+	for level in range(1, 9):
+		_assert(up.level == level and up.speed >= before and up.cats.size() == SkiRace.cat_count(level), "Every level must be at least as fast")
+		before = up.speed
+		var kinds := {}
+		var rows := {}
+		for o in up.things:
+			kinds[o["kind"]] = true
+			if o["kind"] != SkiRace.Thing.BOLT:
+				rows[o["d"]] = (rows.get(o["d"], []) as Array) + [o]
+		_assert(kinds.has(SkiRace.Thing.LOG) == (level >= 2) and (level >= 3 or not kinds.has(SkiRace.Thing.ICE)) and (level >= 4 or not kinds.has(SkiRace.Thing.BALL)), "New things must come level by level (%d has %s)" % [level, kinds.keys()])
+		for d in rows:
+			_assert(range(SkiRace.LANES).any(func(l: int) -> bool: return not rows[d].any(func(o: Dictionary) -> bool: return SkiRace.covers(o, l))), "A row must leave a lane open")
+		up.next_level()
+	_assert(SkiRace.cat_count(1) == 4 and SkiRace.cat_count(2) == 5 and SkiRace.cat_count(4) == 6 and SkiRace.cat_count(30) == 6, "More cats must join, up to six")
+	# What the things do.
+	var meet := func(kind: SkiRace.Thing) -> Array:
+		var g := SkiRace.new(2)
+		while g.time < 1.0:
+			g.tick(0.05)
+		g.things.assign([{"kind": kind, "lane": g.cats[0]["lane"], "d": g.cats[0]["d"] + 30.0, "look": 0, "id": 0}])
+		g._first = 0
+		var speed: float = g.cats[0]["v"]
+		var all := []
+		for i in range(12):
+			all.append_array(g.tick(0.05).filter(func(e: Dictionary) -> bool: return e["cat"] == 0))
+		return [all.map(func(e: Dictionary) -> String: return e["type"]), g.cats[0]["v"] / speed, g]
+	var boost := meet.call(SkiRace.Thing.BOLT) as Array
+	_assert(boost[0] == ["boost"] and boost[1] > 1.2 and boost[2].bolts == 1, "A booster must make the cat faster, once (%s)" % [boost])
+	var bump := meet.call(SkiRace.Thing.ROCK) as Array
+	_assert(bump[0] == ["tumble"] and bump[1] < 0.6 and not bump[2].steer(1) and not bump[2].steer(-1), "A rock must knock it over (%s)" % [bump])
+	var slide := meet.call(SkiRace.Thing.ICE) as Array
+	_assert(slide[0] == ["slip"], "Ice must make it slide (%s)" % [slide])
+	# Pushing: the cat in the next lane goes one further.
+	var shove := SkiRace.new(2)
+	while shove.time < 0.5:
+		shove.tick(0.05)
+	shove.things.clear()
+	shove._first = 0
+	shove.cats[0]["lane"] = 0
+	shove.cats[0]["x"] = 0.0
+	for i in range(1, 4):
+		shove.cats[i]["lane"] = [1, 3, 3][i - 1]
+		shove.cats[i]["x"] = float(shove.cats[i]["lane"])
+		shove.cats[i]["d"] = shove.cats[0]["d"] + [0.0, 300.0, 400.0][i - 1]
+	_assert(not shove.steer(-1) and shove.steer(1) and shove.pushed and shove.cats[0]["lane"] == 1 and shove.cats[1]["lane"] == 2, "A cat in the way must be pushed on")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.SKI
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Ski Race must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene.race.time == -SkiRace.COUNTDOWN, "The countdown must wait while the how-to card is open")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	for i in range(60):
+		scene._process(0.05)
+	scene.race.things.clear()
+	scene.race._first = 0
+	scene.race.cats[0]["lane"] = 1
+	scene.race.cats[0]["tumble"] = 0.0
+	var at := func(x: float) -> Vector2: return scene._to_screen(Vector2(x, 200.0))
+	scene._on_pad_input(_touch_event(at.call(150.0), true))
+	_assert(scene.race.cats[0]["lane"] == 1, "A press alone must do nothing yet")
+	scene._on_pad_input(_touch_event(at.call(150.0), false))
+	_assert(scene.race.cats[0]["lane"] == 2, "A tap on the right must go right")
+	var drag := InputEventScreenDrag.new()
+	scene._on_pad_input(_touch_event(at.call(150.0), true))
+	drag.position = at.call(138.0)
+	scene._on_pad_input(drag)
+	_assert(scene.race.cats[0]["lane"] == 1, "A swipe must count while the finger is still down")
+	drag.position = at.call(130.0)
+	scene._on_pad_input(drag)
+	scene._on_pad_input(_touch_event(at.call(130.0), false))
+	_assert(scene.race.cats[0]["lane"] == 1, "One flick must be one lane")
+	# Far behind five cats: there's room for four signs.
+	scene.race = SkiRace.new(3, 6)
+	scene._start_level()
+	scene.race.time = 1.0
+	for i in range(1, 6):
+		scene.race.cats[i]["d"] = 900.0 + 100.0 * i
+	scene._process(0.05)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scene.start_run(7)
+	# Winning goes on to the next level, with the points kept.
+	var win := func() -> void:
+		scene.race.things.clear()
+		scene.race._first = 0
+		scene.race.time = maxf(scene.race.time, 1.0)
+		for c: Dictionary in scene.race.cats:
+			c["d"] = scene.race.length - 500.0
+		scene.race.cats[0]["d"] = scene.race.length - 5.0
+	win.call()
+	for i in range(50):
+		scene._process(0.05)
+	_assert(scene._won_layer.visible and not scene.is_over() and scene._won_list.get_child_count() == 4 and not scene.is_running(), "Coming in first must open the card with the next level")
+	await get_tree().process_frame
+	_assert(get_viewport().get_visible_rect().encloses(scene._won_card.get_global_rect()), "The card must fit")
+	var points: int = scene.current_score()
+	_assert(points >= 120, "First place at level 1 must be worth 120 (%d)" % points)
+	scene._next_button.pressed.emit()
+	_assert(scene.is_running() and scene.race.level == 2 and scene.race.cats.size() == 5 and scene.current_score() == points and scene.race.time == -SkiRace.COUNTDOWN, "The next level must start with the points so far")
+	# Any other place ends the run. Skied through a few levels first, painted in every kind of state.
+	for i in range(12000):
+		if scene.is_over():
+			break
+		if scene._won_layer.visible:
+			await get_tree().process_frame
+			scene._on_next_pressed()
+		if i % 2 == 0 and scene.is_running() and scene.race.time > 0.0 and scene.race.level < 6:
+			scene.race._think(scene.race.cats[0], 1.0, 0.0)
+		if i % 12 == 0:
+			await get_tree().process_frame
+		scene._process(0.05)
+	_assert(scene.is_over() and scene._over_layer.visible and scene.race.place() > 1 and scene._over_list.get_child_count() == scene.race.cats.size(), "Not coming in first must end the run")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.race.level == 1 and scene.current_score() == 0, "Play Again must start at level 1")
+	win.call()
+	for i in range(50):
+		scene._process(0.05)
+	scene._on_stop_pressed()
+	_assert(scene.is_over() and scene._over_layer.visible and not scene._won_layer.visible, "Stopping after a win must pay out the run")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.SKI_SCENE and QuickPlayModal.scene_for(mode) == SceneManager.SKI_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.race.points = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	_assert(GameMode.RESORT.has(mode) and DailyMissions.RESORT_MINIGAMES.has(mode) and FestivalModal.OWN_PICTURES.has(mode), "It must be in the resort's menu, with its picture")
 	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)
@@ -8334,6 +8513,14 @@ func _test_wide_screens() -> void:
 		var feet: Vector2 = sip._to_screen(Vector2(180, sip._row(sip.FEET)))
 		_assert(free.has_point(bubbles) and free.has_point(feet), "Juice Slide must fit from the orders to the cat on a %s screen" % wide_size)
 		sip.queue_free()
+		await get_tree().process_frame
+		var ski: Node = load(SceneManager.SKI_SCENE).instantiate()
+		add_child(ski)
+		await get_tree().process_frame
+		var ears: Vector2 = ski._to_screen(Vector2(20, ski._me_y - 52.0))
+		var sight: Vector2 = ski._to_screen(Vector2(160, ski._me_y + 100.0))
+		_assert(free.has_point(ears) and free.has_point(sight), "Ski Race must show the cat and what's coming on a %s screen" % wide_size)
+		ski.queue_free()
 		await get_tree().process_frame
 		var coco: Node = load(SceneManager.COCO_SCENE).instantiate()
 		add_child(coco)

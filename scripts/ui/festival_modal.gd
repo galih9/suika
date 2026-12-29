@@ -13,6 +13,7 @@ const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"
 ## Newer games have a picture (140x56) of their own instead of a row in their building's sheet.
 const OWN_PICTURES := {
 	GameMode.Mode.IGLOO: preload("res://assets/ski/igloo_menu.png"),
+	GameMode.Mode.SKI: preload("res://assets/ski/race_menu.png"),
 	GameMode.Mode.HOOK: preload("res://assets/summer/hook_menu.png"),
 	GameMode.Mode.COCO: preload("res://assets/summer/coco_menu.png"),
 }

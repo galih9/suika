@@ -240,6 +240,21 @@ for x in (38, 48): t.line((x, 41, x, 45), fill='white')
 for x, y in ((8, 64), (32, 70), (62, 62)): i.spark(x, y, 3)
 i.save('build-the-igloo')
 
+# 17. Ski Race: down the track with a boost, just ahead of two other cats and past a rock.
+i = Icon(86, '#7db4ec', rays=False)
+b = i.d('bg'); b.rectangle((0, 0, 7, 86), fill='#f7fbff'); b.rectangle((78, 0, 86, 86), fill='#f7fbff')
+for x in (7, 78): b.line((x, 0, x, 86), fill='#e2434a')
+for x in (24, 30, 55, 61): b.line((x, 0, x, 60), fill='#a9cdf4')
+sk = lambda col, row: cell('ski/race_cats', 46, 66, col, row)
+th = lambda x, y, w, h: sheet('ski/race_things').crop((x, y, x+w, y+h))
+i.put(sk(0, 1), 17, 24); i.put(sk(3, 3), 71, 22)
+i.put(th(35, 88, 36, 32), 18, 71); i.put(th(146, 88, 28, 30), 71, 66)
+t = i.d('fg')
+for x, y, w, c in ((41, 2, 4, '#f97a22'), (38, 6, 10, '#f97a22'), (40, 4, 6, '#ffc23a'), (36, 11, 14, '#f97a22'), (39, 9, 8, '#ffc23a'), (41, 12, 4, '#fff7cc')): t.rectangle((x, y, x+w, y+9), fill=c)
+i.put(sk(6, 0), 43, 46)
+for x, y in ((58, 80), (30, 44), (57, 44)): i.spark(x, y, 3 if y > 60 else 2)
+i.save('ski-race')
+
 # 21. Lucky Coco: the middle shell goes up, and the fruit was under it.
 i = Icon(86, '#5cc8ee', '#74d4f4', mid=(43, 46))
 d = i.d('bg'); d.ellipse((-22, 47, 107, 140), fill='#2f9a4c'); d.ellipse((-18, 51, 103, 140), fill='#fff6ea'); d.ellipse((-15, 54, 100, 140), fill='#ff7f97')

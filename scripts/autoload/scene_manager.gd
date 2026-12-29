@@ -20,6 +20,7 @@ const GUARD_SCENE := "res://scenes/harvest/guard_game.tscn"
 const WHACK_SCENE := "res://scenes/harvest/whack_game.tscn"
 const SIP_SCENE := "res://scenes/harvest/sip_game.tscn"
 const IGLOO_SCENE := "res://scenes/ski/igloo_game.tscn"
+const SKI_SCENE := "res://scenes/ski/ski_game.tscn"
 const COCO_SCENE := "res://scenes/summer/coco_game.tscn"
 const HOOK_SCENE := "res://scenes/summer/hook_game.tscn"
 ## The game revolves around Merge Mode: the island is home, and the falling-fruit and Slash
