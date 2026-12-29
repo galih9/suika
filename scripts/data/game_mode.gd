@@ -23,6 +23,7 @@ enum Mode {
 	# These numbers are in saves and missions: never change one.
 	IGLOO = 16,
 	HOOK = 19,
+	COCO = 21,
 }
 
 ## The mini-games of the Cat Music Festival.
@@ -32,7 +33,7 @@ const HARVEST: Array[int] = [Mode.GUARD, Mode.WHACK, Mode.SIP]
 ## The mini-games of the Winter Skiing Resort.
 const RESORT: Array[int] = [Mode.IGLOO]
 ## The mini-games of the Summer Melon Island.
-const SUMMER: Array[int] = [Mode.HOOK]
+const SUMMER: Array[int] = [Mode.HOOK, Mode.COCO]
 
 
 static func get_display_name(mode: Mode) -> String:
@@ -71,6 +72,8 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.igloo")
 		Mode.HOOK:
 			return Loc.t("mode.hook")
+		Mode.COCO:
+			return Loc.t("mode.coco")
 		_:
 			return Loc.t("mode.normal")
 
@@ -120,5 +123,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "IGLOO"
 		Mode.HOOK:
 			return "HOOK"
+		Mode.COCO:
+			return "COCO"
 		_:
 			return "NORMAL"
