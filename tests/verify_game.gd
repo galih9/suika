@@ -96,6 +96,7 @@ const TESTS: Array[String] = [
 	"_test_whack_a_rat",
 	"_test_slide_and_sip",
 	"_test_ski_race",
+	"_test_build_the_igloo",
 	"_test_lucky_coco",
 	"_test_quick_play",
 	"_test_wide_screens",
@@ -1981,6 +1982,199 @@ func _test_lucky_coco() -> void:
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)
 	await get_tree().process_frame
+
+
+## Build the Igloo (scripts/ski/igloo_stack.gd, scenes/ski/igloo_game.gd) and its place in the resort's menu.
+func _test_build_the_igloo() -> void:
+	# The rules.
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	var run := func(rules: IglooStack, seconds: float) -> Array:
+		var all := []
+		for i in range(roundi(seconds / 0.05)):
+			all.append_array(types.call(rules.tick(0.05)))
+		return all
+	var fill := func(rules: IglooStack, rows: Array, gap: int) -> void:
+		for y: int in rows:
+			for x in range(IglooStack.COLS):
+				if x != gap:
+					rules.board[Vector2i(x, y)] = {"kind": 6, "links": 0}
+	var bar := func(rules: IglooStack) -> void:  # The long piece, upright over the last column.
+		rules._spawn(0)
+		rules.rotate()
+		while rules.move(1):
+			pass
+	var g := IglooStack.new(5)
+	var bag := [g.kind] + g.queue
+	for i in range(3):
+		bag.append(g._take_next())
+	bag = bag.slice(0, 4) + g.queue
+	_assert(range(7).all(func(k: int) -> bool: return bag.has(k)), "Every seven pieces must have each kind once (%s)" % [bag])
+	for k in range(IglooStack.KINDS):
+		g._spawn(k)
+		for t in range(4):
+			_assert(g.cells().size() == 4, "Every piece is four blocks")
+			_assert(g.rotate() == (k != IglooStack.SQUARE), "In the open every piece but the square must turn")
+		while g.move(-1):
+			pass
+		_assert(g.cells().map(func(c: Vector2i) -> int: return c.x).min() == 0, "A piece must reach the left wall and stop there")
+	g._spawn(1)
+	var top := g.at.y
+	run.call(g, IglooStack.FALL_TIME * 3.0 + 0.1)
+	_assert(g.at.y == top + 3, "A piece must come down by itself (%d rows)" % (g.at.y - top))
+	var first := g.kind
+	_assert(g.hold() and g.held == first and not g.hold(), "A piece can be put aside, once")
+	_assert((types.call(g.drop()) as Array) == ["land"] and g.board.size() == 4 and not g.is_falling(), "A drop must land at once")
+	run.call(g, 0.1)
+	_assert(g.is_falling() and g.hold() and g.kind == first, "The next time the one that was put aside must come back")
+	# Rows: 10, 30, 60 and 100 points, and what's above comes down.
+	for n in range(1, 5):
+		var r := IglooStack.new(n)
+		fill.call(r, range(18 - n, 18), 9)
+		r.board[Vector2i(0, 17 - n)] = {"kind": 2, "links": 4}
+		bar.call(r)
+		_assert((types.call(r.drop()) as Array) == ["land", "rows"] and r.freezing.size() == n and r.score == IglooStack.ROW_POINTS[n], "%d full rows must freeze and count" % n)
+		_assert((run.call(r, IglooStack.FREEZE_TIME - 0.1) as Array).is_empty() and r.board.has(Vector2i(0, 17)), "They must turn to ice first")
+		_assert((run.call(r, 0.2) as Array) == ["gone"] and r.igloo_rows() == n and r.board.size() == 5 - n, "And then leave the board")
+		_assert(r.board.has(Vector2i(0, 17)) and r.board[Vector2i(0, 17)]["links"] == 0, "What was on them must come down, closed off")
+	# Eight rows make an igloo, the rest counts for the next one.
+	var b := IglooStack.new(3)
+	b.rows_done = 6
+	fill.call(b, range(14, 18), 9)
+	bar.call(b)
+	b.drop()
+	_assert((run.call(b, 0.7) as Array) == ["gone", "igloo"] and b.igloos == 1 and b.igloo_rows() == 2 and b.score == 150, "Eight rows must finish an igloo")
+	_assert(b.fall_time() < IglooStack.FALL_TIME and not b.is_falling(), "The next blocks must fall faster, after a moment")
+	run.call(b, 3.0)
+	_assert(b.is_falling(), "And then it goes on")
+	# A pile up to the top ends it, played or not.
+	for sd in range(1, 4):
+		var idle := IglooStack.new(sd)
+		run.call(idle, 240.0)
+		_assert(idle.is_over() and idle.score == 0, "A run nobody plays must end when the pile is too high")
+		var wild := IglooStack.new(sd)
+		for i in range(900):
+			if wild.is_over():
+				break
+			for m in range(i * 7 % 6):
+				wild.move(1 if i % 2 == 0 else -1)
+			wild.rotate()
+			wild.drop()
+			run.call(wild, 0.1)
+			for c: Vector2i in wild.board:
+				_assert(c.x >= 0 and c.x < IglooStack.COLS and c.y < IglooStack.ROWS, "No block may leave the board")
+		_assert(wild.is_over(), "Wild dropping must end too")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.IGLOO
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var plots: Array = SaveManager.get_merge_plots().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Build the Igloo must open its how-to card the first time")
+	var start: Vector2i = scene.stack.at
+	scene._process(2.0)
+	_assert(scene.stack.at == start, "The blocks must wait while the how-to card is open")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var touch := func(button: String, down: bool, finger: int = 0) -> void:
+		var middle: Vector2 = scene._card_rect(button).get_center() - Vector2(0, scene._up)
+		scene._on_pad_input(_touch_event(scene._to_screen(middle), down, finger))
+	start = scene.stack.at
+	touch.call("left", true)
+	touch.call("left", false)
+	_assert(scene.stack.at.x == start.x - 1, "Left must move the piece one column")
+	touch.call("right", true)
+	for i in range(20):
+		scene._process(0.04)
+	_assert(scene.stack.cells().map(func(c: Vector2i) -> int: return c.x).max() == IglooStack.COLS - 1, "Holding right must go on to the wall")
+	touch.call("right", false)
+	scene.stack._spawn(2)
+	touch.call("turn", true, 1)
+	touch.call("turn", false, 1)
+	_assert(scene.stack.turn == 1, "Turn must turn it")
+	touch.call("hold", true)
+	touch.call("hold", false)
+	_assert(scene.stack.held == 2, "A tap on the hold card must put it aside")
+	scene.stack.board.clear()
+	scene.stack.rows_done = 4
+	fill.call(scene.stack, range(14, 18), 9)
+	bar.call(scene.stack)
+	touch.call("drop", true)
+	touch.call("drop", false)
+	_assert(scene.stack.freezing.size() == 4, "Drop must land it")
+	for i in range(18):
+		scene._process(0.05)
+		await get_tree().process_frame
+	_assert(scene._flying.size() > 0, "The frozen blocks must fly to the igloo")
+	for i in range(18):
+		scene._process(0.05)
+	_assert(scene._done_for >= 0.0 and scene._built == IglooStack.ROWS_PER_IGLOO, "The igloo must be finished when they are there")
+	for i in range(60):
+		scene._process(0.05)
+	_assert(scene._village == 1 and scene._built == 0 and scene._flying.is_empty(), "And move to the village")
+	for i in range(600):
+		if scene.is_over():
+			break
+		touch.call("drop", true)
+		touch.call("drop", false)
+		scene._process(0.05)
+		if i % 5 == 0:
+			await get_tree().process_frame
+	_assert(scene.is_over() and scene._over_layer.visible and scene.current_score() >= 150, "It must end when the pile is too high")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.stack.board.is_empty() and scene._village == 0, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.IGLOO_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.stack.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The resort's menu, Quick Play and the missions, only once the resort is finished.
+	var id := MergeBoard.SKI_RESORT
+	SaveManager.set_merge_plots([Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)])
+	for done in [false, true]:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": (MergeGrand.BUILDINGS[id]["phases"] as Array).size() if done else 1, "work": 0.0, "hired": 0}})
+		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Build the Igloo only once the resort is finished")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == done, "Missions for it must only come up once the resort is finished")
+		var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+		get_tree().root.add_child(home)
+		await get_tree().process_frame
+		home._on_item_tapped(id, Vector2.ZERO, Vector2i.ZERO)
+		_assert(home._resort_modal.is_open() == done and home._grand_modal.is_open() != done, "Tapping the resort must open its games once it's finished")
+		if done:
+			var played := []
+			home._resort_modal.play_pressed.disconnect(home.launch_minigame)
+			home._resort_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
+			home._resort_modal.get_play_button(mode).pressed.emit()
+			_assert(played == [mode], "Its Play must start Build the Igloo")
+		home.queue_free()
+		await get_tree().process_frame
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
@@ -8521,6 +8715,14 @@ func _test_wide_screens() -> void:
 		var sight: Vector2 = ski._to_screen(Vector2(160, ski._me_y + 100.0))
 		_assert(free.has_point(ears) and free.has_point(sight), "Ski Race must show the cat and what's coming on a %s screen" % wide_size)
 		ski.queue_free()
+		await get_tree().process_frame
+		var igloo: Node = load(SceneManager.IGLOO_SCENE).instantiate()
+		add_child(igloo)
+		await get_tree().process_frame
+		var flag: Vector2 = igloo._to_screen(Vector2(0, igloo._row(igloo.FIRST_ROW)))
+		var drop_end: Vector2 = igloo._to_screen(Vector2(180, igloo._row(igloo.LAST_ROW)))
+		_assert(free.has_point(flag) and free.has_point(drop_end), "Build the Igloo must fit from the igloo to the buttons on a %s screen" % wide_size)
+		igloo.queue_free()
 		await get_tree().process_frame
 		var coco: Node = load(SceneManager.COCO_SCENE).instantiate()
 		add_child(coco)
