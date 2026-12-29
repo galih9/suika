@@ -252,6 +252,18 @@ ice(13, 6, 6); ice(0, 46, 26)
 ice(3, 31, -2, 'top')
 i.spark(10, 68, 3); i.spark(67, 66, 3); i.spark(70, 8, 2)
 i.save('patch-the-ice')
+# 19. Hook a Fish: the melon fish is on the hook, the float is in the green zone.
+i = Icon(74, '#2f9ad6', '#3da8e0', mid=(26, 8))
+i.put(sheet('summer/hook_bed').crop((70, 68, 144, 100)), 37, 66, 'bg')
+d = i.d('bg'); d.rectangle((0, 0, 73, 7), fill='#8fd6f6'); d.rectangle((0, 8, 73, 9), fill='white'); d.rectangle((0, 11, 73, 11), fill='#a8f0f8')
+i.put(cell('summer/hook_fish', 48, 48, 1, 6), 24, 37)
+d = i.d('top'); d.line((40, 0, 40, 29), fill='white')
+bar = sheet('summer/hook_bar'); i.put(bar.crop((0, 0, 24, 54)), 60, 36); i.put(bar.crop((0, 174, 24, 182)), 60, 65)
+i.put(sheet('summer/hook_zone').crop((0, 0, 19, 42)).resize((19, 30), 0), 60, 34, 'top')
+i.put(cell('summer/hook_bits', 24, 24, 3), 60, 34, 'top')
+for x, y, r in ((9, 22, 2), (6, 29, 1), (42, 52, 2)): d.ellipse((x-r, y-r, x+r, y+r), outline='#d8f6ff')
+i.save('hook-a-fish')
+
 # 17. Ski Race: down the track with a boost, just ahead of two other cats and past a rock.
 i = Icon(86, '#7db4ec', rays=False)
 b = i.d('bg'); b.rectangle((0, 0, 7, 86), fill='#f7fbff'); b.rectangle((78, 0, 86, 86), fill='#f7fbff')
