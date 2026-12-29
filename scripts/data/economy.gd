@@ -47,7 +47,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 23]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Cat Caravan
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -70,6 +70,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	19: [100, 20, 280],  # Hook a Fish (10 to 80 a fish, twice that for a perfect one)
 	21: [150, 25, 400],  # Lucky Coco (30 to 90 a find and up to 50 more for finds in a row)
 	20: [150, 25, 400],  # Fruit Shooter (about 300 for fair aim, 550 for good; 1 a popped fruit, 2 a dropped one, up to 5 times that for throws in a row)
+	23: [100, 20, 350],  # Cat Caravan (level 1 is worth 85, levels 1 to 3 about 475: 5 x the level a treasure and 5 a camel that gets home)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops

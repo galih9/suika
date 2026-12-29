@@ -101,6 +101,7 @@ const TESTS: Array[String] = [
 	"_test_lucky_coco",
 	"_test_hook_a_fish",
 	"_test_fruit_shooter",
+	"_test_cat_caravan",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -2588,6 +2589,202 @@ func _test_fruit_shooter() -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	_assert(menu.get_play_button(mode) != null, "Fruit Shooter must be in the island's menu")
+	menu.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+## A player for Cat Caravan: rides the shortest free way to the nearest treasure (or the gate), or else to
+## where there's most room. Returns the way to turn.
+func _caravan_way(c: CatCaravan) -> Vector2i:
+	var from: Vector2i = c.path[-1]
+	var goals: Array = [CatCaravan.GATE + Vector2i.UP] if c.is_open() else c.finds.keys()
+	var first := {from: Vector2i.ZERO}
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var at: Vector2i = queue.pop_front()
+		if at != from and goals.has(at):
+			return first[at]
+		for w in CatCaravan.WAYS:
+			var to := at + w
+			if not first.has(to) and not c.is_blocked(to) and not (at == from and w == -c.heading):  # It can't turn round.
+				first[to] = w if at == from else first[at]
+				queue.append(to)
+	var best := c.heading
+	var most := -1
+	for w in CatCaravan.WAYS:
+		if c.is_blocked(from + w) or w == -c.heading:
+			continue
+		var seen := {from + w: true}
+		queue = [from + w]
+		while not queue.is_empty():
+			var at: Vector2i = queue.pop_front()
+			for v in CatCaravan.WAYS:
+				if not seen.has(at + v) and not c.is_blocked(at + v):
+					seen[at + v] = true
+					queue.append(at + v)
+		if seen.size() > most:
+			most = seen.size()
+			best = w
+	return best
+
+
+func _test_cat_caravan() -> void:
+	# The rules.
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	var c := CatCaravan.new(5)
+	_assert(c.camels() == 1 and c.finds.size() == CatCaravan.OUT and c.goal() == 8 and c.path[-1] == CatCaravan.START, "A round must start with one camel and two treasures")
+	c.tick(CatCaravan.WAIT * 0.5)
+	_assert(c.place(0) == Vector2(CatCaravan.START), "It must wait a moment before it starts")
+	_assert(not c.turn(Vector2i.DOWN) and not c.turn(Vector2i.UP), "It can't turn round or turn to where it goes")
+	_assert(c.turn(Vector2i.LEFT) and c.turn(Vector2i.UP) and not c.turn(Vector2i.RIGHT), "Two turns must be remembered, no more")
+	c.finds.clear()
+	c.ruins.clear()
+	c._blocked.clear()
+	c.tick(CatCaravan.WAIT * 0.5 + 1.9 / c.speed())
+	_assert(c.path[-1] == CatCaravan.START + Vector2i(-1, -1) and c.heading == Vector2i.UP, "The turns must come one square after the other")
+	# A treasure adds a camel at the end, which goes the same way.
+	c.finds = {c.path[-1] + Vector2i.UP: 3}
+	var events := c.tick(1.2 / c.speed())
+	_assert(types.call(events) == ["find"] and c.camels() == 2 and c.carried == [3] and c.score == CatCaravan.FIND_POINTS, "A treasure must add a camel")
+	_assert(c.finds.size() == CatCaravan.OUT and absf(c.place(0).distance_to(c.place(1)) - 1.0) < 0.01 and c.way(1) == Vector2i.UP, "The new camel must follow, and more treasures must come")
+	# Its own camels are in the way, but for the last one, which leaves its square in time.
+	c.path = [Vector2i(2, 5), Vector2i(3, 5), Vector2i(3, 4), Vector2i(2, 4), Vector2i(2, 5)]
+	c.carried = [0, 1, 2]
+	c.gone = 1.0
+	_assert(c.is_blocked(Vector2i(2, 4)) and c.is_blocked(Vector2i(3, 4)) and not c.is_blocked(Vector2i(3, 5)), "Only the last camel's square may be ridden into")
+	_assert(c.is_blocked(Vector2i(-1, 3)) and c.is_blocked(Vector2i(4, -1)), "The walls and the closed gate must block")
+	# In front of a wall there's a moment to turn away.
+	var wall := CatCaravan.new(2)
+	wall.ruins.clear()
+	wall._blocked.clear()
+	wall.finds.clear()
+	wall.path = [Vector2i(2, 2), Vector2i(2, 1), Vector2i(2, 0)]
+	wall.gone = 1.0
+	wall.wait = 0.0
+	_assert(wall.tick(CatCaravan.LATE * 0.7).is_empty() and wall.turn(Vector2i.LEFT) and wall.tick(0.1).is_empty() and wall.heading == Vector2i.LEFT, "A turn just in time must still count")
+	var bumped: Array = []
+	for i in range(100):
+		bumped.append_array(types.call(wall.tick(0.05)))
+	_assert(bumped.count("bump") == 1 and wall.is_over() and not wall.turn(Vector2i.UP), "Riding into a wall must end the round")
+	# Every level can be ridden: ruins never touch, and every free square can be reached.
+	for level in range(1, 14):
+		for sd in range(1, 16):
+			var l := CatCaravan.new(sd)
+			l.level = level
+			l._start_level()
+			_assert(l.ruins.size() >= mini(4, l.ruin_count()) and l.ruins.size() <= l.ruin_count(), "Level %d must have its ruins (%d)" % [level, l.ruins.size()])
+			_assert(l.ruins.values().has(CatCaravan.HEAD) == (level > 1), "The big cat head must come from level 2 on")
+			var seen := {CatCaravan.START: true}
+			var queue: Array[Vector2i] = [CatCaravan.START]
+			while not queue.is_empty():
+				var at: Vector2i = queue.pop_front()
+				for w in CatCaravan.WAYS:
+					if l._inside(at + w) and not l._blocked.has(at + w) and not seen.has(at + w):
+						seen[at + w] = true
+						queue.append(at + w)
+			_assert(seen.size() == CatCaravan.COLUMNS * CatCaravan.ROWS - l._blocked.size() and seen.has(CatCaravan.GATE), "Every square must be reachable (level %d, seed %d)" % [level, sd])
+			for y in range(CatCaravan.START.y - 3, CatCaravan.START.y + 1):
+				_assert(not l._blocked.has(Vector2i(4, y)), "The way in must be free")
+			_assert(l.speed() <= CatCaravan.MOST_SPEED and l.goal() <= CatCaravan.MOST_GOAL, "Speed and goal must have a limit")
+	# Whole rounds.
+	var home := 0
+	var reached := []
+	for sd in range(1, 9):
+		var run := CatCaravan.new(sd)
+		var seconds := 0.0
+		while not run.is_over() and seconds < 400.0:
+			if run.gone >= 0.5 and run._turns.is_empty() and not run.is_going_home():
+				var here := run.gone
+				run.gone = 1.0
+				var way := _caravan_way(run)
+				run.gone = here
+				run.turn(way)
+			for e in run.tick(0.03):
+				if e["type"] == "home":
+					home += 1
+				elif e["type"] == "level":
+					_assert(run.camels() == 1 and run.found == 0 and not run.is_open(), "A new level must start with one camel")
+			seconds += 0.03
+			_assert(run.finds.keys().all(func(f: Vector2i) -> bool: return not run._blocked.has(f)), "No treasure may lie in a ruin")
+		reached.append([run.level, run.score, roundi(seconds)])
+	print("Cat Caravan, simple player [level, score, seconds]: ", reached)
+	_assert(home >= 9 and reached.any(func(r: Array) -> bool: return r[0] >= 2), "A careful player must get caravans home")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.CARAVAN
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Cat Caravan must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var swipe := func(way: Vector2i, finger: int = 0) -> void:
+		var from := Vector2(90, 200)
+		scene._on_pad_input(_touch_event(scene._to_screen(from), true, finger))
+		for i in range(1, 4):
+			var drag := InputEventScreenDrag.new()
+			drag.index = finger
+			drag.position = scene._to_screen(from + Vector2(way) * 4.0 * i)
+			scene._on_pad_input(drag)
+		scene._on_pad_input(_touch_event(scene._to_screen(from + Vector2(way) * 12.0), false, finger))
+	swipe.call(Vector2i.LEFT)
+	_assert(scene.caravan._turns == [Vector2i.LEFT] and scene._turned, "A swipe must turn the caravan")
+	swipe.call(Vector2i.RIGHT)
+	_assert(scene.caravan._turns == [Vector2i.LEFT], "A swipe straight back must do nothing")
+	var key := InputEventKey.new()
+	key.keycode = KEY_DOWN
+	key.pressed = true
+	scene._unhandled_key_input(key)
+	_assert(scene.caravan._turns == [Vector2i.LEFT, Vector2i.DOWN], "The arrow keys must turn it, too")
+	scene.start_run(3)
+	var went_home := false
+	for i in range(9000):
+		if scene.is_over():
+			break
+		var run: CatCaravan = scene.caravan
+		if run.gone >= 0.5 and run._turns.is_empty() and run.level == 1 and not run.is_going_home():
+			var here := run.gone
+			run.gone = 1.0
+			var way := _caravan_way(run)
+			run.gone = here
+			if way != run.heading:
+				swipe.call(way)
+		went_home = went_home or run.is_going_home()
+		if i % 20 == 0:
+			await get_tree().process_frame  # Painted now and then, in every kind of state.
+		scene._process(0.03)
+	_assert(scene.is_over() and scene._over_layer.visible and scene.caravan.found_in_all > 0, "A bump must end the run")
+	_assert(went_home and scene.caravan.level == 2, "The caravan must get to the next level through the gate")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.caravan.camels() == 1 and scene._door == 0.0, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge, and the empire's menu.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.CARAVAN_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.caravan.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
+	add_child(menu)
+	await get_tree().process_frame
+	_assert(menu.get_play_button(mode) != null and QuickPlayModal.scene_for(mode) == SceneManager.CARAVAN_SCENE, "Cat Caravan must be in the empire's menu and Quick Play")
 	menu.queue_free()
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
@@ -9276,6 +9473,12 @@ func _test_wide_screens() -> void:
 		var plank: Vector2 = shooter._to_screen(Vector2(180, shooter._row(shooter.PLANK_AT.y + 26.0)))
 		_assert(free.has_point(leaves) and free.has_point(plank), "Fruit Shooter must fit from the leaves to the plank on a %s screen" % wide_size)
 		shooter.queue_free()
+		await get_tree().process_frame
+		var ride: Node = load(SceneManager.CARAVAN_SCENE).instantiate()
+		add_child(ride)
+		await get_tree().process_frame
+		_assert(free.has_point(ride._to_screen(Vector2(0, ride._row(ride.FIRST_ROW)))) and free.has_point(ride._to_screen(Vector2(180, ride._row(ride.LAST_ROW)))), "Cat Caravan must fit from the gate to the number of camels on a %s screen" % wide_size)
+		ride.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL

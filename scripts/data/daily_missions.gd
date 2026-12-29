@@ -32,7 +32,7 @@ const GOALS := {
 	CUSTOMER_CASH: [30, 45, 60],
 }
 ## Score goals per mini-game (GameMode.Mode), on each game's own scale.
-const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450], 4: [300, 500, 800], 5: [600, 1000, 1500], 6: [300, 500, 800], 7: [250, 400, 600], 8: [300, 500, 800], 9: [300, 500, 800], 10: [300, 500, 800], 11: [200, 350, 600], 12: [200, 350, 600], 13: [200, 400, 800], 14: [250, 400, 550], 15: [200, 350, 550], 16: [200, 350, 600], 17: [250, 450, 750], 18: [300, 500, 900], 19: [100, 180, 280], 21: [150, 350, 600], 20: [150, 300, 500]}
+const SCORE_GOALS := {0: [800, 1200, 1600], 1: [300, 500, 800], 2: [200, 300, 450], 4: [300, 500, 800], 5: [600, 1000, 1500], 6: [300, 500, 800], 7: [250, 400, 600], 8: [300, 500, 800], 9: [300, 500, 800], 10: [300, 500, 800], 11: [200, 350, 600], 12: [200, 350, 600], 13: [200, 400, 800], 14: [250, 400, 550], 15: [200, 350, 550], 16: [200, 350, 600], 17: [250, 450, 750], 18: [300, 500, 900], 19: [100, 180, 280], 21: [150, 350, 600], 20: [150, 300, 500], 23: [100, 250, 450]}
 ## Box tier each kind also gives: the harder ones give a bigger box.
 const BOX_REWARDS := {SCORE_MODE: 1, CLEAR_FOREST: 1, CUSTOMER_CASH: 1}
 const REWARDS := {
@@ -73,7 +73,7 @@ const RESORT_MINIGAMES: Array[int] = [16, 17, 18]
 ## And for the Summer Melon Island.
 const SUMMER_MINIGAMES: Array[int] = [19, 21, 20]
 ## And for the Desert Cat Empire.
-const DESERT_MINIGAMES: Array[int] = []
+const DESERT_MINIGAMES: Array[int] = [23]
 
 ## Missions completed since a scene last announced them (descriptions), whatever completed them.
 ## Run summaries and Merge Mode's toasts take them with take_completed().

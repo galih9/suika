@@ -52,6 +52,7 @@ const MUSIC_PATHS := {
 	GameMode.Mode.COCO: "res://assets/audio/music/summer_coco_loop.wav",
 	GameMode.Mode.HOOK: "res://assets/audio/music/summer_hook_loop.wav",
 	GameMode.Mode.SHOOTER: "res://assets/audio/music/summer_shoot_loop.wav",
+	GameMode.Mode.CARAVAN: "res://assets/audio/music/desert_caravan_loop.wav",
 }
 ## The sound of each weather over the island: its loop, how loud, and its pitch.
 const WEATHER_SOUNDS := {
