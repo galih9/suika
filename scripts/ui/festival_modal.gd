@@ -8,8 +8,12 @@ signal play_pressed(mode: int)
 signal closed
 
 ## The mini-games of each grand building, and their pictures in the same order.
-const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST}
+const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER}
 const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
+## Mini-games whose picture is a file of its own, PICTURE large.
+const OWN_PICTURES := {
+	GameMode.Mode.HOOK: preload("res://assets/summer/hook_menu.png"),
+}
 const PICTURE := Vector2(140.0, 56.0)
 const CARD_ROWS := 48.0  # What a card shows of it, so all three fit on a short screen.
 
@@ -32,6 +36,10 @@ var _is_open := false
 static func picture(mode: int, square: bool = false) -> Texture2D:
 	var at := AtlasTexture.new()
 	var width := PICTURE.y if square else PICTURE.x
+	if OWN_PICTURES.has(mode):
+		at.atlas = OWN_PICTURES[mode]
+		at.region = Rect2((PICTURE.x - width) * 0.5, 0.0, width, PICTURE.y)
+		return at
 	for building: int in GAMES:
 		var row := (GAMES[building] as Array).find(mode)
 		if row >= 0:

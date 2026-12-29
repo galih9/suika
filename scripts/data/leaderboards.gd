@@ -24,6 +24,7 @@ const IDS := {
 	GameMode.Mode.GUARD: "CgkIsO-U8bYREAIQDA",
 	GameMode.Mode.WHACK: "CgkIsO-U8bYREAIQEA",
 	GameMode.Mode.SIP: "CgkIsO-U8bYREAIQDw",
+	GameMode.Mode.HOOK: "",
 }
 
 ## The icons of the boards, small. The full-size ones for Play Console come from
@@ -44,4 +45,5 @@ const ICONS := {
 	GameMode.Mode.GUARD: preload("res://assets/leaderboards/protect_the_fruit.png"),
 	GameMode.Mode.WHACK: preload("res://assets/leaderboards/whack_a_rat.png"),
 	GameMode.Mode.SIP: preload("res://assets/leaderboards/slide_and_sip.png"),
+	GameMode.Mode.HOOK: preload("res://assets/leaderboards/hook_a_fish.png"),
 }

@@ -20,12 +20,15 @@ enum Mode {
 	GUARD,
 	WHACK,
 	SIP,
+	HOOK = 19,  # The number is stored in saves, so it's written down from here on.
 }
 
 ## The mini-games of the Cat Music Festival.
 const FESTIVAL: Array[int] = [Mode.DANCE, Mode.DJ, Mode.BAND]
 ## The mini-games of the Cat Harvest Market.
 const HARVEST: Array[int] = [Mode.GUARD, Mode.WHACK, Mode.SIP]
+## The mini-games of the Summer Melon Island.
+const SUMMER: Array[int] = [Mode.HOOK]
 
 
 static func get_display_name(mode: Mode) -> String:
@@ -60,15 +63,17 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.whack")
 		Mode.SIP:
 			return Loc.t("mode.sip")
+		Mode.HOOK:
+			return Loc.t("mode.hook")
 		_:
 			return Loc.t("mode.normal")
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Hook a Fish").
 static func get_minigame_name(mode: int) -> String:
-	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode):
+	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode) or SUMMER.has(mode):
 		return Loc.t("minigame.%d" % mode)
 	return Loc.t("minigame.%d" % clampi(mode, 0, 2))
 
@@ -105,5 +110,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "WHACK"
 		Mode.SIP:
 			return "SIP"
+		Mode.HOOK:
+			return "HOOK"
 		_:
 			return "NORMAL"

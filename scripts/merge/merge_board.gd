@@ -1603,6 +1603,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.WHACK_SCENE
 		GameMode.Mode.SIP:
 			return SceneManager.SIP_SCENE
+		GameMode.Mode.HOOK:
+			return SceneManager.HOOK_SCENE
 	return SceneManager.GAME_SCENE
 
 

@@ -60,6 +60,7 @@ var _forest_modal: ForestModal
 var _grand_modal: GrandModal
 var _festival_modal: FestivalModal
 var _harvest_modal: FestivalModal
+var _summer_modal: FestivalModal
 var _purgatory_modal: PurgatoryModal
 var _welcome_modal: WelcomeBackModal
 var _undo_button: Button
@@ -129,6 +130,9 @@ func _ready() -> void:
 	_harvest_modal = FestivalModal.new(MergeBoard.HARVEST)
 	_harvest_modal.play_pressed.connect(launch_minigame)
 	add_child(_harvest_modal)
+	_summer_modal = FestivalModal.new(MergeBoard.SUMMER_ISLAND)
+	_summer_modal.play_pressed.connect(launch_minigame)
+	add_child(_summer_modal)
 	_purgatory_modal = PurgatoryModal.new()
 	_purgatory_modal.confirmed.connect(_on_purgatory_confirmed)
 	_purgatory_modal.closed.connect(func() -> void: _board.mark_doomed(MergeBoard.NO_CELL))
@@ -1245,6 +1249,8 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 			_harvest_modal.open(String(info["show"]))
 		elif info["open"] and info["cut_off"]:
 			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.cut_off"), MergeBoard.item_texture(MergeBoard.RING_CENTER), UITheme.ORANGE, 3.2)
+		elif info["open"] and item_id == MergeBoard.SUMMER_ISLAND:
+			_summer_modal.open(String(info["show"]))
 		elif info["open"]:
 			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t(info["show"]) + "\n" + Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) + "\n" + Loc.t("grand.move_hint"), MergeBoard.item_texture(item_id), UITheme.GOLD, 2.6)
 		else:
@@ -1330,7 +1336,7 @@ func _on_forest_challenge(cell: Vector2i) -> void:
 	var mode := MergeBoard.forest_challenge_mode(cell)
 	SceneManager.forest_challenge = {"cell": cell, "target": MergeBoard.forest_challenge_target(mode), "mode": mode}
 	SceneManager.selected_mode = mode as GameMode.Mode
-	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat", GameMode.Mode.DANCE: "load.dance", GameMode.Mode.DJ: "load.dj", GameMode.Mode.BAND: "load.band", GameMode.Mode.GUARD: "load.guard", GameMode.Mode.WHACK: "load.whack", GameMode.Mode.SIP: "load.sip"}.get(mode, "load.filling") as String
+	var hint := {GameMode.Mode.SLASH: "load.sharpening", GameMode.Mode.FRENZY: "load.charging", GameMode.Mode.SKEWER: "load.grill", GameMode.Mode.JUMBLE: "load.squeeze", GameMode.Mode.BASKET: "load.basket", GameMode.Mode.CAKE: "load.cake", GameMode.Mode.CAFE: "load.cafe", GameMode.Mode.BOAT: "load.boat", GameMode.Mode.DANCE: "load.dance", GameMode.Mode.DJ: "load.dj", GameMode.Mode.BAND: "load.band", GameMode.Mode.GUARD: "load.guard", GameMode.Mode.WHACK: "load.whack", GameMode.Mode.SIP: "load.sip", GameMode.Mode.HOOK: "load.hook"}.get(mode, "load.filling") as String
 	SceneManager.goto_scene_with_loading(MergeBoard.challenge_scene(mode), Loc.t(hint))
 
 
@@ -1603,6 +1609,7 @@ func _on_language_changed(_code: String) -> void:
 	_grand_modal.refresh_language()
 	_festival_modal.refresh_language()
 	_harvest_modal.refresh_language()
+	_summer_modal.refresh_language()
 	_purgatory_modal.refresh_language()
 	_welcome_modal.refresh_language()
 	_goal_card.refresh()
