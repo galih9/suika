@@ -12,6 +12,8 @@ signal skins_pressed
 signal leaderboard_pressed
 signal power_ups_pressed
 signal reset_confirmed
+signal redeem_pressed
+signal go_home_pressed  # From the showcase island back to the player's own.
 signal finish_building_pressed  # Tester tool.
 
 ## Shows the tester buttons: one adds TESTER_CASH, one TESTER_RUBIES, one a level, one finishes every grand building. Keep it false in a public release.
@@ -35,6 +37,7 @@ var _skins_button: Button
 var _leaderboard_button: Button
 var _power_ups_button: Button
 var _cloud_button: Button  # Only where there is Google Play Games.
+var _redeem_button: Button  # On the showcase island it's the way back instead.
 var _reset_button: Button
 var _tester_cash_button: Button
 var _tester_ruby_button: Button
@@ -151,6 +154,13 @@ func _build_main_page(parent: Control) -> void:
 	_cloud_button.pressed.connect(_on_cloud_pressed)
 	_main_page.add_child(_cloud_button)
 	CloudSave.status_changed.connect(_refresh_cloud_button)
+
+	_redeem_button = Button.new()
+	_redeem_button.custom_minimum_size = Vector2(0, 80)
+	_redeem_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_chunky_button(_redeem_button, UITheme.GREEN, UITheme.GREEN_SHADOW, Color.WHITE, 24, 26)
+	_redeem_button.pressed.connect(_on_redeem_pressed)
+	_main_page.add_child(_redeem_button)
 
 	if show_tester_tools:
 		_tester_cash_button = Button.new()
@@ -322,6 +332,9 @@ func refresh_language() -> void:
 	UITheme.set_button_content(_skins_button, "palette", Loc.t("menu.skins"), 24, Color.WHITE, UITheme.BLUE_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_leaderboard_button, "podium", Loc.t("menu.leaderboard"), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	UITheme.set_button_content(_power_ups_button, "bolt", Loc.t("menu.powerups"), 24, UITheme.TEXT_DARK, Color(0, 0, 0, 0), 28.0)
+	var visiting := SaveManager.is_visiting()
+	UITheme.set_button_content(_redeem_button, "home" if visiting else "sparkle", Loc.t("settings.go_home" if visiting else "settings.redeem"), 26, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 28.0)
+	_reset_button.visible = not visiting  # There is nothing to reset on a visit.
 	UITheme.set_button_content(_reset_button, "trash", Loc.t("settings.reset"), 26, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
 	if _tester_cash_button != null:
 		UITheme.set_button_content(_tester_cash_button, "coin", Loc.t("settings.tester_cash", [UITheme.format_number(TESTER_CASH)]), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
@@ -426,6 +439,14 @@ func _celebrate(button: Button, color: Color) -> void:
 	burst.color = color
 	burst.position = button.get_global_rect().get_center() - get_global_rect().position
 	add_child(burst)
+
+
+func _on_redeem_pressed() -> void:
+	if SaveManager.is_visiting():
+		AudioManager.play_click()
+		go_home_pressed.emit()
+	else:
+		redeem_pressed.emit()
 
 
 func _on_reset_pressed() -> void:

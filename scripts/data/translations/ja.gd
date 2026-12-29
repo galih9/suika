@@ -901,4 +901,13 @@ const STRINGS := {
 	"level.how": "ミニゲーム、合体、森の開拓、初めての建物、目標、ミッションでXPがもらえます。",
 	"level.title": "あなたのレベル",
 	"settings.tester_level": "テスター: 次のレベル",
+	"settings.redeem": "コードを入力",
+	"settings.go_home": "自分の島に戻る",
+	"redeem.title": "魔法の言葉をどうぞ",
+	"redeem.body": "正しい言葉で特別な場所へ行けます。",
+	"redeem.placeholder": "魔法の言葉",
+	"redeem.wrong": "魔法の言葉ではありません。",
+	"redeem.welcome": "ショーケースの島へようこそ!",
+	"redeem.welcome_sub": "自分の島は無事です。設定から戻れます。",
+	"lb.visiting": "ショーケースの島のスコアは記録されません。",
 }

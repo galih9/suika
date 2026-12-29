@@ -119,6 +119,8 @@ const REPLACED_DIR := "user://replaced_saves"
 const REPLACED_KEPT := 5
 
 var _config := ConfigFile.new()
+## The player's own progress while they visit the showcase island, or null (see start_visit).
+var _home: ConfigFile = null
 var _last_save_ok := true
 var _high_score: int = 0
 var _frenzy_high_score: int = 0
@@ -191,7 +193,12 @@ func _load() -> void:
 	var err := _config.load(SAVE_PATH)
 	if err != OK:
 		err = _try_load_legacy_save()
-	if err == OK:
+	_read_config(err == OK)
+
+
+## Takes everything over from _config, or starts a new game without one.
+func _read_config(found: bool) -> void:
+	if found:
 		_high_score = int(_config.get_value(SECTION_STATS, KEY_HIGH_SCORE, 0))
 		_frenzy_high_score = int(_config.get_value(SECTION_STATS, KEY_FRENZY_HIGH_SCORE, 0))
 		_slash_high_score = int(_config.get_value(SECTION_STATS, KEY_SLASH_HIGH_SCORE, 0))
@@ -319,6 +326,9 @@ func _load_unlocked_skins(raw_value: Variant) -> void:
 
 
 func _save() -> void:
+	if _home != null:
+		_save_phone_settings()  # Nothing else of a visit is kept.
+		return
 	_config.set_value(SECTION_STATS, KEY_HIGH_SCORE, _high_score)
 	_config.set_value(SECTION_STATS, KEY_FRENZY_HIGH_SCORE, _frenzy_high_score)
 	_config.set_value(SECTION_STATS, KEY_SLASH_HIGH_SCORE, _slash_high_score)
@@ -473,6 +483,71 @@ func reset_progress() -> void:
 	progress_reset.emit()
 
 
+# --- Visiting the showcase island -----------------------------------------------------------
+## The showcase (see ShowcaseIsland) is a game of its own that lasts until the player goes back or closes the
+## game. Until then the player's own progress stays in the save as it was, and nothing of the visit is written
+## down or sent anywhere: cash, records and missions of the visit end with it. Only sound, music and language
+## are changed for good. Call these between scenes, never under a running island.
+
+func is_visiting() -> bool:
+	return _home != null
+
+
+## Returns false if the player is there already, or if their own progress can't be written down first.
+func start_visit() -> bool:
+	if _home != null:
+		return false
+	_save()
+	if not _last_save_ok:
+		return false
+	_home = _config
+	_config = ConfigFile.new()
+	# Records, skins, known fruits and the how-to cards that were seen come along.
+	for section in [SECTION_STATS, SECTION_AUDIO, SECTION_SETTINGS, SECTION_COLLECTION]:
+		_copy_section(_home, _config, section)
+	_config.set_value(SECTION_WALLET, KEY_CASH, ShowcaseIsland.CASH)
+	_config.set_value(SECTION_WALLET, KEY_RUBIES, ShowcaseIsland.RUBIES)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_STARTED, true)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, true)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(ShowcaseIsland.items()))
+	_config.set_value(SECTION_MERGE, KEY_PIERS, _pack_merge_items(ShowcaseIsland.piers()))
+	_config.set_value(SECTION_MERGE, KEY_GRAND, _pack_grand(ShowcaseIsland.grand()))
+	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(ShowcaseIsland.plots()))
+	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(ShowcaseIsland.looks()))
+	# Everything has been reached: no level or goal is left to pay for.
+	_config.set_value(SECTION_MERGE, KEY_XP, Levels.xp_for(Levels.MOST))
+	_config.set_value(SECTION_MERGE, KEY_LEVEL_SEEN, Levels.MOST)
+	_config.set_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array(Levels.BUILDINGS))
+	_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(IslandGoals.GOALS.map(func(g: Dictionary) -> String: return g["id"])))
+	_read_config(true)
+	_forget_away_time()
+	_tell_all_changed()
+	return true
+
+
+## Back to the player's own progress, as they left it. The time they were gone counts as time away.
+func end_visit() -> void:
+	if _home == null:
+		return
+	_config = _home
+	_home = null
+	_read_config(true)
+	_load_away_time(int(Time.get_unix_time_from_system()))
+	_save()
+	_tell_all_changed()
+
+
+## Sound, music and language belong to the phone, so they're kept from a visit.
+func _save_phone_settings() -> void:
+	var changed := false
+	for at in [[SECTION_AUDIO, KEY_SFX_ENABLED, _sfx_enabled], [SECTION_AUDIO, KEY_MUSIC_ENABLED, _music_enabled], [SECTION_SETTINGS, KEY_LANGUAGE, _language]]:
+		if _home.get_value(at[0], at[1], null) != at[2]:
+			_home.set_value(at[0], at[1], at[2])
+			changed = true
+	if changed:
+		_home.save(SAVE_PATH)
+
+
 # --- Moving the save between phones ---------------------------------------------------------
 ## See CloudSave. Sound, music and language belong to the phone: they aren't sent, and stay as they are when
 ## a save comes in.
@@ -579,6 +654,12 @@ func import_save(config: ConfigFile) -> bool:
 	_config = ConfigFile.new()
 	_load()
 	_forget_away_time()
+	_tell_all_changed()
+	return true
+
+
+## Another save took the place of the one that was here.
+func _tell_all_changed() -> void:
 	cash_changed.emit(_cash)
 	rubies_changed.emit(_rubies)
 	xp_changed.emit()
@@ -590,7 +671,6 @@ func import_save(config: ConfigFile) -> bool:
 	missions_changed.emit()
 	stash_changed.emit()
 	box_changed.emit()
-	return true
 
 
 func _keep_replaced_save() -> bool:

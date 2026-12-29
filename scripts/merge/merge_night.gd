@@ -491,7 +491,7 @@ func _cat_light(s: Sprite2D) -> Color:
 	if parent is Sprite2D:  # Part of a building it's sitting at.
 		at = parent.position + s.position
 	var light: Color = cell_light.get(_board.local_to_cell(at), Color.BLACK)
-	if parent is Sprite2D and is_light(parent):  # Some buildings light up everyone inside.
+	if parent is Sprite2D and parent.has_meta("level") and is_light(parent):  # (Not a boat.) Some buildings light up everyone inside.
 		light = light.lerp(WARM, float(LIGHTS[int(parent.get_meta("level"))].get("cats", 0.0)))
 	return _in_light(light)
 

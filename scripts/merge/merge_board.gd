@@ -333,6 +333,7 @@ const MIN_ZOOM := 0.6  # Lowered automatically so a big island still fits on scr
 const MAX_ZOOM := 2.5
 const WHEEL_STEP := 1.12
 
+static var _line_ids := {}  # Item id -> its line. Cats ask for it all the time.
 var _item_images: Array[Image] = []
 var _cells: Array[Vector2i] = []
 var _cell_set := {}
@@ -400,6 +401,10 @@ const WALK_COST_GRAND := 40.0  # Round a grand building, not through it.
 const WALK_COST_WATER := 60.0  # Far round rather than through, but never stuck.
 var _walk_grid: AStarGrid2D
 var _swim_grid: AStarGrid2D  # The same for cats with a life ring (see MergeRings).
+## What supports_for and beauty_of found, by anchor, until items move. On a big island they're asked for a lot.
+var _bushes_known: Array[Sprite2D] = []  # Empty: look again.
+var _supports_known := {}
+var _beauty_known := {}
 var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
 var _loop_steps := {}  # Item id -> the step of its loop that is showing (see ITEM_LOOPS).
 var _time := 0.0
@@ -528,10 +533,11 @@ static func tier_of(item_id: int) -> int:
 
 
 static func line_of(item_id: int) -> int:
-	for i in range(LINES.size()):
-		if (LINES[i] as Array).has(item_id):
-			return i
-	return 0
+	if _line_ids.is_empty():
+		for i in range(LINES.size()):
+			for id in LINES[i]:
+				_line_ids[id] = i
+	return int(_line_ids.get(item_id, 0))
 
 
 ## True for the last tier of a line (it can't merge any further).
@@ -1219,6 +1225,8 @@ static func support_helps(support_id: int, item_id: int) -> bool:
 
 ## Support items reaching the item at `anchor`: id -> how many.
 func supports_for(anchor: Vector2i) -> Dictionary:
+	if _supports_known.has(anchor):
+		return _supports_known[anchor]
 	var out := {}
 	if not _items.has(anchor):
 		return out
@@ -1227,12 +1235,15 @@ func supports_for(anchor: Vector2i) -> Dictionary:
 		var sid := int(_items[a].get_meta("level"))
 		if is_support(sid) and support_reaches(a, sid, anchor, id):
 			out[sid] = int(out.get(sid, 0)) + 1
+	_supports_known[anchor] = out
 	return out
 
 
 ## Garden beauty points around the shop at `anchor`: every decoration (see
 ## Economy.DECOR_BEAUTY) with a tile within BEAUTY_RADIUS of the stand's tiles counts.
 func beauty_of(anchor: Vector2i) -> int:
+	if _beauty_known.has(anchor):
+		return _beauty_known[anchor]
 	if not _items.has(anchor) or not is_small_shop(int(_items[anchor].get_meta("level"))):
 		return 0
 	var id := int(_items[anchor].get_meta("level"))
@@ -1252,6 +1263,7 @@ func beauty_of(anchor: Vector2i) -> int:
 				break
 		if near:
 			points += int(Economy.DECOR_BEAUTY[did])
+	_beauty_known[anchor] = points
 	return points
 
 
@@ -1860,6 +1872,9 @@ func _build_island() -> void:
 	_walk_grid = null
 	_swim_grid = null
 	_signpost_cells = null
+	_bushes_known = []
+	_supports_known.clear()
+	_beauty_known.clear()
 	queue_redraw()
 
 ## Bounding box of the island (tile tops plus dirt sides) in board-local source pixels.
@@ -2008,6 +2023,9 @@ func _refresh_autotiles() -> void:
 	_walk_grid = null  # Items moved: customers' walking costs change.
 	_swim_grid = null
 	_signpost_cells = null
+	_bushes_known = []
+	_supports_known.clear()
+	_beauty_known.clear()
 	if _simplify_mode:
 		return
 	for cell in _items.keys():
@@ -2039,6 +2057,16 @@ func has_cell(cell: Vector2i) -> bool:
 ## Sprites of every item on the board (customers use them to find stands and bushes).
 func get_item_sprites() -> Array:
 	return _items.values()
+
+
+## Every bush on the board. Each cat on its way home looks for the nearest one all the time.
+func get_bushes() -> Array[Sprite2D]:
+	if _bushes_known.is_empty() or not _bushes_known.all(func(b: Variant) -> bool: return is_instance_valid(b) and not (b as Node).is_queued_for_deletion()):
+		_bushes_known = []
+		for item in _items.values():
+			if is_bush(int(item.get_meta("level"))):
+				_bushes_known.append(item)
+	return _bushes_known
 
 
 func get_items_layer() -> Node2D:
@@ -3351,10 +3379,8 @@ func _can_merge(a: Sprite2D, b: Sprite2D) -> bool:
 
 
 func _anchor_of(item: Sprite2D) -> Vector2i:
-	for a in _items.keys():
-		if _items[a] == item:
-			return a
-	return NO_CELL
+	var at: Variant = _items.find_key(item)
+	return at if at != null else NO_CELL
 
 
 ## Where the merged item goes: the target's anchor if it's the same size, otherwise the first

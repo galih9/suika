@@ -106,6 +106,10 @@ func sign_in() -> void:
 
 
 func submit_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMAL, prompt_sign_in: bool = false) -> bool:
+	if SaveManager.is_visiting():
+		if prompt_sign_in:
+			score_submitted.emit(int(mode), score, false, "visiting")
+		return false
 	if score <= 0:
 		if prompt_sign_in:
 			score_submitted.emit(int(mode), score, false, "no_score")
@@ -137,7 +141,7 @@ func submit_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL, prompt_sign_i
 
 
 func sync_saved_high_scores() -> void:
-	if not _signed_in:
+	if not _signed_in or SaveManager.is_visiting():
 		return
 	for mode: GameMode.Mode in Leaderboards.IDS:
 		var mode_key := int(mode)

@@ -901,4 +901,13 @@ const STRINGS := {
 	"level.how": "Earn XP with mini-games, merges, forests, first-time buildings, goals and missions.",
 	"level.title": "Your level",
 	"settings.tester_level": "Tester: next level",
+	"settings.redeem": "Redeem",
+	"settings.go_home": "Back to my island",
+	"redeem.title": "Say the magic word",
+	"redeem.body": "The right one takes you somewhere special.",
+	"redeem.placeholder": "Magic word",
+	"redeem.wrong": "That's not the magic word.",
+	"redeem.welcome": "Welcome to the showcase island!",
+	"redeem.welcome_sub": "Your own island is safe. Go back to it in Settings.",
+	"lb.visiting": "Scores from the showcase island don't count.",
 }

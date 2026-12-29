@@ -120,6 +120,7 @@ const TESTS: Array[String] = [
 	"_test_customer_limit",
 	"_test_reset_progress",
 	"_test_cloud_save",
+	"_test_showcase_island",
 ]
 
 
@@ -9168,4 +9169,101 @@ func _test_wide_screens() -> void:
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	root.size = before
+	await get_tree().process_frame
+
+
+## The magic word opens a finished island to visit. The player's own progress isn't touched by it.
+func _test_showcase_island() -> void:
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	_assert(ShowcaseIsland.is_magic_word("YESSIR99") and ShowcaseIsland.is_magic_word(" yessir99 ") and not ShowcaseIsland.is_magic_word("YESSIR9") and not ShowcaseIsland.is_magic_word(""), "Only the magic word must work")
+
+	# Every item that can stand on an island is there, and every land look.
+	var items := ShowcaseIsland.items()
+	var ids := items.values()
+	for id in range(MergeBoard.ITEM_TEXTURES.size()):
+		if MergeBoard.is_potion(id) or MergeBoard.is_sky_potion(id) or MergeBoard.is_land_spell(id) or MergeBoard.is_ruby(id) or id == MergeBoard.PIER:
+			continue
+		_assert(ids.has(id), "The showcase must have item %d" % id)
+	_assert(not ShowcaseIsland.piers().is_empty(), "The showcase must have piers")
+	var looks := ShowcaseIsland.looks().values()
+	for look in MergeBoard.Land.values():
+		_assert(looks.has(look) or (look == MergeBoard.Land.SPRING and ShowcaseIsland.looks().size() < ShowcaseIsland.plots().size()), "The showcase must have land look %d" % look)
+	for row in ShowcaseIsland.MAP:
+		for letter in row:
+			_assert(ShowcaseIsland.ITEMS.has(letter) or letter in [".", "-", " ", ShowcaseIsland.PIER], "Unknown letter %s on the showcase map" % letter)
+
+	# The popup: a wrong word stays, the right one is taken as soon as it's typed, once.
+	var popup := RedeemModal.new()
+	add_child(popup)
+	var redeemed := [0]
+	popup.redeemed.connect(func() -> void: redeemed[0] += 1)
+	popup.open()
+	popup._field.text = "please"
+	popup._ok_button.pressed.emit()
+	_assert(redeemed[0] == 0 and popup.is_open() and popup._wrong_label.modulate.a == 1.0, "A wrong word must say so")
+	popup._field.text = "YESSIR99"
+	popup._on_text_changed(popup._field.text)
+	popup._on_ok_pressed()
+	_assert(redeemed[0] == 1, "The magic word must work once, without the button")
+	popup.queue_free()
+
+	# The visit.
+	var sfx := SaveManager.is_sfx_enabled()
+	SaveManager.set_night(false)
+	SaveManager.add_cash(77)
+	var own := SaveManager.export_save()
+	var cash := SaveManager.get_cash()
+	var file := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	_assert(SaveManager.start_visit() and SaveManager.is_visiting() and not SaveManager.start_visit(), "The visit must start, once")
+	_assert(SaveManager.get_cash() == 1000000 and SaveManager.get_rubies() == 250000, "The showcase must come with a million coins and 250,000 rubies")
+	_assert(Levels.is_top() and SaveManager.get_level_seen() == Levels.MOST and IslandGoals.current().is_empty(), "Nothing must be left to unlock on the showcase")
+	var board := MergeBoard.new()
+	add_child(board)
+	_assert(board._items.size() == items.size() and board._piers.size() == ShowcaseIsland.piers().size(), "Everything on the showcase must have room: %d of %d" % [board._items.size(), items.size()])
+	for cell in items:
+		_assert(MergeBoard.ground_suits(cell, items[cell], board.is_water), "Item %d at %s must have the right ground" % [items[cell], cell])
+		if MergeBoard.is_grand(items[cell]):
+			_assert(MergeGrand.is_open(board._items[cell]) and board.get_customers().get_grand().can_reach(board._items[cell]), "Grand building %d must be open" % items[cell])
+	# What the board remembers about a shop follows what stands around it.
+	var shop: Vector2i = items.find_key(MergeBoard.CAFE)
+	var beauty := board.beauty_of(shop)
+	_assert(beauty > 0 and board.beauty_of(shop) == beauty and not board.supports_for(shop).is_empty(), "The café must have decorations and support around it")
+	var bare := {shop: MergeBoard.CAFE}
+	SaveManager.set_merge_items(bare)
+	_assert(board.beauty_of(shop) == 0 and board.supports_for(shop).is_empty() and board.get_bushes().is_empty(), "Clearing the island must be noticed")
+	board.queue_free()
+
+	SaveManager.add_cash(5000)
+	SaveManager.spend_rubies(1000)
+	SaveManager.try_update_high_score(9999999, GameMode.Mode.SLASH)
+	SaveManager.note_seen()
+	_assert(FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH) == file, "A visit must not write to the save")
+	_assert(not CloudSave.is_supported() and not CloudSave._can_replace(), "A visit must keep away from the Google account")
+	_assert(not PlayGamesManager.submit_score(500, GameMode.Mode.SLASH), "Scores of a visit must not go to the leaderboards")
+	SaveManager.set_sfx_enabled(not sfx)
+
+	# Settings has the way back in the place of Redeem, and nothing to reset.
+	var settings := SettingsModal.new()
+	add_child(settings)
+	var pressed := {"home": 0, "redeem": 0}
+	settings.go_home_pressed.connect(func() -> void: pressed["home"] += 1)
+	settings.redeem_pressed.connect(func() -> void: pressed["redeem"] += 1)
+	settings._redeem_button.pressed.emit()
+	_assert(pressed["home"] == 1 and pressed["redeem"] == 0 and not settings._reset_button.visible, "On a visit, Settings must offer the way back")
+
+	SaveManager.end_visit()
+	_assert(not SaveManager.is_visiting() and SaveManager.get_cash() == cash and SaveManager.export_save() == own, "The player's own progress must come back as it was")
+	_assert(SaveManager.is_sfx_enabled() == not sfx, "The sound setting must stay as the player left it")
+	SaveManager.set_sfx_enabled(sfx)
+	settings.refresh_language()
+	settings._redeem_button.pressed.emit()
+	_assert(pressed["redeem"] == 1 and settings._reset_button.visible, "At home, Settings must have Redeem")
+	settings.queue_free()
+
+	if not backup.is_empty():
+		var f := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(backup)
+		f.close()
+		SaveManager._config = ConfigFile.new()
+		SaveManager._load()
 	await get_tree().process_frame

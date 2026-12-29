@@ -901,4 +901,13 @@ const STRINGS := {
 	"level.how": "Dapatkan XP dari mini-game, penggabungan, hutan, bangunan pertama, tujuan, dan misi.",
 	"level.title": "Level kamu",
 	"settings.tester_level": "Penguji: level berikutnya",
+	"settings.redeem": "Tukar kode",
+	"settings.go_home": "Kembali ke pulauku",
+	"redeem.title": "Ucapkan kata ajaibnya",
+	"redeem.body": "Kata yang benar membawamu ke tempat istimewa.",
+	"redeem.placeholder": "Kata ajaib",
+	"redeem.wrong": "Itu bukan kata ajaibnya.",
+	"redeem.welcome": "Selamat datang di pulau pameran!",
+	"redeem.welcome_sub": "Pulaumu sendiri aman. Kembali lewat Pengaturan.",
+	"lb.visiting": "Skor dari pulau pameran tidak dihitung.",
 }

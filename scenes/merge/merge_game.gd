@@ -73,6 +73,7 @@ var _goal_places: Array[Control] = []  # Where the goal card goes: upright, and 
 var _purgatory_at := MergeBoard.NO_CELL  # Where the Purgatory Potion was let go of.
 var _stash_page := 0
 var _settings_modal: SettingsModal
+var _redeem_modal: RedeemModal
 var _language_modal: LanguageModal
 var _skin_modal: SkinModal
 var _leaderboard_modal: LeaderboardModal
@@ -188,11 +189,20 @@ func _ready() -> void:
 		_goal_card.held_back = false
 		_goal_card.check()
 	CloudSave.on_home_ready()
+	if SceneManager.visit_begins:
+		SceneManager.visit_begins = false
+		_welcome_to_showcase()
 	var timer := Timer.new()
 	timer.wait_time = LEVEL_CHECK_EVERY
 	timer.autostart = true
 	timer.timeout.connect(_check_level)
 	add_child(timer)
+
+
+## The magic word worked: shows the whole island, and says that the player's own one is safe.
+func _welcome_to_showcase() -> void:
+	_board.zoom_at(get_viewport_rect().size * 0.5, 0.0)
+	_toasts.show_toast(Loc.t("redeem.welcome"), Loc.t("redeem.welcome_sub"), PixelIcons.get_icon("sparkle"), UITheme.GOLD, 5.0, true)
 
 
 ## A new level gets its card as soon as nothing else is going on.
@@ -1555,6 +1565,11 @@ func _build_settings() -> void:
 	add_child(_leaderboard_modal)
 	_language_modal = LanguageModal.new()
 	add_child(_language_modal)
+	_redeem_modal = RedeemModal.new()
+	add_child(_redeem_modal)
+	_settings_modal.redeem_pressed.connect(_redeem_modal.open)
+	_settings_modal.go_home_pressed.connect(func() -> void: SceneManager.visit_showcase(false))
+	_redeem_modal.redeemed.connect(func() -> void: SceneManager.visit_showcase(true))
 	_settings_modal.language_pressed.connect(_language_modal.open)
 	_settings_modal.skins_pressed.connect(_skin_modal.open)
 	_settings_modal.leaderboard_pressed.connect(func() -> void: _leaderboard_modal.open())
@@ -1625,6 +1640,7 @@ func _on_language_changed(_code: String) -> void:
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()
+	_redeem_modal.refresh_language()
 	_power_up_modal.refresh_language()
 	_skin_modal.refresh_language()
 	_leaderboard_modal.refresh_language()

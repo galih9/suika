@@ -901,4 +901,13 @@ const STRINGS := {
 	"level.how": "XP získaš za minihry, spájanie, lesy, prvé stavby, ciele a misie.",
 	"level.title": "Tvoja úroveň",
 	"settings.tester_level": "Tester: ďalšia úroveň",
+	"settings.redeem": "Zadať kód",
+	"settings.go_home": "Späť na môj ostrov",
+	"redeem.title": "Povedz čarovné slovo",
+	"redeem.body": "To správne ťa vezme na výnimočné miesto.",
+	"redeem.placeholder": "Čarovné slovo",
+	"redeem.wrong": "To nie je čarovné slovo.",
+	"redeem.welcome": "Vitaj na ukážkovom ostrove!",
+	"redeem.welcome_sub": "Tvoj ostrov je v bezpečí. Späť cez Nastavenia.",
+	"lb.visiting": "Skóre z ukážkového ostrova sa nepočíta.",
 }

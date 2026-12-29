@@ -530,11 +530,7 @@ func _cat_tree_boost() -> float:
 
 
 func _bushes() -> Array[Sprite2D]:
-	var out: Array[Sprite2D] = []
-	for item in _board.get_item_sprites():
-		if MergeBoard.is_bush(int(item.get_meta("level"))):
-			out.append(item)
-	return out
+	return _board.get_bushes()
 
 
 ## How many level-1 bushes all the bushes on the island are worth (see Economy.BUSH_CUSTOMERS).

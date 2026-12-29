@@ -901,4 +901,13 @@ const STRINGS := {
 	"level.how": "XP zdobywasz za minigry, łączenie, lasy, pierwsze budynki, cele i misje.",
 	"level.title": "Twój poziom",
 	"settings.tester_level": "Tester: następny poziom",
+	"settings.redeem": "Wpisz kod",
+	"settings.go_home": "Wróć na moją wyspę",
+	"redeem.title": "Powiedz magiczne słowo",
+	"redeem.body": "Właściwe zabierze cię w wyjątkowe miejsce.",
+	"redeem.placeholder": "Magiczne słowo",
+	"redeem.wrong": "To nie jest magiczne słowo.",
+	"redeem.welcome": "Witaj na wyspie pokazowej!",
+	"redeem.welcome_sub": "Twoja wyspa jest bezpieczna. Wróć w Ustawieniach.",
+	"lb.visiting": "Wyniki z wyspy pokazowej się nie liczą.",
 }

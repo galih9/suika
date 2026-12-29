@@ -291,6 +291,8 @@ func _reason_to_text(reason: String, fallback_key: String) -> String:
 			return Loc.t("lb.not_configured")
 		"no_score":
 			return Loc.t("lb.no_score")
+		"visiting":
+			return Loc.t("lb.visiting")
 		"sign_in_failed":
 			return Loc.t("lb.not_signed_in")
 		"submit_failed", "open_failed", "":

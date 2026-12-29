@@ -29,6 +29,10 @@ var _hop_icons: Array[TextureRect] = []
 
 
 func _ready() -> void:
+	if SceneManager.while_loading.is_valid():
+		var todo := SceneManager.while_loading
+		SceneManager.while_loading = Callable()
+		todo.call()
 	AdManager.hide_banner()
 	FruitRegistry.ensure_textures_ready()
 	UITheme.apply_to(self)

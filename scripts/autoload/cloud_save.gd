@@ -8,6 +8,8 @@ extends Node
 ## other one has is ahead of it and can take its place. When each has something the other lacks, the player
 ## chooses (see CloudChoiceModal), and until then nothing is sent or replaced.
 ##
+## While the player visits the showcase island (see SaveManager.start_visit) nothing is sent, fetched or asked.
+##
 ## Another save only comes in between scenes, never under a running island or mini-game.
 
 signal status_changed
@@ -71,6 +73,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if SaveManager.is_visiting() and _waiting.is_empty():
+		return
 	if not _incoming.is_empty() and _can_replace():
 		_bring_in()
 	if _plugin == null:
@@ -92,7 +96,7 @@ func _process(delta: float) -> void:
 
 
 func is_supported() -> bool:
-	return _plugin != null and PlayGamesManager.is_plugin_configured()
+	return _plugin != null and PlayGamesManager.is_plugin_configured() and not SaveManager.is_visiting()
 
 
 ## Looks at the save in the Google account, and sends, fetches or asks as needed.
@@ -133,6 +137,8 @@ func send_if_changed() -> void:
 
 ## The island is showing: the moment to ask, or to say that a save came in.
 func on_home_ready() -> void:
+	if SaveManager.is_visiting():
+		return
 	if _just_restored:
 		_just_restored = false
 		restored.emit()
@@ -381,6 +387,8 @@ func _bring_in() -> void:
 ## Only while nothing is running that holds a part of the save: the boot screen, or loading the island.
 func _can_replace() -> bool:
 	var path := _scene_path()
+	if SaveManager.is_visiting():
+		return false
 	return path == SceneManager.BOOT_SCENE or (path == SceneManager.LOADING_SCENE and SceneManager.next_scene_path == SceneManager.HOME_SCENE)
 
 
@@ -439,6 +447,10 @@ func _forget_account() -> void:
 func _on_loaded(first: String, second: String, conflict: bool) -> void:
 	_waiting = ""
 	if not PlayGamesManager.is_signed_in():
+		return
+	if SaveManager.is_visiting():
+		_have_seen = false  # Looks again once the player is back on their own island.
+		_set_status(Status.SAVED)
 		return
 	_seen = [first]
 	if conflict:

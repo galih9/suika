@@ -42,6 +42,11 @@ var forest_challenge := {}
 ## Outcome of the last forest challenge, for Merge Mode to announce: {"won": bool, "bonus": int}.
 var forest_result := {}
 
+## Run once by the next Loading screen, when nothing is running that holds a part of the save.
+var while_loading := Callable()
+## The showcase island is about to open for the first time on this visit: Merge Mode says welcome.
+var visit_begins := false
+
 var _fade_layer: CanvasLayer
 var _fade_rect: ColorRect
 var _fade_tween: Tween
@@ -67,6 +72,28 @@ func goto_scene_with_loading(target_path: String, hint: String = "Loading...") -
 	next_scene_path = target_path
 	loading_hint = hint
 	_transition(func() -> void: get_tree().change_scene_to_file(LOADING_SCENE))
+
+
+## To the showcase island (see ShowcaseIsland), or back to the player's own.
+func visit_showcase(on: bool) -> void:
+	forest_challenge = {}
+	forest_result = {}
+	selected_mode = GameMode.Mode.MERGE
+	while_loading = _begin_visit if on else _end_visit
+	goto_scene_with_loading(HOME_SCENE, Loc.t("load.opening"))
+
+
+func _begin_visit() -> void:
+	if SaveManager.start_visit():
+		MergeTutorial.resume_step = -1
+		visit_begins = true
+
+
+func _end_visit() -> void:
+	SaveManager.end_visit()
+	FruitRegistry.set_skin(SaveManager.get_skin_id(), false)
+	MergeTutorial.resume_step = -1
+	PlayGamesManager.sync_saved_high_scores()
 
 
 func goto_scene_direct(target_path: String) -> void:
