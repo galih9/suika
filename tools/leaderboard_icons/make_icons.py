@@ -1,4 +1,4 @@
-"""Draws the 15 leaderboard icons from the game's own sprites. Run: make_icons.py <assets folder> <output folder>"""
+"""Draws the leaderboard icons from the game's own sprites. Run: make_icons.py <assets folder> <output folder>"""
 import sys, math, os
 from PIL import Image, ImageDraw, ImageFont
 A, OUT = sys.argv[1], sys.argv[2]
@@ -225,3 +225,17 @@ t = i.d('top')
 for y, x in ((44, 3), (52, 0), (60, 3)): t.line((x, y, x+7, y), fill='white')
 i.spark(41, 40, 3); i.spark(41, 63, 3); i.spark(41, 51, 2, (255, 236, 130, 255))
 i.save('slide-and-sip')
+
+# 16. Build the Igloo: the last piece drops into the full rows, which are freezing already.
+i = Icon(74, '#24376e', '#2c4482', mid=(37, 24))
+def ice(col, row, x, y, layer='fg'): i.put(cell('ski/igloo_blocks', 12, 12, col, row, False), x*12+7, y*12+7, layer)
+for y, r in ((4, [(2, 0), (10, 0), (8, 0), None, (2, 1), (8, 1)]), (5, ['*']*6)):
+    for x, c in enumerate(r):
+        if c == '*': ice(0, 7, x, y)
+        elif c: ice(c[0], c[1], x, y)
+ice(6, 6, 0, 3); ice(8, 6, 1, 3); ice(2, 3, 4, 3); ice(8, 3, 5, 3)
+for x, y, c in ((2, 1, 2), (3, 1, 14), (4, 1, 8), (3, 2, 1)): ice(c, 2, x, y)
+t = i.d('top')
+for x in (38, 48): t.line((x, 41, x, 45), fill='white')
+for x, y in ((8, 64), (32, 70), (62, 62)): i.spark(x, y, 3)
+i.save('build-the-igloo')
