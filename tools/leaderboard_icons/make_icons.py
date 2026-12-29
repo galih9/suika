@@ -299,3 +299,17 @@ i.put(cell('summer/shoot_fruits', 24, 26, 2, 1), 46, 47)
 t = i.d('top')
 for x, y in ((41, 61), (37, 66)): t.rectangle((x, y, x+2, y+2), fill='white')
 i.save('fruit-shooter')
+
+# 24. Treasure Dig: a gold mask comes out of the sand, next to a scorpion.
+i = Icon(74, '#b27c4a', None)
+b = i.d('bg')
+for y in range(4):
+    for x in range(4):
+        if (x+y) % 2: b.rectangle((x*23-9, y*23-9, x*23+13, y*23+13), fill='#a06c3e')
+for k, (x, y) in enumerate(((-9, -9), (14, -9), (37, -9), (60, -9), (-9, 14), (60, 14), (-9, 60), (14, 60), (37, 60), (60, 60))):
+    i.bg.alpha_composite(sheet('desert/dig_sand').crop((k%5*23, 0, k%5*23+23, 28)).crop((max(0, -x), max(0, -y), 23, 28)), (max(0, x), max(0, y)))
+i.put(cell('desert/dig_treasures', 48, 48, 0, 0), 28, 36)
+i.put(cell('desert/dig_scorpion', 27, 29, 0, 0), 60, 56)
+i.put(cell('desert/dig_flag', 21, 25, 0, 0), 64, 18)
+for x, y in ((6, 16), (52, 12), (8, 58)): i.spark(x, y, 3)
+i.save('treasure-dig')

@@ -101,6 +101,7 @@ const TESTS: Array[String] = [
 	"_test_lucky_coco",
 	"_test_hook_a_fish",
 	"_test_fruit_shooter",
+	"_test_treasure_dig",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -2588,6 +2589,159 @@ func _test_fruit_shooter() -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	_assert(menu.get_play_button(mode) != null, "Fruit Shooter must be in the island's menu")
+	menu.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+## Treasure Dig: the rules, fields that never need a guess, and the scene by touch.
+func _test_treasure_dig() -> void:
+	# A careful player who only digs what the numbers prove always gets through.
+	for seed_value in range(1, 13):
+		var dig := TreasureDig.new(seed_value)
+		var first := (seed_value * 11) % TreasureDig.SQUARES
+		dig.level = seed_value  # Up to the most scorpions and beyond.
+		var events := dig.dig(first)
+		_assert(TreasureDig.count(dig.scorpions) == mini(7 + seed_value, TreasureDig.MOST_SCORPIONS), "Every level must have one more scorpion, up to the most")
+		_assert(events[0]["type"] == "open" and (events[0]["squares"] as Array).size() >= 4 and (events[0]["squares"] as Array).size() <= TreasureDig.MOST_AT_FIRST and dig.found <= 1 and dig.numbers[first] == 0, "The first dig must be safe and open what's around it")
+		var taken := dig.scorpions
+		for t in dig.treasures:
+			_assert(taken & int(t["bits"]) == 0, "Treasures and scorpions must not share squares")
+			taken |= int(t["bits"])
+		for s in range(TreasureDig.SQUARES):
+			_assert(dig.numbers[s] == TreasureDig.count(TreasureDig.near(s) & dig.scorpions), "A number must count the scorpions around it")
+		for i in range(60):
+			if dig.is_done():
+				break
+			var known := dig.think()
+			_assert(int(known["safe"]) != 0 and int(known["safe"]) & dig.scorpions == 0 and int(known["bad"]) & ~dig.scorpions == 0, "The numbers must always prove a safe square, and nothing wrong (seed %d)" % seed_value)
+			if int(known["safe"]) == 0:
+				break
+			dig.dig(TreasureDig.squares_of(known["safe"])[0])
+		_assert(dig.is_done() and dig.hearts == 3 and dig.found == 5, "A careful player must find all five treasures")
+		_assert(dig.score == TreasureDig.count(dig.dug) + 110 + 50, "Points: 1 a square, the treasures, the level")
+		_assert(dig.dig(TreasureDig.squares_of(dig.scorpions)[0]).is_empty(), "A finished level must not be dug any more")
+		dig.next_level()
+		_assert(dig.level == seed_value + 1 and dig.dug == 0 and not dig.laid and not dig.is_done(), "The next level must start with fresh sand")
+
+	# Flags and stings.
+	var rules := TreasureDig.new(3)
+	_assert(rules.flag(0) and rules.has_flag(0) and rules.dig(0).is_empty() and not rules.laid, "A flag must keep its square from being dug")
+	rules.flag(0)
+	rules.dig(24)
+	var bad := TreasureDig.squares_of(rules.scorpions)
+	rules.flag(bad[3])
+	_assert(rules.scorpions_left() == 7, "A flag must count one scorpion off")
+	for i in range(3):
+		_assert(not rules.is_over(), "Two stings must not end it")
+		_assert(rules.dig(bad[i])[0]["type"] == "sting" and rules.hearts == 2 - i, "A scorpion must cost a heart")
+		_assert(rules.dig(bad[i]).is_empty(), "And only once")
+	_assert(rules.is_over() and rules.dig(bad[4]).is_empty(), "Three stings must end it")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.DIG
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Treasure Dig must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var touch := func(at: Vector2, down: bool, finger: int = 0) -> void:
+		var event := _touch_event(scene._to_screen(Vector2(at.x, scene._row(at.y))), down)
+		event.index = finger
+		scene._on_pad_input(event)
+	var tap := func(at: Vector2) -> void:
+		touch.call(at, true)
+		touch.call(at, false)
+	var wait := func(seconds: float) -> void:
+		for i in range(ceili(seconds / 0.05)):
+			scene._process(0.05)
+	var button := func(i: int) -> Vector2:
+		return scene.BUTTONS_AT[i] + scene.BUTTON_SIZE * 0.5
+	for s in range(TreasureDig.SQUARES):
+		_assert(scene.square_at(scene.middle_of(s)) == s, "Every square must be where it's painted")
+	_assert(scene.square_at(Vector2(9, 200)) == -1 and scene.square_at(Vector2(100, 322)) == -1, "Next to the sand there's no square")
+	tap.call(scene.middle_of(24))
+	_assert(not scene.pit.laid, "Sand that's still falling must not be dug")
+	wait.call(1.1)
+	touch.call(scene.middle_of(24), true)
+	touch.call(scene.middle_of(40), true, 1)
+	touch.call(scene.middle_of(40), false, 1)
+	_assert(not scene.pit.laid, "A second finger must not dig")
+	touch.call(scene.middle_of(24), false)
+	_assert(scene.pit.laid and scene.pit.dug >> 24 & 1 == 1 and scene._has_sand(24), "A tap must dig, and the shovel comes first")
+	wait.call(1.0)
+	_assert(not scene._has_sand(24), "Then the sand must go")
+	var hidden: Array[int] = TreasureDig.squares_of(scene.pit.scorpions)
+	tap.call(button.call(1))
+	tap.call(scene.middle_of(hidden[0]))
+	_assert(scene.flagging and scene.pit.has_flag(hidden[0]) and scene.pit.hearts == 3, "With the flag on, a tap must put a flag there")
+	tap.call(button.call(0))
+	tap.call(scene.middle_of(hidden[0]))
+	_assert(not scene.flagging and scene.pit.hearts == 3, "A square with a flag must not be dug by mistake")
+	touch.call(scene.middle_of(hidden[1]), true)
+	wait.call(0.5)
+	touch.call(scene.middle_of(hidden[1]), false)
+	_assert(scene.pit.has_flag(hidden[1]) and scene.pit.hearts == 3, "Holding a square must flag it, and letting go must not dig it")
+	touch.call(scene.middle_of(hidden[2]), true)
+	var drag := InputEventScreenDrag.new()
+	drag.position = scene._to_screen(Vector2(90, scene._row(100)))
+	scene._on_pad_input(drag)
+	touch.call(Vector2(90, 100), false)
+	_assert(scene.pit.hearts == 3, "A finger that moves away must not dig")
+	# To the next level.
+	for i in range(60):
+		if scene.pit.is_done():
+			break
+		tap.call(scene.middle_of(TreasureDig.squares_of(scene.pit.think()["safe"])[0]))
+		wait.call(0.3)
+		await get_tree().process_frame  # Painted in every kind of state.
+	_assert(scene.pit.is_done() and scene._clear_at < scene.NEVER, "Finding everything must finish the level")
+	for i in range(70):
+		wait.call(0.1)
+		if i % 6 == 0:
+			await get_tree().process_frame
+	_assert(scene.pit.level == 2 and scene.is_ready() and scene._found.is_empty(), "And the next one must come by itself")
+	scene.open_tutorial()
+	await get_tree().process_frame
+	scene.close_tutorial()
+	tap.call(scene.middle_of(10))
+	wait.call(1.5)
+	for s in TreasureDig.squares_of(scene.pit.scorpions).slice(0, 3):
+		_assert(not scene.is_over(), "It must not end before the third sting")
+		tap.call(scene.middle_of(s))
+		wait.call(1.0)
+		await get_tree().process_frame
+	_assert(scene.is_over() and scene._over_layer.visible and scene.pit.hearts == 0, "Three stings must end the run")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score() and scene.current_score() > 150, "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene._stings.is_empty() and scene.pit.level == 1, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge, and the empire's menu.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.DIG_SCENE and QuickPlayModal.scene_for(mode) == SceneManager.DIG_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.pit.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
+	add_child(menu)
+	await get_tree().process_frame
+	_assert(menu.get_play_button(mode) != null, "Treasure Dig must be in the empire's menu")
 	menu.queue_free()
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
@@ -9276,6 +9430,14 @@ func _test_wide_screens() -> void:
 		var plank: Vector2 = shooter._to_screen(Vector2(180, shooter._row(shooter.PLANK_AT.y + 26.0)))
 		_assert(free.has_point(leaves) and free.has_point(plank), "Fruit Shooter must fit from the leaves to the plank on a %s screen" % wide_size)
 		shooter.queue_free()
+		await get_tree().process_frame
+		var digging: Node = load(SceneManager.DIG_SCENE).instantiate()
+		add_child(digging)
+		await get_tree().process_frame
+		var dig_hats: Vector2 = digging._to_screen(Vector2(0, digging._row(digging.FIRST_ROW)))
+		var tray_end: Vector2 = digging._to_screen(Vector2(180, digging._row(digging.LAST_ROW)))
+		_assert(free.has_point(dig_hats) and free.has_point(tray_end), "Treasure Dig must fit from the cats' hats to the tray on a %s screen" % wide_size)
+		digging.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL

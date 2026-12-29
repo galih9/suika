@@ -1630,6 +1630,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.HOOK_SCENE
 		GameMode.Mode.SHOOTER:
 			return SceneManager.SHOOTER_SCENE
+		GameMode.Mode.DIG:
+			return SceneManager.DIG_SCENE
 	return SceneManager.GAME_SCENE
 
 

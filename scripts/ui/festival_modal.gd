@@ -18,6 +18,7 @@ const OWN_PICTURES := {
 	GameMode.Mode.HOOK: preload("res://assets/summer/hook_menu.png"),
 	GameMode.Mode.COCO: preload("res://assets/summer/coco_menu.png"),
 	GameMode.Mode.SHOOTER: preload("res://assets/summer/shoot_menu.png"),
+	GameMode.Mode.DIG: preload("res://assets/desert/dig_menu.png"),
 }
 const PICTURE := Vector2(140.0, 56.0)
 const CARD_ROWS := 48.0  # What a card shows of it, so all three fit on a short screen.
