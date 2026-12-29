@@ -239,3 +239,13 @@ t = i.d('top')
 for x in (38, 48): t.line((x, 41, x, 45), fill='white')
 for x, y in ((8, 64), (32, 70), (62, 62)): i.spark(x, y, 3)
 i.save('build-the-igloo')
+
+# 21. Lucky Coco: the middle shell goes up, and the fruit was under it.
+i = Icon(86, '#5cc8ee', '#74d4f4', mid=(43, 46))
+d = i.d('bg'); d.ellipse((-22, 47, 107, 140), fill='#2f9a4c'); d.ellipse((-18, 51, 103, 140), fill='#fff6ea'); d.ellipse((-15, 54, 100, 140), fill='#ff7f97')
+for x, y in ((30, 80), (56, 80), (43, 82)): d.line((x, y, x, y+1), fill='#8e2b46')
+d.ellipse((30, 69, 56, 77), fill='#d95a76')
+down = cell('summer/coco_shells', 48, 44, 0); up = cell('summer/coco_shells', 48, 44, 2)
+i.put(down, 14, 61); i.put(down, 72, 61); i.put(cell('summer/coco_fruits', 28, 28, 0), 43, 60); i.put(up, 43, 22)
+for x, y in ((14, 30), (73, 27), (27, 45), (60, 45)): i.spark(x, y, 3)
+i.save('lucky-coco')
