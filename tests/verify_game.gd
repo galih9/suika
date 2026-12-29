@@ -97,6 +97,7 @@ const TESTS: Array[String] = [
 	"_test_slide_and_sip",
 	"_test_build_the_igloo",
 	"_test_lucky_coco",
+	"_test_hook_a_fish",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -1668,6 +1669,119 @@ func _test_slide_and_sip() -> void:
 	SaveManager.set_music_enabled(music)
 
 
+## Hook a Fish: the rules, a few rounds played by simulated players, the scene by touch and a forest challenge.
+func _test_hook_a_fish() -> void:
+	var g := HookFish.new(4)
+	var run_to := func(rules: HookFish, phase: int) -> Array:
+		var all := []
+		for i in range(3000):
+			if rules.phase == phase or rules.is_over():
+				break
+			all.append_array(rules.tick(HookFish.STEP).map(func(e: Dictionary) -> String: return e["type"]))
+		return all
+	_assert(not g.tap() and run_to.call(g, HookFish.Phase.FIGHT) == ["plop", "bite", "fight"], "The cat must cast, wait and hook a fish by itself")
+	_assert(int(HookFish.FISH[g.fish]["from"]) == 0 and g.meter == HookFish.START_METER, "The first fish must be an easy one")
+	_assert(g.tap() and g.float_speed > 0.0, "A tap must lift the float")
+	_assert(run_to.call(g, HookFish.Phase.LOST) == ["lost"] and g.bait == HookFish.BAIT - 1 and g.score == 0, "A fish that gets away must cost a worm")
+	for i in range(2):
+		run_to.call(g, HookFish.Phase.FIGHT)
+		run_to.call(g, HookFish.Phase.LOST)
+	_assert(g.bait == 0 and not g.is_over(), "The last fish must be seen getting away")
+	g.tick(0.25)
+	run_to.call(g, HookFish.Phase.CAST)
+	_assert(g.is_over(), "Without worms it must be over")
+
+	# Whoever taps with care catches far more than someone who taps without looking.
+	var careful := 0
+	var blind := 0
+	for sd in range(1, 5):
+		for care: bool in [true, false]:
+			var round_ := HookFish.new(sd)
+			var last := -1
+			while not round_.is_over() and round_.time < 120.0:
+				if round_.phase == HookFish.Phase.FIGHT:
+					if care and round_.float_at + round_.float_speed * 0.1 < round_.zone - 0.02 and round_.float_speed < 0.1:
+						round_.tap()
+					elif not care and int(round_.time * 60.0) % 34 == 0:
+						round_.tap()
+				for e in round_.tick(HookFish.STEP):
+					if e["type"] == "caught":
+						_assert(e["points"] == int(HookFish.FISH[e["fish"]]["points"]) * (HookFish.PERFECT if e["clean"] else 1), "A perfect catch must count twice")
+						_assert(e["fish"] != last, "The same fish mustn't bite twice in a row")
+						last = e["fish"]
+					elif e["type"] == "lost":
+						last = -1
+				_assert(round_.zone - round_.zone_height * 0.5 > -0.02 and round_.zone + round_.zone_height * 0.5 < 1.02, "The zone must stay in the bar")
+			if care:
+				careful += round_.caught
+			else:
+				blind += round_.caught
+	_assert(careful >= 40 and careful > blind * 2, "Careful taps must catch many more fish (%d to %d)" % [careful, blind])
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.HOOK
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Hook a Fish must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene.hook.time == 0.0, "The cat must wait while the how-to card is open")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var frames := 0
+	while not scene.is_over() and frames < 12000:
+		frames += 1
+		var h: HookFish = scene.hook
+		# The first four with care, then none at all.
+		if h.phase == HookFish.Phase.FIGHT and h.caught < 4 and h.float_at + h.float_speed * 0.1 < h.zone and h.float_speed < 0.1:
+			scene._on_pad_input(_touch_event(Vector2(200, 600), true))
+			_assert(h.float_speed == HookFish.JUMP, "A tap anywhere must lift the float")
+			scene._on_pad_input(_touch_event(Vector2(200, 600), false))
+		scene._process(1.0 / 30.0)
+		if frames % 9 == 0:
+			await get_tree().process_frame  # Painted in every kind of state.
+	_assert(scene.is_over() and scene._over_layer.visible and scene.hook.caught == 4 and scene.hook.bait == 0, "It must end when the worms are gone (%d caught)" % scene.hook.caught)
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score() and scene.current_score() > 0, "The run must count for the best score")
+	# The line has to end where the sheet shows the tip of the rod.
+	var rods: Image = scene.ROD.get_image()
+	if rods.is_compressed():
+		rods.decompress()
+	for i in range(10):
+		for bent: bool in [true, false]:
+			var tip: Vector2 = scene._rod_tip(0 if bent else i, i if bent else 0) + Vector2(60, 75)
+			var found := false
+			for y in range(-2, 3):
+				for x in range(-2, 3):
+					found = found or rods.get_pixel(i * 130 + int(tip.x) + x, (0 if bent else 110) + int(tip.y) + y).a > 0.5
+			_assert(found, "The line must start at the tip of the rod")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.hook.bait == HookFish.BAIT and scene.hook.basket.is_empty(), "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.HOOK_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.hook.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
 func _test_lucky_coco() -> void:
 	# The rules. A round is followed the way a player would: by the shell the fruit was shown under.
 	var run_to := func(g: LuckyCoco, phase: String) -> Array:
@@ -1789,6 +1903,7 @@ func _test_lucky_coco() -> void:
 			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
 				asked = asked or int(m["mode"]) == mode
 		_assert(asked == done, "Missions for it must only come up once the island is finished")
+	_assert(FestivalModal.has_picture(GameMode.Mode.HOOK) and FestivalModal.picture(GameMode.Mode.HOOK).get_size() == FestivalModal.PICTURE, "Hook a Fish needs its picture in the island's menu")
 	_assert(FestivalModal.has_picture(mode) and FestivalModal.picture(mode).get_size() == FestivalModal.PICTURE, "It needs its picture in the island's menu")
 	var menu := FestivalModal.new(id)
 	add_child(menu)
@@ -8537,6 +8652,11 @@ func _test_wide_screens() -> void:
 		_assert(free.has_point(flag) and free.has_point(drop_end), "Build the Igloo must fit from the igloo to the buttons on a %s screen" % wide_size)
 		igloo.queue_free()
 		await get_tree().process_frame
+		var fishing: Node = load(SceneManager.HOOK_SCENE).instantiate()
+		add_child(fishing)
+		await get_tree().process_frame
+		_assert(free.has_point(fishing._to_screen(fishing.CAT_AT + Vector2(0, fishing._sea))) and free.has_point(fishing._to_screen(Vector2(180, fishing._bar_top + fishing._bar_h + 5.0))) and fishing._bar_h > 120.0, "Hook a Fish must fit from the cat's hat to the end of the bar on a %s screen" % wide_size)
+		fishing.queue_free()
 		var coco: Node = load(SceneManager.COCO_SCENE).instantiate()
 		add_child(coco)
 		await get_tree().process_frame
