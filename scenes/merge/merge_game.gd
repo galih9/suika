@@ -62,6 +62,7 @@ var _festival_modal: FestivalModal
 var _harvest_modal: FestivalModal
 var _resort_modal: FestivalModal
 var _summer_modal: FestivalModal
+var _empire_modal: FestivalModal
 var _purgatory_modal: PurgatoryModal
 var _welcome_modal: WelcomeBackModal
 var _undo_button: Button
@@ -138,6 +139,9 @@ func _ready() -> void:
 	_summer_modal = FestivalModal.new(MergeBoard.SUMMER_ISLAND)
 	_summer_modal.play_pressed.connect(launch_minigame)
 	add_child(_summer_modal)
+	_empire_modal = FestivalModal.new(MergeBoard.DESERT_EMPIRE)
+	_empire_modal.play_pressed.connect(launch_minigame)
+	add_child(_empire_modal)
 	_purgatory_modal = PurgatoryModal.new()
 	_purgatory_modal.confirmed.connect(_on_purgatory_confirmed)
 	_purgatory_modal.closed.connect(func() -> void: _board.mark_doomed(MergeBoard.NO_CELL))
@@ -1267,6 +1271,8 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t("grand.cut_off"), MergeBoard.item_texture(MergeBoard.RING_CENTER), UITheme.ORANGE, 3.2)
 		elif info["open"] and item_id == MergeBoard.SUMMER_ISLAND:
 			_summer_modal.open(String(info["show"]))
+		elif info["open"] and item_id == MergeBoard.DESERT_EMPIRE:
+			_empire_modal.open(String(info["show"]))
 		elif info["open"]:
 			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t(info["show"]) + "\n" + Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) + "\n" + Loc.t("grand.move_hint"), MergeBoard.item_texture(item_id), UITheme.GOLD, 2.6)
 		else:
@@ -1632,6 +1638,7 @@ func _on_language_changed(_code: String) -> void:
 	_harvest_modal.refresh_language()
 	_resort_modal.refresh_language()
 	_summer_modal.refresh_language()
+	_empire_modal.refresh_language()
 	_purgatory_modal.refresh_language()
 	_welcome_modal.refresh_language()
 	_goal_card.refresh()

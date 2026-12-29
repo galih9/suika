@@ -8,7 +8,7 @@ signal play_pressed(mode: int)
 signal closed
 
 ## The mini-games of each grand building, and their pictures in the same order.
-const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER}
+const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER, MergeBoard.DESERT_EMPIRE: GameMode.DESERT}
 const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
 ## Newer games have a picture (140x56) of their own instead of a row in their building's sheet.
 const OWN_PICTURES := {
@@ -118,7 +118,7 @@ func _fit_width() -> void:
 	if not is_inside_tree():
 		return
 	var wide := WideLayout.is_wide(get_viewport())
-	_games.columns = (GAMES[_building] as Array).size() if wide else 1
+	_games.columns = maxi((GAMES[_building] as Array).size(), 1) if wide else 1
 	for pic in _pictures:
 		pic.custom_minimum_size = Vector2(PICTURE.x, CARD_ROWS) * (3.0 if wide else 4.0)
 	_card.reset_size()
