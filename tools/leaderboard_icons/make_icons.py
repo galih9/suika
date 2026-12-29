@@ -300,6 +300,29 @@ t = i.d('top')
 for x, y in ((41, 61), (37, 66)): t.rectangle((x, y, x+2, y+2), fill='white')
 i.save('fruit-shooter')
 
+# 22. Pyramid Tiles: a pyramid of picture tiles, the top one just picked up.
+i = Icon(86, '#5cc0f0', '#7cd0f6', mid=(43, 40))
+d = i.d('bg'); d.rectangle((0, 62, 86, 86), fill='#f4d594'); d.rectangle((0, 62, 86, 62), fill='#fff6d8')
+tl = lambda kind, look: cell('desert/pyramid_tiles', 25, 31, kind, look)
+for x, k in ((19, 5), (43, 1), (67, 2)): i.put(tl(k, 0), x, 66)
+for x, k in ((31, 3), (55, 6)): i.put(tl(k, 0), x, 43)
+i.put(tl(0, 1), 43, 18)
+for x, y in ((17, 22), (70, 20), (12, 42), (75, 43)): i.spark(x, y, 3)
+i.save('pyramid-tiles')
+
+# 23. Cat Caravan: the cat's camel leads two more to a ruby.
+i = Icon(86, '#f4d48c', '#f0c878', mid=(43, 40))
+d = i.d('bg'); d.polygon(((8, 44), (34, 10), (62, 44)), fill='#e0a24e'); d.polygon(((34, 10), (62, 44), (40, 44)), fill='#bf7b38'); d.polygon(((28, 18), (34, 10), (41, 18)), fill='#ffe46a')
+d.rectangle((0, 44, 86, 86), fill='#f6dd9f'); d.rectangle((0, 44, 86, 45), fill='#fbe7b4')
+camel = lambda rug, step: sheet('desert/caravan_camels').crop((step*34, rug*36, step*34+34, rug*36+36))
+def rides(x, y, rug, step, what, box, at):
+    """a camel with something on its back, twice as large as in the game"""
+    t = Image.new('RGBA', (34, 40)); t.alpha_composite(camel(rug, step), (0, 4)); t.alpha_composite(sheet('desert/caravan_'+what).crop(box), at)
+    return t, x, y
+for t, x, y in (rides(5, 60, 4, 2, 'finds', (72, 18, 90, 36), (6, 1)), rides(27, 60, 1, 0, 'finds', (0, 18, 18, 36), (6, 1)), rides(49, 60, 0, 1, 'rider', (0, 22, 20, 44), (5, 0))): i.put(t, x, y)
+i.put(cell('desert/caravan_finds', 18, 18, 1), 74, 66)
+for x, y in ((74, 52), (14, 20), (70, 22)): i.spark(x, y, 3)
+i.save('cat-caravan')
 # 24. Treasure Dig: a gold mask comes out of the sand, next to a scorpion.
 i = Icon(74, '#b27c4a', None)
 b = i.d('bg')

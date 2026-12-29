@@ -30,6 +30,8 @@ const IDS := {
 	GameMode.Mode.HOOK: "",
 	GameMode.Mode.COCO: "",
 	GameMode.Mode.SHOOTER: "",
+	GameMode.Mode.PYRAMID: "",
+	GameMode.Mode.CARAVAN: "",
 	GameMode.Mode.DIG: "",
 }
 
@@ -57,5 +59,7 @@ const ICONS := {
 	GameMode.Mode.HOOK: preload("res://assets/leaderboards/hook_a_fish.png"),
 	GameMode.Mode.COCO: preload("res://assets/leaderboards/lucky_coco.png"),
 	GameMode.Mode.SHOOTER: preload("res://assets/leaderboards/fruit_shooter.png"),
+	GameMode.Mode.PYRAMID: preload("res://assets/leaderboards/pyramid_tiles.png"),
+	GameMode.Mode.CARAVAN: preload("res://assets/leaderboards/cat_caravan.png"),
 	GameMode.Mode.DIG: preload("res://assets/leaderboards/treasure_dig.png"),
 }

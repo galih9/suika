@@ -99,8 +99,10 @@ const TESTS: Array[String] = [
 	"_test_build_the_igloo",
 	"_test_ski_race",
 	"_test_lucky_coco",
+	"_test_pyramid_tiles",
 	"_test_hook_a_fish",
 	"_test_fruit_shooter",
+	"_test_cat_caravan",
 	"_test_treasure_dig",
 	"_test_quick_play",
 	"_test_wide_screens",
@@ -2255,6 +2257,177 @@ func _test_lucky_coco() -> void:
 	await get_tree().process_frame
 
 
+## Pyramid Tiles (scripts/desert/pyramid_tiles.gd, scenes/desert/pyramid_game.gd) and its place in the empire's menu.
+func _test_pyramid_tiles() -> void:
+	# The rules.
+	var before := 0
+	for which in range(1, PyramidTiles.PYRAMIDS.size() + 1):
+		var places := PyramidTiles.places(which)
+		_assert(places.size() % PyramidTiles.MATCH == 0 and places.size() > before, "Pyramid %d must be bigger than the last and come out even (%d tiles)" % [which, places.size()])
+		before = places.size()
+		_assert(int(PyramidTiles.pyramid(which)["kinds"]) <= PyramidTiles.KINDS, "There are only %d kinds of tiles" % PyramidTiles.KINDS)
+		for sd in range(1, 6):
+			var g := PyramidTiles.new(sd, which)
+			var counts := {}
+			for tile in g.tiles:
+				counts[tile["kind"]] = int(counts.get(tile["kind"], 0)) + 1
+				var stuck := g.tiles.any(func(other: Dictionary) -> bool: return PyramidTiles.covers(other, tile))
+				_assert(tile["free"] != stuck, "A tile must be free only when nothing lies on it")
+			_assert(counts.keys().min() >= 0 and counts.values().all(func(n: int) -> bool: return n % 3 == 0), "Every kind must come in threes (%s)" % [counts])
+			var free := g.tiles.filter(func(tile: Dictionary) -> bool: return tile["free"]).size()
+			_assert(free >= 5, "Pyramid %d must start with a choice of tiles (%d)" % [which, free])
+			# Taken apart from the top, it always comes down to nothing.
+			while not g.tiles.is_empty():
+				g.tray.clear()
+				_assert(not g.take(g.tiles[-1]["id"]).is_empty(), "The tile on top must be free")
+	_assert(PyramidTiles.pyramid(40) == PyramidTiles.pyramid(PyramidTiles.PYRAMIDS.size()), "After the last pyramid they stay as big")
+	var g := PyramidTiles.new(3)
+	var stuck_tile: Dictionary = g.tiles.filter(func(tile: Dictionary) -> bool: return not tile["free"])[0]
+	_assert(g.take(stuck_tile["id"]).is_empty() and g.take(-5).is_empty() and g.tray.is_empty() and g.tiles.size() == 21, "A stuck tile must stay where it is")
+	# Like goes next to like, and three go.
+	for tile in g.tiles:
+		tile["free"] = true
+	var ids := g.tiles.map(func(tile: Dictionary) -> int: return tile["id"])
+	for i in range(4):
+		g.tiles[i]["kind"] = [1, 2, 1, 1][i]
+	g.take(ids[0])
+	g.take(ids[1])
+	_assert(g.take(ids[2])["place"] == 1 and g.tray.map(func(t: Dictionary) -> int: return t["kind"]) == [1, 1, 2], "A tile must go next to its like")
+	_assert(g.score == 0, "Only three of the same score")
+	var three := g.take(ids[3])
+	_assert(three["matched"] == [ids[0], ids[2], ids[3]] and three["points"] == 10 and g.score == 10 and g.tray.size() == 1, "Three of the same must go and score")
+	# Seven that don't match end it.
+	for i in range(6):
+		g.tiles[i]["kind"] = 20 + i
+	for i in range(4, 10):
+		_assert(not g.is_over(), "It mustn't be over with room in the tray")
+		g.take(ids[i])
+	_assert(g.is_over() and not g.is_cleared() and g.take(ids[12]).is_empty(), "A full tray must end the game")
+	# The last three are worth a bonus, and a bigger pyramid follows.
+	g = PyramidTiles.new(4)
+	while g.tiles.size() > 3:
+		g.tray.clear()
+		g.take(g.tiles[-1]["id"])
+	g.tray.clear()
+	g.score = 0
+	g.next_pyramid()
+	_assert(g.number == 1, "The next pyramid must wait until this one is cleared")
+	for i in range(3):
+		g.tiles[-1]["kind"] = 0
+		g.take(g.tiles[-1]["id"])
+	_assert(g.is_cleared() and g.score == 60, "Clearing it must pay a bonus (%d)" % g.score)
+	g.next_pyramid()
+	_assert(g.number == 2 and g.tiles.size() == 39 and g.score == 60 and g.tray.is_empty(), "A bigger pyramid must follow")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.PYRAMID
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var plots := SaveManager.get_merge_plots()
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Pyramid Tiles must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene._since_deal == 0.0, "The tiles must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_festival_tutorial_seen(mode) and not scene.is_tutorial_open(), "The how-to card must be remembered")
+	scene.set_process(false)
+	var tap := func(id: int) -> bool:  # Taps where the tile can be seen.
+		var at: Vector2 = scene.FOOT + Vector2(scene.pyramid.tiles[scene.pyramid.index_of(id)]["at"])
+		for y in range(1, 31, 3):
+			for x in range(1, 25, 3):
+				if scene.tile_at(at + Vector2(x, y)) == id:
+					scene._on_pad_input(_touch_event(scene._to_screen(at + Vector2(x, y - scene._up)), true))
+					return true
+		return false
+	for which in range(1, PyramidTiles.PYRAMIDS.size() + 1):
+		scene.pyramid = PyramidTiles.new(8, which)
+		for tile: Dictionary in scene.pyramid.tiles:
+			if not tile["free"]:
+				continue
+			var at: Vector2 = scene.FOOT + Vector2(tile["at"])
+			var seen := 0
+			for y in range(25):
+				seen += 1 if scene.tile_at(at + Vector2(12, y)) == tile["id"] else 0
+			_assert(seen >= 25 - PyramidTiles.COVER, "A free tile must be seen well enough to tap (%d rows in pyramid %d)" % [seen, which])
+	scene.start_run(7)
+	var first: int = scene.pyramid.tiles[-1]["id"]
+	tap.call(first)
+	_assert(scene.pyramid.tray.is_empty(), "No tile may be taken while they come down")
+	# The first pyramid, by the kinds that can be finished; then a full tray in the second.
+	var numbers := {}
+	for i in range(4000):
+		if scene.is_over():
+			break
+		numbers[scene.pyramid.number] = true
+		if i % 6 == 0 and not scene._is_raining() and not scene.pyramid.tiles.is_empty():
+			var best := -1
+			var best_value := -INF
+			for tile: Dictionary in scene.pyramid.tiles:
+				if tile["free"]:
+					var like := func(t: Dictionary) -> bool: return t["kind"] == tile["kind"]
+					var held: int = scene.pyramid.tray.filter(like).size()
+					var open: int = scene.pyramid.tiles.filter(func(t: Dictionary) -> bool: return t["free"] and like.call(t)).size()
+					var value: float = held * 10.0 + (30.0 if held + open >= 3 else 0.0) + tile["layer"]
+					if scene.pyramid.number > 1:
+						value = -float(held)
+					if value > best_value:
+						best_value = value
+						best = tile["id"]
+			_assert(tap.call(best) or scene.pyramid.is_over(), "Every free tile must be in reach")
+			await get_tree().process_frame  # Painted in every kind of state.
+		scene._process(0.05)
+	_assert(numbers.keys() == [1, 2] and scene.is_over() and scene._over_layer.visible and scene.pyramid.tray.size() == 7, "The second pyramid must follow the first, and a full tray end the run (%s)" % [numbers.keys()])
+	_assert(scene.current_score() == 120 + (scene.pyramid.matches - 7) * 10 and SaveManager.get_high_score(mode) >= 120, "The run must count for the best score (%d)" % scene.current_score())
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.pyramid.number == 1 and scene.pyramid.tiles.size() == 21 and scene._row_tiles.is_empty(), "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.PYRAMID_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.pyramid.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The empire's popup, Quick Play and the missions, once it's finished.
+	var id := MergeBoard.DESERT_EMPIRE
+	for done in [false, true]:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": MergeGrand.phase_count(id) if done else 1, "work": 0.0, "hired": 0}})
+		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Pyramid Tiles only once the empire is finished")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == done, "Missions for it must only come up once the empire is finished")
+	_assert(FestivalModal.has_picture(mode) and FestivalModal.picture(mode).get_size() == FestivalModal.PICTURE, "It needs its picture in the empire's menu")
+	var menu := FestivalModal.new(id)
+	add_child(menu)
+	var played := []
+	menu.play_pressed.connect(func(m: int) -> void: played.append(m))
+	menu.open("grand.show_empire")
+	menu.get_play_button(mode).pressed.emit()
+	_assert(played == [mode], "The empire's menu must start Pyramid Tiles")
+	menu.queue_free()
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+	await get_tree().process_frame
+
+
 ## Build the Igloo (scripts/ski/igloo_stack.gd, scenes/ski/igloo_game.gd) and its place in the resort's menu.
 func _test_build_the_igloo() -> void:
 	# The rules.
@@ -2597,52 +2770,125 @@ func _test_fruit_shooter() -> void:
 	SaveManager.set_music_enabled(music)
 
 
-## Treasure Dig: the rules, fields that never need a guess, and the scene by touch.
-func _test_treasure_dig() -> void:
-	# A careful player who only digs what the numbers prove always gets through.
-	for seed_value in range(1, 13):
-		var dig := TreasureDig.new(seed_value)
-		var first := (seed_value * 11) % TreasureDig.SQUARES
-		dig.level = seed_value  # Up to the most scorpions and beyond.
-		var events := dig.dig(first)
-		_assert(TreasureDig.count(dig.scorpions) == mini(7 + seed_value, TreasureDig.MOST_SCORPIONS), "Every level must have one more scorpion, up to the most")
-		_assert(events[0]["type"] == "open" and (events[0]["squares"] as Array).size() >= 4 and (events[0]["squares"] as Array).size() <= TreasureDig.MOST_AT_FIRST and dig.found <= 1 and dig.numbers[first] == 0, "The first dig must be safe and open what's around it")
-		var taken := dig.scorpions
-		for t in dig.treasures:
-			_assert(taken & int(t["bits"]) == 0, "Treasures and scorpions must not share squares")
-			taken |= int(t["bits"])
-		for s in range(TreasureDig.SQUARES):
-			_assert(dig.numbers[s] == TreasureDig.count(TreasureDig.near(s) & dig.scorpions), "A number must count the scorpions around it")
-		for i in range(60):
-			if dig.is_done():
-				break
-			var known := dig.think()
-			_assert(int(known["safe"]) != 0 and int(known["safe"]) & dig.scorpions == 0 and int(known["bad"]) & ~dig.scorpions == 0, "The numbers must always prove a safe square, and nothing wrong (seed %d)" % seed_value)
-			if int(known["safe"]) == 0:
-				break
-			dig.dig(TreasureDig.squares_of(known["safe"])[0])
-		_assert(dig.is_done() and dig.hearts == 3 and dig.found == 5, "A careful player must find all five treasures")
-		_assert(dig.score == TreasureDig.count(dig.dug) + 110 + 50, "Points: 1 a square, the treasures, the level")
-		_assert(dig.dig(TreasureDig.squares_of(dig.scorpions)[0]).is_empty(), "A finished level must not be dug any more")
-		dig.next_level()
-		_assert(dig.level == seed_value + 1 and dig.dug == 0 and not dig.laid and not dig.is_done(), "The next level must start with fresh sand")
+## A player for Cat Caravan: rides the shortest free way to the nearest treasure (or the gate), or else to
+## where there's most room. Returns the way to turn.
+func _caravan_way(c: CatCaravan) -> Vector2i:
+	var from: Vector2i = c.path[-1]
+	var goals: Array = [CatCaravan.GATE + Vector2i.UP] if c.is_open() else c.finds.keys()
+	var first := {from: Vector2i.ZERO}
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var at: Vector2i = queue.pop_front()
+		if at != from and goals.has(at):
+			return first[at]
+		for w in CatCaravan.WAYS:
+			var to := at + w
+			if not first.has(to) and not c.is_blocked(to) and not (at == from and w == -c.heading):  # It can't turn round.
+				first[to] = w if at == from else first[at]
+				queue.append(to)
+	var best := c.heading
+	var most := -1
+	for w in CatCaravan.WAYS:
+		if c.is_blocked(from + w) or w == -c.heading:
+			continue
+		var seen := {from + w: true}
+		queue = [from + w]
+		while not queue.is_empty():
+			var at: Vector2i = queue.pop_front()
+			for v in CatCaravan.WAYS:
+				if not seen.has(at + v) and not c.is_blocked(at + v):
+					seen[at + v] = true
+					queue.append(at + v)
+		if seen.size() > most:
+			most = seen.size()
+			best = w
+	return best
 
-	# Flags and stings.
-	var rules := TreasureDig.new(3)
-	_assert(rules.flag(0) and rules.has_flag(0) and rules.dig(0).is_empty() and not rules.laid, "A flag must keep its square from being dug")
-	rules.flag(0)
-	rules.dig(24)
-	var bad := TreasureDig.squares_of(rules.scorpions)
-	rules.flag(bad[3])
-	_assert(rules.scorpions_left() == 7, "A flag must count one scorpion off")
-	for i in range(3):
-		_assert(not rules.is_over(), "Two stings must not end it")
-		_assert(rules.dig(bad[i])[0]["type"] == "sting" and rules.hearts == 2 - i, "A scorpion must cost a heart")
-		_assert(rules.dig(bad[i]).is_empty(), "And only once")
-	_assert(rules.is_over() and rules.dig(bad[4]).is_empty(), "Three stings must end it")
+
+func _test_cat_caravan() -> void:
+	# The rules.
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	var c := CatCaravan.new(5)
+	_assert(c.camels() == 1 and c.finds.size() == CatCaravan.OUT and c.goal() == 8 and c.path[-1] == CatCaravan.START, "A round must start with one camel and two treasures")
+	c.tick(CatCaravan.WAIT * 0.5)
+	_assert(c.place(0) == Vector2(CatCaravan.START), "It must wait a moment before it starts")
+	_assert(not c.turn(Vector2i.DOWN) and not c.turn(Vector2i.UP), "It can't turn round or turn to where it goes")
+	_assert(c.turn(Vector2i.LEFT) and c.turn(Vector2i.UP) and not c.turn(Vector2i.RIGHT), "Two turns must be remembered, no more")
+	c.finds.clear()
+	c.ruins.clear()
+	c._blocked.clear()
+	c.tick(CatCaravan.WAIT * 0.5 + 1.9 / c.speed())
+	_assert(c.path[-1] == CatCaravan.START + Vector2i(-1, -1) and c.heading == Vector2i.UP, "The turns must come one square after the other")
+	# A treasure adds a camel at the end, which goes the same way.
+	c.finds = {c.path[-1] + Vector2i.UP: 3}
+	var events := c.tick(1.2 / c.speed())
+	_assert(types.call(events) == ["find"] and c.camels() == 2 and c.carried == [3] and c.score == CatCaravan.FIND_POINTS, "A treasure must add a camel")
+	_assert(c.finds.size() == CatCaravan.OUT and absf(c.place(0).distance_to(c.place(1)) - 1.0) < 0.01 and c.way(1) == Vector2i.UP, "The new camel must follow, and more treasures must come")
+	# Its own camels are in the way, but for the last one, which leaves its square in time.
+	c.path = [Vector2i(2, 5), Vector2i(3, 5), Vector2i(3, 4), Vector2i(2, 4), Vector2i(2, 5)]
+	c.carried = [0, 1, 2]
+	c.gone = 1.0
+	_assert(c.is_blocked(Vector2i(2, 4)) and c.is_blocked(Vector2i(3, 4)) and not c.is_blocked(Vector2i(3, 5)), "Only the last camel's square may be ridden into")
+	_assert(c.is_blocked(Vector2i(-1, 3)) and c.is_blocked(Vector2i(4, -1)), "The walls and the closed gate must block")
+	# In front of a wall there's a moment to turn away.
+	var wall := CatCaravan.new(2)
+	wall.ruins.clear()
+	wall._blocked.clear()
+	wall.finds.clear()
+	wall.path = [Vector2i(2, 2), Vector2i(2, 1), Vector2i(2, 0)]
+	wall.gone = 1.0
+	wall.wait = 0.0
+	_assert(wall.tick(CatCaravan.LATE * 0.7).is_empty() and wall.turn(Vector2i.LEFT) and wall.tick(0.1).is_empty() and wall.heading == Vector2i.LEFT, "A turn just in time must still count")
+	var bumped: Array = []
+	for i in range(100):
+		bumped.append_array(types.call(wall.tick(0.05)))
+	_assert(bumped.count("bump") == 1 and wall.is_over() and not wall.turn(Vector2i.UP), "Riding into a wall must end the round")
+	# Every level can be ridden: ruins never touch, and every free square can be reached.
+	for level in range(1, 14):
+		for sd in range(1, 16):
+			var l := CatCaravan.new(sd)
+			l.level = level
+			l._start_level()
+			_assert(l.ruins.size() >= mini(4, l.ruin_count()) and l.ruins.size() <= l.ruin_count(), "Level %d must have its ruins (%d)" % [level, l.ruins.size()])
+			_assert(l.ruins.values().has(CatCaravan.HEAD) == (level > 1), "The big cat head must come from level 2 on")
+			var seen := {CatCaravan.START: true}
+			var queue: Array[Vector2i] = [CatCaravan.START]
+			while not queue.is_empty():
+				var at: Vector2i = queue.pop_front()
+				for w in CatCaravan.WAYS:
+					if l._inside(at + w) and not l._blocked.has(at + w) and not seen.has(at + w):
+						seen[at + w] = true
+						queue.append(at + w)
+			_assert(seen.size() == CatCaravan.COLUMNS * CatCaravan.ROWS - l._blocked.size() and seen.has(CatCaravan.GATE), "Every square must be reachable (level %d, seed %d)" % [level, sd])
+			for y in range(CatCaravan.START.y - 3, CatCaravan.START.y + 1):
+				_assert(not l._blocked.has(Vector2i(4, y)), "The way in must be free")
+			_assert(l.speed() <= CatCaravan.MOST_SPEED and l.goal() <= CatCaravan.MOST_GOAL, "Speed and goal must have a limit")
+	# Whole rounds.
+	var home := 0
+	var reached := []
+	for sd in range(1, 9):
+		var run := CatCaravan.new(sd)
+		var seconds := 0.0
+		while not run.is_over() and seconds < 400.0:
+			if run.gone >= 0.5 and run._turns.is_empty() and not run.is_going_home():
+				var here := run.gone
+				run.gone = 1.0
+				var way := _caravan_way(run)
+				run.gone = here
+				run.turn(way)
+			for e in run.tick(0.03):
+				if e["type"] == "home":
+					home += 1
+				elif e["type"] == "level":
+					_assert(run.camels() == 1 and run.found == 0 and not run.is_open(), "A new level must start with one camel")
+			seconds += 0.03
+			_assert(run.finds.keys().all(func(f: Vector2i) -> bool: return not run._blocked.has(f)), "No treasure may lie in a ruin")
+		reached.append([run.level, run.score, roundi(seconds)])
+	print("Cat Caravan, simple player [level, score, seconds]: ", reached)
+	_assert(home >= 9 and reached.any(func(r: Array) -> bool: return r[0] >= 2), "A careful player must get caravans home")
 
 	# The scene, played by touch.
-	var mode := GameMode.Mode.DIG
+	var mode := GameMode.Mode.CARAVAN
 	var music := SaveManager.is_music_enabled()
 	var items := SaveManager.get_merge_items().duplicate()
 	var grand := SaveManager.get_grand().duplicate(true)
@@ -2650,80 +2896,50 @@ func _test_treasure_dig() -> void:
 	SaveManager.set_festival_tutorial_seen(mode, false)
 	var scene := _festival_scene(mode)
 	await get_tree().process_frame
-	_assert(scene.is_tutorial_open(), "Treasure Dig must open its how-to card the first time")
+	_assert(scene.is_tutorial_open(), "Cat Caravan must open its how-to card the first time")
 	scene.close_tutorial()
 	scene.start_run(7)
 	scene.set_process(false)
-	var touch := func(at: Vector2, down: bool, finger: int = 0) -> void:
-		var event := _touch_event(scene._to_screen(Vector2(at.x, scene._row(at.y))), down)
-		event.index = finger
-		scene._on_pad_input(event)
-	var tap := func(at: Vector2) -> void:
-		touch.call(at, true)
-		touch.call(at, false)
-	var wait := func(seconds: float) -> void:
-		for i in range(ceili(seconds / 0.05)):
-			scene._process(0.05)
-	var button := func(i: int) -> Vector2:
-		return scene.BUTTONS_AT[i] + scene.BUTTON_SIZE * 0.5
-	for s in range(TreasureDig.SQUARES):
-		_assert(scene.square_at(scene.middle_of(s)) == s, "Every square must be where it's painted")
-	_assert(scene.square_at(Vector2(9, 200)) == -1 and scene.square_at(Vector2(100, 322)) == -1, "Next to the sand there's no square")
-	tap.call(scene.middle_of(24))
-	_assert(not scene.pit.laid, "Sand that's still falling must not be dug")
-	wait.call(1.1)
-	touch.call(scene.middle_of(24), true)
-	touch.call(scene.middle_of(40), true, 1)
-	touch.call(scene.middle_of(40), false, 1)
-	_assert(not scene.pit.laid, "A second finger must not dig")
-	touch.call(scene.middle_of(24), false)
-	_assert(scene.pit.laid and scene.pit.dug >> 24 & 1 == 1 and scene._has_sand(24), "A tap must dig, and the shovel comes first")
-	wait.call(1.0)
-	_assert(not scene._has_sand(24), "Then the sand must go")
-	var hidden: Array[int] = TreasureDig.squares_of(scene.pit.scorpions)
-	tap.call(button.call(1))
-	tap.call(scene.middle_of(hidden[0]))
-	_assert(scene.flagging and scene.pit.has_flag(hidden[0]) and scene.pit.hearts == 3, "With the flag on, a tap must put a flag there")
-	tap.call(button.call(0))
-	tap.call(scene.middle_of(hidden[0]))
-	_assert(not scene.flagging and scene.pit.hearts == 3, "A square with a flag must not be dug by mistake")
-	touch.call(scene.middle_of(hidden[1]), true)
-	wait.call(0.5)
-	touch.call(scene.middle_of(hidden[1]), false)
-	_assert(scene.pit.has_flag(hidden[1]) and scene.pit.hearts == 3, "Holding a square must flag it, and letting go must not dig it")
-	touch.call(scene.middle_of(hidden[2]), true)
-	var drag := InputEventScreenDrag.new()
-	drag.position = scene._to_screen(Vector2(90, scene._row(100)))
-	scene._on_pad_input(drag)
-	touch.call(Vector2(90, 100), false)
-	_assert(scene.pit.hearts == 3, "A finger that moves away must not dig")
-	# To the next level.
-	for i in range(60):
-		if scene.pit.is_done():
+	var swipe := func(way: Vector2i, finger: int = 0) -> void:
+		var from := Vector2(90, 200)
+		scene._on_pad_input(_touch_event(scene._to_screen(from), true, finger))
+		for i in range(1, 4):
+			var drag := InputEventScreenDrag.new()
+			drag.index = finger
+			drag.position = scene._to_screen(from + Vector2(way) * 4.0 * i)
+			scene._on_pad_input(drag)
+		scene._on_pad_input(_touch_event(scene._to_screen(from + Vector2(way) * 12.0), false, finger))
+	swipe.call(Vector2i.LEFT)
+	_assert(scene.caravan._turns == [Vector2i.LEFT] and scene._turned, "A swipe must turn the caravan")
+	swipe.call(Vector2i.RIGHT)
+	_assert(scene.caravan._turns == [Vector2i.LEFT], "A swipe straight back must do nothing")
+	var key := InputEventKey.new()
+	key.keycode = KEY_DOWN
+	key.pressed = true
+	scene._unhandled_key_input(key)
+	_assert(scene.caravan._turns == [Vector2i.LEFT, Vector2i.DOWN], "The arrow keys must turn it, too")
+	scene.start_run(3)
+	var went_home := false
+	for i in range(9000):
+		if scene.is_over():
 			break
-		tap.call(scene.middle_of(TreasureDig.squares_of(scene.pit.think()["safe"])[0]))
-		wait.call(0.3)
-		await get_tree().process_frame  # Painted in every kind of state.
-	_assert(scene.pit.is_done() and scene._clear_at < scene.NEVER, "Finding everything must finish the level")
-	for i in range(70):
-		wait.call(0.1)
-		if i % 6 == 0:
-			await get_tree().process_frame
-	_assert(scene.pit.level == 2 and scene.is_ready() and scene._found.is_empty(), "And the next one must come by itself")
-	scene.open_tutorial()
-	await get_tree().process_frame
-	scene.close_tutorial()
-	tap.call(scene.middle_of(10))
-	wait.call(1.5)
-	for s in TreasureDig.squares_of(scene.pit.scorpions).slice(0, 3):
-		_assert(not scene.is_over(), "It must not end before the third sting")
-		tap.call(scene.middle_of(s))
-		wait.call(1.0)
-		await get_tree().process_frame
-	_assert(scene.is_over() and scene._over_layer.visible and scene.pit.hearts == 0, "Three stings must end the run")
-	_assert(SaveManager.get_high_score(mode) >= scene.current_score() and scene.current_score() > 150, "The run must count for the best score")
+		var run: CatCaravan = scene.caravan
+		if run.gone >= 0.5 and run._turns.is_empty() and run.level == 1 and not run.is_going_home():
+			var here := run.gone
+			run.gone = 1.0
+			var way := _caravan_way(run)
+			run.gone = here
+			if way != run.heading:
+				swipe.call(way)
+		went_home = went_home or run.is_going_home()
+		if i % 20 == 0:
+			await get_tree().process_frame  # Painted now and then, in every kind of state.
+		scene._process(0.03)
+	_assert(scene.is_over() and scene._over_layer.visible and scene.caravan.found_in_all > 0, "A bump must end the run")
+	_assert(went_home and scene.caravan.level == 2, "The caravan must get to the next level through the gate")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
 	scene._on_again_pressed()
-	_assert(not scene.is_over() and scene.current_score() == 0 and scene._stings.is_empty() and scene.pit.level == 1, "Play Again must start afresh")
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.caravan.camels() == 1 and scene._door == 0.0, "Play Again must start afresh")
 	scene.queue_free()
 	await get_tree().process_frame
 
@@ -2733,15 +2949,15 @@ func _test_treasure_dig() -> void:
 	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
 	var ch := _festival_scene(mode)
 	await get_tree().process_frame
-	_assert(MergeBoard.challenge_scene(mode) == SceneManager.DIG_SCENE and QuickPlayModal.scene_for(mode) == SceneManager.DIG_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
-	ch.pit.score = 5
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.CARAVAN_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.caravan.score = 5
 	ch._end_run()
 	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
 	ch.queue_free()
 	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
 	add_child(menu)
 	await get_tree().process_frame
-	_assert(menu.get_play_button(mode) != null, "Treasure Dig must be in the empire's menu")
+	_assert(menu.get_play_button(mode) != null and QuickPlayModal.scene_for(mode) == SceneManager.CARAVAN_SCENE, "Cat Caravan must be in the empire's menu and Quick Play")
 	menu.queue_free()
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
@@ -9423,6 +9639,14 @@ func _test_wide_screens() -> void:
 		_assert(free.has_point(hat) and free.has_point(sign_end), "Lucky Coco must fit from the cat's hat to the sign on a %s screen" % wide_size)
 		coco.queue_free()
 		await get_tree().process_frame
+		var tiles: Node = load(SceneManager.PYRAMID_SCENE).instantiate()
+		add_child(tiles)
+		await get_tree().process_frame
+		var tip: Vector2 = tiles._to_screen(Vector2(0, tiles._row(tiles.FIRST_ROW)))
+		var paws: Vector2 = tiles._to_screen(Vector2(180, tiles._row(tiles.LAST_ROW)))
+		_assert(free.has_point(tip) and free.has_point(paws), "Pyramid Tiles must fit from the tip to the cats' feet on a %s screen" % wide_size)
+		tiles.queue_free()
+		await get_tree().process_frame
 		var shooter: Node = load(SceneManager.SHOOTER_SCENE).instantiate()
 		add_child(shooter)
 		await get_tree().process_frame
@@ -9430,6 +9654,12 @@ func _test_wide_screens() -> void:
 		var plank: Vector2 = shooter._to_screen(Vector2(180, shooter._row(shooter.PLANK_AT.y + 26.0)))
 		_assert(free.has_point(leaves) and free.has_point(plank), "Fruit Shooter must fit from the leaves to the plank on a %s screen" % wide_size)
 		shooter.queue_free()
+		await get_tree().process_frame
+		var ride: Node = load(SceneManager.CARAVAN_SCENE).instantiate()
+		add_child(ride)
+		await get_tree().process_frame
+		_assert(free.has_point(ride._to_screen(Vector2(0, ride._row(ride.FIRST_ROW)))) and free.has_point(ride._to_screen(Vector2(180, ride._row(ride.LAST_ROW)))), "Cat Caravan must fit from the gate to the number of camels on a %s screen" % wide_size)
+		ride.queue_free()
 		await get_tree().process_frame
 		var digging: Node = load(SceneManager.DIG_SCENE).instantiate()
 		add_child(digging)
@@ -9443,6 +9673,159 @@ func _test_wide_screens() -> void:
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	root.size = before
 	await get_tree().process_frame
+
+
+## Treasure Dig: the rules, fields that never need a guess, and the scene by touch.
+func _test_treasure_dig() -> void:
+	# A careful player who only digs what the numbers prove always gets through.
+	for seed_value in range(1, 13):
+		var dig := TreasureDig.new(seed_value)
+		var first := (seed_value * 11) % TreasureDig.SQUARES
+		dig.level = seed_value  # Up to the most scorpions and beyond.
+		var events := dig.dig(first)
+		_assert(TreasureDig.count(dig.scorpions) == mini(7 + seed_value, TreasureDig.MOST_SCORPIONS), "Every level must have one more scorpion, up to the most")
+		_assert(events[0]["type"] == "open" and (events[0]["squares"] as Array).size() >= 4 and (events[0]["squares"] as Array).size() <= TreasureDig.MOST_AT_FIRST and dig.found <= 1 and dig.numbers[first] == 0, "The first dig must be safe and open what's around it")
+		var taken := dig.scorpions
+		for t in dig.treasures:
+			_assert(taken & int(t["bits"]) == 0, "Treasures and scorpions must not share squares")
+			taken |= int(t["bits"])
+		for s in range(TreasureDig.SQUARES):
+			_assert(dig.numbers[s] == TreasureDig.count(TreasureDig.near(s) & dig.scorpions), "A number must count the scorpions around it")
+		for i in range(60):
+			if dig.is_done():
+				break
+			var known := dig.think()
+			_assert(int(known["safe"]) != 0 and int(known["safe"]) & dig.scorpions == 0 and int(known["bad"]) & ~dig.scorpions == 0, "The numbers must always prove a safe square, and nothing wrong (seed %d)" % seed_value)
+			if int(known["safe"]) == 0:
+				break
+			dig.dig(TreasureDig.squares_of(known["safe"])[0])
+		_assert(dig.is_done() and dig.hearts == 3 and dig.found == 5, "A careful player must find all five treasures")
+		_assert(dig.score == TreasureDig.count(dig.dug) + 110 + 50, "Points: 1 a square, the treasures, the level")
+		_assert(dig.dig(TreasureDig.squares_of(dig.scorpions)[0]).is_empty(), "A finished level must not be dug any more")
+		dig.next_level()
+		_assert(dig.level == seed_value + 1 and dig.dug == 0 and not dig.laid and not dig.is_done(), "The next level must start with fresh sand")
+
+	# Flags and stings.
+	var rules := TreasureDig.new(3)
+	_assert(rules.flag(0) and rules.has_flag(0) and rules.dig(0).is_empty() and not rules.laid, "A flag must keep its square from being dug")
+	rules.flag(0)
+	rules.dig(24)
+	var bad := TreasureDig.squares_of(rules.scorpions)
+	rules.flag(bad[3])
+	_assert(rules.scorpions_left() == 7, "A flag must count one scorpion off")
+	for i in range(3):
+		_assert(not rules.is_over(), "Two stings must not end it")
+		_assert(rules.dig(bad[i])[0]["type"] == "sting" and rules.hearts == 2 - i, "A scorpion must cost a heart")
+		_assert(rules.dig(bad[i]).is_empty(), "And only once")
+	_assert(rules.is_over() and rules.dig(bad[4]).is_empty(), "Three stings must end it")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.DIG
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Treasure Dig must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var touch := func(at: Vector2, down: bool, finger: int = 0) -> void:
+		var event := _touch_event(scene._to_screen(Vector2(at.x, scene._row(at.y))), down)
+		event.index = finger
+		scene._on_pad_input(event)
+	var tap := func(at: Vector2) -> void:
+		touch.call(at, true)
+		touch.call(at, false)
+	var wait := func(seconds: float) -> void:
+		for i in range(ceili(seconds / 0.05)):
+			scene._process(0.05)
+	var button := func(i: int) -> Vector2:
+		return scene.BUTTONS_AT[i] + scene.BUTTON_SIZE * 0.5
+	for s in range(TreasureDig.SQUARES):
+		_assert(scene.square_at(scene.middle_of(s)) == s, "Every square must be where it's painted")
+	_assert(scene.square_at(Vector2(9, 200)) == -1 and scene.square_at(Vector2(100, 322)) == -1, "Next to the sand there's no square")
+	tap.call(scene.middle_of(24))
+	_assert(not scene.pit.laid, "Sand that's still falling must not be dug")
+	wait.call(1.1)
+	touch.call(scene.middle_of(24), true)
+	touch.call(scene.middle_of(40), true, 1)
+	touch.call(scene.middle_of(40), false, 1)
+	_assert(not scene.pit.laid, "A second finger must not dig")
+	touch.call(scene.middle_of(24), false)
+	_assert(scene.pit.laid and scene.pit.dug >> 24 & 1 == 1 and scene._has_sand(24), "A tap must dig, and the shovel comes first")
+	wait.call(1.0)
+	_assert(not scene._has_sand(24), "Then the sand must go")
+	var hidden: Array[int] = TreasureDig.squares_of(scene.pit.scorpions)
+	tap.call(button.call(1))
+	tap.call(scene.middle_of(hidden[0]))
+	_assert(scene.flagging and scene.pit.has_flag(hidden[0]) and scene.pit.hearts == 3, "With the flag on, a tap must put a flag there")
+	tap.call(button.call(0))
+	tap.call(scene.middle_of(hidden[0]))
+	_assert(not scene.flagging and scene.pit.hearts == 3, "A square with a flag must not be dug by mistake")
+	touch.call(scene.middle_of(hidden[1]), true)
+	wait.call(0.5)
+	touch.call(scene.middle_of(hidden[1]), false)
+	_assert(scene.pit.has_flag(hidden[1]) and scene.pit.hearts == 3, "Holding a square must flag it, and letting go must not dig it")
+	touch.call(scene.middle_of(hidden[2]), true)
+	var drag := InputEventScreenDrag.new()
+	drag.position = scene._to_screen(Vector2(90, scene._row(100)))
+	scene._on_pad_input(drag)
+	touch.call(Vector2(90, 100), false)
+	_assert(scene.pit.hearts == 3, "A finger that moves away must not dig")
+	# To the next level.
+	for i in range(60):
+		if scene.pit.is_done():
+			break
+		tap.call(scene.middle_of(TreasureDig.squares_of(scene.pit.think()["safe"])[0]))
+		wait.call(0.3)
+		await get_tree().process_frame  # Painted in every kind of state.
+	_assert(scene.pit.is_done() and scene._clear_at < scene.NEVER, "Finding everything must finish the level")
+	for i in range(70):
+		wait.call(0.1)
+		if i % 6 == 0:
+			await get_tree().process_frame
+	_assert(scene.pit.level == 2 and scene.is_ready() and scene._found.is_empty(), "And the next one must come by itself")
+	scene.open_tutorial()
+	await get_tree().process_frame
+	scene.close_tutorial()
+	tap.call(scene.middle_of(10))
+	wait.call(1.5)
+	for s in TreasureDig.squares_of(scene.pit.scorpions).slice(0, 3):
+		_assert(not scene.is_over(), "It must not end before the third sting")
+		tap.call(scene.middle_of(s))
+		wait.call(1.0)
+		await get_tree().process_frame
+	_assert(scene.is_over() and scene._over_layer.visible and scene.pit.hearts == 0, "Three stings must end the run")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score() and scene.current_score() > 150, "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene._stings.is_empty() and scene.pit.level == 1, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge, and the empire's menu.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.DIG_SCENE and QuickPlayModal.scene_for(mode) == SceneManager.DIG_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.pit.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
+	add_child(menu)
+	await get_tree().process_frame
+	_assert(menu.get_play_button(mode) != null, "Treasure Dig must be in the empire's menu")
+	menu.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
 
 
 ## The magic word opens a finished island to visit. The player's own progress isn't touched by it.
