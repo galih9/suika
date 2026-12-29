@@ -104,6 +104,7 @@ const TESTS: Array[String] = [
 	"_test_fruit_shooter",
 	"_test_cat_caravan",
 	"_test_treasure_dig",
+	"_test_ghost_light",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -2974,7 +2975,7 @@ func _test_quick_play() -> void:
 		SaveManager.take_from_stash(SaveManager.get_stash()[0])
 	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.BOX})
 	for g in QuickPlayModal.GAMES:
-		_assert(not QuickPlayModal.is_unlocked(int(g["mode"])), "With no stalls every mini-game must be locked (%d)" % int(g["mode"]))
+		_assert(QuickPlayModal.is_unlocked(int(g["mode"])) == (int(g["item"]) == QuickPlayModal.NO_ITEM), "With no stalls only a mini-game without a building must be open (%d)" % int(g["mode"]))
 	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.JUICE_STAND + 2, Vector2i(4, 4): MergeBoard.FRUIT_SHOP + 1})
 	SaveManager.add_to_stash(MergeBoard.GRILL)
 	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL) and QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY), "Any Juice Stand tier must open Fruit Drop and Frenzy")
@@ -9669,6 +9670,12 @@ func _test_wide_screens() -> void:
 		_assert(free.has_point(dig_hats) and free.has_point(tray_end), "Treasure Dig must fit from the cats' hats to the tray on a %s screen" % wide_size)
 		digging.queue_free()
 		await get_tree().process_frame
+		var haunted: Node = load(SceneManager.GHOST_SCENE).instantiate()
+		add_child(haunted)
+		await get_tree().process_frame
+		_assert(free.has_point(haunted._to_screen(Vector2(0, haunted._row(haunted.FIRST_ROW)))) and free.has_point(haunted._to_screen(Vector2(180, haunted._row(haunted.LAST_ROW)))), "Ghost Light must fit from the highest ghosts to the cat's feet on a %s screen" % wide_size)
+		haunted.queue_free()
+		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	root.size = before
@@ -9824,6 +9831,162 @@ func _test_treasure_dig() -> void:
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
 	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+## Ghost Light: the rules, and the scene by touch.
+func _test_ghost_light() -> void:
+	var dark := Vector2(-500, -500)
+	# Rooms get harder, and their ghosts come out one by one inside the room.
+	for level in range(1, 25):
+		_assert(GhostLight.ghosts_in(level + 1) >= GhostLight.ghosts_in(level) and GhostLight.speed_in(level + 1) > GhostLight.speed_in(level) and GhostLight.pause_in(level) > 0.0, "Every room must be at least as hard as the one before")
+	for seed_value in range(1, 9):
+		var rules := GhostLight.new(seed_value)
+		var kinds := {}
+		var spot := dark
+		for i in range(12000):
+			if rules.is_over() or rules.level > 5:
+				break
+			for g in rules.ghosts:
+				_assert(GhostLight.EDGE.grow(11.0).has_point(g["at"]), "Ghosts must stay in the room, not at %s" % g["at"])
+			spot = rules.ghosts[0]["at"] if not rules.ghosts.is_empty() else dark
+			for e in rules.step(0.05, spot):
+				if e["type"] == "out":
+					kinds[[rules.level, int(e["ghost"]["kind"])]] = true
+				elif e["type"] == "clear":
+					_assert(rules.gone == GhostLight.ghosts_in(rules.level) and e["points"] == rules.hearts * GhostLight.HEART_POINTS, "A room must end when all its ghosts are gone, with points for the hearts")
+					rules.next_room()
+			_assert(rules.ghosts.size() <= GhostLight.most_out(rules.level), "Only so many ghosts may be out at once")
+		_assert(rules.level > 5 and rules.hearts == 3, "Lighting ghost after ghost must get through the first rooms (seed %d, room %d)" % [seed_value, rules.level])
+		_assert(not kinds.has([1, GhostLight.SHY]) and not kinds.has([1, GhostLight.BIG]) and not kinds.has([2, GhostLight.BIG]) and kinds.has([2, GhostLight.SHY]) and kinds.has([3, GhostLight.BIG]), "Shy ghosts must come with room 2, big ones with room 3")
+
+	# One ghost at a time: lit, let go, caught.
+	var make := func(kind: int, at: Vector2) -> Dictionary:
+		return {"id": 90, "kind": kind, "from": at, "at": at, "guest": 1, "age": 2.0, "lit": 0.0, "darts": 1 if kind == GhostLight.SHY else 0, "dart": 0.0, "to": at, "phase": 1.0, "in_light": false}
+	var one := GhostLight.new(3)
+	one.to_come = 0
+	one.ghosts = [make.call(GhostLight.PLAIN, Vector2(60, 150))]
+	var ghost: Dictionary = one.ghosts[0]
+	one.step(0.3, Vector2(60, 150))
+	_assert(ghost["from"] == Vector2(60, 150) and is_equal_approx(ghost["lit"], 0.4), "A ghost in the light must stand still")
+	one.step(0.3, dark)
+	_assert(float(ghost["lit"]) < 0.4 and (ghost["from"] as Vector2).y > 150.0, "In the dark it must go on and slowly get free")
+	var events: Array[Dictionary] = []
+	for i in range(8):
+		events.append_array(one.step(0.1, ghost["at"]))
+	_assert(events.size() == 2 and events[0]["type"] == "caught" and events[1]["type"] == "clear" and one.score == 10 + 30, "Enough light must catch it: 10 points, and 10 for each heart")
+	_assert(one.step(0.1, dark).is_empty(), "Nothing may happen in an empty room")
+
+	# Two at once pay more, and a shy one flees first.
+	var two := GhostLight.new(3)
+	two.to_come = 0
+	two.ghosts = [make.call(GhostLight.PLAIN, Vector2(80, 150)), make.call(GhostLight.PLAIN, Vector2(100, 150))]
+	two.step(0.8, Vector2(90, 150))
+	_assert(two.caught == 2 and two.score == 2 * 15 + 30 and two.together == 2, "Two ghosts caught together must pay more, got %d" % two.score)
+	var shy := GhostLight.new(3)
+	shy.to_come = 0
+	shy.ghosts = [make.call(GhostLight.SHY, Vector2(90, 150))]
+	events = shy.step(0.3, Vector2(85, 150))
+	_assert(events.size() == 1 and events[0]["type"] == "dart", "A shy ghost must flee from the light")
+	for i in range(10):
+		shy.step(0.05, Vector2(85, 150))
+	_assert((shy.ghosts[0]["at"] as Vector2).distance_to(Vector2(85, 150)) > GhostLight.LIGHT, "And get out of it")
+	events = shy.step(0.6, shy.ghosts[0]["at"])
+	_assert(events[0]["type"] == "caught" and events[0]["points"] == 15, "The next time it must be caught")
+
+	# Left alone, they scare the guests three times.
+	var lazy := GhostLight.new(5)
+	var boos := 0
+	for i in range(4000):
+		for e in lazy.step(0.05, dark):
+			boos += int(e["type"] == "boo")
+	_assert(boos == 3 and lazy.is_over() and lazy.score == 0, "Three scares must end it")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.GHOST
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Ghost Light must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var finger := func(at: Vector2, down: bool, which: int = 0) -> void:
+		var event := _touch_event(scene._to_screen(Vector2(at.x, scene._row(at.y + scene.FINGER))), down)
+		event.index = which
+		scene._on_pad_input(event)
+	var drag := func(at: Vector2, which: int = 0) -> void:
+		var event := InputEventScreenDrag.new()
+		event.position = scene._to_screen(Vector2(at.x, scene._row(at.y + scene.FINGER)))
+		event.index = which
+		scene._on_pad_input(event)
+	_assert(not scene.is_ready() and scene.run.ghosts.is_empty(), "The room's name must come before the ghosts")
+	finger.call(Vector2(50, 150), true)
+	scene._process(0.5)
+	_assert(scene.light.distance_to(Vector2(50, 150)) < 1.0, "The light must go to just above the finger, not to %s" % scene.light)
+	drag.call(Vector2(120, 170), 1)
+	scene._process(0.5)
+	_assert(scene.light.distance_to(Vector2(50, 150)) < 1.0, "A second finger must not take the light away")
+	drag.call(Vector2(120, 170))
+	scene._process(0.5)
+	finger.call(Vector2(120, 170), false)
+	scene._process(0.5)
+	_assert(scene.light.distance_to(Vector2(120, 170)) < 1.0, "The light must follow the finger and stay when it's lifted")
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	mouse.position = scene._to_screen(Vector2(70, scene._row(160)))
+	scene._on_pad_input(mouse)
+	scene._process(0.5)
+	_assert(scene.light.distance_to(Vector2(70, 160)) < 1.0, "With a mouse the light must be where it points")
+	mouse = mouse.duplicate()
+	mouse.pressed = false
+	scene._on_pad_input(mouse)
+	finger.call(Vector2(90, 200), true)
+	for i in range(3000):
+		if scene.run.is_clear():
+			break
+		if not scene.run.ghosts.is_empty():
+			drag.call(scene.run.ghosts[0]["at"])
+		scene._process(0.05)
+		if i % 15 == 0:
+			await get_tree().process_frame  # Painted in every kind of state.
+	_assert(scene.run.is_clear() and scene._clear_at < scene.NEVER and scene.current_score() >= 90, "Catching every ghost must finish the room")
+	for i in range(60):
+		scene._process(0.05)
+		if i % 6 == 0:
+			await get_tree().process_frame
+	_assert(scene.run.level == 2 and scene._clear_at == scene.NEVER, "And the next room must open by itself")
+	scene.open_tutorial()
+	var from: float = scene.clock
+	scene._process(1.0)
+	_assert(scene.clock == from, "Ghosts must wait while the how-to card is open")
+	await get_tree().process_frame
+	scene.close_tutorial()
+	scene._aim(Vector2(0, scene._row(90)))
+	for i in range(4000):
+		if scene.is_over():
+			break
+		scene._process(0.05)
+		if i % 25 == 0:
+			await get_tree().process_frame
+	_assert(scene.is_over() and scene._over_layer.visible and scene.run.hearts == 0, "Three scares must end the run")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.run.level == 1 and scene.run.hearts == 3, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Open in Quick Play without its building, but not asked for by missions and forests yet.
+	SaveManager.set_merge_items({}, true)
+	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.GHOST_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.GHOST_SCENE, "Quick Play must open Ghost Light")
+	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.ghost"), "Ghost Light needs its picture and name")
+	_assert(not Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must not ask for Ghost Light before the manor is in the game")
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)
 

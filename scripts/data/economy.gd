@@ -73,6 +73,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	22: [120, 30, 450],  # Pyramid Tiles (10 for three of the same, 50 a pyramid: 120 for the first, 300 with the second, 530 with the third)
 	23: [100, 20, 350],  # Cat Caravan (level 1 is worth 85, levels 1 to 3 about 475: 5 x the level a treasure and 5 a camel that gets home)
 	24: [150, 25, 400],  # Treasure Dig (a whole level is about 200: 1 a square, 110 for the treasures, 50 for the level)
+	25: [150, 25, 450],  # Ghost Light (not asked for yet: rooms 1 to 3 are worth about 90, 220 and 390 together)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops

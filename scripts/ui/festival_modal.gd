@@ -21,6 +21,7 @@ const OWN_PICTURES := {
 	GameMode.Mode.PYRAMID: preload("res://assets/desert/pyramid_menu.png"),
 	GameMode.Mode.CARAVAN: preload("res://assets/desert/caravan_menu.png"),
 	GameMode.Mode.DIG: preload("res://assets/desert/dig_menu.png"),
+	GameMode.Mode.GHOST: preload("res://assets/manor/ghost_menu.png"),
 }
 const PICTURE := Vector2(140.0, 56.0)
 const CARD_ROWS := 48.0  # What a card shows of it, so all three fit on a short screen.
@@ -57,7 +58,7 @@ static func picture(mode: int, square: bool = false) -> Texture2D:
 
 
 static func has_picture(mode: int) -> bool:
-	return GAMES.values().any(func(modes: Array) -> bool: return modes.has(mode))
+	return OWN_PICTURES.has(mode) or GAMES.values().any(func(modes: Array) -> bool: return modes.has(mode))
 
 
 func _init(building: int = MergeBoard.FESTIVAL) -> void:

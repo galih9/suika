@@ -79,6 +79,8 @@ static func is_top() -> bool:
 
 ## The level that opens an item (1 for what is always open).
 static func level_for(item_id: int) -> int:
+	if item_id == QuickPlayModal.NO_ITEM:
+		return 1
 	var first := first_of(item_id)
 	for level in OPENS:
 		if (OPENS[level] as Array).has(first):

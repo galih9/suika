@@ -1636,6 +1636,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.CARAVAN_SCENE
 		GameMode.Mode.DIG:
 			return SceneManager.DIG_SCENE
+		GameMode.Mode.GHOST:
+			return SceneManager.GHOST_SCENE
 	return SceneManager.GAME_SCENE
 
 

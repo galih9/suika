@@ -1025,7 +1025,7 @@ func _on_purgatory_confirmed() -> void:
 func _has_income() -> bool:
 	if SaveManager.get_cash() >= Economy.JUICE_TABLE_PRICE:
 		return true
-	return QuickPlayModal.GAMES.any(func(g: Dictionary) -> bool: return QuickPlayModal.is_unlocked(int(g["mode"])))
+	return QuickPlayModal.GAMES.any(func(g: Dictionary) -> bool: return int(g["item"]) != QuickPlayModal.NO_ITEM and QuickPlayModal.is_unlocked(int(g["mode"])))
 
 
 func _on_item_vanished(screen_pos: Vector2, destroyed: bool) -> void:

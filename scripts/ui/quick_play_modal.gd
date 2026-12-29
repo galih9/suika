@@ -12,6 +12,11 @@ signal play_pressed(mode: int)
 signal unlock_pressed(item_id: int)
 signal closed
 
+## For a mini-game whose building isn't in the game yet: it's open to everybody, but missions and forests
+## don't ask for it. Once the Haunted Cat Manor can be built, Ghost Light gets its item here, and a place in
+## FestivalModal.GAMES, DailyMissions and Economy.FOREST_CHALLENGE_MODES.
+const NO_ITEM := -1
+
 ## The mini-games in list order: the mode it starts, the item that unlocks it (any tier of that
 ## item's line counts) and the Loading screen's hint.
 const GAMES: Array[Dictionary] = [
@@ -39,6 +44,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.PYRAMID, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.pyramid"},
 	{"mode": GameMode.Mode.CARAVAN, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.caravan"},
 	{"mode": GameMode.Mode.DIG, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.dig"},
+	{"mode": GameMode.Mode.GHOST, "item": NO_ITEM, "hint": "load.ghost"},
 ]
 
 var _dim: ColorRect
@@ -79,6 +85,8 @@ static func game_texture(mode: int) -> Texture2D:
 
 static func is_unlocked(mode: int) -> bool:
 	var item_id := int(game_info(mode)["item"])
+	if item_id == NO_ITEM:
+		return true
 	if mode == GameMode.Mode.FRENZY and not Levels.is_mode_open(mode):
 		return false
 	return MergeGrand.any_open(item_id) if MergeBoard.is_grand(item_id) else owns_line(item_id)
@@ -130,6 +138,8 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.CARAVAN_SCENE
 		GameMode.Mode.DIG:
 			return SceneManager.DIG_SCENE
+		GameMode.Mode.GHOST:
+			return SceneManager.GHOST_SCENE
 	return SceneManager.GAME_SCENE
 
 
