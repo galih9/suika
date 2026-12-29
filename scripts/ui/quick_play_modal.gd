@@ -36,6 +36,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.HOOK, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.hook"},
 	{"mode": GameMode.Mode.COCO, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.coco"},
 	{"mode": GameMode.Mode.SHOOTER, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.shooter"},
+	{"mode": GameMode.Mode.PYRAMID, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.pyramid"},
 	{"mode": GameMode.Mode.CARAVAN, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.caravan"},
 ]
 
@@ -116,6 +117,8 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.SKI_SCENE
 		GameMode.Mode.ICE_HOLES:
 			return SceneManager.ICE_HOLES_SCENE
+		GameMode.Mode.PYRAMID:
+			return SceneManager.PYRAMID_SCENE
 		GameMode.Mode.COCO:
 			return SceneManager.COCO_SCENE
 		GameMode.Mode.HOOK:

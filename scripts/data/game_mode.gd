@@ -27,8 +27,9 @@ enum Mode {
 	HOOK = 19,
 	COCO = 21,
 	SHOOTER = 20,
+	PYRAMID = 22,
 	CARAVAN = 23,
-	# 22 Pyramid Tiles, 24 Treasure Dig.
+	# 24 Treasure Dig.
 }
 
 ## The mini-games of the Cat Music Festival.
@@ -40,7 +41,7 @@ const RESORT: Array[int] = [Mode.IGLOO, Mode.SKI, Mode.ICE_HOLES]
 ## The mini-games of the Summer Melon Island.
 const SUMMER: Array[int] = [Mode.HOOK, Mode.COCO, Mode.SHOOTER]
 ## The mini-games of the Desert Cat Empire.
-const DESERT: Array[int] = [Mode.CARAVAN]
+const DESERT: Array[int] = [Mode.PYRAMID, Mode.CARAVAN]
 
 
 static func get_display_name(mode: Mode) -> String:
@@ -87,6 +88,8 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.coco")
 		Mode.SHOOTER:
 			return Loc.t("mode.shooter")
+		Mode.PYRAMID:
+			return Loc.t("mode.pyramid")
 		Mode.CARAVAN:
 			return Loc.t("mode.caravan")
 		_:
@@ -95,7 +98,7 @@ static func get_display_name(mode: Mode) -> String:
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Cat Caravan").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Pyramid Tiles", "Cat Caravan").
 static func get_minigame_name(mode: int) -> String:
 	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode) or RESORT.has(mode) or SUMMER.has(mode) or DESERT.has(mode):
 		return Loc.t("minigame.%d" % mode)
@@ -146,6 +149,8 @@ static func get_badge_text(mode: Mode) -> String:
 			return "COCO"
 		Mode.SHOOTER:
 			return "SHOOTER"
+		Mode.PYRAMID:
+			return "PYRAMID"
 		Mode.CARAVAN:
 			return "CARAVAN"
 		_:

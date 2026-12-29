@@ -1624,6 +1624,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.SKI_SCENE
 		GameMode.Mode.ICE_HOLES:
 			return SceneManager.ICE_HOLES_SCENE
+		GameMode.Mode.PYRAMID:
+			return SceneManager.PYRAMID_SCENE
 		GameMode.Mode.COCO:
 			return SceneManager.COCO_SCENE
 		GameMode.Mode.HOOK:

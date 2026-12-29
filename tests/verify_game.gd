@@ -99,6 +99,7 @@ const TESTS: Array[String] = [
 	"_test_build_the_igloo",
 	"_test_ski_race",
 	"_test_lucky_coco",
+	"_test_pyramid_tiles",
 	"_test_hook_a_fish",
 	"_test_fruit_shooter",
 	"_test_cat_caravan",
@@ -2247,6 +2248,177 @@ func _test_lucky_coco() -> void:
 	menu.open("grand.show_summer")
 	menu.get_play_button(mode).pressed.emit()
 	_assert(played == [mode], "The island's menu must start Lucky Coco")
+	menu.queue_free()
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+	await get_tree().process_frame
+
+
+## Pyramid Tiles (scripts/desert/pyramid_tiles.gd, scenes/desert/pyramid_game.gd) and its place in the empire's menu.
+func _test_pyramid_tiles() -> void:
+	# The rules.
+	var before := 0
+	for which in range(1, PyramidTiles.PYRAMIDS.size() + 1):
+		var places := PyramidTiles.places(which)
+		_assert(places.size() % PyramidTiles.MATCH == 0 and places.size() > before, "Pyramid %d must be bigger than the last and come out even (%d tiles)" % [which, places.size()])
+		before = places.size()
+		_assert(int(PyramidTiles.pyramid(which)["kinds"]) <= PyramidTiles.KINDS, "There are only %d kinds of tiles" % PyramidTiles.KINDS)
+		for sd in range(1, 6):
+			var g := PyramidTiles.new(sd, which)
+			var counts := {}
+			for tile in g.tiles:
+				counts[tile["kind"]] = int(counts.get(tile["kind"], 0)) + 1
+				var stuck := g.tiles.any(func(other: Dictionary) -> bool: return PyramidTiles.covers(other, tile))
+				_assert(tile["free"] != stuck, "A tile must be free only when nothing lies on it")
+			_assert(counts.keys().min() >= 0 and counts.values().all(func(n: int) -> bool: return n % 3 == 0), "Every kind must come in threes (%s)" % [counts])
+			var free := g.tiles.filter(func(tile: Dictionary) -> bool: return tile["free"]).size()
+			_assert(free >= 5, "Pyramid %d must start with a choice of tiles (%d)" % [which, free])
+			# Taken apart from the top, it always comes down to nothing.
+			while not g.tiles.is_empty():
+				g.tray.clear()
+				_assert(not g.take(g.tiles[-1]["id"]).is_empty(), "The tile on top must be free")
+	_assert(PyramidTiles.pyramid(40) == PyramidTiles.pyramid(PyramidTiles.PYRAMIDS.size()), "After the last pyramid they stay as big")
+	var g := PyramidTiles.new(3)
+	var stuck_tile: Dictionary = g.tiles.filter(func(tile: Dictionary) -> bool: return not tile["free"])[0]
+	_assert(g.take(stuck_tile["id"]).is_empty() and g.take(-5).is_empty() and g.tray.is_empty() and g.tiles.size() == 21, "A stuck tile must stay where it is")
+	# Like goes next to like, and three go.
+	for tile in g.tiles:
+		tile["free"] = true
+	var ids := g.tiles.map(func(tile: Dictionary) -> int: return tile["id"])
+	for i in range(4):
+		g.tiles[i]["kind"] = [1, 2, 1, 1][i]
+	g.take(ids[0])
+	g.take(ids[1])
+	_assert(g.take(ids[2])["place"] == 1 and g.tray.map(func(t: Dictionary) -> int: return t["kind"]) == [1, 1, 2], "A tile must go next to its like")
+	_assert(g.score == 0, "Only three of the same score")
+	var three := g.take(ids[3])
+	_assert(three["matched"] == [ids[0], ids[2], ids[3]] and three["points"] == 10 and g.score == 10 and g.tray.size() == 1, "Three of the same must go and score")
+	# Seven that don't match end it.
+	for i in range(6):
+		g.tiles[i]["kind"] = 20 + i
+	for i in range(4, 10):
+		_assert(not g.is_over(), "It mustn't be over with room in the tray")
+		g.take(ids[i])
+	_assert(g.is_over() and not g.is_cleared() and g.take(ids[12]).is_empty(), "A full tray must end the game")
+	# The last three are worth a bonus, and a bigger pyramid follows.
+	g = PyramidTiles.new(4)
+	while g.tiles.size() > 3:
+		g.tray.clear()
+		g.take(g.tiles[-1]["id"])
+	g.tray.clear()
+	g.score = 0
+	g.next_pyramid()
+	_assert(g.number == 1, "The next pyramid must wait until this one is cleared")
+	for i in range(3):
+		g.tiles[-1]["kind"] = 0
+		g.take(g.tiles[-1]["id"])
+	_assert(g.is_cleared() and g.score == 60, "Clearing it must pay a bonus (%d)" % g.score)
+	g.next_pyramid()
+	_assert(g.number == 2 and g.tiles.size() == 39 and g.score == 60 and g.tray.is_empty(), "A bigger pyramid must follow")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.PYRAMID
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var plots := SaveManager.get_merge_plots()
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Pyramid Tiles must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene._since_deal == 0.0, "The tiles must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_festival_tutorial_seen(mode) and not scene.is_tutorial_open(), "The how-to card must be remembered")
+	scene.set_process(false)
+	var tap := func(id: int) -> bool:  # Taps where the tile can be seen.
+		var at: Vector2 = scene.FOOT + Vector2(scene.pyramid.tiles[scene.pyramid.index_of(id)]["at"])
+		for y in range(1, 31, 3):
+			for x in range(1, 25, 3):
+				if scene.tile_at(at + Vector2(x, y)) == id:
+					scene._on_pad_input(_touch_event(scene._to_screen(at + Vector2(x, y - scene._up)), true))
+					return true
+		return false
+	for which in range(1, PyramidTiles.PYRAMIDS.size() + 1):
+		scene.pyramid = PyramidTiles.new(8, which)
+		for tile: Dictionary in scene.pyramid.tiles:
+			if not tile["free"]:
+				continue
+			var at: Vector2 = scene.FOOT + Vector2(tile["at"])
+			var seen := 0
+			for y in range(25):
+				seen += 1 if scene.tile_at(at + Vector2(12, y)) == tile["id"] else 0
+			_assert(seen >= 25 - PyramidTiles.COVER, "A free tile must be seen well enough to tap (%d rows in pyramid %d)" % [seen, which])
+	scene.start_run(7)
+	var first: int = scene.pyramid.tiles[-1]["id"]
+	tap.call(first)
+	_assert(scene.pyramid.tray.is_empty(), "No tile may be taken while they come down")
+	# The first pyramid, by the kinds that can be finished; then a full tray in the second.
+	var numbers := {}
+	for i in range(4000):
+		if scene.is_over():
+			break
+		numbers[scene.pyramid.number] = true
+		if i % 6 == 0 and not scene._is_raining() and not scene.pyramid.tiles.is_empty():
+			var best := -1
+			var best_value := -INF
+			for tile: Dictionary in scene.pyramid.tiles:
+				if tile["free"]:
+					var like := func(t: Dictionary) -> bool: return t["kind"] == tile["kind"]
+					var held: int = scene.pyramid.tray.filter(like).size()
+					var open: int = scene.pyramid.tiles.filter(func(t: Dictionary) -> bool: return t["free"] and like.call(t)).size()
+					var value: float = held * 10.0 + (30.0 if held + open >= 3 else 0.0) + tile["layer"]
+					if scene.pyramid.number > 1:
+						value = -float(held)
+					if value > best_value:
+						best_value = value
+						best = tile["id"]
+			_assert(tap.call(best) or scene.pyramid.is_over(), "Every free tile must be in reach")
+			await get_tree().process_frame  # Painted in every kind of state.
+		scene._process(0.05)
+	_assert(numbers.keys() == [1, 2] and scene.is_over() and scene._over_layer.visible and scene.pyramid.tray.size() == 7, "The second pyramid must follow the first, and a full tray end the run (%s)" % [numbers.keys()])
+	_assert(scene.current_score() == 120 + (scene.pyramid.matches - 7) * 10 and SaveManager.get_high_score(mode) >= 120, "The run must count for the best score (%d)" % scene.current_score())
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.pyramid.number == 1 and scene.pyramid.tiles.size() == 21 and scene._row_tiles.is_empty(), "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.PYRAMID_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.pyramid.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The empire's popup, Quick Play and the missions, once it's finished.
+	var id := MergeBoard.DESERT_EMPIRE
+	for done in [false, true]:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": MergeGrand.phase_count(id) if done else 1, "work": 0.0, "hired": 0}})
+		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Pyramid Tiles only once the empire is finished")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == done, "Missions for it must only come up once the empire is finished")
+	_assert(FestivalModal.has_picture(mode) and FestivalModal.picture(mode).get_size() == FestivalModal.PICTURE, "It needs its picture in the empire's menu")
+	var menu := FestivalModal.new(id)
+	add_child(menu)
+	var played := []
+	menu.play_pressed.connect(func(m: int) -> void: played.append(m))
+	menu.open("grand.show_empire")
+	menu.get_play_button(mode).pressed.emit()
+	_assert(played == [mode], "The empire's menu must start Pyramid Tiles")
 	menu.queue_free()
 	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_plots(plots)
@@ -9465,6 +9637,14 @@ func _test_wide_screens() -> void:
 		var sign_end: Vector2 = coco._to_screen(Vector2(180, coco._row(coco.LAST_ROW)))
 		_assert(free.has_point(hat) and free.has_point(sign_end), "Lucky Coco must fit from the cat's hat to the sign on a %s screen" % wide_size)
 		coco.queue_free()
+		await get_tree().process_frame
+		var tiles: Node = load(SceneManager.PYRAMID_SCENE).instantiate()
+		add_child(tiles)
+		await get_tree().process_frame
+		var tip: Vector2 = tiles._to_screen(Vector2(0, tiles._row(tiles.FIRST_ROW)))
+		var paws: Vector2 = tiles._to_screen(Vector2(180, tiles._row(tiles.LAST_ROW)))
+		_assert(free.has_point(tip) and free.has_point(paws), "Pyramid Tiles must fit from the tip to the cats' feet on a %s screen" % wide_size)
+		tiles.queue_free()
 		await get_tree().process_frame
 		var shooter: Node = load(SceneManager.SHOOTER_SCENE).instantiate()
 		add_child(shooter)
