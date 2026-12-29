@@ -18,72 +18,8 @@ def wide(h,line='33222E'):
     p=pic(FULL,h,line);D.XX=D.XX-LEFT;return p
 def wpoly(pts):return poly([(x+LEFT,y) for x,y in pts])
 def hard(im):a=np.array(im);a[...,3]=np.where(a[...,3]>120,255,0);return Image.fromarray(a)
-# --- the fish, all of them half fruit. name, points
-KINDS={'lemon':('Lemon Fish',10),'orange':('Orange Fish',15),'straw':('Berry Fish',20),'melon':('Melon Fish',30),'grape':('Grape Puffer',40),'pine':('Golden Pineapple Fish',80)}
-FC={'lemon':('7A5A08',['DDA01C','F6CB2E','FFE660','FFF6B0']),'orange':('8A3E0C',['D8661A','F58A24','FFAE4A','FFD48A']),'straw':('7E1430',['B81C3C','E23350','FA5F68','FF9C94']),
- 'melon':('14502E',['23803E','43A84C','7CCB58','C0EC86']),'grape':('3E1E74',['5B2A9E','8443CC','AC6CEE','D9B0FF']),'pine':('7E4408',['CF7C14','F4AA20','FFCF3E','FFEE94'])}
 GR=['2C7A34','4AA83E','7CD052','B6EE7C']
-@functools.lru_cache(None)
-def fish(kind,f=0,k=1.,sad=False):
-    """facing right, 40x30 at k=1; the mouth is at (36,16)"""
-    ln,c=FC[kind];w,h=round(40*k),round(30*k);p=pic(w,h,ln);X,Y=D.XX/k,D.YY/k
-    E=lambda x,y,a,b:((X-x)/a)**2+((Y-y)/b)**2<=1
-    P=lambda q:poly([(x*k,y*k) for x,y in q]);T=lambda q,r:tube([(x*k,y*k) for x,y in q],r*k)
-    ed=.95 if k>.8 else .7
-    def part(m,col,line=None):p.edge(m,line,ed);p.put(m,col)
-    s=2.2 if f else -2.2;cx,cy=22,16
-    # tail
-    if kind in('straw','pine'):                               # the leaves of the fruit are the tail
-        n=((-9,1.),(-4.5,1.15),(0,1.),(4.5,1.15),(9,1.))
-        for dy,l in n:part(P([(12,cy+dy*.25-2),(12-9.5*l,cy+dy*1.05+s*.6),(12,cy+dy*.25+2)]),ramp(GR,.75-.05*(Y-cy)),'1E5A2A')
-    else:
-        q=P([(13,cy-1.5),(3,cy-9+s),(5.6,cy+s*.5),(3,cy+9+s),(13,cy+1.5)])
-        col=['E8385A','FF6274','FF9CA0'] if kind=='melon' else c
-        part(q,ramp(col,.7-.04*(Y-cy)-.02*(X-5)))
-        if kind=='melon':
-            p.on(q&(X<6.2+.10*np.abs(Y-cy-s)),'EAFBD8');p.on(q&(X<4.6+.10*np.abs(Y-cy-s)),'3FA24C')
-            for a,b in((9,-2.6),(9,2.6)):p.on(E(a,cy+b+s*.5,.8,.6),'3A1626')
-        else:
-            for dy in(-4.5,0,4.5):p.on(q&T([(10,cy+dy*.3),(4,cy+dy+s)],.4),c[0],.8)
-    # back fin: a leaf
-    if kind not in('straw','pine'):
-        part(P([(17,cy-7),(13.5,cy-13.5),(22,cy-12.5),(27,cy-7)]),ramp(GR,.95-.10*(Y-3)),'1E5A2A');p.on(T([(21,cy-8),(15.5,cy-12.4)],.4),GR[0])
-    # body
-    u=(X-cx)/13.;v=(Y-cy)/9.;sh=.66-.24*u*.6-.42*v
-    if kind=='lemon':m=E(cx-.5,cy,12,8.2)|E(33.6,cy,3.2,3.);part(m,ramp(c,sh))
-    elif kind=='grape':
-        m=np.zeros(X.shape,bool);q=[(14.5,-3),(14.5,3.6),(19.5,-6),(19.5,6.6),(25,-6),(25,6.6),(17.8,.4),(30.2,-3),(30.2,3.8),(24.4,.4)]
-        for x,y in q:
-            b=E(x,cy+y,4.5,4.4);part(b,ramp(c,.62-.32*(X-x)/4.5-.36*(Y-cy-y)/4.4),'6A35AC');p.on(E(x-1.5,cy+y-1.8,.9,.8),'FFFFFF',.85);m|=b
-        b=E(27.5,cy,7.6,7.);part(b,ramp(c,.66-.22*(X-27.5)/7-.34*(Y-cy)/7));m|=b
-    elif kind=='straw':
-        t=np.clip((X-10)/25.5,0,1);hw=9.4*np.sqrt(np.clip(1-((t-.30)/.72)**2,0,1))*np.where(t<.3,1,1);m=(X>10)&(X<35.5)&(np.abs(Y-cy)<hw);part(m,ramp(c,sh))
-        for a,b in((14,-4),(14,2),(18.5,-1.4),(18.5,5),(19,-6.4),(23,2.6),(23.4,-4.6)):p.on(E(a,cy+b,.95,.7),'FFE08A')
-        for dy in(-6,0,6):part(P([(11,cy+dy*.5-2.2),(16.5,cy+dy*1.05),(11,cy+dy*.5+2.2)]),ramp(GR,.7),'1E5A2A')
-    else:m=E(cx,cy,13 if kind!='orange' else 12.4,8.9 if kind!='orange' else 9.8);part(m,ramp(c,sh))
-    if kind=='orange':
-        o=E(17.6,cy+.4,5.8,6.6);p.on(o,'FFF4D8');p.on(E(17.6,cy+.4,4.9,5.7),'FFA22E')
-        for i in range(6):a=i*math.pi/3+.3;p.on(o&T([(17.6,cy+.4),(17.6+6*math.cos(a),cy+.4+6.6*math.sin(a))],.42),'FFF4D8')
-    if kind=='melon':
-        for i,x in enumerate((13,18,23.4)):p.on(m&(np.abs(X-x-1.9*((Y-cy)/9)**2*-1-.7*np.sin(Y*1.5+i))<1.05),'1F6E38')
-        p.on(m&(Y>cy+5.2),'D6F4A0',.75)
-    if kind=='pine':
-        for a in(1,-1):
-            q=((X+a*Y*1.1+60)%5.4);p.on(m&(q<.75)&(X<27.4),'C06A10')
-        p.on(m&(((X+Y*1.1+60)%5.4-3)**2+((X-Y*1.1+60)%5.4-3)**2<.7)&(X<27),'FFF6C0')
-    if kind=='lemon':
-        for a,b in((13,2),(16,-4),(17.5,4),(20,0),(14.5,-1.4)):p.on(E(a,cy+b,.55,.55),c[0])
-    # face
-    p.on(E(27.6,cy+3.4,2.1,1.3),'FF7F8E',.8)
-    p.on(T([(33 if kind!='straw' else 32,cy+2.2),(31.6,cy+3.1)] if not sad else [(33,cy+3.4),(31.4,cy+2.6)],.5),ln)
-    if k>.8:
-        p.on(E(28.6,cy-2,3.1,3.4),ln);p.on(E(28.6,cy-2,2.4,2.8),'FFFFFF');p.on(E(29.3,cy-1.7,1.5,2.),'2A1C28');p.on(E(28.7,cy-2.6,.6,.6),'FFFFFF')
-    else:p.on(E(28.6,cy-1.5,3.,3.6),'2A1C28');p.on(E(27.8,cy-2.6,1.3,1.3),'FFFFFF')
-    # side fin
-    q=P([(22.5,cy+1),(16.5,cy+3.4+s*.5),(18,cy+7.5+s*.4),(23.5,cy+4.6)])
-    if k>.8:part(q,ramp(c[1:] if kind not in('orange',) else c,.95-.05*(Y-cy)))
-    p.on(E(20.5,cy-6,3.2,.9)&m,'FFFFFF',.75);return p.done()
-# --- behind: sky, the island, the open sea
+# --- behind: sky and the open sea
 def scenery():
     yy,xx=np.mgrid[0:H,0:FULL];im=Image.fromarray(ramp(['D8F6F4','AEE6F6','86D2F4','62BCEE'],1-yy/104).astype(np.uint8)).convert('RGBA')
     # clouds: small ones far off over the horizon, bigger ones higher up
@@ -248,14 +184,4 @@ def bobber():
     p=pic(21,17,'5A1722');X,Y=D.XX,D.YY;cx,cy=10.5,8.5;m=ell(cx,cy,7.4,6.6);w=ramp(['CBD8EA','FFFFFF'],.95-.07*(X-4));r=ramp(['B02434','E8404A','FF8078'],.8-.06*(X-4)-.05*(Y-2));p.put(m,np.where((Y<cy)[...,None],r,w))
     p.on(m&(np.abs(Y-cy)<.7),'5A1722');p.on(ell(cx-3,cy-3.4,1.6,1),'FFFFFF')
     for s in(-1,1):q=poly([(cx+s*9.8,cy-2.6),(cx+s*9.8,cy+2.6),(cx+s*7,cy)]);p.put(q,'FFFFFF')
-    return p.done()
-@functools.lru_cache(None)
-def paw():
-    """the finger in the mock-up: a cat's paw"""
-    p=pic(34,104,'7A3E14');X,Y=D.XX,D.YY;R=['D98436','F2A24B','FFC47C','FFDDA8']
-    m=(np.abs(X-17)<8.4)&(Y>16);p.put(m,ramp(R,.7-.05*(X-10)));m=ell(17,15,11.6,10.4);p.edge(m);p.put(m,ramp(R,.8-.035*(X-8)-.012*Y))
-    p.on((np.abs(X-17)<9)&(Y>16)&(Y<26)&ell(17,15,10.6,9.8),ramp(R,.7-.05*(X-10)))
-    for x in(12.4,17,21.6):p.on(tube([(x,5.4+.06*(x-17)**2),(x,9.6)],.5),'B8602A')
-    p.on(ell(11.4,10.6,2.2,1.5),'FFF0D0',.8)
-    for y in range(33,104,9):p.on((np.abs(X-17)<8.4)&(np.abs(Y-y-.03*(X-17)**2)<1.2),'D98436')
     return p.done()

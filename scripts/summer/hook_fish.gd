@@ -16,12 +16,12 @@ const TIMES := {Phase.CAST: 0.9, Phase.WAIT: 1.15, Phase.BITE: 0.6, Phase.CAUGHT
 ## "wild" (0 to 1) makes the zone small and quick, "from" is how many fish were caught before it shows up,
 ## "odds" how often it bites. In the order of the rows of hook_fish.png.
 const FISH: Array[Dictionary] = [
-	{"points": 10, "wild": 0.0, "from": 0, "odds": 5.0},  # Lemon Fish
-	{"points": 15, "wild": 0.18, "from": 0, "odds": 5.0},  # Orange Fish
-	{"points": 20, "wild": 0.34, "from": 1, "odds": 4.0},  # Berry Fish
-	{"points": 30, "wild": 0.5, "from": 3, "odds": 3.0},  # Melon Fish
-	{"points": 40, "wild": 0.68, "from": 5, "odds": 2.4},  # Grape Puffer
-	{"points": 80, "wild": 0.85, "from": 4, "odds": 0.7},  # Golden Pineapple Fish
+	{"points": 10, "wild": 0.0, "from": 0, "odds": 5.0},  # Clownfish
+	{"points": 15, "wild": 0.18, "from": 0, "odds": 5.0},  # Blue Tang
+	{"points": 20, "wild": 0.34, "from": 1, "odds": 4.0},  # Royal Gramma
+	{"points": 30, "wild": 0.5, "from": 3, "odds": 3.0},  # Moorish Idol
+	{"points": 40, "wild": 0.68, "from": 5, "odds": 2.4},  # Pufferfish
+	{"points": 80, "wild": 0.85, "from": 4, "odds": 0.7},  # Mahi-Mahi
 ]
 const PERFECT := 2  # Times the points when the float never left the zone.
 const HARDER := 0.035  # Every fish caught makes the next ones this much wilder,
