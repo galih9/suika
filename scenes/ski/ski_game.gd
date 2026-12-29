@@ -32,7 +32,7 @@ const SWIPE := 9.0  # How far a finger has to slide, in art pixels.
 const CHEER_TIME := 1.7  # To look at the finish before the card.
 const METRE := 10.0
 ## How the light is at each level: the last one stays. Snow falls from SNOW_FROM on.
-const LIGHT: Array[Color] = [Color.WHITE, Color.WHITE, Color("#FFECE4"), Color("#CED6F4"), Color("#8E98D6")]
+const LIGHT: Array[Color] = [Color.WHITE, Color.WHITE, Color("#FFECE4"), Color("#CED6F4"), Color("#A2ABE2")]
 const SNOW_FROM := 4
 const FLAKES := 90
 const FLAME: Array[Color] = [Color("#FFF7CC"), Color("#FFC23A"), Color("#F97A22"), Color("#E2434A")]
@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
 
 
 func _show(e: Dictionary) -> void:
-	var at := Vector2(_lane_x(race.cats[0]["x"]), _me_y - 66.0)
+	var at := Vector2(_lane_x(race.cats[0]["x"]), _me_y + 30.0)  # Below the skis, clear of the bar.
 	match String(e["type"]):
 		"go":
 			_float_text(Loc.t("ski.go"), Vector2(MIDDLE, _me_y + 80.0), 130, UITheme.GOLD, 0.7)
@@ -711,7 +711,7 @@ func _build_won_card() -> void:
 
 func _make_list() -> VBoxContainer:
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
+	list.add_theme_constant_override("separation", 5)
 	return list
 
 
@@ -720,26 +720,28 @@ func _fill_list(list: VBoxContainer) -> void:
 	for old in list.get_children():
 		list.remove_child(old)
 		old.queue_free()
+	# By time, because those still on their way only have an estimate. The player's place stays the same.
 	var order := race.order()
+	order.sort_custom(func(a: int, b: int) -> bool: return race.finish_time(a) < race.finish_time(b))
 	for i in range(order.size()):
 		var cat := order[i]
 		var panel := PanelContainer.new()
 		var style := UITheme.make_panel_style(Color("#FFF0C2") if cat == 0 else Color("#EEF6FB"), Color.TRANSPARENT, 20, 0)
 		style.content_margin_left = 12.0
 		style.content_margin_right = 20.0
-		style.content_margin_top = 3.0
-		style.content_margin_bottom = 3.0
+		style.content_margin_top = 0.0
+		style.content_margin_bottom = 0.0
 		panel.add_theme_stylebox_override("panel", style)
 		list.add_child(panel)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		panel.add_child(row)
 		var medal := PanelContainer.new()
-		medal.custom_minimum_size = Vector2(44.0, 44.0)
+		medal.custom_minimum_size = Vector2(38.0, 38.0)
 		medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		medal.add_theme_stylebox_override("panel", UITheme.make_panel_style(MEDALS[mini(i, 3)], Color.TRANSPARENT, 22, 0))
+		medal.add_theme_stylebox_override("panel", UITheme.make_panel_style(MEDALS[mini(i, 3)], Color.TRANSPARENT, 19, 0))
 		row.add_child(medal)
-		var number := UITheme.make_label(str(i + 1), 26, UITheme.TEXT_DARK, true)
+		var number := UITheme.make_label(str(i + 1), 24, UITheme.TEXT_DARK, true)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		medal.add_child(number)
