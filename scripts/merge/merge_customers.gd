@@ -36,6 +36,12 @@ const OUTFITS := preload("res://assets/merge/cat_outfits.png")
 const WARDROBE: Array[Texture2D] = [SHEET, ACTIONS, MEALS, PLAY, ORCHARD_CATS, FUN]
 const LOOKS := 3
 const DRESS_CHANCE := 0.6  # That a cat near the Skiing Resort puts something warm on.
+## The sheets of WARDROBE once more in what cats buy at the Desert Cat Empire (a head scarf, a shemagh, a fez or a
+## pharaoh's mask), one below the other in this order. Frames are HAT_ROOM rows taller, for what goes on top. See
+## tools/desert_empire/headwear.py.
+const HEADWEAR := preload("res://assets/merge/cat_headwear.png")
+const HATS := 4
+const HAT_ROOM := 6.0
 const FUN_PROPS := preload("res://assets/merge/cat_fun_props.png")
 const FUN_PROP_COLUMNS := 3  # A marshmallow: white, toasted, half eaten.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
@@ -249,6 +255,7 @@ const BAKERY_SEATS := [[-5.5, 5.5, 4.0], [5.5, -5.5, 4.0], [5.5, 5.5, 4.0]]
 const CAFE_SEATS := [[-8.5, 8.5, 5.0], [-3.0, 3.0, 5.0], [3.0, -3.0, 5.0], [8.5, -8.5, 5.0]]
 
 static var _outfits := {}
+static var _hatted := {}
 
 var _board: MergeBoard
 var _customers: Array[Dictionary] = []
@@ -364,6 +371,7 @@ func step(delta: float) -> void:
 		try_spawn()
 	for c in _customers.duplicate():
 		_rings.undress(c)
+		_hat_off(c)
 		_update(c, delta)
 		_dress_up(c)
 		_rings.dress(c)
@@ -384,6 +392,29 @@ static func dressed(sheet: Texture2D, look: int) -> Texture2D:
 	return _outfits[at]
 
 
+## One of the cat sheets in something from the Desert Cat Empire. Draw it HAT_ROOM higher.
+static func hatted(sheet: Texture2D, hat: int) -> Texture2D:
+	var at := hat * WARDROBE.size() + WARDROBE.find(sheet)
+	if not _hatted.has(at):
+		var tall := sheet.get_height() + int(HAT_ROOM) * VARIANTS
+		var tex := AtlasTexture.new()
+		tex.atlas = HEADWEAR
+		tex.region = Rect2(0.0, float(at * tall), sheet.get_width(), tall)
+		_hatted[at] = tex
+	return _hatted[at]
+
+
+## Puts a cat back in its plain sheet before it moves on (see _dress_up).
+static func _hat_off(c: Dictionary) -> void:
+	if not c.has("hatless"):
+		return
+	var sprite: Variant = c["sprite"]
+	if is_instance_valid(sprite):
+		(sprite as Sprite2D).texture = c["hatless"]
+		(sprite as Sprite2D).offset.y += HAT_ROOM
+	c.erase("hatless")
+
+
 ## A cat that comes near the Skiing Resort may put on a jumper, a Santa hat or both, and wears it until it's
 ## home. It makes up its mind once.
 func _dress_up(c: Dictionary) -> void:
@@ -391,6 +422,12 @@ func _dress_up(c: Dictionary) -> void:
 	if c.get("worker", false) or not is_instance_valid(sprite) or (sprite as Node).is_queued_for_deletion():
 		return
 	var s := sprite as Sprite2D
+	if c.has("hat"):  # Bought at the Desert Cat Empire: on until it's home, over anything else.
+		if WARDROBE.has(s.texture):
+			c["hatless"] = s.texture
+			s.texture = hatted(s.texture, int(c["hat"]))
+			s.offset.y -= HAT_ROOM
+		return
 	if not c.has("look"):
 		var at := s.position + ((s.get_parent() as Sprite2D).position if s.get_parent() is Sprite2D else Vector2.ZERO)
 		if not _grand.is_wintry(at):

@@ -1271,7 +1271,7 @@ static func _unpack_grand(raw_value: Variant) -> Dictionary:
 		return out
 	var flat: Array = Array(raw_value)
 	for i in range(0, flat.size() - 4, 5):
-		out[Vector2i(int(flat[i]), int(flat[i + 1]))] = {"phase": maxi(int(flat[i + 2]), 0), "work": maxf(float(flat[i + 3]), 0.0), "hired": clampi(int(flat[i + 4]), 0, Economy.MAX_WORKERS)}
+		out[Vector2i(int(flat[i]), int(flat[i + 1]))] = {"phase": maxi(int(flat[i + 2]), 0), "work": maxf(float(flat[i + 3]), 0.0), "hired": clampi(int(flat[i + 4]), 0, Economy.MOST_WORKERS)}
 	return out
 
 

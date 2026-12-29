@@ -8,6 +8,8 @@ extends Control
 signal closed
 
 const ASK_TIME := 4.0  # Seconds the ruby button waits for its second tap.
+const HOLD_FIRST := 0.45  # Holding +1 or -1 goes on by itself after this long...
+const HOLD_EVERY := 0.12  # ...once every so many seconds.
 const NOTE_TIME := 4.0  # And how long it says that there aren't enough.
 
 var _board: MergeBoard
@@ -31,6 +33,7 @@ var _ask_phase := -1  # The phase it asks about, or -1.
 var _ask_left := 0.0
 var _note_left := 0.0
 var _close_button: Button
+var _held := 0.0  # How long a +1 or -1 button has been held down.
 var _is_open := false
 
 
@@ -158,7 +161,20 @@ func _process(delta: float) -> void:
 		_ask_left = maxf(_ask_left - delta, 0.0)
 		if _ask_left <= 0.0:
 			_ask_phase = -1
+		_repeat_step(delta)
 		refresh_language()
+
+
+## A button that's held down goes on counting, for buildings with a big crew.
+func _repeat_step(delta: float) -> void:
+	var by := 1 if _more_button.button_pressed and not _more_button.disabled else -1 if _less_button.button_pressed and not _less_button.disabled else 0
+	if by == 0:
+		_held = 0.0
+		return
+	_held += delta
+	if _held >= HOLD_FIRST + HOLD_EVERY:
+		_held -= HOLD_EVERY
+		_change_workers(by)
 
 
 ## Shows the building as it is right now (and in the current language).
@@ -178,10 +194,10 @@ func refresh_language() -> void:
 	var done := float(info["work"]) / float(info["need"])
 	_bar.value = done
 	_bar_label.text = "%d%%" % floori(done * 100.0)
-	_workers_label.text = Loc.t("grand.workers", [hired, Economy.MAX_WORKERS])
+	_workers_label.text = Loc.t("grand.workers", [hired, int(info["crew"])])
 	_wage_label.text = Loc.t("grand.wage", [roundi(hired * Economy.WORKER_WAGE * 60.0 / Economy.WAGE_TIME)])
 	_less_button.disabled = hired <= 0
-	_more_button.disabled = hired >= Economy.MAX_WORKERS
+	_more_button.disabled = hired >= int(info["crew"])
 	_less_button.modulate.a = 0.45 if _less_button.disabled else 1.0
 	_more_button.modulate.a = 0.45 if _more_button.disabled else 1.0
 	var color := UITheme.GREEN_SHADOW

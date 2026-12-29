@@ -2,7 +2,7 @@ class_name ShowcaseIsland
 extends RefCounted
 
 ## The finished island the magic word opens (see RedeemModal): every building and decoration, every kind of
-## land, all four grand buildings open, and a full wallet. It's only a visit: SaveManager keeps the player's own
+## land, all five grand buildings open, and a full wallet. It's only a visit: SaveManager keeps the player's own
 ## progress aside and never writes this one down (see SaveManager.start_visit).
 
 const MAGIC_WORD := "YESSIR99"
@@ -13,38 +13,38 @@ const RUBIES := 250000
 ## (down-left). The letter of an item stands on its anchor (see ITEMS), "-" marks the other tiles it covers,
 ## ":" is a Pier, "." is empty and " " isn't land.
 const MAP: Array[String] = [
-	"..V---------S.S.E-E-E-E-M-.M-U...U...UM-d.d....d",
-	"..----------....----------.--..U...U..--F...C-..",
-	"..----------.z-SE-P..PE-.....X--------..Fggg--..",
-	"S.----------.--.--I--.--M-M-.---------M-F.....gg",
-	"..----------S..sGP---n.G----.-----------Fgg.p...",
-	"S.----------......---.....U.U---------..F..Lplgg",
-	"..----------.n.S.ln..lq-M-...---------M-Fd..p..d",
-	".S----------nk-.r-....----M-.-----------FFFFpFFF",
-	"S.----------.--....cpc....--.---------..K.K.p.BK",
-	"..----------S..0c.9.p.e-M-..U---------M-.v.OpO..",
-	".S----------.....Z-fpf..--U..-----------K...p..K",
-	"S.----------sz-.B--fpfZ-...M-..G.p.n.4...R-.p.R-",
-	"..----------.--S...fpf--F..--..FlplZ-.Z-....p...",
-	".S----------S...FFFfpfFFFUwU.U.F.p.--G--K...p.v.",
-	"S.----------.i*i.4..p..BFU.UwU.F.p.t......KOpO.K",
-	"ispppppppppppppp0.blplb.FFFFFFFFlplFFFFF....p...",
-	"Gffufflplffuffchhhuupuhh?--cffuBcpH.cuHuxY-vp.Y-",
-	"h%-c)-.p.(-c%-6hh*ffpf*h---f$-58upu.q-.c.--.px--",
-	"5--t--lpl--t--8hHfppppfH---t--clcpcn--ncx.l.p.l.",
-	"pppppppppppppppppppN-ppppppppppppppppppppppppppp",
-	"ppppppppppppppppppp--ppppppppppppppppppppppppppp",
-	"6^n>n<o7n123ntcBnfppppfnc~-tp}-{A-*&-*GcxY-vpv.x",
-	"cpppppppppppppppp*ffff*h6--4pcfl6.t--u5c.--.pxY-",
-	"lfl+-lf=-ffl+-l=-huuuuhhofffpfff!c*uu*#@x..xp.--",
-	"...--.......--..........hc.0p0.cD-------mG.T-.mm",
-	"........................h.4fpfq---------.]-.p.[-",
-	"........................h.9npf----------m--LpL--",
-	".W-------------------....r-fpn..--------.lj.p..m",
-	".--------------------...h..Bpf4c--------mI--pjjm",
-	".--------------------...h.e-pb..--------.---p.Pm",
-	".--------------------...hb.lpl90--------m---pLjm",
-	".--------------------...h0.9p7B.--------P.jjp.lm",
+	"..V---------S.S.E-E-E-E-M-.M-U...U...UM-d.d....d.....Y-.....x......y...Y-.......",
+	"..----------....----------.--..U...U..--F...C-....pp.--.v.y...R-.....v.--...x...",
+	"..----------.z-SE-P..PE-.....X--------..Fggg--....pp............................",
+	"S.----------.--.--I--.--M-M-.---------M-F.....ggx.ppJ------------------------...",
+	"..----------S..sGP---n.G----.-----------Fgg.p.....pp-------------------------.y.",
+	"S.----------......---.....U.U---------..F..Lplgg..pp-------------------------...",
+	"..----------.n.S.ln..lq-M-...---------M-Fd..p..d..pp-------------------------...",
+	".S----------nk-.r-....----M-.-----------FFFFpFFF..pp-------------------------...",
+	"S.----------.--....cpc....--.---------..K.K.p.BKy.pp-------------------------.x.",
+	"..----------S..0c.9.p.e-M-..U---------M-.v.OpO....pp-------------------------...",
+	".S----------.....Z-fpf..--U..-----------K...p..K..pp-------------------------...",
+	"S.----------sz-.B--fpfZ-...M-..G.p.n.4...R-.p.R-..pp-------------------------...",
+	"..----------.--S...fpf--F..--..FlplZ-.Z-....p.....pp-------------------------.Y-",
+	".S----------S...FFFfpfFFFUwU.U.F.p.--G--K...p.v..vpp-------------------------.--",
+	"S.----------.i*i.4..p..BFU.UwU.F.p.t......KOpO.K..pp-------------------------...",
+	"ispppppppppppppp0.blplb.FFFFFFFFlplFFFFF....p.....pp-------------------------...",
+	"Gffufflplffuffchhhuupuhh?--cffuBcpH.cuHuxY-vp.Y-..pp-------------------------...",
+	"h%-c)-.p.(-c%-6hh*ffpf*h---f$-58upu.q-.c.--.px--..pp-------------------------.v.",
+	"5--t--lpl--t--8hHfppppfH---t--clcpcn--ncx.l.p.l...pp-------------------------...",
+	"pppppppppppppppppppN-ppppppppppppppppppppppppppppppp-------------------------...",
+	"ppppppppppppppppppp--ppppppppppppppppppppppppppppppp-------------------------...",
+	"6^n>n<o7n123ntcBnfppppfnc~-tp}-{A-*&-*GcxY-vpv.x..pp-------------------------.y.",
+	"cpppppppppppppppp*ffff*h6--4pcfl6.t--u5c.--.pxY-..pp-------------------------...",
+	"lfl+-lf=-ffl+-l=-huuuuhhofffpfff!c*uu*#@x..xp.--..pp-------------------------...",
+	"...--.......--..........hc.0p0.cD-------mG.T-.mm..pp-------------------------..x",
+	"........................h.4fpfq---------.]-.p.[-y.pp-------------------------...",
+	"........................h.9npf----------m--LpL--..pp-------------------------...",
+	".W-------------------....r-fpn..--------.lj.p..m..pp-------------------------.v.",
+	".--------------------...h..Bpf4c--------mI--pjjm..ppppppppppppppppppppppppppp...",
+	".--------------------...h.e-pb..--------.---p.Pm.xppppppppppppppppppppppppppp...",
+	".--------------------...hb.lpl90--------m---pLjm..............................y.",
+	".--------------------...h0.9p7B.--------P.jjp.lm.....x...y....v....x....y.......",
 	".--------------------...yanLpppppppppppppppppppp",
 	".--------------------...Q-y.p.aybc.upulcGclupubc",
 	".--------------------...--B.p8Q-.q-HpHn...nHpHq-",
@@ -64,15 +64,15 @@ const MAP: Array[String] = [
 ]
 const PIER := ":"
 ## Letter -> item id (see MergeBoard.ITEM_TEXTURES).
-const ITEMS := {"p": 14, "h": 15, "f": 23, "F": 24, "b": 9, "B": 33, "G": 34, "P": 22, "m": 28, "c": 12, "l": 27, "n": 25, "t": 13, "o": 11, "S": 65, "i": 66, "s": 49, "U": 62, "w": 63, "y": 68, "a": 69, "x": 71, "v": 72, "j": 74, "L": 75, "H": 77, "u": 78, "g": 80, "d": 81, "O": 83, "K": 84, "*": 50, "1": 19, "2": 20, "3": 21, "4": 38, "5": 39, "6": 40, "7": 41, "8": 42, "9": 45, "0": 44, "!": 0, "@": 1, "#": 2, "<": 3, ">": 4, "^": 5, "{": 30, "M": 61, "Q": 67, "Y": 70, "C": 79, "k": 43, "q": 47, "z": 64, "E": 10, "N": 26, "(": 6, ")": 7, "%": 8, "[": 16, "]": 17, "&": 29, "~": 32, "Z": 35, "$": 36, "+": 86, "T": 73, "A": 76, "R": 82, "e": 46, "r": 48, "}": 31, "=": 103, "I": 18, "?": 37, "D": 87, "X": 101, "V": 102, "W": 104}
+const ITEMS := {"p": 14, "h": 15, "f": 23, "F": 24, "b": 9, "B": 33, "G": 34, "P": 22, "m": 28, "c": 12, "l": 27, "n": 25, "t": 13, "o": 11, "S": 65, "i": 66, "s": 49, "U": 62, "w": 63, "y": 68, "a": 69, "x": 71, "v": 72, "j": 74, "L": 75, "H": 77, "u": 78, "g": 80, "d": 81, "O": 83, "K": 84, "*": 50, "1": 19, "2": 20, "3": 21, "4": 38, "5": 39, "6": 40, "7": 41, "8": 42, "9": 45, "0": 44, "!": 0, "@": 1, "#": 2, "<": 3, ">": 4, "^": 5, "{": 30, "M": 61, "Q": 67, "Y": 70, "C": 79, "k": 43, "q": 47, "z": 64, "E": 10, "N": 26, "(": 6, ")": 7, "%": 8, "[": 16, "]": 17, "&": 29, "~": 32, "Z": 35, "$": 36, "+": 86, "T": 73, "A": 76, "R": 82, "e": 46, "r": 48, "}": 31, "=": 103, "I": 18, "?": 37, "D": 87, "X": 101, "V": 102, "W": 104, "J": 105}
 ## Items that stand on the piers: x, y, item id.
 const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vector3i(26, 46, 50), Vector3i(30, 46, 50), Vector3i(27, 45, 25), Vector3i(29, 45, 25), Vector3i(28, 46, 39), Vector3i(27, 44, 68), Vector3i(29, 44, 68)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
-	[2, 2, 0, 1, 1, 7],
-	[2, 2, 0, 1, 1, 8],
-	[0, 0, 0, 0, 6, 4],
-	[9, 9, 9, 0, 6, 5],
+	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],
+	[2, 2, 0, 1, 1, 8, 4, 4, 4, 4],
+	[0, 0, 0, 0, 6, 4, 4, 4, 4, 4],
+	[9, 9, 9, 0, 6, 5, 4, 4, 4, 4],
 	[9, 9, 9, 3, 6, 6],
 	[9, 9, 9, 9, -1, -1],
 ]

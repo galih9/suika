@@ -2,8 +2,8 @@ class_name MergeGrand
 extends RefCounted
 
 ## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
-## Festival, the Cat Harvest Market, the Winter Skiing Resort and the Summer Melon Island. While one is being built, the player picks how many cats work on it (up to
-## Economy.MAX_WORKERS). They come out of the bushes, each at a post of its own, and are paid from the
+## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island and the Desert Cat Empire. While one is being built, the player picks how many cats work on it (up to
+## Economy.MAX_WORKERS, or its own "crew"). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
 ##
@@ -43,7 +43,9 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 ## can't be walked to straight from "inside", the turns in between. "ski": see MergeSki. "sea": it stands on open
 ## water, and cats swim to it and land on a beach: see MergeSummer. "depth": how near each pixel of the picture is, so
 ## cats can walk behind things (see hide_behind). "by_day", "by_night": spots only used then. A sixth value on a spot:
-## the cat toasts a marshmallow there.
+## the cat toasts a marshmallow there. "crew": how many cats may work on it, if not Economy.MAX_WORKERS. "desert": see
+## MergeDesert. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
+## ends with whether it goes to and fro along u, not v.
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
 		"phases": [
@@ -169,6 +171,63 @@ const BUILDINGS := {
 		"shows": [{"key": "grand.show_summer", "band": []}],
 		"stage_height": 5.0,
 	},
+	MergeBoard.DESERT_EMPIRE: {
+		"crew": 20,
+		"phases": [
+			{"texture": preload("res://assets/merge/empire_1.png"), "depth": preload("res://assets/merge/empire_1_depth.png"), "posts": [
+				[4, -30.0, -24.0, 1.0, false], [4, -52.0, -56.0, 1.0, true], [4, -30.0, -64.0, 1.0, false], [4, -70.0, 30.0, 1.0, true],
+				[4, -54.0, 46.0, 1.0, false], [4, 24.0, -58.0, 1.0, true], [4, 14.0, -76.0, 1.0, false], [4, 10.0, 12.0, 1.0, true],
+				[4, 26.0, 0.0, 1.0, false], [0, 12.0, 33.0, 1.0, true], [2, 24.0, 26.0, 1.0, false], [8, -14.0, 2.0, 1.0, false, false],
+				[8, -4.0, -44.0, 1.0, false, false], [0, -4.0, 76.0, 1.0, true], [0, 60.0, 52.0, 0.0, false], [8, 46.0, 72.0, 1.0, false, false],
+				[8, -50.0, 92.0, 1.0, false, true], [2, 88.0, 28.0, 1.0, true], [8, 88.0, -8.0, 1.0, false, false], [8, 20.0, 92.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/empire_2.png"), "depth": preload("res://assets/merge/empire_2_depth.png"), "posts": [
+				[0, -20.0, -44.0, 26.5, false], [0, -44.0, -22.0, 26.5, true], [8, -53.0, 6.0, 15.0, false, false], [8, -53.0, -5.0, 21.0, false, false],
+				[0, -58.0, 46.0, 18.0, false], [2, -70.0, 68.0, 7.5, true], [0, -84.0, 50.0, 18.0, false], [8, 68.0, -70.0, 7.5, false, true],
+				[0, 46.0, -52.0, 18.0, false], [2, 20.0, -54.0, 18.0, true], [0, 10.0, 30.0, 17.0, false], [0, 24.0, 40.0, 8.0, true],
+				[2, 34.0, 0.0, 8.0, false], [2, 12.0, -10.0, 26.0, true], [8, -10.0, 44.0, 1.0, false, false], [8, -34.0, 60.0, 1.0, false, false],
+				[0, 50.0, 74.0, 1.0, false], [8, 30.0, 92.0, 1.0, false, true], [0, 66.0, 46.0, 5.5, false], [8, 90.0, -2.0, 1.0, false, false],
+			]},
+			{"texture": preload("res://assets/merge/empire_3.png"), "depth": preload("res://assets/merge/empire_3_depth.png"), "posts": [
+				[0, -38.0, -40.0, 90.0, false], [0, -60.0, -34.0, 90.5, true], [8, -53.0, 8.0, 0.0, false, false], [8, -53.0, -6.0, 28.5, false, false],
+				[0, -62.0, 40.0, 51.5, false], [8, -70.0, 74.0, 16.5, false, false], [8, -70.0, 58.0, 35.5, false, false], [8, 76.0, -70.0, 13.5, false, true],
+				[8, 58.0, -70.0, 34.5, false, true], [0, 40.0, -60.0, 51.5, true], [2, 16.0, 38.0, 88.0, false], [0, 42.6, 36.0, 85.5, true],
+				[2, 42.6, 33.0, 22.0, false], [0, 7.0, 52.0, 26.0, true], [2, 27.0, 52.0, 26.0, false], [8, -10.5, 36.0, 0.0, false, false],
+				[0, 20.0, 8.0, 52.0, false], [0, 50.0, 74.0, 1.0, true], [8, 20.0, 92.0, 1.0, false, true], [8, 90.0, -6.0, 1.0, false, false],
+			]},
+			{"texture": preload("res://assets/merge/empire_4.png"), "depth": preload("res://assets/merge/empire_4_depth.png"), "posts": [
+				[0, -47.0, -45.0, 135.5, false], [8, -53.0, 6.0, 0.0, false, false], [8, -53.0, -8.0, 30.5, false, false], [0, 43.0, 42.0, 87.5, true],
+				[2, 43.0, 42.0, 44.0, false], [2, 42.0, -14.0, 57.0, true], [6, 14.0, 62.0, 24.5, false], [6, 24.0, 64.0, 28.0, true],
+				[8, -10.5, 30.0, 1.0, false, false], [0, -78.0, 72.0, 23.0, true], [0, -68.0, 86.0, 1.0, false], [0, 74.0, -70.0, 38.0, true],
+				[2, 90.0, -52.0, 1.0, false], [0, 74.0, -40.0, 51.5, true], [0, 76.0, 38.0, 22.0, false], [2, 90.0, 24.0, 1.0, true],
+				[0, 48.0, 78.0, 19.5, false], [0, 20.0, 80.0, 10.0, true], [8, -20.0, 92.0, 1.0, false, true], [8, 60.0, 92.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/empire_5.png"), "depth": preload("res://assets/merge/empire_5_depth.png"), "posts": [
+				[6, 42.8, 46.0, 87.5, false], [6, 42.8, 46.0, 44.0, true], [6, 14.0, 72.0, 1.0, false], [6, 24.0, 72.0, 0.0, true],
+				[0, -11.0, 20.0, 0.0, false], [8, -20.0, -4.0, 0.0, false, false], [8, -4.0, -60.0, 1.0, false, false], [6, 90.0, -44.0, 67.5, true],
+				[6, 90.0, -44.0, 22.6, false], [0, 88.5, 36.0, 31.0, true], [6, -79.0, 89.0, 31.0, false], [6, -66.0, 88.0, 1.0, true],
+				[8, -30.0, 92.0, 1.0, false, true], [2, 2.0, 90.0, 1.0, true], [2, 38.0, 90.0, 1.0, false], [8, 74.0, 90.0, 1.0, false, true],
+				[0, 74.0, -14.0, 3.0, false], [8, 90.0, 16.0, 0.0, false, false], [0, 56.0, 52.0, 11.5, false], [6, 90.0, -20.0, 1.0, true],
+			]},
+		],
+		"bar": Vector2(0.0, 192.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/empire_6.png"),
+		"depth": preload("res://assets/merge/empire_6_depth.png"),
+		"reach": 205.0,
+		"gate": Vector2(18.0, 104.0),
+		"inside": Vector2(18.0, 91.0),
+		"spots": [
+			[-90.5, 86.0, 0.0, false], [-88.5, 87.5, 0.0, false], [-80.5, 86.5, 0.0, false, false], [-37.0, 86.5, 0.0, false, false], [-22.0, 86.5, 0.0, false, false],
+			[51.0, 87.0, 0.0, false, false], [61.5, 77.5, 0.0, false], [75.0, 47.5, 0.0, false], [77.0, 48.5, 0.0, false], [86.5, 36.0, 0.0, false, true],
+			[86.5, 6.5, 0.0, false], [88.0, 8.5, 0.0, false], [89.0, -44.0, 0.0, false], [90.5, -42.5, 0.0, false], [90.5, -45.5, 0.0, false],
+			[-68.4, 73.6, 2.0, true], [-60.4, 75.6, 2.0, true], [-57.6, 77.4, 2.0, true], [-49.0, 79.6, 2.0, true],
+			[17.0, 72.4, 0.0, true], [11.0, 74.5, 0.0, true], [24.0, 75.0, 0.0, true],
+		],
+		"desert": true,
+		"shows": [{"key": "grand.show_empire", "band": []}],
+		"stage_height": 0.0,
+	},
 }
 
 const WINTER_REACH := 5  # Tiles round the Skiing Resort where cats may dress up.
@@ -176,6 +235,10 @@ const REACH_EVERY := 0.7  # Seconds between two looks at whether cats can get to
 const DEPTH_SHADER := preload("res://shaders/grand_depth.gdshader")
 const FADE := 0.3  # Seconds to step out of or into sight.
 const HIRE_GAP := 0.6  # Between two cats setting off for work.
+const CARRY := 8  # 4 frames in WORKERS: walking with a plank.
+const CARRY_FAR := 4.2  # How far a carrier walks either way, in iso units,
+const CARRY_TIME := 2.4  # and the seconds there and back.
+const DEPTH_REACH := 170.0
 const WORK_BEAT := 0.32  # Seconds a frame.
 const REST_BEAT := 0.9
 const SHOW_BEAT := 0.34
@@ -183,6 +246,8 @@ const DANCE_BEAT := 0.17
 const FRONT_DEPTH := 1000.0  # In front of every cat (see _sort).
 ## The little board at the front corner of a site: how far the phase is, and a light for each place.
 const BAR_SIZE := Vector2(66.0, 15.0)
+const BAR_LIGHT := 7.5  # From one light to the next. A bigger crew gets smaller ones on a wider board.
+const BAR_SMALL_LIGHT := 5.0
 
 static var _textures := {}
 static var _depth_materials := {}  # Depth picture -> ShaderMaterial
@@ -203,6 +268,11 @@ static func phase_count(item_id: int) -> int:
 
 static func new_state() -> Dictionary:
 	return {"phase": 0, "work": 0.0, "hired": 0}
+
+
+## How many cats may work on it at once.
+static func crew_size(item_id: int) -> int:
+	return int(BUILDINGS[item_id].get("crew", Economy.MAX_WORKERS))
 
 
 ## How much work a phase is, in seconds for one cat.
@@ -278,7 +348,7 @@ func info(item: Sprite2D) -> Dictionary:
 	var state := state_of(item)
 	var out := {
 		"id": id, "phase": int(state["phase"]), "phases": phase_count(id), "open": is_open(item),
-		"hired": int(state["hired"]), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "", "rush": 0, "cut_off": not bool(_site(item)["reach"]),
+		"hired": int(state["hired"]), "crew": crew_size(id), "work": float(state["work"]), "need": 0.0, "working": 0, "resting": 0, "show": "", "rush": 0, "cut_off": not bool(_site(item)["reach"]),
 	}
 	if out["open"]:
 		out["show"] = BUILDINGS[id]["shows"][int(_site(item)["show"])]["key"]
@@ -295,7 +365,7 @@ func info(item: Sprite2D) -> Dictionary:
 func set_workers(item: Sprite2D, count: int) -> void:
 	if is_open(item):
 		return
-	state_of(item)["hired"] = clampi(count, 0, Economy.MAX_WORKERS)
+	state_of(item)["hired"] = clampi(count, 0, crew_size(_id(item)))
 	_save(item)
 
 
@@ -505,16 +575,22 @@ func set_simplified(on: bool) -> void:
 		if not (site["life"] as Dictionary).is_empty():
 			if (site["life"] as Dictionary).has("lava"):
 				MergeSummer.show_all(site["life"], not on)
+			elif (site["life"] as Dictionary).has("shoppers"):
+				MergeDesert.show_all(site["life"], not on)
 			else:
 				MergeSki.show_all(site["life"], not on)
 
 
 # --- The board in front of a site --------------------------------------------------------------
 
+static func _bar_size(crew: int) -> Vector2:
+	return BAR_SIZE if crew <= Economy.MAX_WORKERS else Vector2(6.0 + float(crew) * BAR_SMALL_LIGHT, BAR_SIZE.y)
+
+
 func _add_bar(item: Sprite2D, site: Dictionary) -> void:
 	var bar := Node2D.new()
 	bar.position = item.position + bar_at(_id(item))
-	bar.draw.connect(_draw_bar.bind(bar, site))
+	bar.draw.connect(_draw_bar.bind(bar, site, crew_size(_id(item))))
 	_board.add_child(bar)  # Over every item, but under the menus.
 	site["bar"] = bar
 
@@ -525,22 +601,24 @@ func _refresh_bar(item: Sprite2D, site: Dictionary, workers: Array[Dictionary]) 
 	var done := float(state["work"]) / work_for(_id(item), int(state["phase"]))
 	var working := workers.filter(func(c: Dictionary) -> bool: return _at_post(c) and float(c["paid"]) > 0.0).size()
 	var resting := workers.filter(_at_post).size() - working
-	var look := [roundi(done * (BAR_SIZE.x - 6.0)), working, resting, int(state["hired"])]
+	var look := [roundi(done * (_bar_size(crew_size(_id(item))).x - 6.0)), working, resting, int(state["hired"])]
 	if look != site["look"]:
 		site["look"] = look
 		(site["bar"] as Node2D).queue_redraw()
 
 
-func _draw_bar(bar: Node2D, site: Dictionary) -> void:
+func _draw_bar(bar: Node2D, site: Dictionary, crew: int) -> void:
 	if (site["look"] as Array).is_empty():
 		return
-	var at := -BAR_SIZE * 0.5
-	bar.draw_rect(Rect2(at + Vector2(1.0, 0.0), BAR_SIZE - Vector2(2.0, 0.0)), Color("#3A2A3E"))
-	bar.draw_rect(Rect2(at + Vector2(0.0, 1.0), BAR_SIZE - Vector2(0.0, 2.0)), Color("#3A2A3E"))
-	bar.draw_rect(Rect2(at + Vector2(3.0, 3.0), Vector2(BAR_SIZE.x - 6.0, 4.0)), Color("#6B5670"))
+	var size := _bar_size(crew)
+	var step := BAR_LIGHT if crew <= Economy.MAX_WORKERS else BAR_SMALL_LIGHT
+	var at := -size * 0.5
+	bar.draw_rect(Rect2(at + Vector2(1.0, 0.0), size - Vector2(2.0, 0.0)), Color("#3A2A3E"))
+	bar.draw_rect(Rect2(at + Vector2(0.0, 1.0), size - Vector2(0.0, 2.0)), Color("#3A2A3E"))
+	bar.draw_rect(Rect2(at + Vector2(3.0, 3.0), Vector2(size.x - 6.0, 4.0)), Color("#6B5670"))
 	bar.draw_rect(Rect2(at + Vector2(3.0, 3.0), Vector2(float(site["look"][0]), 4.0)), Color("#FFC93C"))
 	# Green: working. Red: waiting for cash. Pale: on its way.
-	for i in range(Economy.MAX_WORKERS):
+	for i in range(crew):
 		var col := Color("#6B5670")
 		if i < int(site["look"][1]):
 			col = Color("#6FD65A")
@@ -548,7 +626,7 @@ func _draw_bar(bar: Node2D, site: Dictionary) -> void:
 			col = Color("#FF6B5E")
 		elif i < int(site["look"][3]):
 			col = Color("#E8DCC8")
-		bar.draw_rect(Rect2(at + Vector2(4.0 + float(i) * 7.5, 9.0), Vector2(5.0, 3.0)), col)
+		bar.draw_rect(Rect2(at + Vector2(4.0 + float(i) * step, 9.0), Vector2(step - 2.5 if crew <= Economy.MAX_WORKERS else step - 1.0, 3.0)), col)
 
 
 # --- Open for business -------------------------------------------------------------------------
@@ -571,6 +649,8 @@ func _open_up(item: Sprite2D, site: Dictionary) -> void:
 		site["life"] = MergeSki.open_up(item, not _board.is_simplify_mode())
 	if info.has("sea"):
 		site["life"] = MergeSummer.open_up(item, not _board.is_simplify_mode())
+	if info.has("desert"):
+		site["life"] = MergeDesert.open_up(item, not _board.is_simplify_mode())
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -635,6 +715,10 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 		for node: Sprite2D in site["life"]["nodes"]:
 			if node.visible and float(node.get_meta("depth")) > -FRONT_DEPTH:
 				hide_behind(item, node)
+	if info.has("desert") and not _board.is_simplify_mode():
+		MergeDesert.update(site["life"], delta)
+		for node: Sprite2D in site["life"]["nodes"]:
+			hide_behind(item, node)
 	var beat := int(float(site["t"]) / SHOW_BEAT)
 	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
@@ -659,7 +743,7 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 # --- Cats --------------------------------------------------------------------------------------
 
 func _send_worker(item: Sprite2D) -> void:
-	for post in range(Economy.MAX_WORKERS):
+	for post in range(crew_size(_id(item))):
 		if not _cats._is_taken(item, post):
 			var c := _cats.send_cat(item, post)
 			c["worker"] = true
@@ -817,6 +901,7 @@ static func _spot_place(c: Dictionary) -> Vector3:
 ## Lets what stands nearer to the viewer in the building's picture hide a sprite that is part of the building.
 static func hide_behind(item: Sprite2D, s: Sprite2D) -> void:
 	var info: Dictionary = BUILDINGS[_id(item)]
+	var reach := float(info.get("reach", DEPTH_REACH))
 	if not is_open(item):
 		info = info["phases"][int(state_of(item)["phase"])]
 	if not info.has("depth"):
@@ -827,6 +912,7 @@ static func hide_behind(item: Sprite2D, s: Sprite2D) -> void:
 		m.shader = DEPTH_SHADER
 		m.set_shader_parameter("depth_map", map)
 		m.set_shader_parameter("anchor", MergeBoard.item_anchor(map))
+		m.set_shader_parameter("reach", reach)
 		_depth_materials[map] = m
 	if s.material != _depth_materials[map]:
 		s.material = _depth_materials[map]
@@ -835,6 +921,8 @@ static func hide_behind(item: Sprite2D, s: Sprite2D) -> void:
 
 ## The turns on the way from the gate to a visitor's spot.
 static func _turns(c: Dictionary) -> Array:
+	if BUILDINGS[_id(c["item"])].has("desert"):
+		return MergeDesert.turns(int(c["seat"]))
 	var ways: Dictionary = BUILDINGS[_id(c["item"])].get("ways", {})
 	return (ways.get(int(c["seat"]), []) as Array).map(func(at: Vector2) -> Vector2: return _iso(at, MergeSki.FLOOR))
 
@@ -860,10 +948,24 @@ func _post(c: Dictionary) -> Array:
 func _show_work(c: Dictionary, s: Sprite2D) -> void:
 	var t := float(c["t"])
 	var row := int(c["variant"]) * MergeCustomers.COLUMNS
-	if float(c["paid"]) > 0.0:
+	var post := _post(c)
+	if float(c["paid"]) > 0.0 and int(post[0]) == CARRY:
+		_carry(c, s, post, t)
+	elif float(c["paid"]) > 0.0:
 		s.frame = row + int(_post(c)[0]) + (int(t / WORK_BEAT) + int(c["idle"])) % 2
 	else:
 		s.frame = row + RESTING + (int(t / REST_BEAT) + int(c["idle"])) % 2
+
+
+## A carrier goes to and fro with its plank.
+static func _carry(c: Dictionary, s: Sprite2D, post: Array, t: float) -> void:
+	var k := fposmod(t / CARRY_TIME + float(int(c["seat"])) * 0.37, 1.0)
+	var way := Vector2.RIGHT if post[5] else Vector2.DOWN
+	var at := Vector2(post[1], post[2]) + way * CARRY_FAR * (4.0 * minf(k, 1.0 - k) - 1.0)
+	s.position = _iso(at, post[3]).round()
+	s.set_meta("depth", at.x + at.y + float(post[3]) * 0.01)
+	s.flip_h = (k < 0.5) != bool(post[5])
+	s.frame = int(c["variant"]) * MergeCustomers.COLUMNS + CARRY + int(t * MergeCustomers.WALK_FPS * 0.8) % 4
 
 
 func update_cat(c: Dictionary, s: Sprite2D, delta: float) -> void:
@@ -982,6 +1084,8 @@ func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
 	var idle := int(c["idle"]) % 100
 	var row := int(c["variant"]) * MergeCustomers.COLUMNS
 	s.offset = -MergeCustomers.FRAME_ANCHOR
+	if BUILDINGS[_id(c["item"])].has("desert") and MergeDesert.shop(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
+		return
 	if spot[3]:
 		# On a blanket: watching, wagging along, smiling now and then.
 		s.flip_h = false

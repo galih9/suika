@@ -289,16 +289,18 @@ static func worn(sheet: Texture2D, kind: int, wet: bool) -> Texture2D:
 	var out := Image.create(cats.get_width(), cats.get_height(), false, Image.FORMAT_RGBA8)
 	var part := func(column: int) -> Rect2i: return Rect2i(Vector2i(column, kind) * FRAME, FRAME)
 	var lift := Vector2i(0, 0 if wet else DRY_LIFT)
+	var tall := cats.get_height() / MergeCustomers.VARIANTS
+	var room := Vector2i(0, tall - FRAME.y)  # Cats with something on their heads have taller frames (see MergeCustomers.hatted).
 	# (One frame at a time, so a ring never ends up in the frame above.)
-	for y in range(0, cats.get_height(), FRAME.y):
+	for y in range(0, cats.get_height(), tall):
 		for x in range(0, cats.get_width(), FRAME.x):
-			var one := Image.create(FRAME.x, FRAME.y, false, Image.FORMAT_RGBA8)
-			one.blend_rect(rings, part.call(COLUMN_BACK), -lift)
-			one.blend_rect(cats, Rect2i(x, y, FRAME.x, WATERLINE if wet else FRAME.y), Vector2i.ZERO)
-			one.blend_rect(rings, part.call(COLUMN_FRONT), -lift)
+			var one := Image.create(FRAME.x, tall, false, Image.FORMAT_RGBA8)
+			one.blend_rect(rings, part.call(COLUMN_BACK), room - lift)
+			one.blend_rect(cats, Rect2i(x, y, FRAME.x, room.y + (WATERLINE if wet else FRAME.y)), Vector2i.ZERO)
+			one.blend_rect(rings, part.call(COLUMN_FRONT), room - lift)
 			if wet:
-				one.blend_rect(rings, part.call(COLUMN_RIPPLES + x / FRAME.x % 2), Vector2i.ZERO)
-			out.blit_rect(one, Rect2i(Vector2i.ZERO, FRAME), Vector2i(x, y))
+				one.blend_rect(rings, part.call(COLUMN_RIPPLES + x / FRAME.x % 2), room)
+			out.blit_rect(one, Rect2i(0, 0, FRAME.x, tall), Vector2i(x, y))
 	_sheets[key] = ImageTexture.create_from_image(out)
 	return _sheets[key]
 
