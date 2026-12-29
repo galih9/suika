@@ -89,32 +89,31 @@ def dormer(u,v,z,lit=True,face=1):
 
 # --- the house ---------------------------------------------------------------------------------------
 def house_(sc):
-    st=lambda c:big.courses(c,STONE,0,3,6.,3)[0]
-    sc.add([box(-58,-66,0,50,-20,4,st),box(-58,-22,0,-26,2,4,st),box(24,-22,0,50,6,4,st)],OUTL)
-    p=[]; G=4
-    # the long middle part
-    b=(-54,-60,G,28,-26,G+50); f=[]
-    for i,m in enumerate((34,44,56,65,74)):
-        if m in (44,): continue
-        f+=[(1,m,4.2,9,21,'win',i%2==0),(1,m,4.2,29,42,'win' if m!=74 else 'shut',i%2==1)]
-    p+=[box(*b,wall_(b,f,bands=(25.5,)))]+gabled(b[0],b[1],b[3],b[4],G+50,36,True,seed=2)
-    p+=dormer(8,-29.5,G+55,False)+dormer(19,-29.5,G+55,True)
-    # the left wing, its gable to the front
-    b=(-55,-60,G,-29,-4,G+48); f=[(1,7,4.4,9,21,'win',True),(1,19,4.4,9,21,'win',True),(1,7,4.4,28,41,'shut',False),(1,19,4.4,28,41,'win',True)]+[(2,m,4.2,lo,lo+12,'win',l) for m,lo,l in ((7,9,False),(16,9,True),(7,28,True),(16,28,False))]
-    p+=[box(*b,wall_(b,f,bands=(25,),ivy=(1,-1,15,46)))]+gabled(b[0],b[1],b[3],b[4],G+48,32,False,[(1,13,3.8,6,17,'arch',True)],seed=4)
-    # the right wing, a little lower
-    b=(27,-62,G,47,0,G+42); f=[(1,10,9,8,21,'win',True),(1,6,4,27,38,'win',True),(1,14,4,27,38,'win',False)]+[(2,m,4.2,lo,lo+12,k_,l) for m,lo,k_,l in ((7,9,'win',True),(18,9,'win',False),(29,9,'win',True),(40,9,'win',True),(51,9,'win',False),(7,27,'win',False),(18,27,'win',True),(29,27,'shut',False),(40,27,'win',False),(51,27,'win',True))]
-    p+=[box(*b,wall_(b,f,bands=(24,),ivy=(2,60,11,34)))]+gabled(b[0],b[1],b[3],b[4],G+42,27,False,[(1,10,3.4,4,13,'arch',False)],seed=6)
-    p+=dormer(45,-17,G+46,True,2)+dormer(45,-42,G+46,False,2)
-    # the entrance tower
-    b=(-17,-34,G,1,-14,G+98); f=[(1,9,6.4,3,20,'door',0),(1,9,4.6,30,43,'arch',True),(1,9,4.6,51,64,'arch',False),(1,9,0,78,91,'clock',1),(2,10,4.2,30,43,'arch',False),(2,10,4.2,51,64,'arch',True),(2,10,0,78,91,'clock',1)]
-    p+=[box(*b,wall_(b,f,bands=(25.5,47,69))),box(-18.4,-35.4,G+98,2.4,-12.6,G+101,flat(TRIM[0],TRIM[1],TRIM[2]))]+spire(-8,-24,G+101,10.6,50)
-    ir=flat(IRON[0],IRON[1],IRON[2]); p+=[rod((-8,-24,G+149),(-8,-24,G+163),.4,ir),box(-11,-24.2,G+158,-4,-23.8,G+159,ir),box(-11.4,-24.2,G+156.5,-9.6,-23.8,G+160.5,ir),box(-5.4,-24.2,G+157,-4.6,-23.8,G+160,ir)]
-    p+=chimney(-42,-38,G+66,G+100)+chimney(16,-45,G+72,G+104)+chimney(37,-48,G+58,G+84)
+    """One wide house: a middle part with the front door in a shallow gabled bay, a wing at each end that shares its
+    floors and eaves, and the clock tower set back, rising out of the middle of the roof."""
+    st=lambda c:big.courses(c,STONE,0,3,6.,3)[0]; G=4; E=G+48; B=(25.5,)
+    sc.add([box(-65,-59,0,49,-11,4,st),box(-65,-12,0,-34,3,4,st),box(18,-12,0,49,1,4,st)],OUTL); p=[]
+    # the middle part
+    b=(-37,-50,G,21,-14,E); f=[]
+    for i,m in enumerate((6,14.5,43.5,52)): f+=[(1,m,4.4,9,21,'win',i!=1),(1,m,4.4,29,41,'win',i in(1,2))]
+    p+=[box(*b,wall_(b,f,bands=B))]+gabled(b[0],b[1],b[3],b[4],E,37,True,seed=2)+dormer(-26.5,-20.5,E+11,True)+dormer(10.5,-20.5,E+11,False)
+    # its entrance bay
+    b=(-17.5,-32,G,1.5,-9,E); f=[(1,9.5,6.4,3,20,'door',0),(1,4.6,3.8,29,42,'arch',True),(1,9.5,3.8,29,42,'arch',True),(1,14.4,3.8,29,42,'arch',True)]
+    p+=[box(*b,wall_(b,f,bands=B))]+gabled(b[0],b[1],b[3],b[4],E,21,False,[(1,9.5,3.4,2,11,'arch',False)],seed=9)
+    # the wings
+    b=(-62,-56,G,-36,0,E); f=[(1,m,4.4,lo,lo+12,k,l) for m,lo,k,l in ((7.5,9,'win',True),(18.5,9,'win',True),(7.5,29,'shut',False),(18.5,29,'win',True))]+[(2,7,4.2,9,21,'win',False),(2,7,4.2,29,41,'win',True)]
+    p+=[box(*b,wall_(b,f,bands=B,ivy=(1,-1,15,46)))]+gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',True)],seed=4)
+    b=(20,-56,G,46,-2,E); f=[(1,13,10,8,21,'win',True),(1,7.5,4.4,29,41,'win',True),(1,18.5,4.4,29,41,'win',False)]+[(2,m,4.2,lo,lo+12,k,l) for m,lo,k,l in ((7,9,'win',True),(17,9,'win',False),(27,9,'win',True),(37,9,'win',True),(47,9,'win',False),(7,29,'win',False),(17,29,'win',True),(27,29,'shut',False),(37,29,'win',False),(47,29,'win',True))]
+    p+=[box(*b,wall_(b,f,bands=B,ivy=(2,56,11,34)))]+gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',False)],seed=6)+dormer(42,-18,E+9,True,2)+dormer(42,-39,E+9,False,2)
+    # the clock tower
+    b=(-15.5,-41,E,-.5,-26,E+65); f=[(1,7.5,0,46,58,'clock',1),(2,7.5,0,46,58,'clock',1)]
+    p+=[box(*b,wall_(b,f,bands=(43,),base=False)),box(-16.7,-42.2,E+65,.7,-24.8,E+68,flat(TRIM[0],TRIM[1],TRIM[2]))]+spire(-8,-33.5,E+68,8.9,34)
+    ir=flat(IRON[0],IRON[1],IRON[2]); z=E+100; p+=[rod((-8,-33.5,z),(-8,-33.5,z+10),.35,ir),box(-10.2,-33.7,z+6.5,-5.8,-33.3,z+7.5,ir),box(-10.6,-33.7,z+5.5,-9.6,-33.3,z+8.5,ir)]
+    p+=chimney(-49,-30,E+22,E+44)+chimney(33,-36,E+22,E+44)
     # the porch
     wd=flat(TRIM[0],TRIM[1],TRIM[2])
-    p+=[slab(u,-4.6,G+1,1.3,1.3,21,wd) for u in (-15,-1)]+[box(-17.5,-14,G+22,1.5,-3,G+25,wd),slope(-18.5,-14,2.5,-2,G+33,G+24.5,2.4,False,slates(True,G,8))]
-    p+=[box(-18,-14,0,2,-2,G+1,st),box(-15,-2,0,-1,1,3,st),box(-16,1,0,0,4,1.5,st)]
+    p+=[slab(u,-3.4,G+1,1.2,1.2,19,wd) for u in (-14,-2)]+[box(-15.6,-9,G+20,-.4,-2.4,G+22.6,wd),slope(-16.4,-9,.4,-1.6,G+27.5,G+22.4,2,False,slates(True,G,8))]
+    p+=[box(-17,-9,0,1,-1,G+1,st),box(-14,-1,0,-2,1.5,3,st),box(-15,1.5,0,-1,4,1.5,st)]
     sc.add(p,OUTL,own=True)
 
 # --- the garden ----------------------------------------------------------------------------------------
@@ -264,13 +263,13 @@ LAWN=(-46,46)
 BULBS=[]
 LAMPS=[(-20,74),(4,74),(-60,74),(44,74),(74,46),(74,14),(74,35),(74,-34),(74,-70)]
 TREES=[(-68,-66,1,0),(-30,-72,2,0),(58,-72,3,0),(-70,-18,4,1),(62,60,6,0),(-70,62,7,1),(62,4,8,0),(12,64,12,0)]
-YEWS=[(-48,-72,1),(-10,-72,2),(22,-72,3),(40,-71,4),(-70,-46,5),(-20,4,6),(6,4,7),(-70,8,8),(64,34,9),(16,34,10)]
+YEWS=[(-48,-72,1),(-10,-72,2),(22,-72,3),(40,-71,4),(-70,-46,5),(-24,-4,6),(8,-4,7),(-71,14,8),(64,34,9),(16,34,10)]
 def build(sc,parts=None):
     BULBS.clear(); land(sc); ground(sc); 
     for u,v,k in YEWS[:5]: plant(sc,yew_pic(k,50 if k%2 else 42),u,v,9,4)
     for u,v,k,l in TREES[:4]: plant(sc,tree_pic(k,OAK if l else None),u,v)
     house_(sc); fence(sc)
-    hedge_(sc,-57,3,-28,6); hedge_(sc,25,8,50,11); hedge_(sc,51,-62,54,-34); hedge_(sc,51,-26,54,4)
+    hedge_(sc,-63,5,-36,8); hedge_(sc,20,4,48,7); hedge_(sc,51,-62,54,-34); hedge_(sc,51,-26,54,4)
     for u,v,k in YEWS[5:]: plant(sc,yew_pic(k,34 if k<8 else 44,8 if k<8 else 10),u,v,8,4)
     fount(sc,-8,27)
     # the graveyard
