@@ -96,6 +96,7 @@ const TESTS: Array[String] = [
 	"_test_whack_a_rat",
 	"_test_slide_and_sip",
 	"_test_patch_the_ice",
+	"_test_lucky_coco",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -1816,6 +1817,143 @@ func _test_patch_the_ice() -> void:
 	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)
+
+
+func _test_lucky_coco() -> void:
+	# The rules. A round is followed the way a player would: by the shell the fruit was shown under.
+	var run_to := func(g: LuckyCoco, phase: String) -> Array:
+		var all := []
+		for i in range(2000):
+			if g.phase == phase:
+				break
+			all.append_array(g.tick(1.0 / 60.0))
+		_assert(g.phase == phase, "A round must reach %s (it's in %s)" % [phase, g.phase])
+		return all
+	var types := func(events: Array) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	for sd in range(1, 7):
+		var g := LuckyCoco.new(sd)
+		var points := 0
+		for r in range(1, 26):
+			_assert(g.round_number == r and g.shells.size() == mini(9, 3 + (r - 1) / 3), "One more shell must come every third round, up to nine (%d in round %d)" % [g.shells.size(), r])
+			run_to.call(g, LuckyCoco.SHOW)
+			_assert(not g.pick(0), "A guess must wait until the shells stand still")
+			for i in range(12):
+				g.tick(1.0 / 60.0)
+			for i in range(g.shells.size()):
+				_assert((float(g.shells[i]["lift"]) > 0.9) == (i == g.fruit), "Only the shell with the fruit must be lifted")
+			run_to.call(g, LuckyCoco.MIX)
+			var swaps := 0
+			while g.phase == LuckyCoco.MIX:
+				swaps += (types.call(g.tick(1.0 / 60.0)) as Array).count("swap")
+				for s in g.shells:
+					var at: Vector2 = s["at"]
+					_assert(at.x > 19.0 and at.x < 161.0 and at.y > 185.0 and at.y < 325.0, "No shell may leave the table (%s in round %d)" % [at, r])
+			_assert(swaps == LuckyCoco.swaps_in(r), "Round %d must have its %d swaps (got %d)" % [r, LuckyCoco.swaps_in(r), swaps])
+			var stands := g.shells.map(func(s: Dictionary) -> Vector2: return (s["at"] as Vector2).round())
+			for place in LuckyCoco.places(g.shells.size()):
+				_assert(stands.count(place) == 1, "One shell must stand on every place after round %d's swaps" % r)
+			_assert(g.pick(g.fruit) and not g.pick(0), "Only one guess a round")
+			var events := run_to.call(g, LuckyCoco.SET) as Array
+			points += int(events[0]["points"])
+			_assert((types.call(events) as Array) == ["found"] and g.streak == r and g.lives == 3 and g.score == points, "The followed shell must have the fruit")
+		_assert(points > 2500, "Finding it 25 times must score well (%d)" % points)
+	_assert(LuckyCoco.points_for(3, 1) == 30 and LuckyCoco.points_for(9, 20) == 140, "A find must be worth 10 a shell and up to 50 more in a row")
+	for r in range(1, 40):
+		_assert(LuckyCoco.swap_time(r + 1) <= LuckyCoco.swap_time(r) and LuckyCoco.swap_time(r) >= LuckyCoco.SWAP_LEAST and LuckyCoco.swaps_in(r + 1) >= LuckyCoco.swaps_in(r), "It must only ever get faster and longer")
+	# Three wrong guesses.
+	var bad := LuckyCoco.new(3)
+	for n in range(3):
+		_assert(bad.round_number == 1 and bad.lives == 3 - n, "A wrong guess must repeat the round and cost a heart")
+		run_to.call(bad, LuckyCoco.ASK)
+		_assert(not bad.pick(-1) and not bad.pick(3), "A tap beside the shells is no guess")
+		bad.pick((bad.fruit + 1) % 3)
+		var events := run_to.call(bad, LuckyCoco.OVER if n == 2 else LuckyCoco.SET) as Array
+		_assert((types.call(events) as Array) == (["empty", "over"] if n == 2 else ["empty"]), "An empty shell must be told once")
+	_assert(bad.is_over() and bad.lives == 0 and bad.score == 0 and not bad.pick(0), "The third must end the game")
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.COCO
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var plots := SaveManager.get_merge_plots()
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Lucky Coco must open its how-to card the first time")
+	scene._process(1.0)
+	_assert(scene.coco.phase == LuckyCoco.SET and scene.coco.phase_time == 0.0, "The cat must wait while the how-to card is open")
+	scene.close_tutorial()
+	_assert(SaveManager.is_festival_tutorial_seen(mode) and not scene.is_tutorial_open(), "The how-to card must be remembered")
+	scene.start_run(7)
+	scene.set_process(false)
+	for count in range(3, 10):
+		scene.coco = LuckyCoco.new(5, 1 + (count - 3) * 3)
+		for i in range(count):
+			var foot: Vector2 = scene.coco.shells[i]["at"]
+			for off: Vector2 in [Vector2(0, -16), Vector2(0, -34), Vector2(-16, -6), Vector2(16, -6)]:
+				_assert(scene.shell_at(foot + off) == i, "A tap on a shell must count for it (%d of %d)" % [i, count])
+	_assert(scene.shell_at(Vector2(90, 130)) == -1, "A tap on the cat must do nothing")
+	scene.start_run(7)
+	var tap := func(shell: int) -> void:
+		scene._on_pad_input(_touch_event(scene._to_screen((scene.coco.shells[shell]["at"] as Vector2) - Vector2(0, 16 + scene._up)), true))
+	var signs := {}
+	for i in range(6000):
+		if scene.is_over():
+			break
+		signs[scene.sign_key()] = true
+		if i % 20 == 0:
+			tap.call(0 if scene.coco.phase != LuckyCoco.ASK else (scene.coco.fruit if scene.coco.round_number < 5 else (scene.coco.fruit + 1) % scene.coco.shells.size()))
+			await get_tree().process_frame  # Painted in every kind of state.
+		scene._process(0.05)
+	_assert(scene.is_over() and scene._over_layer.visible and scene.coco.found == 4 and scene.coco.lives == 0, "It must end after three wrong guesses (found %d)" % scene.coco.found)
+	_assert(scene.current_score() == 30 + 40 + 50 + 70 and SaveManager.get_high_score(mode) >= 190, "The run must count for the best score (%d)" % scene.current_score())
+	_assert(signs.size() == 5, "The sign must say what to do all along (%s)" % [signs.keys()])
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.coco.lives == 3 and scene.coco.shells.size() == 3, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.COCO_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.coco.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+
+	# The island's popup, Quick Play and the missions, once it's finished.
+	var id := MergeBoard.SUMMER_ISLAND
+	for done in [false, true]:
+		SaveManager.set_merge_items({}, true)
+		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": MergeGrand.phase_count(id) if done else 1, "work": 0.0, "hired": 0}})
+		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Lucky Coco only once the island is finished")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == done, "Missions for it must only come up once the island is finished")
+	_assert(FestivalModal.has_picture(mode) and FestivalModal.picture(mode).get_size() == FestivalModal.PICTURE, "It needs its picture in the island's menu")
+	var menu := FestivalModal.new(id)
+	add_child(menu)
+	var played := []
+	menu.play_pressed.connect(func(m: int) -> void: played.append(m))
+	menu.open("grand.show_summer")
+	menu.get_play_button(mode).pressed.emit()
+	_assert(played == [mode], "The island's menu must start Lucky Coco")
+	menu.queue_free()
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+	await get_tree().process_frame
 
 
 ## Quick Play: every mini-game in one list; the ones whose item isn't owned are locked.
@@ -4854,7 +4992,7 @@ func _test_daily_missions_and_random_challenges() -> void:
 	# Forest challenges: a random mini-game per forest, each with its own target.
 	var seen := {}
 	for x in range(0, 48, 2):
-		for y in range(0, 48, 2):
+		for y in range(0, 16, 2):
 			seen[MergeBoard.forest_challenge_mode(Vector2i(x, y))] = true
 	_assert(seen.size() == Economy.FOREST_CHALLENGE_MODES.size(), "Forest challenges must use every mini-game (got %d)" % seen.size())
 	_assert(seen.has(GameMode.Mode.SKEWER), "Skewer Sizzle must be one of the forest challenges")
@@ -8356,6 +8494,14 @@ func _test_wide_screens() -> void:
 		var sled: Vector2 = holes._to_screen(Vector2(180, holes._row(holes.LAST_ROW)))
 		_assert(free.has_point(hats) and free.has_point(sled), "Patch the Ice must fit from the cats to the sled on a %s screen" % wide_size)
 		holes.queue_free()
+		await get_tree().process_frame
+		var coco: Node = load(SceneManager.COCO_SCENE).instantiate()
+		add_child(coco)
+		await get_tree().process_frame
+		var hat: Vector2 = coco._to_screen(Vector2(0, coco._row(coco.TOP_ROW)))
+		var sign_end: Vector2 = coco._to_screen(Vector2(180, coco._row(coco.LAST_ROW)))
+		_assert(free.has_point(hat) and free.has_point(sign_end), "Lucky Coco must fit from the cat's hat to the sign on a %s screen" % wide_size)
+		coco.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL

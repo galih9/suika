@@ -47,7 +47,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Patch the Ice
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Patch the Ice, Hook a Fish, Lucky Coco
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -66,6 +66,8 @@ const FOREST_CHALLENGE_TARGETS := {
 	15: [200, 25, 400],  # Juice Slide (1 to 9 a merge or an order; about 180 for slow hands, 700 for usual ones)
 	16: [200, 50, 900],  # Build the Igloo (10 to 100 for one to four rows, 50 an igloo; an igloo is worth about 150)
 	18: [250, 50, 1000],  # Patch the Ice (1 a cell, 5 a cell when the hole closes; lake 1 is worth about 300, lake 3 about 1,000)
+	19: [100, 20, 280],  # Hook a Fish (10 to 80 a fish, twice that for a perfect one)
+	21: [150, 25, 400],  # Lucky Coco (30 to 90 a find and up to 50 more for finds in a row)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops

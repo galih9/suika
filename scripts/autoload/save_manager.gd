@@ -44,7 +44,7 @@ const KEY_CAKE_HIGH_SCORE := "cake_high_score"
 const KEY_CAFE_HIGH_SCORE := "cafe_high_score"
 const KEY_BOAT_HIGH_SCORE := "boat_high_score"
 ## The mini-games of the grand buildings: each has <name>_high_score and <name>_tutorial_seen.
-const FESTIVAL_KEYS := {GameMode.Mode.DANCE: "dance", GameMode.Mode.DJ: "dj", GameMode.Mode.BAND: "band", GameMode.Mode.GUARD: "guard", GameMode.Mode.WHACK: "whack", GameMode.Mode.SIP: "sip", GameMode.Mode.IGLOO: "igloo", GameMode.Mode.ICE_HOLES: "ice_holes"}
+const FESTIVAL_KEYS := {GameMode.Mode.DANCE: "dance", GameMode.Mode.DJ: "dj", GameMode.Mode.BAND: "band", GameMode.Mode.GUARD: "guard", GameMode.Mode.WHACK: "whack", GameMode.Mode.SIP: "sip", GameMode.Mode.IGLOO: "igloo", GameMode.Mode.ICE_HOLES: "ice_holes", GameMode.Mode.HOOK: "hook", GameMode.Mode.COCO: "coco"}
 const KEY_TOTAL_MERGES := "total_merges"
 const KEY_GAMES_PLAYED := "games_played"
 const SECTION_AUDIO := "audio"
@@ -865,7 +865,7 @@ func get_high_score(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> int:
 			return _cafe_high_score
 		GameMode.Mode.BOAT:
 			return _boat_high_score
-		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND, GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP, GameMode.Mode.IGLOO, GameMode.Mode.ICE_HOLES:
+		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND, GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP, GameMode.Mode.IGLOO, GameMode.Mode.ICE_HOLES, GameMode.Mode.HOOK, GameMode.Mode.COCO:
 			return int(_festival_high_scores.get(mode, 0))
 		_:
 			return _high_score
@@ -925,7 +925,7 @@ func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMA
 				_save()
 				return true
 			return false
-		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND, GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP, GameMode.Mode.IGLOO, GameMode.Mode.ICE_HOLES:
+		GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND, GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP, GameMode.Mode.IGLOO, GameMode.Mode.ICE_HOLES, GameMode.Mode.HOOK, GameMode.Mode.COCO:
 			if score > get_high_score(mode):
 				_festival_high_scores[mode] = score
 				_save()
