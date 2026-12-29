@@ -32,8 +32,10 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.SIP, "item": MergeBoard.HARVEST, "hint": "load.sip"},
 	{"mode": GameMode.Mode.IGLOO, "item": MergeBoard.SKI_RESORT, "hint": "load.igloo"},
 	{"mode": GameMode.Mode.SKI, "item": MergeBoard.SKI_RESORT, "hint": "load.ski"},
+	{"mode": GameMode.Mode.ICE_HOLES, "item": MergeBoard.SKI_RESORT, "hint": "load.holes"},
 	{"mode": GameMode.Mode.HOOK, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.hook"},
 	{"mode": GameMode.Mode.COCO, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.coco"},
+	{"mode": GameMode.Mode.SHOOTER, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.shooter"},
 ]
 
 var _dim: ColorRect
@@ -111,10 +113,14 @@ static func scene_for(mode: int) -> String:
 			return SceneManager.IGLOO_SCENE
 		GameMode.Mode.SKI:
 			return SceneManager.SKI_SCENE
+		GameMode.Mode.ICE_HOLES:
+			return SceneManager.ICE_HOLES_SCENE
 		GameMode.Mode.COCO:
 			return SceneManager.COCO_SCENE
 		GameMode.Mode.HOOK:
 			return SceneManager.HOOK_SCENE
+		GameMode.Mode.SHOOTER:
+			return SceneManager.SHOOTER_SCENE
 	return SceneManager.GAME_SCENE
 
 

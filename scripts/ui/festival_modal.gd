@@ -14,8 +14,10 @@ const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"
 const OWN_PICTURES := {
 	GameMode.Mode.IGLOO: preload("res://assets/ski/igloo_menu.png"),
 	GameMode.Mode.SKI: preload("res://assets/ski/race_menu.png"),
+	GameMode.Mode.ICE_HOLES: preload("res://assets/ski/ice_holes_menu.png"),
 	GameMode.Mode.HOOK: preload("res://assets/summer/hook_menu.png"),
 	GameMode.Mode.COCO: preload("res://assets/summer/coco_menu.png"),
+	GameMode.Mode.SHOOTER: preload("res://assets/summer/shoot_menu.png"),
 }
 const PICTURE := Vector2(140.0, 56.0)
 const CARD_ROWS := 48.0  # What a card shows of it, so all three fit on a short screen.

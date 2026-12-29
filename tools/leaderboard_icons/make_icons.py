@@ -240,6 +240,18 @@ for x in (38, 48): t.line((x, 41, x, 45), fill='white')
 for x, y in ((8, 64), (32, 70), (62, 62)): i.spark(x, y, 3)
 i.save('build-the-igloo')
 
+# 18. Patch the Ice: the last block goes into a hole full of fruity ice.
+i = Icon(74, '#b4dcf2', '#a6d3ee', mid=(37, 30))
+def corner(x, y, *open_): i.put(cell('ski/ice_water', 20, 20, sum(open_), y % 3*3+x % 3, False), x*20+7, y*20+7)
+hole = {(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)}
+for y in range(4):
+    for x in range(4): corner(x, y, ((x-1, y-1) in hole), 2*((x, y-1) in hole), 4*((x-1, y) in hole), 8*((x, y) in hole))
+def ice(shape, x, y, layer='fg'):
+    p = cell('ski/ice_blocks', 84, 66, shape, 0); i.put(p, x+p.width/2, y+p.height/2, layer)
+ice(13, 6, 6); ice(0, 46, 26)
+ice(3, 31, -2, 'top')
+i.spark(10, 68, 3); i.spark(67, 66, 3); i.spark(70, 8, 2)
+i.save('patch-the-ice')
 # 17. Ski Race: down the track with a boost, just ahead of two other cats and past a rock.
 i = Icon(86, '#7db4ec', rays=False)
 b = i.d('bg'); b.rectangle((0, 0, 7, 86), fill='#f7fbff'); b.rectangle((78, 0, 86, 86), fill='#f7fbff')
@@ -264,3 +276,14 @@ down = cell('summer/coco_shells', 48, 44, 0); up = cell('summer/coco_shells', 48
 i.put(down, 14, 61); i.put(down, 72, 61); i.put(cell('summer/coco_fruits', 28, 28, 0), 43, 60); i.put(up, 43, 22)
 for x, y in ((14, 30), (73, 27), (27, 45), (60, 45)): i.spark(x, y, 3)
 i.save('lucky-coco')
+
+# 21. Fruit Shooter: the cat throws a berry up at rows of fruit.
+i = Icon(74, '#7fd2f2', '#72c8ec', mid=(37, 60))
+i.d('bg').rectangle((0, 58, 73, 73), fill='#f4d694'); i.d('bg').rectangle((0, 56, 73, 57), fill='white'); i.d('bg').rectangle((0, 44, 73, 55), fill='#2f9ada')
+for r, line in enumerate(((0, 1, 2, 5), (4, 2, 2, 3))):
+    for c, k in enumerate(line): i.put(cell('summer/shoot_fruits', 24, 26, k, 0), 8+c*20-r*1, 9+r*18)
+i.put(cell('summer/shoot_cats', 48, 56, 2, 0), 18, 57)
+i.put(cell('summer/shoot_fruits', 24, 26, 2, 1), 46, 47)
+t = i.d('top')
+for x, y in ((41, 61), (37, 66)): t.rectangle((x, y, x+2, y+2), fill='white')
+i.save('fruit-shooter')
