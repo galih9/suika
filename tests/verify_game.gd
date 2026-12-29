@@ -95,6 +95,7 @@ const TESTS: Array[String] = [
 	"_test_protect_the_fruit",
 	"_test_whack_a_rat",
 	"_test_slide_and_sip",
+	"_test_patch_the_ice",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -1656,6 +1657,157 @@ func _test_slide_and_sip() -> void:
 	await get_tree().process_frame
 	_assert(MergeBoard.challenge_scene(mode) == SceneManager.SIP_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
 	ch.sip.score = 5
+	ch._end_run()
+	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
+	ch.queue_free()
+	await get_tree().process_frame
+	SceneManager.forest_result = {}
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+## Patch the Ice, the ski resort's block game: rules in IceHoles, played in scenes/ski/ice_holes_game.gd.
+func _test_patch_the_ice() -> void:
+	# Lakes: enough holes, never touching, and three blocks that all fit.
+	for sd in range(1, 13):
+		var g := IceHoles.new(sd)
+		for lake in range(1, 5):
+			g.lake = lake
+			g._start_lake()
+			_assert(g.goal == 4 + lake and g.holes.size() >= 2 and g.tray.size() == 3, "Lake %d must have its holes and blocks" % lake)
+			for a in g.holes:
+				_assert(a["cells"].size() >= 4 and a["cells"].size() == a["left"].size(), "A new hole must be all water")
+				for b in g.holes:
+					_assert(a == b or not (a["cells"] as Dictionary).keys().any(func(c: Vector2i) -> bool: return g._is_near(b["cells"], c)), "Holes must have ice between them")
+			_assert(range(3).all(g.fits), "Every new block must have a place")
+
+	# Filling a hole, by hand.
+	var g := IceHoles.new(5)
+	var hole := func(id: int, cells: Array) -> Dictionary:
+		var open := {}
+		for c: Vector2i in cells:
+			open[c] = true
+		return {"id": id, "cells": open, "left": open.duplicate(), "blocks": []}
+	var square := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	g.holes.assign([hole.call(90, square), hole.call(91, [Vector2i(4, 4), Vector2i(5, 4), Vector2i(6, 4)]), hole.call(92, [Vector2i(0, 7)])])
+	g.tray.assign([1, 1, 2])
+	_assert(g.place(0, Vector2i(1, 0)).is_empty() and g.score == 0 and g.tray[0] == 1, "A block must not lie on the ice")
+	g.place(0, Vector2i(0, 0))
+	_assert(g.score == 2 and g.chain == 0 and g.tray[0] == IceHoles.EMPTY and g.water().size() == 6, "A block must fill its cells")
+	_assert(not g.can_place(1, Vector2i(0, 0)) and g.can_place(1, Vector2i(0, 1)), "And they're taken then")
+	var did := g.place(1, Vector2i(0, 1))
+	_assert(did[0]["type"] == "close" and did[0]["points"] == 20 and g.closed == 1 and g.score == 24, "A full hole must close and pay 5 a cell")
+	g.holes = g.holes.filter(func(h: Dictionary) -> bool: return h["id"] == 91 or h["id"] == 92)
+	did = g.place(2, Vector2i(4, 4))
+	_assert(did[0]["chain"] == 2 and did[0]["points"] == 30 and did[-1]["type"] == "deal" and g.tray.count(IceHoles.EMPTY) == 0, "The next one in a row must pay double, and new blocks must come when all are used")
+	g.holes.assign([hole.call(93, [Vector2i(3, 3)])])
+	g.tray.assign([5, IceHoles.EMPTY, 2])
+	_assert(g.is_over() and not g.finished, "It must be over when no block fits")
+	g.tray[1] = 0
+	_assert(not g.is_over(), "But not while one does")
+	g.closed = g.goal - 1
+	did = g.place(1, Vector2i(3, 3))
+	_assert(did[-1]["type"] == "lake" and g.finished and not g.is_over() and g.lake == 1, "The last hole must finish the lake")
+	g.next_lake()
+	_assert(g.lake == 2 and g.goal == 6 and g.closed == 0 and not g.finished and not g.holes.is_empty(), "And the next one must be harder")
+
+	# Whole runs: blocks put down anywhere must end one sooner or later.
+	for sd in range(1, 9):
+		var run := IceHoles.new(sd)
+		var blocks := 0
+		while not run.is_over() and blocks < 600:
+			if run.finished:
+				run.next_lake()
+			for slot in range(3):
+				if run.fits(slot):
+					var at := IceHoles.spots(run.water(), run.tray[slot])
+					run.place(slot, at[blocks * 7 % at.size()])
+					blocks += 1
+					break
+		_assert(run.is_over() and blocks >= 3, "Careless play must end the run (%d blocks)" % blocks)
+
+	# The scene, played by touch.
+	var mode := GameMode.Mode.ICE_HOLES
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Patch the Ice must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	for i in range(20):
+		scene._process(0.05)
+	var touch := func(at: Vector2, down: bool, finger: int = 0) -> void:
+		var event := _touch_event(scene._to_screen(Vector2(at.x, scene._row(at.y))), down)
+		event.index = finger
+		scene._on_pad_input(event)
+	# Where the finger is when a block lies over a place.
+	var over := func(shape: int, at: Vector2i) -> Vector2:
+		var box: Vector2 = scene._box_of(shape) * scene.CELL
+		return Vector2(scene.GRID + at * scene.CELL) + Vector2(box.x * 0.5, box.y + scene.LIFT)
+	touch.call(scene.SLOTS[1], true)
+	touch.call(scene.SLOTS[0], true, 1)
+	_assert(scene._slot == 1, "The first finger must pick up a block")
+	touch.call(Vector2(90, 300), false)
+	_assert(scene._slot < 0 and scene.ice.score == 0 and scene._back["slot"] == 1, "Let go beside the water, it must go back")
+	touch.call(scene.SLOTS[1], true)
+	var shape: int = scene.ice.tray[1]
+	var place: Vector2i = IceHoles.spots(scene.ice.water(), shape)[0]
+	touch.call(over.call(shape, place) + Vector2(5, -6), false)
+	_assert(scene.ice.score >= IceHoles.SHAPES[shape].size() and scene.ice.tray[1] == IceHoles.EMPTY, "Let go close to a place, it must drop in")
+	scene.open_tutorial()
+	_assert(scene._slot < 0, "The how-to card must take the block out of the hand")
+	scene.close_tutorial()
+	# On through a whole lake and until nothing fits, painted in every kind of state.
+	scene.ice.closed = scene.ice.goal - 1
+	var lakes := 0
+	for i in range(3000):
+		if scene.is_over():
+			break
+		if scene._skated >= 0.0:
+			lakes += 1
+		elif i % 6 == 0:
+			for slot in range(3):
+				if scene.ice.fits(slot):
+					shape = scene.ice.tray[slot]
+					var all := IceHoles.spots(scene.ice.water(), shape)
+					touch.call(scene.SLOTS[slot], true)
+					touch.call(over.call(shape, all[i * 7 % all.size()]), false)
+					break
+		if i % 12 == 0:
+			await get_tree().process_frame
+		scene._process(0.05)
+	_assert(lakes > 0 and scene.ice.lake > 1, "A finished lake must make the cats skate, and then the next one comes")
+	_assert(scene.is_over() and scene._over_layer.visible, "It must end when no block fits")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score() and scene.current_score() > 0, "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.ice.lake == 1 and scene._closing.is_empty(), "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# The resort's menu.
+	var menu := FestivalModal.new(MergeBoard.SKI_RESORT)
+	add_child(menu)
+	var played: Array[int] = []
+	menu.play_pressed.connect(func(m: int) -> void: played.append(m))
+	menu.open("ski.show")
+	menu.get_play_button(mode).pressed.emit()
+	_assert(played == [mode] and FestivalModal.OWN_PICTURES[mode].get_size() == FestivalModal.PICTURE, "The resort's menu must start Patch the Ice")
+	menu.queue_free()
+
+	# Forest challenge.
+	var forest := Vector2i(40, 40)
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	SceneManager.forest_challenge = {"cell": forest, "target": 1, "mode": mode}
+	var ch := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(MergeBoard.challenge_scene(mode) == SceneManager.ICE_HOLES_SCENE and ch._challenge_label.visible, "A forest challenge must show its target")
+	ch.ice.score = 5
 	ch._end_run()
 	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
 	ch.queue_free()
@@ -4701,8 +4853,8 @@ func _test_daily_missions_and_random_challenges() -> void:
 
 	# Forest challenges: a random mini-game per forest, each with its own target.
 	var seen := {}
-	for x in range(0, 16, 2):
-		for y in range(0, 16, 2):
+	for x in range(0, 48, 2):
+		for y in range(0, 48, 2):
 			seen[MergeBoard.forest_challenge_mode(Vector2i(x, y))] = true
 	_assert(seen.size() == Economy.FOREST_CHALLENGE_MODES.size(), "Forest challenges must use every mini-game (got %d)" % seen.size())
 	_assert(seen.has(GameMode.Mode.SKEWER), "Skewer Sizzle must be one of the forest challenges")
@@ -8196,6 +8348,14 @@ func _test_wide_screens() -> void:
 		var feet: Vector2 = sip._to_screen(Vector2(180, sip._row(sip.FEET)))
 		_assert(free.has_point(bubbles) and free.has_point(feet), "Juice Slide must fit from the orders to the cat on a %s screen" % wide_size)
 		sip.queue_free()
+		await get_tree().process_frame
+		var holes: Node = load(SceneManager.ICE_HOLES_SCENE).instantiate()
+		add_child(holes)
+		await get_tree().process_frame
+		var hats: Vector2 = holes._to_screen(Vector2(0, holes._row(holes.FIRST_ROW)))
+		var sled: Vector2 = holes._to_screen(Vector2(180, holes._row(holes.LAST_ROW)))
+		_assert(free.has_point(hats) and free.has_point(sled), "Patch the Ice must fit from the cats to the sled on a %s screen" % wide_size)
+		holes.queue_free()
 		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL

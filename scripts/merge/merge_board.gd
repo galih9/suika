@@ -1605,6 +1605,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.SIP_SCENE
 		GameMode.Mode.IGLOO:
 			return SceneManager.IGLOO_SCENE
+		GameMode.Mode.ICE_HOLES:
+			return SceneManager.ICE_HOLES_SCENE
 	return SceneManager.GAME_SCENE
 
 

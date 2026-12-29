@@ -239,3 +239,16 @@ t = i.d('top')
 for x in (38, 48): t.line((x, 41, x, 45), fill='white')
 for x, y in ((8, 64), (32, 70), (62, 62)): i.spark(x, y, 3)
 i.save('build-the-igloo')
+
+# 18. Patch the Ice: the last block goes into a hole full of fruity ice.
+i = Icon(74, '#b4dcf2', '#a6d3ee', mid=(37, 30))
+def corner(x, y, *open_): i.put(cell('ski/ice_water', 20, 20, sum(open_), y % 3*3+x % 3, False), x*20+7, y*20+7)
+hole = {(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)}
+for y in range(4):
+    for x in range(4): corner(x, y, ((x-1, y-1) in hole), 2*((x, y-1) in hole), 4*((x-1, y) in hole), 8*((x, y) in hole))
+def ice(shape, x, y, layer='fg'):
+    p = cell('ski/ice_blocks', 84, 66, shape, 0); i.put(p, x+p.width/2, y+p.height/2, layer)
+ice(13, 6, 6); ice(0, 46, 26)
+ice(3, 31, -2, 'top')
+i.spark(10, 68, 3); i.spark(67, 66, 3); i.spark(70, 8, 2)
+i.save('patch-the-ice')
