@@ -28,6 +28,7 @@ const IDS := {
 	GameMode.Mode.ICE_HOLES: "",
 	GameMode.Mode.HOOK: "",
 	GameMode.Mode.COCO: "",
+	GameMode.Mode.SHOOTER: "",
 }
 
 ## The icons of the boards, small. The full-size ones for Play Console come from
@@ -52,4 +53,5 @@ const ICONS := {
 	GameMode.Mode.ICE_HOLES: preload("res://assets/leaderboards/patch_the_ice.png"),
 	GameMode.Mode.HOOK: preload("res://assets/leaderboards/hook_a_fish.png"),
 	GameMode.Mode.COCO: preload("res://assets/leaderboards/lucky_coco.png"),
+	GameMode.Mode.SHOOTER: preload("res://assets/leaderboards/fruit_shooter.png"),
 }

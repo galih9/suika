@@ -261,3 +261,14 @@ down = cell('summer/coco_shells', 48, 44, 0); up = cell('summer/coco_shells', 48
 i.put(down, 14, 61); i.put(down, 72, 61); i.put(cell('summer/coco_fruits', 28, 28, 0), 43, 60); i.put(up, 43, 22)
 for x, y in ((14, 30), (73, 27), (27, 45), (60, 45)): i.spark(x, y, 3)
 i.save('lucky-coco')
+
+# 21. Fruit Shooter: the cat throws a berry up at rows of fruit.
+i = Icon(74, '#7fd2f2', '#72c8ec', mid=(37, 60))
+i.d('bg').rectangle((0, 58, 73, 73), fill='#f4d694'); i.d('bg').rectangle((0, 56, 73, 57), fill='white'); i.d('bg').rectangle((0, 44, 73, 55), fill='#2f9ada')
+for r, line in enumerate(((0, 1, 2, 5), (4, 2, 2, 3))):
+    for c, k in enumerate(line): i.put(cell('summer/shoot_fruits', 24, 26, k, 0), 8+c*20-r*1, 9+r*18)
+i.put(cell('summer/shoot_cats', 48, 56, 2, 0), 18, 57)
+i.put(cell('summer/shoot_fruits', 24, 26, 2, 1), 46, 47)
+t = i.d('top')
+for x, y in ((41, 61), (37, 66)): t.rectangle((x, y, x+2, y+2), fill='white')
+i.save('fruit-shooter')
