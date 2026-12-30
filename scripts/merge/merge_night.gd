@@ -72,17 +72,18 @@ const LIGHTS := {
 	102: {"cats": 0.8, "reach": 10.0, "own": 0.5, "halos": [[22, 270, 16], [47, 271, 15], [84, 221, 13], [84, 263, 30], [186, 272, 15], [206, 282, 15], [228, 281, 15], [252, 269, 15], [196, 259, 11], [339, 230, 14], [308, 253, 16], [240, 103, 16], [162, 142, 14], [200, 189, 14], [128, 223, 14], [164, 266, 14], [157, 330, 22]]},
 	104: {"cats": 0.7, "reach": 12.0, "color": FIRE, "own": 0.12, "lift": 0.5, "halos": [[312, 376, 40], [478, 257, 16], [538, 283, 16], [426, 285, 16], [485, 310, 16], [66, 310, 14], [148, 351, 14], [128, 319, 14], [146, 203, 20], [320, 136, 34]]},
 	105: {"cats": 0.75, "reach": 15.0, "own": 0.34, "halos": [[201, 365, 15], [281, 405, 15], [113, 321, 15], [471, 429, 15], [551, 389, 15], [659, 335, 15], [739, 295, 15], [21, 275, 15], [365, 447, 15], [67, 287, 13], [184, 346, 13], [154, 331, 13], [328, 420, 13], [500, 404, 13], [664, 324, 18], [227, 345, 16], [297, 380, 16], [302, 223, 16], [400, 24, 24], [198, 157, 16], [602, 157, 16], [310, 360, 34]]},
+	106: {"cats": 0.6, "reach": 13.0, "own": 0.2, "halos": [[92, 187, 12], [128, 210, 12], [164, 219, 12], [199, 208, 12], [228, 180, 12], [192, 170, 12], [160, 153, 12], [124, 175, 12], [88, 184, 12], [356, 82, 15], [386, 82, 13], [281, 200, 12], [322, 222, 12], [234, 159, 16], [388, 234, 16], [132, 247, 15], [180, 271, 15], [52, 207, 15], [260, 311, 15], [376, 313, 15], [440, 281, 15], [398, 302, 15], [536, 233, 15], [608, 197, 15]]},
 }
 ## Pictures of what shines, for the ids above.
 const GLOW_FILES := {
 	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
 	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
 	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
-	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3", 105: "empire_6",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3", 105: "empire_6", 106: "manor_6",
 }
 ## Too low or too thin to stand in the way of a light.
 const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85, 95, 96, 97]
-const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101, 102, 104, 105]
+const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101, 102, 104, 105, 106]
 ## Grand buildings with a picture of what shines on their "middle" and "front" too (see MergeGrand).
 const GLOWING_PARTS := {101: {"middle": "harvest_4_pole", "front": "harvest_4_front"}, 102: {"front": "ski_5_front"}}
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.

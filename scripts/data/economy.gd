@@ -47,7 +47,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 22, 23, 24]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Pyramid Tiles, Cat Caravan, Treasure Dig
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 22, 23, 24, 25]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Pyramid Tiles, Cat Caravan, Treasure Dig
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -73,7 +73,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	22: [120, 30, 450],  # Pyramid Tiles (10 for three of the same, 50 a pyramid: 120 for the first, 300 with the second, 530 with the third)
 	23: [100, 20, 350],  # Cat Caravan (level 1 is worth 85, levels 1 to 3 about 475: 5 x the level a treasure and 5 a camel that gets home)
 	24: [150, 25, 400],  # Treasure Dig (a whole level is about 200: 1 a square, 110 for the treasures, 50 for the level)
-	25: [150, 25, 450],  # Ghost Light (not asked for yet: rooms 1 to 3 are worth about 90, 220 and 390 together)
+	25: [150, 25, 450],  # Ghost Light (rooms 1 to 3 are worth about 90, 220 and 390 together)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops
@@ -119,7 +119,7 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 350, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 600, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320, 87: 2500, 101: 4000, 102: 9000, 104: 15000, 105: 25000, 88: 60, 89: 60, 90: 60, 91: 90, 92: 90, 93: 60, 94: 60, 103: 180}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 350, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 600, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320, 87: 2500, 101: 4000, 102: 9000, 104: 15000, 105: 25000, 106: 20000, 88: 60, 89: 60, 90: 60, 91: 90, 92: 90, 93: 60, 94: 60, 103: 180}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[float] = [3.0, 6.75]
 ## Cash a customer pays for a skewer at the Grill Stall.
@@ -179,8 +179,9 @@ static func costs_rubies(item_id: int) -> bool:
 ## Grand buildings (see MergeGrand). How much work each phase is, in seconds for one cat: 8 cats build
 ## the Cat Music Festival in 5 + 10 minutes, the Cat Harvest Market in 5 + 8 + 10,
 ## the Winter Skiing Resort in 5 + 8 + 10 + 12, the Summer Melon Island in 15 + 30, and 20 cats build the Desert Cat Empire in 5 + 7 + 9 + 11 + 13.
-const GRAND_WORK := {87: [2400, 4800], 101: [2400, 3840, 4800], 102: [2400, 3840, 4800, 5760], 104: [7200, 14400], 105: [6000, 8400, 10800, 13200, 15600]}
-## Cats that may work on one at once. The Desert Cat Empire takes more (MOST_WORKERS, see "crew" in MergeGrand).
+## 12 cats build the Haunted Cat Manor in 5 + 7 + 8 + 9 + 11.
+const GRAND_WORK := {87: [2400, 4800], 101: [2400, 3840, 4800], 102: [2400, 3840, 4800, 5760], 104: [7200, 14400], 105: [6000, 8400, 10800, 13200, 15600], 106: [3600, 5040, 5760, 6480, 7920]}
+## Cats that may work on one at once. The Desert Cat Empire and the Haunted Cat Manor take more (MOST_WORKERS, see "crew" in MergeGrand).
 const MAX_WORKERS := 8
 const MOST_WORKERS := 20
 ## Rubies can finish a phase at once: one for every RUSH_WORK of the work that's left (10 minutes for one cat,
@@ -191,7 +192,7 @@ const RUSH_WORK := 600.0
 const WORKER_WAGE := 2
 const WAGE_TIME := 10.0
 ## Cash a visitor pays at each grand building once it's open.
-const GRAND_PAY := {87: 16, 101: 22, 102: 32, 104: 45, 105: 65}
+const GRAND_PAY := {87: 16, 101: 22, 102: 32, 104: 45, 105: 65, 106: 55}
 ## An open grand building: seconds between visitors, how long each stays, and how long a show lasts.
 const FESTIVAL_VISITOR_EVERY := 4.0
 const FESTIVAL_VISIT_TIME := 20.0
@@ -217,7 +218,7 @@ enum Shop { BUILDINGS, POTIONS }
 ## Tabs are in the Building Shop unless they say otherwise. To add a tab or an item, add it here (and its
 ## strings); the shops build themselves from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 87, 101, 102, 104, 105, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Cat Music Festival, Cat Harvest Market, Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Bush (boxes are rewards only)
+	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 87, 101, 102, 104, 105, 106, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Cat Music Festival, Cat Harvest Market, Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor, Bush (boxes are rewards only)
 	{"key": "store.tab_support", "items": [11, 12, 13, 38, 39, 40, 41, 42]},  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
 	# Decorations come in groups, chosen with a second row of chips under the tabs.
 	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50], "groups": [
@@ -245,7 +246,7 @@ const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_ruby", "shop": Shop.POTIONS, "items": [98, 99, 100], "rubies": true},  # Fire Hazard, Teleportation and Purgatory Potions
 ]
 ## Everything the shops sell, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 101, 102, 104, 105, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
+const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 101, 102, 104, 105, 106, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
 
 
 ## Indices in STORE_TABS of a shop's tabs.

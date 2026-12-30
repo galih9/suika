@@ -41,13 +41,13 @@ const OPENS := {
 	16: [39, 42],  # Lucky Cat, Tip Jar
 	18: [87],  # Cat Music Festival
 	19: [101],  # Cat Harvest Market
-	20: [102, 104, 105],  # Winter Skiing Resort, Summer Melon Island, Desert Cat Empire
+	20: [102, 104, 105, 106],  # Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor
 }
 ## Frenzy is played at a Juice Stand like Fruit Drop, but opens later.
 const FRENZY_LEVEL := 3
 ## The buildings that give FIRST_BUILDING_XP, by the first item of their line. An island from before there were
 ## levels starts at the level of the furthest one it has.
-const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 36, 37, 86, 87, 101, 102, 104, 105]
+const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 36, 37, 86, 87, 101, 102, 104, 105, 106]
 
 ## The reward for reaching a level: this much cash for every level (on a new island, see Economy.reward_scale),
 ## BIG_REWARD times as much on the levels that open nothing, and rubies on some.
@@ -79,8 +79,6 @@ static func is_top() -> bool:
 
 ## The level that opens an item (1 for what is always open).
 static func level_for(item_id: int) -> int:
-	if item_id == QuickPlayModal.NO_ITEM:
-		return 1
 	var first := first_of(item_id)
 	for level in OPENS:
 		if (OPENS[level] as Array).has(first):

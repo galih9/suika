@@ -2,7 +2,7 @@ class_name MergeGrand
 extends RefCounted
 
 ## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
-## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island and the Desert Cat Empire. While one is being built, the player picks how many cats work on it (up to
+## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island, the Desert Cat Empire and the Haunted Cat Manor. While one is being built, the player picks how many cats work on it (up to
 ## Economy.MAX_WORKERS, or its own "crew"). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
@@ -44,7 +44,7 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 ## water, and cats swim to it and land on a beach: see MergeSummer. "depth": how near each pixel of the picture is, so
 ## cats can walk behind things (see hide_behind). "by_day", "by_night": spots only used then. A sixth value on a spot:
 ## the cat toasts a marshmallow there. "crew": how many cats may work on it, if not Economy.MAX_WORKERS. "desert": see
-## MergeDesert. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
+## MergeDesert. "manor": see MergeManor. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
 ## ends with whether it goes to and fro along u, not v.
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
@@ -226,6 +226,52 @@ const BUILDINGS := {
 		],
 		"desert": true,
 		"shows": [{"key": "grand.show_empire", "band": []}],
+		"stage_height": 0.0,
+	},
+	MergeBoard.HAUNTED_MANOR: {
+		"crew": 12,
+		"phases": [
+			{"texture": preload("res://assets/merge/manor_1.png"), "depth": preload("res://assets/merge/manor_1_depth.png"), "posts": [
+				[4, -26.0, -22.0, 2.5, false], [4, -38.0, -14.0, 2.5, true], [4, 12.0, -14.0, 2.5, false], [4, 36.0, -12.0, 2.5, true],
+				[4, -52.0, 14.0, 1.0, false], [4, -14.0, 12.0, 1.0, true], [0, -8.0, 29.0, 1.0, false], [2, 2.0, 24.0, 1.0, true],
+				[0, -34.0, -44.0, 2.5, false], [0, 26.0, -44.0, 2.5, true], [8, -30.0, 74.0, 1.0, false, true], [8, 40.0, 74.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/manor_2.png"), "depth": preload("res://assets/merge/manor_2_depth.png"), "posts": [
+				[0, -52.0, -30.0, 21.0, false], [0, -42.0, -10.0, 21.0, true], [0, -6.0, -30.0, 21.0, false], [0, 12.0, -24.0, 21.0, true],
+				[0, 28.0, -10.0, 21.0, false], [2, 34.0, -46.0, 21.0, true], [2, -49.0, 6.5, 20.0, false], [0, 52.5, -28.0, 20.0, true],
+				[0, -8.0, 29.0, 1.0, false], [4, -60.0, 20.0, 1.0, true], [8, -24.0, 74.0, 1.0, false, true], [8, 46.0, 74.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/manor_3.png"), "depth": preload("res://assets/merge/manor_3_depth.png"), "posts": [
+				[0, -50.0, -34.0, 53.0, false], [2, -40.0, -10.0, 53.0, true], [0, -6.0, -40.0, 53.0, false], [0, 14.0, -24.0, 53.0, true],
+				[0, 28.0, -12.0, 53.0, false], [2, 34.0, -46.0, 53.0, true], [2, -49.0, 6.5, 42.0, false], [0, -8.0, -2.0, 42.0, true],
+				[2, 52.5, -34.0, 42.0, false], [0, -62.0, 36.0, 25.0, true], [8, -24.0, 74.0, 1.0, false, true], [8, 46.0, 74.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/manor_4.png"), "depth": preload("res://assets/merge/manor_4_depth.png"), "posts": [
+				[2, -49.0, 6.5, 56.0, false], [0, -26.0, 12.0, 1.0, true], [0, -8.0, -2.0, 42.0, false], [2, 52.5, -38.0, 56.0, true],
+				[2, 52.5, -30.0, 37.0, false], [0, -12.0, -29.0, 96.0, true], [0, -8.0, 33.0, 1.0, false], [4, 40.0, 58.0, 1.0, true],
+				[6, -50.0, 38.0, 1.0, false], [6, 26.0, 32.0, 1.0, true], [8, -24.0, 74.0, 1.0, false, true], [8, 46.0, 74.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/manor_5.png"), "depth": preload("res://assets/merge/manor_5_depth.png"), "posts": [
+				[6, 36.0, 5.0, 56.0, false], [6, 38.0, 5.0, 18.0, true], [0, 33.0, 5.0, 37.3, false], [6, -68.0, 51.0, 30.0, true],
+				[4, -52.0, 14.0, 1.0, false], [4, 24.0, 28.0, 1.0, true], [0, 48.0, 22.0, 1.0, false], [0, -12.0, 8.0, 0.0, true],
+				[6, -30.0, 38.0, 7.0, false], [6, 74.0, -4.0, 1.0, true], [8, -34.0, 74.0, 1.0, false, true], [8, 28.0, 74.0, 1.0, false, true],
+			]},
+		],
+		"bar": Vector2(0.0, 156.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/manor_6.png"),
+		"depth": preload("res://assets/merge/manor_6_depth.png"),
+		"reach": 165.0,
+		"gate": Vector2(-8.0, 86.0),
+		"inside": Vector2(-8.0, 77.0),
+		"spots": [
+			[-8.0, 7.0, 0.0, false], [-12.0, 8.5, 0.0, false], [-4.0, 8.5, 0.0, false], [-8.0, 11.0, 0.0, false],
+			[-58.0, 50.5, 0.0, false], [-66.0, 50.0, 0.0, false, false], [73.0, -22.5, 0.0, false], [72.0, -14.0, 0.0, false, true],
+			[-39.0, 45.0, 0.0, false], [-42.0, 36.0, 0.0, false], [-31.0, 39.0, 0.0, false],
+			[-52.0, 61.5, 0.0, true], [-39.0, 61.5, 0.0, true], [-22.0, 38.0, 0.0, true], [26.0, 52.0, 0.0, true],
+		],
+		"manor": true,
+		"shows": [{"key": "grand.show_manor", "band": []}],
 		"stage_height": 0.0,
 	},
 }
@@ -575,6 +621,8 @@ func set_simplified(on: bool) -> void:
 		if not (site["life"] as Dictionary).is_empty():
 			if (site["life"] as Dictionary).has("lava"):
 				MergeSummer.show_all(site["life"], not on)
+			elif (site["life"] as Dictionary).has("manor"):
+				MergeManor.show_all(site["life"], not on)
 			elif (site["life"] as Dictionary).has("shoppers"):
 				MergeDesert.show_all(site["life"], not on)
 			else:
@@ -651,6 +699,8 @@ func _open_up(item: Sprite2D, site: Dictionary) -> void:
 		site["life"] = MergeSummer.open_up(item, not _board.is_simplify_mode())
 	if info.has("desert"):
 		site["life"] = MergeDesert.open_up(item, not _board.is_simplify_mode())
+	if info.has("manor"):
+		site["life"] = MergeManor.open_up(item, not _board.is_simplify_mode(), _board.night > 0.5)
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -719,6 +769,11 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 		MergeDesert.update(site["life"], delta)
 		for node: Sprite2D in site["life"]["nodes"]:
 			hide_behind(item, node)
+	if info.has("manor") and not _board.is_simplify_mode():
+		MergeManor.update(site["life"], delta, _board.night > 0.5)
+		for node: Sprite2D in site["life"]["nodes"]:
+			if node.visible:
+				hide_behind(item, node)
 	var beat := int(float(site["t"]) / SHOW_BEAT)
 	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
@@ -923,6 +978,8 @@ static func hide_behind(item: Sprite2D, s: Sprite2D) -> void:
 static func _turns(c: Dictionary) -> Array:
 	if BUILDINGS[_id(c["item"])].has("desert"):
 		return MergeDesert.turns(int(c["seat"]))
+	if BUILDINGS[_id(c["item"])].has("manor"):
+		return MergeManor.turns(int(c["seat"]))
 	var ways: Dictionary = BUILDINGS[_id(c["item"])].get("ways", {})
 	return (ways.get(int(c["seat"]), []) as Array).map(func(at: Vector2) -> Vector2: return _iso(at, MergeSki.FLOOR))
 
@@ -1085,6 +1142,8 @@ func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
 	var row := int(c["variant"]) * MergeCustomers.COLUMNS
 	s.offset = -MergeCustomers.FRAME_ANCHOR
 	if BUILDINGS[_id(c["item"])].has("desert") and MergeDesert.shop(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
+		return
+	if BUILDINGS[_id(c["item"])].has("manor") and MergeManor.visit(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
 		return
 	if spot[3]:
 		# On a blanket: watching, wagging along, smiling now and then.

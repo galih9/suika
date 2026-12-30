@@ -74,6 +74,7 @@ const RESORT_MINIGAMES: Array[int] = [16, 17, 18]
 const SUMMER_MINIGAMES: Array[int] = [19, 21, 20]
 ## And for the Desert Cat Empire.
 const DESERT_MINIGAMES: Array[int] = [22, 23, 24]
+const MANOR_MINIGAMES: Array[int] = [25]
 
 ## Missions completed since a scene last announced them (descriptions), whatever completed them.
 ## Run summaries and Merge Mode's toasts take them with take_completed().
@@ -184,6 +185,8 @@ static func _open_games(items: Array) -> Array[int]:
 		games.append_array(SUMMER_MINIGAMES)
 	if MergeGrand.any_open(MergeBoard.DESERT_EMPIRE):
 		games.append_array(DESERT_MINIGAMES)
+	if MergeGrand.any_open(MergeBoard.HAUNTED_MANOR):
+		games.append_array(MANOR_MINIGAMES)
 	for id in items:
 		if MergeBoard.is_fruit_shop(int(id)):
 			games.append(FRUIT_MINIGAME)

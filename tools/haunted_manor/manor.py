@@ -1,7 +1,7 @@
 """The Haunted Cat Manor: an old brick country house with its garden, drawn with the solid renderer of the Desert Cat Empire.
 20 x 20 tiles, u and v from -80 to 80, on a grave land of 24 x 24. python3 manor.py draws a test picture."""
 import sys,os,math
-sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','desert_empire'))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','desert_empire'))
 import iso
 iso.W,iso.H,iso.CX,iso.CY=800,510,400,290
 import big,town
@@ -57,6 +57,11 @@ def wall_(b,feats=(),pal=BRICK,kind='brick',bands=(),ivy=None,base=True,quoin=Tr
         m=s&(k>z1-z0-1.3); o[m]*=.86
         return o
     return f
+def decked(paint):
+    """The same walls with a floor of new planks on top."""
+    def f(c):
+        o=paint(c); m=c.face==0; o[m]=np.where(((c.u%2.2)<.4)[:,None],C('#8E6A48'),np.where((noise(c.u/2.2,c.v/9,3)>.5)[:,None],C('#CBA273'),C('#BD9364')))[m]; return o
+    return f
 def slates(ridge_u,z0,seed=0,pal=SLATE):
     def f(c):
         al=np.where(ridge_u if not isinstance(ridge_u,str) else side(c)==0,c.u,c.v); s=side(c); row=np.floor((c.z-z0)/3.2); fr=(c.z-z0)%3.2; q=noise(np.floor((al+1.1*(row%2))/2.2),row,seed)
@@ -88,32 +93,39 @@ def dormer(u,v,z,lit=True,face=1):
     b=(u-9,v-w,z,u,v+w,z+11); f=[(2,w,3.6,2.5,9.5,'win',lit)]; return [box(*b,wall_(b,f,PLAST,'x',base=False)),*gabled(b[0],b[1],b[3],b[4],z+11,7.5,True,ov=.9,wallp=PLAST,kind='x')]
 
 # --- the house ---------------------------------------------------------------------------------------
-def house_(sc):
+def house_(sc,upto=999,tower=999,shut=False,porch=True):
     """One wide house: a middle part with the front door in a shallow gabled bay, a wing at each end that shares its
-    floors and eaves, and the clock tower set back, rising out of the middle of the roof."""
+    floors and eaves, and the clock tower set back, rising out of the middle of the roof.
+    While it's being built: walls up to a height with a closed floor of boards on top (no roofs, no rooms to look into), the
+    tower up to a height, boards in front of the windows, and no porch yet."""
+    def walls(b,f,**k):
+        w=wall_(b,[(*q[:5],'shut' if shut and q[5] in('win','arch') else q[5],q[6]) for q in f],**k); lim=tower if k.get('base') is False else upto; z1=min(b[5],lim)
+        return [box(*b[:5],z1,w if z1==b[5] and (roofed or lim is tower) else decked(w))] if z1>b[2] else []
+    roofed=upto>=900; R=lambda l:l if roofed else []
     st=lambda c:big.courses(c,STONE,0,3,6.,3)[0]; G=4; E=G+48; B=(25.5,)
     sc.add([box(-65,-59,0,49,-11,4,st),box(-65,-12,0,-34,3,4,st),box(18,-12,0,49,1,4,st)],OUTL); p=[]
     # the middle part
     b=(-37,-50,G,21,-14,E); f=[]
     for i,m in enumerate((6,14.5,43.5,52)): f+=[(1,m,4.4,9,21,'win',i!=1),(1,m,4.4,29,41,'win',i in(1,2))]
-    p+=[box(*b,wall_(b,f,bands=B))]+gabled(b[0],b[1],b[3],b[4],E,37,True,seed=2)+dormer(-26.5,-20.5,E+11,True)+dormer(10.5,-20.5,E+11,False)
+    p+=walls(b,f,bands=B)+R(gabled(b[0],b[1],b[3],b[4],E,37,True,seed=2)+dormer(-26.5,-20.5,E+11,True)+dormer(10.5,-20.5,E+11,False))
     # its entrance bay
     b=(-17.5,-32,G,1.5,-9,E); f=[(1,9.5,6.4,3,20,'door',0),(1,4.6,3.8,29,42,'arch',True),(1,9.5,3.8,29,42,'arch',True),(1,14.4,3.8,29,42,'arch',True)]
-    p+=[box(*b,wall_(b,f,bands=B))]+gabled(b[0],b[1],b[3],b[4],E,21,False,[(1,9.5,3.4,2,11,'arch',False)],seed=9)
+    p+=walls(b,f,bands=B)+R(gabled(b[0],b[1],b[3],b[4],E,21,False,[(1,9.5,3.4,2,11,'arch',False)],seed=9))
     # the wings
     b=(-62,-56,G,-36,0,E); f=[(1,m,4.4,lo,lo+12,k,l) for m,lo,k,l in ((7.5,9,'win',True),(18.5,9,'win',True),(7.5,29,'shut',False),(18.5,29,'win',True))]+[(2,7,4.2,9,21,'win',False),(2,7,4.2,29,41,'win',True)]
-    p+=[box(*b,wall_(b,f,bands=B,ivy=(1,-1,15,46)))]+gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',True)],seed=4)
+    p+=walls(b,f,bands=B,ivy=(1,-1,15,46))+R(gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',True)],seed=4))
     b=(20,-56,G,46,-2,E); f=[(1,13,10,8,21,'win',True),(1,7.5,4.4,29,41,'win',True),(1,18.5,4.4,29,41,'win',False)]+[(2,m,4.2,lo,lo+12,k,l) for m,lo,k,l in ((7,9,'win',True),(17,9,'win',False),(27,9,'win',True),(37,9,'win',True),(47,9,'win',False),(7,29,'win',False),(17,29,'win',True),(27,29,'shut',False),(37,29,'win',False),(47,29,'win',True))]
-    p+=[box(*b,wall_(b,f,bands=B,ivy=(2,56,11,34)))]+gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',False)],seed=6)+dormer(42,-18,E+9,True,2)+dormer(42,-39,E+9,False,2)
+    p+=walls(b,f,bands=B,ivy=(2,56,11,34))+R(gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',False)],seed=6)+dormer(42,-18,E+9,True,2)+dormer(42,-39,E+9,False,2))
     # the clock tower
     b=(-15.5,-41,E,-.5,-26,E+65); f=[(1,7.5,0,46,58,'clock',1),(2,7.5,0,46,58,'clock',1)]
-    p+=[box(*b,wall_(b,f,bands=(43,),base=False)),box(-16.7,-42.2,E+65,.7,-24.8,E+68,flat(TRIM[0],TRIM[1],TRIM[2]))]+spire(-8,-33.5,E+68,8.9,34)
-    ir=flat(IRON[0],IRON[1],IRON[2]); z=E+100; p+=[rod((-8,-33.5,z),(-8,-33.5,z+10),.35,ir),box(-10.2,-33.7,z+6.5,-5.8,-33.3,z+7.5,ir),box(-10.6,-33.7,z+5.5,-9.6,-33.3,z+8.5,ir)]
-    p+=chimney(-49,-30,E+22,E+44)+chimney(33,-36,E+22,E+44)
+    p+=walls(b,f,bands=(43,),base=False)
+    ir=flat(IRON[0],IRON[1],IRON[2]); z=E+100
+    if tower>=900: p+=[box(-16.7,-42.2,E+65,.7,-24.8,E+68,flat(TRIM[0],TRIM[1],TRIM[2]))]+spire(-8,-33.5,E+68,8.9,34)+[rod((-8,-33.5,z),(-8,-33.5,z+10),.35,ir),box(-10.2,-33.7,z+6.5,-5.8,-33.3,z+7.5,ir),box(-10.6,-33.7,z+5.5,-9.6,-33.3,z+8.5,ir)]
+    p+=R(chimney(-49,-30,E+22,E+44)+chimney(33,-36,E+22,E+44))
     # the porch
     wd=flat(TRIM[0],TRIM[1],TRIM[2])
-    p+=[slab(u,-3.4,G+1,1.2,1.2,19,wd) for u in (-14,-2)]+[box(-15.6,-9,G+20,-.4,-2.4,G+22.6,wd),slope(-16.4,-9,.4,-1.6,G+27.5,G+22.4,2,False,slates(True,G,8))]
-    p+=[box(-17,-9,0,1,-1,G+1,st),box(-14,-1,0,-2,1.5,3,st),box(-15,1.5,0,-1,4,1.5,st)]
+    if porch: p+=[slab(u,-3.4,G+1,1.2,1.2,19,wd) for u in (-14,-2)]+[box(-15.6,-9,G+20,-.4,-2.4,G+22.6,wd),slope(-16.4,-9,.4,-1.6,G+27.5,G+22.4,2,False,slates(True,G,8))]
+    if porch: p+=[box(-17,-9,0,1,-1,G+1,st),box(-14,-1,0,-2,1.5,3,st),box(-15,1.5,0,-1,4,1.5,st)]
     sc.add(p,OUTL,own=True)
 
 # --- the garden ----------------------------------------------------------------------------------------
@@ -259,7 +271,13 @@ def wire(sc,a,b,sag,n,out):
         if i%9==4:
             for dx,dy in ((0,1),(1,1),(0,2),(1,2)): dot(x+dx,y+dy,C('#F0DFA8') if DAY else C('#FFF3B8'))
             out.append((x,y+2,9))
-LAWN=(-46,46)
+def graveyard(sc):
+    crypt(sc,56,43)
+    for i,(u,v,k,s,t) in enumerate(((24,38,0,1,0),(32,38,1,1,0),(41,38,0,.9,.6),(24,47,2,1,0),(33,46,0,1.05,-.5),(42,47,0,.95,0),(24,57,0,.9,.5),(33,57,0,1,0),(42,57,1,.9,0),(51,59,0,1,-.4))): stone(sc,u,v,k,s,t)
+def shops(sc):
+    # the sweet shop and the costume shop: two small timbered cottages
+    cottage(sc,-72,28,-54,46,24,22,True,[(1,6,8,8,19,'shop',('#D9583E','#E9C25A','#E6E0CF','#8FA65A')),(1,14,4.4,0,16,'door',0),(2,9,4,8,18,'win',True)],seed=11,ch=(-66,33,34,56)); sign(sc,-54,44,12,2,CUP,{'w':'#F4ECD8'})
+    cottage(sc,56,-26,68.5,-7,24,22,False,[(2,7,8,8,19,'shop',('#5E6E8E','#8E4A4A','#D8C9A6','#4E6B4E')),(2,15.5,4.4,0,16,'door',0),(1,4.5,4,8,18,'win',True)],seed=12) ; sign(sc,65,-7,12,1,HAT,{'k':'#2E2A30','o':'#C98A3A'})
 BULBS=[]
 LAMPS=[(-20,74),(4,74),(-60,74),(44,74),(74,46),(74,14),(74,35),(74,-34),(74,-70)]
 TREES=[(-68,-66,1,0),(-30,-72,2,0),(58,-72,3,0),(-70,-18,4,1),(62,60,6,0),(-70,62,7,1),(62,4,8,0),(12,64,12,0)]
@@ -272,12 +290,8 @@ def build(sc,parts=None):
     hedge_(sc,-63,5,-36,8); hedge_(sc,20,4,48,7); hedge_(sc,51,-62,54,-34); hedge_(sc,51,-26,54,4)
     for u,v,k in YEWS[5:]: plant(sc,yew_pic(k,34 if k<8 else 44,8 if k<8 else 10),u,v,8,4)
     fount(sc,-8,27)
-    # the graveyard
-    crypt(sc,56,43)
-    for i,(u,v,k,s,t) in enumerate(((24,38,0,1,0),(32,38,1,1,0),(41,38,0,.9,.6),(24,47,2,1,0),(33,46,0,1.05,-.5),(42,47,0,.95,0),(24,57,0,.9,.5),(33,57,0,1,0),(42,57,1,.9,0),(51,59,0,1,-.4))): stone(sc,u,v,k,s,t)
-    # the sweet shop and the costume shop: two small timbered cottages
-    cottage(sc,-72,28,-54,46,24,22,True,[(1,6,8,8,19,'shop',('#D9583E','#E9C25A','#E6E0CF','#8FA65A')),(1,14,4.4,0,16,'door',0),(2,9,4,8,18,'win',True)],seed=11,ch=(-66,33,34,56)); sign(sc,-54,44,12,2,CUP,{'w':'#F4ECD8'})
-    cottage(sc,56,-26,68.5,-7,24,22,False,[(2,7,8,8,19,'shop',('#5E6E8E','#8E4A4A','#D8C9A6','#4E6B4E')),(2,15.5,4.4,0,16,'door',0),(1,4.5,4,8,18,'win',True)],seed=12) ; sign(sc,65,-7,12,1,HAT,{'k':'#2E2A30','o':'#C98A3A'})
+    graveyard(sc)
+    shops(sc)
     # the party corner: two long tables under strings of bulbs
     pl=[(-64,52),(-26,50),(-30,14),(-62,16)]
     for u,v in pl: sc.add([slab(u,v,0,1.2,1.2,27,flat(*TIMB[:3])),slab(u,v,0,2.6,2.6,2,flat(*STONE[:3]))],OUTL)
@@ -286,7 +300,7 @@ def build(sc,parts=None):
         sc.add([box(-58,v-2.6,6,-32,v+2.6,8.4,cl),*[slab(a,b,0,1,1,6,flat(*TIMB[:3])) for a in (-56.5,-33.5) for b in (v-1.8,v+1.8)]],OUTL)
         for i,u in enumerate((-55,-50,-40,-35)): sc.add([lathe(u,v+(1 if i%2 else -1),8.4,1,lambda k:1.5+0*k,round_([*TRIM])),ball(u,v+(1 if i%2 else -1),10,.9,round_([OAK[0],OAK[1],OAK[2],OAK[3]]),1.4)],OUTL,cast=False)
         pumpkin(sc,-45,v,.72,True,8.4)
-    pumpkin(sc,-18,5.5-4,.9,True); pumpkin(sc,3,2,1.05,True); pumpkin(sc,5.5,4.5,.7); pumpkin(sc,-20,64,.9,True); pumpkin(sc,3.5,64.5,1.,True); pumpkin(sc,-51,48.5,1); pumpkin(sc,-52,52,.7); pumpkin(sc,70.5,-8.5,.8); pumpkin(sc,-47,10,.9)
+    pumpkin(sc,-18,5.5-4,.9,True); pumpkin(sc,3,2,1.05,True); pumpkin(sc,5.5,4.5,.7); pumpkin(sc,-20,64,.9,True); pumpkin(sc,3.5,64.5,1.,True); pumpkin(sc,-74.5,48.5,1); pumpkin(sc,-73.5,51.8,.7); pumpkin(sc,70.5,-8.5,.8); pumpkin(sc,-47,10,.9)
     for u,v,k,l in TREES[4:]: plant(sc,tree_pic(k,OAK if l else None),u,v)
     for u,v in LAMPS: post(sc,u,v)
     for a,b in ((0,1),(1,2),(2,3),(3,0)): wire(sc,(*pl[a],26),(*pl[b],26),8,0,BULBS)

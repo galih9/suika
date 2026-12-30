@@ -43,7 +43,7 @@ const RESORT: Array[int] = [Mode.IGLOO, Mode.SKI, Mode.ICE_HOLES]
 const SUMMER: Array[int] = [Mode.HOOK, Mode.COCO, Mode.SHOOTER]
 ## The mini-games of the Desert Cat Empire.
 const DESERT: Array[int] = [Mode.PYRAMID, Mode.CARAVAN, Mode.DIG]
-## The mini-games of the Haunted Cat Manor, which isn't in the game itself yet (see QuickPlayModal.NO_ITEM).
+## The mini-games of the Haunted Cat Manor.
 const MANOR: Array[int] = [Mode.GHOST]
 
 

@@ -115,6 +115,7 @@ const TESTS: Array[String] = [
 	"_test_ski_resort",
 	"_test_summer_island",
 	"_test_desert_empire",
+	"_test_haunted_manor",
 	"_test_simplify_mode",
 	"_test_away_earnings",
 	"_test_reward_balance",
@@ -2975,7 +2976,7 @@ func _test_quick_play() -> void:
 		SaveManager.take_from_stash(SaveManager.get_stash()[0])
 	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.BOX})
 	for g in QuickPlayModal.GAMES:
-		_assert(QuickPlayModal.is_unlocked(int(g["mode"])) == (int(g["item"]) == QuickPlayModal.NO_ITEM), "With no stalls only a mini-game without a building must be open (%d)" % int(g["mode"]))
+		_assert(not QuickPlayModal.is_unlocked(int(g["mode"])), "With no stalls no mini-game may be open (%d)" % int(g["mode"]))
 	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.JUICE_STAND + 2, Vector2i(4, 4): MergeBoard.FRUIT_SHOP + 1})
 	SaveManager.add_to_stash(MergeBoard.GRILL)
 	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL) and QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY), "Any Juice Stand tier must open Fruit Drop and Frenzy")
@@ -5497,7 +5498,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 106, "Merge Mode must have a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 107, "Merge Mode must have a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -8040,6 +8041,120 @@ func _test_desert_empire() -> void:
 	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
 
 
+## The Haunted Cat Manor: 12 cats, five building stages, ghosts at night only, and a costume for everyone who has been there.
+func _test_haunted_manor() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var prev_night := SaveManager.is_night()
+	var id := MergeBoard.HAUNTED_MANOR
+	var info: Dictionary = MergeGrand.BUILDINGS[id]
+	_assert(MergeBoard.is_grand(id) and MergeBoard.item_dims(id) == Vector2i(20, 20) and MergeGrand.phase_count(id) == 5 and MergeGrand.crew_size(id) == 12, "The Haunted Cat Manor must be a 20x20 grand building with five building stages for 12 cats")
+	for phase: Dictionary in info["phases"]:
+		_assert((phase["posts"] as Array).size() == 12 and (phase["depth"] as Texture2D).get_size() == (phase["texture"] as Texture2D).get_size() and (phase["texture"] as Texture2D).get_size() == (info["open"] as Texture2D).get_size(), "Every stage needs 12 posts, and pictures of one size")
+	var spots: Array = info["spots"]
+	_assert(spots.size() == MergeManor.FROM.size(), "Every spot of the manor needs a way to it")
+	for seat in range(spots.size()):
+		_assert(MergeManor.way(0, MergeManor.FROM[seat]).size() > 1 and absf(spots[seat][0]) < 80.0 and absf(spots[seat][1]) < 80.0, "Spot %d must be inside and reached from the gate" % seat)
+	for place in range(MergeManor.NODES.size()):
+		_assert(MergeManor.way(place, MergeManor.STEPS).size() > 0, "Place %d must be joined to the rest" % place)
+	_assert(MergeCustomers.COSTUME_CATS.get_size() == Vector2(336, 130 * MergeCustomers.WARDROBE.size() * MergeCustomers.COSTUMES), "Every cat sheet needs every costume")
+	var last := MergeCustomers.hatted(MergeCustomers.FUN, MergeManor.BANDAGE) as AtlasTexture
+	_assert(last.atlas == MergeCustomers.COSTUME_CATS and last.region.end == MergeCustomers.COSTUME_CATS.get_size() and (MergeCustomers.hatted(MergeCustomers.FUN, 3) as AtlasTexture).atlas == MergeCustomers.HEADWEAR, "The last costume must be the end of its sheet, and hats come from their own")
+
+	SaveManager.set_night(false)
+	var plots: Array[Vector2i] = []
+	for y in range(3):
+		for x in range(3):
+			plots.append(Vector2i(x, y))
+	SaveManager.set_merge_plots(plots)
+	SaveManager.add_cash(100000)
+	var at := Vector2i(2, 1)
+	var items := {at: id}
+	for i in range(10):
+		items[Vector2i(2 + i * 2, 23)] = MergeBoard.BUSH
+	SaveManager.set_merge_items(items, true, null, null, {at: {"phase": 0, "work": 0.0, "hired": 12}})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in range(int(seconds / 0.05)):
+			cats._spawn_timer = INF
+			cats.step(0.05)
+	var phases := []
+	board.grand_phase_done.connect(func(_id: int, done: int, _p: Vector2) -> void: phases.append(done))
+	for phase in range(5):
+		run.call(50.0 if phase == 0 else 12.0)
+		var state := board.grand_info(at)
+		_assert(int(state["working"]) == 12 and int(state["crew"]) == 12, "All 12 cats must be at work in stage %d (got %s)" % [phase + 1, state])
+		board._items[at].get_meta("grand")["work"] = MergeGrand.work_for(id, phase) - 12.0
+		run.call(3.0)
+	_assert(phases == [1, 2, 3, 4, 5] and board.grand_info(at)["open"], "Five stages must open the manor (got %s)" % str(phases))
+
+	var pays := []
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: pays.append(amount))
+	var worn := {}
+	var went_in := false
+	var home := {}
+	for i in range(320):
+		run.call(1.0)
+		for c in cats._customers:
+			var s: Sprite2D = c["sprite"]
+			if c["state"] == "grand" and c["step"] == "dance" and MergeManor.DOORS.has(int(c["seat"])) and s.modulate.a == 0.0:
+				went_in = true
+			if c["state"] == "grand" and c["step"] == "walk":
+				_assert(not c.has("hat"), "Cats get their costume at the manor, not before")
+			if c["state"] == "grand" and c["step"] == "back":
+				_assert(int(c.get("hat", -1)) >= MergeCustomers.HATS, "Everyone must leave the manor in costume")
+			if c.has("hat"):
+				worn[int(c["hat"])] = true
+				if c["state"] == "leave":
+					home[int(c["hat"])] = true
+				_assert(s.texture is AtlasTexture and (s.texture as AtlasTexture).atlas == MergeCustomers.COSTUME_CATS, "A cat keeps its costume on, whatever it does")
+	_assert(pays.size() >= 20 and pays.all(func(p: int) -> bool: return p == Economy.GRAND_PAY[id]), "Visitors must pay at the manor (%d did)" % pays.size())
+	_assert(went_in and worn.size() == 3 and home.size() == 3, "Cats must go in and walk home in all three costumes (got %s, %s)" % [worn.keys(), home.keys()])
+	var fez := {"hat": 2}
+	MergeManor._dress(fez)
+	_assert(int(fez["hat"]) >= MergeCustomers.HATS, "A costume goes on instead of a hat from the desert")
+
+	var life: Dictionary = cats.get_grand()._sites[board._items[at]]["life"]
+	var shown := func(who: String) -> bool: return (life[who] as Array).all(func(n: CanvasItem) -> bool: return n.visible)
+	var hidden := func(who: String) -> bool: return (life[who] as Array).all(func(n: CanvasItem) -> bool: return not n.visible)
+	_assert(shown.call("day") and hidden.call("ghosts") and hidden.call("dancers"), "No ghosts by day")
+	var steps := {}
+	for i in range(3000):
+		MergeManor.update(life, 0.1, i >= 1500)
+		for guest: Dictionary in life["guests"]:
+			steps[guest["step"]] = true
+		for s: Sprite2D in life["nodes"]:
+			_assert(absf(s.position.x) < 320.0 and s.position.y < 160.0, "The manor's cats must stay inside it")
+	_assert(shown.call("ghosts") and shown.call("dancers") and shown.call("walkers") and hidden.call("day"), "The ghosts and the party come at night")
+	_assert(steps.size() == 5, "The guests must go all the way round (got %s)" % str(steps.keys()))
+	board.set_simplify_mode(true)
+	_assert(hidden.call("nodes"), "Simplify Mode must hide the manor's cats")
+	board.set_simplify_mode(false)
+	_assert(shown.call("walkers"), "And show them again")
+	scene._on_item_tapped(id, Vector2(300, 400), at)
+	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).keys() == [GameMode.Mode.GHOST], "A tap on the open manor must offer Ghost Light")
+
+	items.erase(at)
+	SaveManager.set_merge_items(items, true)
+	run.call(120.0)
+	_assert(cats._customers.all(func(c: Dictionary) -> bool: return c["state"] != "grand"), "Nobody may stay behind when the manor is gone")
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
+	SaveManager.set_night(prev_night)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
+
+
 func _test_grand_building() -> void:
 	var prev_items := SaveManager.get_merge_items()
 	var prev_looks := SaveManager.get_bush_looks()
@@ -9982,11 +10097,16 @@ func _test_ghost_light() -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
-	# Open in Quick Play without its building, but not asked for by missions and forests yet.
+	# Open once the Haunted Cat Manor is, and then missions and forests ask for it too.
 	SaveManager.set_merge_items({}, true)
+	_assert(not QuickPlayModal.is_unlocked(mode), "Ghost Light must wait for the manor")
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 4, "work": 0.0, "hired": 0}})
+	_assert(not QuickPlayModal.is_unlocked(mode) and not DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "And for all of its phases")
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 5, "work": 0.0, "hired": 0}})
+	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode) and FestivalModal.GAMES[MergeBoard.HAUNTED_MANOR] == [mode], "The open manor must bring Ghost Light to its menu and the missions")
 	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.GHOST_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.GHOST_SCENE, "Quick Play must open Ghost Light")
 	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.ghost"), "Ghost Light needs its picture and name")
-	_assert(not Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must not ask for Ghost Light before the manor is in the game")
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for Ghost Light")
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)
 
