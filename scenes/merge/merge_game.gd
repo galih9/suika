@@ -196,6 +196,9 @@ func _ready() -> void:
 	else:
 		_goal_card.held_back = false
 		_goal_card.check()
+	var help := GoalHelp.new()
+	help.setup(self, _board)
+	add_child(help)
 	CloudSave.on_home_ready()
 	if SceneManager.visit_begins:
 		SceneManager.visit_begins = false
@@ -217,11 +220,16 @@ func _welcome_to_showcase() -> void:
 func _check_level() -> void:
 	if Levels.current() <= SaveManager.get_level_seen() or MergeTutorial.should_run() or is_instance_valid(_tutorial) or _board.is_expand_mode() or _board.is_dragging():
 		return
-	if get_children().any(func(n: Node) -> bool: return n.has_method("is_open") and n.is_open()):
+	if is_popup_open():
 		return
 	_board.forget_undo()  # What the level was for will have been paid.
 	_note_income()
 	_level_modal.open(Levels.take_level_ups())
+
+
+## Whether any popup or shop is open.
+func is_popup_open() -> bool:
+	return get_children().any(func(n: Node) -> bool: return n.has_method("is_open") and n.is_open())
 
 
 ## The shop that sells what a new level opened, on that item.
@@ -368,6 +376,7 @@ func _build_hud() -> void:
 	# The next goal has a row of its own, or on wide screens the free side of this one.
 	_goal_card = GoalCard.new()
 	_goal_card.pressed.connect(_on_goal_pressed)
+	_goal_card.play_pressed.connect(_on_play_to_earn)
 	_goal_card.resized_card.connect(_layout.call_deferred)
 	_goal_places = [top_col, simplify_row]
 	_level_places = [simplify_row, top_row]
@@ -589,14 +598,27 @@ func _on_goal_pressed() -> void:
 				if int(item.get_meta("level")) == int(goal["item"]):
 					_grand_modal.open(_board.anchor_of(item))
 					return
-	var line: Array = MergeBoard.LINES[MergeBoard.line_of(int(goal["item"]))]
-	if not IslandGoals.is_merged(goal) and SaveManager.get_stash().any(func(id: int) -> bool: return line.has(id)):
-		_toasts.show_toast(text, Loc.t("tutorial.place"), PixelIcons.get_icon("star"), UITheme.BLUE, 2.4)
-	elif not IslandGoals.is_merged(goal) and SaveManager.get_box().any(func(id: int) -> bool: return line.has(id)):
-		_box_modal.open()
+	var step := IslandGoals.next_step(goal)
+	match int(step["do"]):
+		IslandGoals.Next.PLACE:
+			_toasts.show_toast(text, Loc.t("tutorial.place"), PixelIcons.get_icon("star"), UITheme.BLUE, 2.4)
+		IslandGoals.Next.UNBOX:
+			_box_modal.open()
+		IslandGoals.Next.MERGE:
+			_toasts.show_toast(text, Loc.t("goal.drag"), PixelIcons.get_icon("star"), UITheme.BLUE, 2.4)
+		_:
+			_store_modal.open()
+			_store_modal.focus_item(int(step["item"]))
+
+
+## Not enough cash for the goal: to the mini-game, or to the list once there are more to choose from.
+func _on_play_to_earn() -> void:
+	var open := QuickPlayModal.GAMES.map(func(g: Dictionary) -> int: return int(g["mode"])).filter(QuickPlayModal.is_unlocked)
+	if open.size() == 1:
+		launch_minigame(open[0])
 	else:
-		_store_modal.open()
-		_store_modal.focus_item(IslandGoals.item_to_buy(goal))
+		AudioManager.play_click()
+		_quick_modal.open()
 
 
 ## Undo floats above the stash for a few seconds after a change on the island (see MergeBoard.undo).
@@ -1478,6 +1500,11 @@ func _position_plot_buttons() -> void:
 		var bottom := 8.0 + (_bottom_margin.get_combined_minimum_size().y if _wide else 0.0)
 		pos.y = clampf(pos.y, top, maxf(top, view.y - btn_size.y - bottom))
 		btn.position = pos.round()
+
+
+## A plot of land that's for sale now, while they are shown (for the tutorial).
+func get_plot_button() -> Button:
+	return null if _plot_buttons.is_empty() else _plot_buttons.values()[0]
 
 
 func _refresh_plot_affordability() -> void:

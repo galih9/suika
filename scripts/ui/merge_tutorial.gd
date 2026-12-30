@@ -1,22 +1,26 @@
 class_name MergeTutorial
 extends Control
 
-## First-visit intro to Merge Mode: a small coach card plus a bouncing pointer that walks the
-## player through clearing a forest, merging boxes, buying a Juice Table and a Bush, earning from
-## customers and expanding the land. Each step finishes when the player actually does it; steps
-## that don't apply (no forest left, already owns a stand...) are skipped. Never blocks the game:
+## First-visit intro to Merge Mode: a small coach card plus a bouncing pointer that walks the player
+## through putting down a free Juice Table and Bush, seeing a customer pay, earning more with a short run of
+## Fruit Drop, merging and opening boxes, and buying land. Each step finishes when the player actually does
+## it; steps that don't apply (no boxes left, already owns a stand...) are skipped. Never blocks the game:
 ## only the card takes input. Finished or skipped once, it doesn't come back.
 
 signal finished
 
-enum Step { WELCOME, CLEAR, MERGE, STAND, BUSH, EARN, EXPAND, DONE }
+enum Step { STAND, BUSH, EARN, PLAY, MERGE, SELL, EXPAND, DONE }
 
-## The tutorial tops the wallet up to this, so the steps that cost cash can be done straight away
-## (one forest, a Juice Table and a Bush).
-const STARTER_CASH := 200
+## The tutorial tops the wallet of a new island up to this: enough for a first plot of land, and to go on
+## with the first goals after it.
+const STARTER_CASH := 500
+## What a new island is given to put down, in the stash.
+const STARTER_ITEMS: Array[int] = [MergeBoard.JUICE_STAND, MergeBoard.BUSH]
+## The Fruit Drop run of the PLAY step ends at this score, so it stays short.
+const TRAINING_SCORE := 300
 const TEXT_KEYS := {
-	Step.WELCOME: "tutorial.welcome", Step.CLEAR: "tutorial.clear", Step.MERGE: "tutorial.merge",
 	Step.STAND: "tutorial.stand", Step.BUSH: "tutorial.bush", Step.EARN: "tutorial.earn",
+	Step.PLAY: "tutorial.play", Step.MERGE: "tutorial.merge", Step.SELL: "tutorial.sell",
 	Step.EXPAND: "tutorial.expand", Step.DONE: "tutorial.done",
 }
 
@@ -29,15 +33,31 @@ var _step_label: Label
 var _next_button: Button
 var _skip_button: Button
 var _time := 0.0
-var _forests_at_start := 0
+var _plots_at_start := 0
 var _store_focused := false
-## Step reached this session, so leaving Merge Mode mid-tutorial (say, for the forest's Slash
-## challenge) picks up where it left off instead of starting over.
+## Step reached this session, so leaving Merge Mode mid-tutorial (for Fruit Drop, say) picks up where it
+## left off instead of starting over.
 static var resume_step := -1
+## The player has been to a mini-game from the PLAY step: if they left it early, they may move on.
+static var _went_to_play := false
 
 
 static func should_run() -> bool:
 	return not SaveManager.is_merge_tutorial_done()
+
+
+## Whether a run of `mode` starting now is the tutorial's own (see TRAINING_SCORE).
+static func is_training(mode: int) -> bool:
+	if resume_step != Step.PLAY or not should_run():
+		return false
+	_went_to_play = true
+	return mode == GameMode.Mode.NORMAL
+
+
+## The tutorial's run is over: back on the island it goes on from the next step.
+static func training_done() -> void:
+	if resume_step == Step.PLAY:
+		resume_step = Step.PLAY + 1
 
 
 func _init() -> void:
@@ -59,6 +79,7 @@ func _ready() -> void:
 	_build()
 	_board.merged.connect(_on_merged)
 	_board.customer_paid.connect(_on_paid)
+	_board.item_tapped.connect(_on_item_tapped)
 
 
 func _build() -> void:
@@ -109,15 +130,18 @@ func _build() -> void:
 	row.add_child(_next_button)
 
 
-## Starts from the first step (tops up cash so the paid steps can be done).
+## Starts from the first step, with a new island's gifts.
 func start() -> void:
-	if resume_step > Step.WELCOME:
+	if resume_step >= 0:
 		_go(resume_step)
 		return
-	var cash := SaveManager.get_cash()
-	if cash < STARTER_CASH:
-		SaveManager.add_cash(STARTER_CASH - cash)
-	_go(Step.WELCOME)
+	_went_to_play = false
+	# Once only: whoever starts over (after closing the game, say) has them already.
+	if not _has_stand() and not SaveManager.get_stash().has(MergeBoard.JUICE_STAND) and not SaveManager.get_box().has(MergeBoard.JUICE_STAND):
+		for id in STARTER_ITEMS:
+			SaveManager.add_to_stash(id)
+		SaveManager.add_cash(maxi(STARTER_CASH - SaveManager.get_cash(), 0))
+	_go(Step.STAND)
 
 
 func get_step() -> int:
@@ -148,10 +172,10 @@ func _go(step: int) -> void:
 	_step = step
 	resume_step = step
 	_store_focused = false
-	_forests_at_start = _count(MergeBoard.FOREST)
+	_plots_at_start = SaveManager.get_merge_plots().size()
 	_step_label.text = Loc.t("tutorial.step", [step + 1, Step.DONE + 1])
 	refresh_language()
-	if step > Step.WELCOME:
+	if step > Step.STAND:
 		AudioManager.play_toast(true)
 	# Pop the card in.
 	_card.pivot_offset = _card.size * 0.5
@@ -162,10 +186,12 @@ func _go(step: int) -> void:
 
 func _skips(step: int) -> bool:
 	match step:
-		Step.CLEAR:
-			return _count(MergeBoard.FOREST) == 0
+		Step.PLAY:
+			return SaveManager.get_high_score(GameMode.Mode.NORMAL) > 0
 		Step.MERGE:
 			return _merge_pair().is_empty()
+		Step.SELL:
+			return _best_box() == MergeBoard.NO_CELL
 		Step.STAND:
 			return _has_stand()
 		Step.BUSH:
@@ -179,14 +205,14 @@ func refresh_language() -> void:
 	var key: String = TEXT_KEYS[_step]
 	if _step in [Step.STAND, Step.BUSH, Step.EARN] and _store_open():
 		key = "tutorial.close_store" if _step == Step.EARN or _in_stash() else key
-	elif _step in [Step.STAND, Step.BUSH] and _in_stash():
-		key = "tutorial.place"
-	_text.text = Loc.t(key)
+	elif _in_stash():
+		key = "tutorial.place_stand" if _step == Step.STAND else "tutorial.place_bush"
+	_text.text = Loc.t(key, [GameMode.get_minigame_name(GameMode.Mode.NORMAL)] if _step == Step.PLAY else [])
 	_skip_button.text = Loc.t("tutorial.skip")
 	_skip_button.visible = _step != Step.DONE
 	# Steps the player finishes by doing something have no Next button, except earning (it can
 	# take a few seconds for the first customer to arrive).
-	_next_button.visible = _step in [Step.WELCOME, Step.EARN, Step.DONE]
+	_next_button.visible = _step in [Step.EARN, Step.DONE] or (_step == Step.PLAY and _went_to_play)
 	_next_button.text = Loc.t("tutorial.got_it" if _step == Step.DONE else "tutorial.next")
 
 
@@ -195,17 +221,18 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	match _step:
-		Step.CLEAR:
-			if _count(MergeBoard.FOREST) < _forests_at_start:
-				_advance()
 		Step.STAND:
 			if _has_stand():
 				_advance()
 		Step.BUSH:
 			if _has_bush():
 				_advance()
+		Step.MERGE:
+			if _merge_pair().is_empty() and not _board.is_dragging():  # The boxes were opened instead.
+				_advance()
 		Step.EXPAND:
-			if _board.is_expand_mode():
+			# Bought, or (with the cash spent on something else) looked at.
+			if SaveManager.get_merge_plots().size() > _plots_at_start or (_board.is_expand_mode() and SaveManager.get_cash() < MergeBoard.next_land_price()):
 				_advance()
 	if _step in [Step.STAND, Step.BUSH] and _store_open() and not _store_focused:
 		_store_focused = true
@@ -226,6 +253,12 @@ func _on_paid(_amount: int, _screen_pos: Vector2) -> void:
 		_advance()
 
 
+## The scene has paid for the box by now, as it listens first.
+func _on_item_tapped(item_id: int, _screen_pos: Vector2, _cell: Vector2i) -> void:
+	if _step == Step.SELL and MergeBoard.is_box(item_id):
+		_advance()
+
+
 # --- Where to point ----------------------------------------------------------------------------
 
 ## Points the finger should go to: one point (tap it) or two (drag from the first to the second).
@@ -234,19 +267,18 @@ func _targets() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var modal_open: bool = _store_open() or _game._forest_modal.is_open() or _game._juice_modal.is_open() or _game._settings_modal.is_open() or _game._language_modal.is_open() or _game._skin_modal.is_open() or _game._leaderboard_modal.is_open() or _game._power_up_modal.is_open() or _game._potion_modal.is_open() or _game._box_modal.is_open() or _game._cloud_modal.is_open() or _game._level_modal.is_open()
 	match _step:
-		Step.CLEAR:
-			if _game._forest_modal.is_open():
-				out.append(_center_of(_game._forest_modal._pay_button))
-			elif not modal_open:
-				var f := _nearest_forest()
-				if f != MergeBoard.NO_CELL:
-					out.append(_board_point(f, MergeBoard.FOREST, 18.0))
+		Step.PLAY:
+			var stand := _first_stand()
+			if _game._juice_modal.is_open():
+				out.append(_center_of(_game._juice_modal._play_button))
+			elif not modal_open and stand != MergeBoard.NO_CELL:
+				out.append(_board_point(stand, int(_board._items[stand].get_meta("level")), 18.0))
 		Step.MERGE:
 			if not modal_open:
 				var pair := _merge_pair()
 				if not pair.is_empty():
 					out.append(_board_point(pair[0], int(_board._items[pair[0]].get_meta("level")), 10.0))  # Grab point (see _grabbable).
-					out.append(_board_point(pair[1], int(_board._items[pair[1]].get_meta("level")), 10.0))
+					out.append(_board_point(pair[1], int(_board._items[pair[1]].get_meta("level")), 0.0))  # A drop counts where the finger is on the ground.
 		Step.STAND, Step.BUSH:
 			if _store_open():
 				if _in_stash():
@@ -265,41 +297,19 @@ func _targets() -> Array[Vector2]:
 				var s := _first_stand()
 				if s != MergeBoard.NO_CELL:
 					out.append(_board_point(s, int(_board._items[s].get_meta("level")), 24.0))
+		Step.SELL:
+			var box := _best_box()
+			if not modal_open and box != MergeBoard.NO_CELL:
+				out.append(_board_point(box, int(_board._items[box].get_meta("level")), 10.0))
 		Step.EXPAND:
 			if not modal_open:
-				out.append(_center_of(_game._expand_button))
+				var plot: Button = _game.get_plot_button()
+				out.append(_center_of(plot if plot != null else _game._expand_button))
 	return out
 
 
 func _draw() -> void:
-	var targets := _targets()
-	if targets.is_empty():
-		return
-	var at := targets[0]
-	if targets.size() > 1:
-		# Drag hint: glide from the first item to the second, then start over.
-		var k := fmod(_time, 1.6) / 1.6
-		at = targets[0].lerp(targets[1], smoothstep(0.15, 0.75, k))
-		draw_dashed_line(targets[0], targets[1], Color(1, 1, 1, 0.8), 4.0, 10.0)
-	var pulse := 0.5 + 0.5 * sin(_time * 6.0)
-	draw_arc(at, 30.0 + 10.0 * pulse, 0.0, TAU, 40, Color(1.0, 0.86, 0.3, 0.9 - 0.5 * pulse), 6.0)
-	# A chunky arrow bobbing above the spot (below it when the spot is near the top).
-	var up := at.y < size.y * 0.2
-	var dir := -1.0 if up else 1.0
-	var tip := at - Vector2(0.0, dir * (40.0 + 10.0 * sin(_time * 5.0)))
-	var w := 26.0
-	var head := PackedVector2Array([tip, tip + Vector2(-w, -dir * w), tip + Vector2(w, -dir * w)])
-	var stem := PackedVector2Array([
-		tip + Vector2(-w * 0.45, -dir * w), tip + Vector2(w * 0.45, -dir * w),
-		tip + Vector2(w * 0.45, -dir * w * 2.4), tip + Vector2(-w * 0.45, -dir * w * 2.4),
-	])
-	var outline := UITheme.OUTLINE_DARK
-	for poly in [head, stem]:
-		var grown := Geometry2D.offset_polygon(poly, 4.0)
-		if not grown.is_empty():
-			draw_colored_polygon(grown[0], outline)
-	draw_colored_polygon(stem, UITheme.GOLD)
-	draw_colored_polygon(head, UITheme.GOLD)
+	Pointer.paint(self, _targets(), _time)
 
 
 ## Keeps the card on screen, out of the way of what the pointer shows.
@@ -314,7 +324,7 @@ func _place_card() -> void:
 	# A wide screen is short: the open shop moves up, so this doesn't cover its buttons.
 	_game._store_modal.set_bottom_room(h + 12.0 if _store_open() else 0.0)
 	_game._potion_modal.set_bottom_room(h + 12.0 if _game._potion_modal.is_open() else 0.0)
-	if _store_open() or _game._potion_modal.is_open():
+	if _store_open() or _game._potion_modal.is_open() or _game._juice_modal.is_open():
 		y = view.y - h - 12.0
 	elif not targets.is_empty() and targets[0].y > view.y * 0.55:
 		y = view.y * 0.2
@@ -332,10 +342,6 @@ func _buy_target() -> int:
 ## The item this step asks for is bought and waiting in the stash.
 func _in_stash() -> bool:
 	return _step in [Step.STAND, Step.BUSH] and SaveManager.get_stash().has(_buy_target())
-
-
-func _count(item_id: int) -> int:
-	return SaveManager.get_merge_items().values().count(item_id)
 
 
 func _has_bush() -> bool:
@@ -356,16 +362,16 @@ func _first_stand() -> Vector2i:
 	return MergeBoard.NO_CELL
 
 
-## The forest closest to the middle of the first plot (next to the starting clearing).
-func _nearest_forest() -> Vector2i:
+## The biggest box on the island, one that isn't hidden if there is one.
+func _best_box() -> Vector2i:
 	var best := MergeBoard.NO_CELL
-	var best_d := INF
-	var mid := Vector2(3.5, 3.5)
+	var best_rank := -1
 	for a in _board._items.keys():
-		if int(_board._items[a].get_meta("level")) == MergeBoard.FOREST:
-			var d := (Vector2(a) + Vector2.ONE * 0.5).distance_to(mid)
-			if d < best_d:
-				best_d = d
+		var id := int(_board._items[a].get_meta("level"))
+		if MergeBoard.is_box(id):
+			var rank := id + (10 if _grabbable(a) else 0)
+			if rank > best_rank:
+				best_rank = rank
 				best = a
 	return best
 

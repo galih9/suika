@@ -327,6 +327,11 @@ const TAP_SLOP := 14.0
 ## lifts after being held still this long (msec).
 const GRAND_HOLD := 350
 const START_ITEMS := [0, 0, 0, 0, 0, 0, 1, 1]
+## Where the starter boxes go, with room between them so that none hides another.
+const START_SPOTS: Array[Vector2i] = [Vector2i(1, 3), Vector2i(3, 3), Vector2i(5, 3), Vector2i(7, 3), Vector2i(1, 5), Vector2i(3, 5), Vector2i(5, 5), Vector2i(7, 5)]
+## The 2x2 blocks of the starting land with a forest on them: a small grove in the back corner, where it
+## hides nothing.
+const START_FORESTS: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0)]
 
 ## Merge-target glow shown while dragging (gold light on every box the dragged one can merge with).
 const GLOW_COLOR := Color(1.0, 0.86, 0.3)
@@ -1916,25 +1921,34 @@ func get_island_center() -> Vector2:
 	return get_island_rect().get_center()
 
 
-## First visit (or first Store purchase): the island starts overgrown, with forest on every 2x2
-## block except a 4x4 clearing in the middle, which holds a few free boxes to merge.
+## First visit (or first Store purchase): the island starts open, with START_FORESTS at the back and a few
+## free boxes to merge.
 static func ensure_island_started() -> void:
 	if SaveManager.is_merge_started():
 		return
 	var items := {}
-	var clearing := [Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2)]
-	for plot in SaveManager.get_merge_plots():
-		for a in forest_anchors(plot, clearing if plot == Vector2i.ZERO else []):
-			items[a] = FOREST
-	var occ := occupied_cells(items)
-	var empty: Array[Vector2i] = []
-	for c in island_cells():
-		if not occ.has(c):
-			empty.append(c)
-	empty.shuffle()
-	for i in range(mini(START_ITEMS.size(), empty.size())):
-		items[empty[i]] = int(START_ITEMS[i])
+	for block in START_FORESTS:
+		items[block * 2] = FOREST
+	var spots := START_SPOTS.duplicate()
+	spots.shuffle()
+	for i in range(START_ITEMS.size()):
+		items[spots[i]] = int(START_ITEMS[i])
 	SaveManager.set_merge_items(items, false)
+
+
+## Where on the screen two items of this line are that can merge now, or empty.
+func pair_to_merge(line: int) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var cells := _items.keys().filter(func(c: Vector2i) -> bool: return line_of(int(_items[c].get_meta("level"))) == line)
+	for i in range(cells.size()):
+		for j in range(i + 1, cells.size()):
+			if _can_merge(_items[cells[i]], _items[cells[j]]):
+				# From the body of the first to the ground under the second: that's how a drag picks up and drops.
+				var id := int(_items[cells[i]].get_meta("level"))
+				out.append(get_global_transform_with_canvas() * (footprint_center(cells[i], id) - Vector2(0.0, 10.0)))
+				out.append(get_global_transform_with_canvas() * footprint_center(cells[j], id))
+				return out
+	return out
 
 
 ## Makes the sprites match the saved island. With animate, newly added boxes pop in.

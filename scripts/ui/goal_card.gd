@@ -2,12 +2,16 @@ class_name GoalCard
 extends Button
 
 ## Shows the island's next goal and its reward in a small card (see IslandGoals). It turns green when the
-## goal is met. The scene decides what a tap does.
+## goal is met. Until then it says what to do next for it, with a button that goes there, or to the
+## mini-games when there isn't enough cash. The scene decides what a tap does.
 
 ## The card came up, went away or changed size.
 signal resized_card
+## "Play to earn" was tapped.
+signal play_pressed
 
 const HEIGHT := 78.0
+const HELP_HEIGHT := 60.0  # More, while the goal isn't met.
 const PAD := 18.0
 const CHECK_EVERY := 0.5
 
@@ -24,6 +28,11 @@ var _small: Label
 var _title: Label
 var _reward: Label
 var _coin: TextureRect
+var _help: HBoxContainer
+var _how: Label
+var _go: Button
+var _step := {}
+var _short := false  # Of cash.
 
 
 func _init() -> void:
@@ -39,7 +48,8 @@ func _ready() -> void:
 	_row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_row.offset_left = PAD
 	_row.offset_right = -PAD
-	_row.offset_bottom = -6.0
+	_row.anchor_bottom = 0.0
+	_row.offset_bottom = HEIGHT - 6.0
 	add_child(_row)
 
 	_icon = TextureRect.new()
@@ -69,6 +79,25 @@ func _ready() -> void:
 	_reward = UITheme.make_label("", 24, UITheme.GOLD_SHADOW, true)
 	_reward.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_row.add_child(_reward)
+
+	_help = HBoxContainer.new()
+	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_help.add_theme_constant_override("separation", 12)
+	_help.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help.offset_left = PAD
+	_help.offset_right = -PAD
+	_help.offset_top = HEIGHT - 8.0
+	_help.offset_bottom = -14.0
+	add_child(_help)
+	_how = UITheme.make_label("", 18, UITheme.BLUE_SHADOW, true)
+	_how.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_how.add_theme_constant_override("line_spacing", -2)
+	_how.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_help.add_child(_how)
+	_go = Button.new()
+	_go.focus_mode = Control.FOCUS_NONE
+	_go.pressed.connect(func() -> void: (play_pressed if _short else pressed).emit())
+	_help.add_child(_go)
 	refresh()
 
 
@@ -87,11 +116,22 @@ func is_met() -> bool:
 	return _met
 
 
+## The next step for the goal (see IslandGoals.next_step); {} if it's met or there is none.
+func get_step() -> Dictionary:
+	return _step
+
+
+func get_go_button() -> Button:
+	return _go
+
+
 ## Looks whether there's another goal now, or whether this one is met.
 func check() -> void:
 	var goal := {} if held_back or not SaveManager.is_merge_tutorial_done() else IslandGoals.current()
 	var met := not goal.is_empty() and IslandGoals.is_met(goal)
 	if goal == _goal and met == _met:
+		if not goal.is_empty() and not met:
+			_refresh_help()
 		return
 	var cheer := met and goal == _goal  # Reached while the player was at it.
 	_goal = goal
@@ -125,8 +165,34 @@ func refresh() -> void:
 		_small.text = Loc.t("goal.done") if _met else Loc.t("goal.next")
 		_title.text = IslandGoals.describe(_goal)
 		_reward.text = "+" + UITheme.format_number(int(_goal["cash"]))
+		_refresh_help(true)
 		_fit()
 	resized_card.emit()
+
+
+## What to do next, and the button for it. Only what changed is redone, as this is looked at all the time.
+func _refresh_help(anew: bool = false) -> void:
+	_help.visible = not _met
+	var step := {} if _met else IslandGoals.next_step(_goal)
+	if _met:
+		_step = step
+		return
+	var text := IslandGoals.explain(step)
+	var short := IslandGoals.needs_cash(step)
+	if not anew and text == _how.text and short == _short:
+		return
+	_step = step
+	_short = short
+	_how.text = text
+	if short:
+		UITheme.style_chunky_button(_go, UITheme.GREEN, UITheme.GREEN_SHADOW, Color.WHITE, 18, 18)
+	else:
+		UITheme.style_chunky_button(_go, UITheme.BLUE, UITheme.BLUE_SHADOW, Color.WHITE, 18, 18)
+	var label := UITheme.set_button_content(_go, "play" if short else "", Loc.t("goal.play" if short else "goal.show"), 19, Color.WHITE, (UITheme.GREEN_SHADOW if short else UITheme.BLUE_SHADOW).darkened(0.2), 20.0)
+	_go.custom_minimum_size = Vector2(ceilf(label.get_combined_minimum_size().x) + (64.0 if short else 36.0), 48.0)
+	if not anew:
+		_fit()
+		resized_card.emit()
 
 
 ## As wide as its text, up to `max_width`.
@@ -136,7 +202,10 @@ func _fit() -> void:
 	_title.custom_minimum_size.x = 0.0
 	var rest := _row.get_combined_minimum_size().x + PAD * 2.0
 	var small_w := _small.get_combined_minimum_size().x
-	custom_minimum_size = Vector2(minf(rest - small_w + maxf(small_w, title_w), max_width), HEIGHT)
+	var width := rest - small_w + maxf(small_w, title_w)
+	if not _met:
+		width = maxf(width, _help.get_combined_minimum_size().x + PAD * 2.0)
+	custom_minimum_size = Vector2(minf(width, max_width), HEIGHT if _met else HEIGHT + HELP_HEIGHT)
 	reset_size()
 
 

@@ -25,6 +25,7 @@ enum GameOverReason {
 	NONE,
 	OVERFLOW,
 	WAVE_TIMEOUT,
+	TUTORIAL,  # The tutorial's short first run reached its score.
 }
 
 const INNER_HALF_WIDTH := JarContainer.INNER_HALF_WIDTH
@@ -759,6 +760,11 @@ func _on_danger_state_changed(triggered: bool, progress: float) -> void:
 
 func _on_danger_game_over() -> void:
 	_trigger_game_over(GameOverReason.OVERFLOW)
+
+
+## Ends the tutorial's short first run (see MergeTutorial.TRAINING_SCORE).
+func finish_training() -> void:
+	_trigger_game_over(GameOverReason.TUTORIAL)
 
 
 func _trigger_game_over(reason: GameOverReason) -> void:

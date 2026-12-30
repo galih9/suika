@@ -5620,16 +5620,17 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(MergeBoard.resolve_forest_challenge(Vector2i(4, 4), target, target - 1) == 0 and SaveManager.get_merge_items().has(Vector2i(4, 4)), "Missing the challenge target must keep the forest")
 	var bonus := MergeBoard.resolve_forest_challenge(Vector2i(4, 4), target, target)
 	_assert(bonus > 0 and SaveManager.get_cash() == bonus and not SaveManager.get_merge_items().has(Vector2i(4, 4)), "Beating the challenge must clear the forest and pay a bonus")
-	# A new island starts overgrown around a clearing; bought land comes forested too.
+	# A new island starts open, with a small grove at the back; bought land comes forested.
 	SaveManager.set_merge_plots([Vector2i.ZERO])
 	SaveManager.clear_merge_island()
 	MergeBoard.ensure_island_started()
 	var fresh := SaveManager.get_merge_items()
-	_assert(fresh.values().count(forest) == 12, "A new island must start with 12 forests around a 4x4 clearing")
-	_assert(fresh.values().count(0) + fresh.values().count(1) == MergeBoard.START_ITEMS.size(), "Starter boxes must fit in the clearing")
+	var grove := MergeBoard.START_FORESTS.size()
+	_assert(grove <= 2 and fresh.values().count(forest) == grove, "A new island must start with 1 or 2 forests")
+	_assert(fresh.values().count(0) + fresh.values().count(1) == MergeBoard.START_ITEMS.size(), "The starter boxes must all be there")
 	SaveManager.add_cash(MergeBoard.next_land_price())
 	MergeBoard.buy_plot(Vector2i(1, 0))
-	_assert(SaveManager.get_merge_items().values().count(forest) == 12 + 16 - MergeBoard.NEW_PLOT_CLEARINGS, "Bought land must come forested (with a couple of clearings)")
+	_assert(SaveManager.get_merge_items().values().count(forest) == grove + 16 - MergeBoard.NEW_PLOT_CLEARINGS, "Bought land must come forested (with a couple of clearings)")
 	SaveManager.set_forests_cleared(prev_cleared)
 
 	# Support items boost Juice Stands in range; decorations join up with their neighbours.
@@ -5870,7 +5871,7 @@ func _find_touch_scroll(n: Node) -> TouchScroll:
 
 
 ## The Store is split into tabs that cover every item, and a first visit to Merge Mode walks the
-## player through clearing, merging, buying a stand and a bush, earning and expanding.
+## player through putting down a stand and a bush, earning, a short Fruit Drop run, boxes and expanding.
 func _test_store_tabs_and_merge_tutorial() -> void:
 	var all: Array = []
 	for tab in Economy.STORE_TABS:
@@ -5891,56 +5892,97 @@ func _test_store_tabs_and_merge_tutorial() -> void:
 	SaveManager.clear_merge_island()
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.set_merge_tutorial_done(false)
+	var prev_stash := SaveManager.get_stash()
+	var prev_box := SaveManager.get_box()
+	var prev_best: int = SaveManager.get_high_score(GameMode.Mode.NORMAL)
+	SaveManager._stash = [] as Array[int]
+	SaveManager._box = [] as Array[int]
+	SaveManager._high_score = 0
 	MergeTutorial.resume_step = -1
 	var scene := (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
 	add_child(scene)
 	await get_tree().create_timer(0.3).timeout
 	var tut: MergeTutorial = scene._tutorial
-	_assert(tut != null and tut.get_step() == MergeTutorial.Step.WELCOME, "A first visit to Merge Mode must start the tutorial")
-	_assert(SaveManager.get_cash() == MergeTutorial.STARTER_CASH, "The tutorial must give enough cash for its steps")
-	tut._advance()
-	_assert(tut.get_step() == MergeTutorial.Step.CLEAR, "The tutorial must ask to clear a forest first")
-	var forest_at := tut._nearest_forest()
-	_assert(MergeBoard.pay_to_clear_forest(forest_at), "The tutorial's cash must cover clearing a forest")
+	_assert(tut != null and tut.get_step() == MergeTutorial.Step.STAND, "A first visit to Merge Mode must start the tutorial")
+	_assert(SaveManager.get_cash() == MergeTutorial.STARTER_CASH and SaveManager.get_stash() == Array(MergeTutorial.STARTER_ITEMS), "The tutorial must give the starter cash, a Juice Table and a Bush")
+	_assert(MergeTutorial.STARTER_CASH >= MergeBoard.next_land_price() + Economy.JUICE_TABLE_PRICE, "The starter cash must cover land and the goal after it")
+	tut.start()
+	MergeTutorial.resume_step = -1
+	tut.start()
+	_assert(SaveManager.get_stash().size() == 2 and SaveManager.get_cash() == MergeTutorial.STARTER_CASH, "The gifts must come only once")
+	await get_tree().process_frame
+	_assert(scene.get_stash_button(MergeBoard.JUICE_STAND) != null and tut._targets().size() == 1 and tut._targets()[0].distance_to(scene.get_stash_button(MergeBoard.JUICE_STAND).get_global_rect().get_center()) < 2.0, "The tutorial must point at the Juice Table in the stash")
+	_assert(scene.place_from_stash(MergeBoard.JUICE_STAND), "Tapping the stashed Juice Table must place it")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_assert(tut.get_step() == MergeTutorial.Step.MERGE, "Clearing a forest must move on to merging")
+	_assert(tut.get_step() == MergeTutorial.Step.BUSH, "Placing the Juice Table must move on to the Bush")
+	_assert(scene.place_from_stash(MergeBoard.BUSH), "Tapping the stashed Bush must place it")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(tut.get_step() == MergeTutorial.Step.EARN, "Placing the Bush must move on to earning from customers")
+	tut._on_paid(1, Vector2.ZERO)
+	_assert(tut.get_step() == MergeTutorial.Step.PLAY and not tut._next_button.visible, "A customer paying must move on to playing")
+	_assert(tut._targets().size() == 1, "The play step must point at the Juice Table")
+	scene._juice_modal.open(MergeBoard.JUICE_STAND)
+	await get_tree().process_frame
+	_assert(tut._targets().size() == 1 and tut._targets()[0].distance_to(scene._juice_modal._play_button.get_global_rect().get_center()) < 2.0, "It must point at Play once the popup is open")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# The run it sends them to ends at its score, pays, and leads back to the next step.
+	_assert(not MergeTutorial.is_training(GameMode.Mode.FRENZY) and MergeTutorial.is_training(GameMode.Mode.NORMAL), "Only Fruit Drop is the tutorial's run")
+	var mode_before := SceneManager.selected_mode
+	SceneManager.selected_mode = GameMode.Mode.NORMAL
+	SceneManager.forest_challenge = {}
+	var run: Node = (ResourceLoader.load(SceneManager.GAME_SCENE) as PackedScene).instantiate()
+	add_child(run)
+	await get_tree().process_frame
+	var cash_before := SaveManager.get_cash()
+	run._board.score = MergeTutorial.TRAINING_SCORE - 1
+	run._on_board_score_changed(MergeTutorial.TRAINING_SCORE - 1, 0, 10)
+	await get_tree().process_frame
+	_assert(not run._board.is_game_over, "The tutorial's run must go on until its score")
+	run._board.score = MergeTutorial.TRAINING_SCORE
+	run._on_board_score_changed(MergeTutorial.TRAINING_SCORE, 0, 10)
+	await get_tree().process_frame
+	_assert(run._board.is_game_over and SaveManager.get_cash() == cash_before + Economy.cash_for_run(MergeTutorial.TRAINING_SCORE), "It must end there and pay like any run")
+	_assert(not run._play_again_button.visible and run._game_over_title.text == Loc.t("tutorial.run_done"), "The way on must be back to the island")
+	_assert(MergeTutorial.resume_step == MergeTutorial.Step.PLAY + 1 and not MergeTutorial.is_training(GameMode.Mode.NORMAL), "The tutorial must go on after it")
+	run.queue_free()
+	SceneManager.selected_mode = mode_before
+	await get_tree().process_frame
+
+	scene = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.3).timeout
+	tut = scene._tutorial
+	_assert(tut.get_step() == MergeTutorial.Step.MERGE, "Back on the island it must go on with merging")
 	var pair := tut._merge_pair()
 	_assert(pair.size() == 2 and tut._targets().size() == 2, "The merge step must point from one box to its match")
 	var board: MergeBoard = scene._board
 	board._try_pick(board.footprint_center(pair[0], int(board._items[pair[0]].get_meta("level"))) - Vector2(0, 10))
 	_assert(board._drag_item != null and board._drag_from == pair[0], "The box the tutorial points at must be pickable")
 	if board._drag_item != null:
-		board._drop(board.footprint_center(pair[1], int(board._items[pair[1]].get_meta("level"))))
-	_assert(tut.get_step() == MergeTutorial.Step.STAND, "Merging must move on to buying a Juice Table")
-	scene._on_store_pressed()
-	await get_tree().create_timer(0.2).timeout
-	scene._store_modal._on_buy_pressed(MergeBoard.JUICE_STAND)
-	await get_tree().process_frame
-	_assert(tut.get_step() == MergeTutorial.Step.STAND and tut._in_stash(), "A bought Juice Table waits in the stash until placed")
-	scene._store_modal.close()
-	await get_tree().create_timer(0.3).timeout
-	_assert(scene.get_stash_button(MergeBoard.JUICE_STAND) != null and tut._targets().size() == 1 and tut._targets()[0].distance_to(scene.get_stash_button(MergeBoard.JUICE_STAND).get_global_rect().get_center()) < 2.0, "The tutorial must point at the Juice Table in the stash")
-	_assert(scene.place_from_stash(MergeBoard.JUICE_STAND), "Tapping the stashed Juice Table must place it")
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_assert(tut.get_step() == MergeTutorial.Step.BUSH, "Placing a Juice Table must move on to buying a Bush")
-	scene._on_store_pressed()
-	await get_tree().create_timer(0.2).timeout
-	scene._store_modal._on_buy_pressed(MergeBoard.BUSH)
-	scene.place_from_stash(MergeBoard.BUSH)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_assert(tut.get_step() == MergeTutorial.Step.EARN, "Buying a Bush must move on to earning from customers")
-	tut._on_paid(1, Vector2.ZERO)
-	_assert(tut.get_step() == MergeTutorial.Step.EXPAND, "A customer paying must move on to expanding")
-	scene._store_modal.close()
+		# Let go exactly where the arrow ends.
+		board._drop(board.get_global_transform_with_canvas().affine_inverse() * tut._targets()[1])
+	_assert(tut.get_step() == MergeTutorial.Step.SELL, "Merging must move on to opening a box")
+	var box_at := tut._best_box()
+	cash_before = SaveManager.get_cash()
+	board.item_tapped.emit(int(board._items[box_at].get_meta("level")), Vector2.ZERO, box_at)
+	_assert(tut.get_step() == MergeTutorial.Step.EXPAND and SaveManager.get_cash() > cash_before, "Opening a box must pay and move on to expanding")
 	scene._set_expand_mode(true)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_assert(tut.get_step() == MergeTutorial.Step.DONE, "Opening Expand must finish the steps")
+	_assert(tut.get_step() == MergeTutorial.Step.EXPAND and tut._targets()[0].distance_to(scene.get_plot_button().get_global_rect().get_center()) < 2.0, "With enough cash it must point at a plot")
+	scene.get_plot_button().pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(SaveManager.get_merge_plots().size() == 2 and tut.get_step() == MergeTutorial.Step.DONE, "Buying land must finish the steps")
 	tut._advance()
 	_assert(SaveManager.is_merge_tutorial_done(), "Finishing the tutorial must be saved so it doesn't come back")
+	SaveManager._stash = prev_stash
+	SaveManager._box = prev_box
+	SaveManager._high_score = prev_best
 	scene.queue_free()
 	await get_tree().process_frame
 
@@ -8971,6 +9013,47 @@ func _test_next_goal() -> void:
 	card.pressed.emit()
 	_assert(not scene._store_modal.is_open(), "With the item in the stash there's nothing to buy")
 	SaveManager._stash = [] as Array[int]
+	# What to do next for it, and the way to more cash.
+	var merged := {"id": "", "kind": IslandGoals.HAVE, "item": 5, "cash": 1}
+	SaveManager.set_merge_items({Vector2i(1, 1): 4}, true)
+	var step := IslandGoals.next_step(merged)
+	_assert(step["do"] == IslandGoals.Next.BUY and step["item"] == 3 and step["count"] == 2, "A Juice Stand from a cart must take two more tables (got %s)" % step)
+	SaveManager.set_merge_items({Vector2i(1, 1): 4, Vector2i(4, 1): 4}, true)
+	_assert(IslandGoals.next_step(merged)["do"] == IslandGoals.Next.MERGE and board.pair_to_merge(MergeBoard.line_of(3)).size() == 2, "Two carts must only have to be merged")
+	SaveManager.set_merge_items({Vector2i(1, 1): 4}, true)
+	SaveManager._stash = [4] as Array[int]
+	_assert(IslandGoals.next_step(merged)["do"] == IslandGoals.Next.PLACE, "The second one in the stash must be put down")
+	SaveManager._stash = [] as Array[int]
+	SaveManager._box = [4] as Array[int]
+	_assert(IslandGoals.next_step(merged)["do"] == IslandGoals.Next.UNBOX, "In the cardboard box it must be taken out")
+	SaveManager._box = [] as Array[int]
+	SaveManager.set_merge_items({Vector2i(1, 1): 5, Vector2i(3, 1): MergeBoard.BUSH, Vector2i(5, 1): MergeBoard.GRILL}, true)
+	SaveManager.spend_cash(SaveManager.get_cash())
+	card.check()
+	_assert(card._short and card._how.text.contains("0 / 90"), "Without the cash the card must say how much is missing (got %s)" % card._how.text)
+	card.get_go_button().pressed.emit()
+	_assert(scene._quick_modal.is_open(), "Play to earn must open the mini-games")
+	scene._quick_modal.close()
+	SaveManager.add_cash(cash)
+	SaveManager.add_cash(maxi(90 - cash, 0))
+	cash = SaveManager.get_cash()
+	card.check()
+	_assert(not card._short, "With the cash it must show the way")
+	card.get_go_button().pressed.emit()
+	_assert(scene._store_modal.is_open(), "And open the Building Shop")
+	scene._store_modal.close()
+	# The arrow for whoever is stuck, on the first levels only.
+	var help: GoalHelp = scene.get_children().filter(func(n: Node) -> bool: return n is GoalHelp)[0]
+	_set_level(1)
+	await get_tree().create_timer(0.4).timeout
+	help._idle = 0.0
+	help._process(1.0)
+	_assert(not help.is_showing(), "The arrow must wait")
+	help._process(GoalHelp.WAIT)
+	_assert(help.is_showing() and help.targets()[0].distance_to(card.get_go_button().get_global_rect().get_center()) < 2.0, "After a while it must point at the next step")
+	_set_level(Levels.MOST)
+	help._process(1.0)
+	_assert(not help.is_showing(), "Later on it must stay away")
 	# Met: pays once, and the goals after it that are met pay when it's their turn.
 	SaveManager.set_merge_items({Vector2i(1, 1): 5, Vector2i(3, 1): 33, Vector2i(5, 1): MergeBoard.GRILL, Vector2i(6, 6): 31}, true)
 	card.check()
@@ -9026,6 +9109,7 @@ func _test_next_goal() -> void:
 					var rect := card.get_global_rect()
 					var where := "%s %s on %s" % [language, goal["id"], screen]
 					_assert(root.get_visible_rect().encloses(rect) and card._title.get_line_count() == 1, "The goal card must be on the screen (%s)" % where)
+					_assert(met or (card._how.get_combined_minimum_size().x <= card._how.size.x and card._help.get_global_rect().end.x <= rect.end.x and card._help.get_combined_minimum_size().y <= card._help.size.y), "What to do next must fit its card (%s): %s" % [where, card._how.text])
 					_assert(card._row.get_combined_minimum_size().x <= rect.size.x and card._title.size.x >= card._title.get_theme_font("font").get_string_size(card._title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, "The goal must fit its card (%s)" % where)
 					for button: Control in [scene._settings_button, scene._missions_button, scene._quick_button, scene._cash_chip, scene._ruby_chip, scene._simplify_button, scene._recenter_button, scene._store_button]:
 						_assert(not rect.intersects(button.get_global_rect()), "The goal card must not cover a button (%s)" % where)

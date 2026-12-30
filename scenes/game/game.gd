@@ -116,6 +116,10 @@ var _challenge_line := ""
 ## End-of-run: hide the results card to look at the final jar, then bring it back.
 var _view_board_button: Button
 var _show_results_button: Button
+## The tutorial's first run: it says how to play and ends at MergeTutorial.TRAINING_SCORE.
+var _training := false
+var _training_card: PanelContainer
+const TRAINING_CARD_UNTIL := 40  # Points
 
 
 func _ready() -> void:
@@ -126,6 +130,9 @@ func _ready() -> void:
 	if not challenge.is_empty() and int(challenge.get("mode", -1)) == int(SceneManager.selected_mode):
 		_challenge = challenge.duplicate()
 		_announce_challenge.call_deferred()
+	_training = MergeTutorial.is_training(SceneManager.selected_mode) and _challenge.is_empty()
+	if _training:
+		_announce_training.call_deferred()
 
 	_board.score_changed.connect(_on_board_score_changed)
 	_board.next_fruit_changed.connect(_on_board_next_fruit_changed)
@@ -393,6 +400,9 @@ func _layout_board() -> void:
 	_toasts.single = not wide
 	_toasts.from_side = wide
 	_place_danger_banner()
+	if is_instance_valid(_training_card):
+		_training_card.reset_size()
+		_training_card.position = (_board.position + Vector2(-_training_card.size.x * 0.5, 190.0)).round()
 
 
 ## Where popups may show: never over the fruit waiting above the jar or the next one's bubble. Upright
@@ -455,6 +465,28 @@ func _announce_challenge() -> void:
 		_toasts.show_toast(Loc.t("forest.goal", [UITheme.format_number(int(_challenge["target"]))]), "", PixelIcons.get_icon("land"), UITheme.GREEN, 2.6, true)
 
 
+## A card over the empty jar: what to reach and how to play. It lets every touch through, and goes once the
+## first fruits have merged.
+func _announce_training() -> void:
+	_training_card = PanelContainer.new()
+	_training_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_training_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.CARD_WHITE, UITheme.CARD_SHADOW, 26, 22, 18, 8))
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 6)
+	_training_card.add_child(col)
+	for line: Array in [[Loc.t("tutorial.run_goal", [UITheme.format_number(MergeTutorial.TRAINING_SCORE)]), 32, UITheme.GREEN_SHADOW], [Loc.t("tutorial.run_how"), 23, UITheme.TEXT_DARK]]:
+		var label := UITheme.make_label(line[0], line[1], line[2], true)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(440.0, 0.0)
+		col.add_child(label)
+	add_child(_training_card)
+	move_child(_training_card, _pause_overlay.get_index())
+	_layout_board()
+
+
 ## Settles a forest challenge at game over: a win clears the forest and pays the bonus.
 func _resolve_challenge(final_score: int) -> void:
 	_challenge_line = ""
@@ -491,6 +523,10 @@ func _on_board_score_changed(new_score: int, new_best: int, delta_points: int) -
 			_milestone_index += 1
 			_toasts.show_toast(Loc.t("toast.points", [UITheme.format_number(m)]), _milestone_cheer(m), PixelIcons.get_icon("star"), UITheme.ORANGE)
 		_check_skin_unlocks(new_score)
+		if is_instance_valid(_training_card) and new_score >= TRAINING_CARD_UNTIL:
+			_training_card.queue_free()
+		if _training and new_score >= MergeTutorial.TRAINING_SCORE:
+			_board.finish_training.call_deferred()  # Once this merge is done with.
 
 
 func _check_skin_unlocks(score: int) -> void:
@@ -716,6 +752,13 @@ func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_danger_banner.visible = false
 	_check_skin_unlocks(maxi(final_score, SaveManager.get_best_high_score()))
 	SaveManager.record_run(_run_merges)
+	# However it ended, the way on from the tutorial's run is back to the island.
+	if _training:
+		_play_again_button.visible = false
+		_game_over_leaderboard_button.visible = false
+		UITheme.style_primary_button(_game_over_menu_button)
+		UITheme.set_button_content(_game_over_menu_button, "home", Loc.t("game.home"), 28, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 30.0)
+		MergeTutorial.training_done()
 	# Every finished run pays cash for the Store (Google Play still gets the plain score).
 	_run_cash = Economy.award_run(final_score, _board.game_mode)
 	_resolve_challenge(final_score)
@@ -727,7 +770,9 @@ func _on_board_game_over(final_score: int, is_new_best: bool) -> void:
 	_new_best_badge.visible = is_new_best
 	_final_score_label.text = UITheme.format_number(final_score)
 	_final_best_label.text = Loc.t("game.final_best", [UITheme.format_number(SaveManager.get_high_score(_board.game_mode))])
-	if is_new_best:
+	if _training:
+		_game_over_title.text = Loc.t("tutorial.run_done")
+	elif is_new_best:
 		_game_over_title.text = Loc.t("game.record")
 	elif _board.game_over_reason == GameBoard.GameOverReason.WAVE_TIMEOUT:
 		_game_over_title.text = Loc.t("game.wave_failed")

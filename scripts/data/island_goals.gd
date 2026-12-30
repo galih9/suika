@@ -90,3 +90,59 @@ static func describe(goal: Dictionary) -> String:
 	if goal["kind"] == OPEN:
 		return Loc.t("goal.open", [item])
 	return Loc.t("goal.merge" if is_merged(goal) else "goal.build", [item])
+
+
+# --- How to get there --------------------------------------------------------------------------
+
+## What to do next for a goal that isn't met.
+enum Next { HIRE, EXPAND, PLACE, UNBOX, BUY, MERGE }
+
+
+## The next thing to do: {"do": Next, "item": what to buy, take out or put down, "count": how many of it to
+## buy, "price": what that costs each}. A price above the player's cash means they have to earn first.
+static func next_step(goal: Dictionary) -> Dictionary:
+	if goal["kind"] == LAND:
+		return {"do": Next.EXPAND, "item": -1, "count": 1, "price": MergeBoard.next_land_price()}
+	if goal["kind"] == OPEN:
+		return {"do": Next.HIRE, "item": int(goal["item"]), "count": 0, "price": 0}
+	var line: Array = MergeBoard.LINES[MergeBoard.line_of(int(goal["item"]))]
+	# Everything of the line counts, in items of its first level: two of one make the next.
+	var have := 0
+	for id: int in SaveManager.get_merge_items().values() + SaveManager.get_stash() + SaveManager.get_box():
+		if line.has(id):
+			have += 1 << MergeBoard.tier_of(id)
+	var missing := (1 << MergeBoard.tier_of(int(goal["item"]))) - have
+	if missing > 0:
+		return {"do": Next.BUY, "item": item_to_buy(goal), "count": missing, "price": Economy.item_price(item_to_buy(goal))}
+	for id: int in SaveManager.get_stash():
+		if line.has(id):
+			return {"do": Next.PLACE, "item": id, "count": 0, "price": 0}
+	for id: int in SaveManager.get_box():
+		if line.has(id):
+			return {"do": Next.UNBOX, "item": id, "count": 0, "price": 0}
+	return {"do": Next.MERGE, "item": item_to_buy(goal), "count": 0, "price": 0}
+
+
+static func needs_cash(step: Dictionary) -> bool:
+	return SaveManager.get_cash() < int(step["price"])
+
+
+## The next step in words, with the player's cash while there isn't enough of it.
+static func explain(step: Dictionary) -> String:
+	var text := ""
+	match int(step["do"]):
+		Next.HIRE:
+			return Loc.t("goal.hire")
+		Next.PLACE:
+			return Loc.t("goal.in_stash")
+		Next.UNBOX:
+			return Loc.t("goal.in_box")
+		Next.MERGE:
+			return Loc.t("goal.drag")
+		Next.EXPAND:
+			text = Loc.t("goal.new_land")
+		Next.BUY:
+			text = Loc.t("goal.buy", [Loc.t(MergeBoard.item_name_key(int(step["item"]))), int(step["count"])])
+	if not needs_cash(step):
+		return text
+	return text + "\n" + Loc.t("goal.cash", [UITheme.format_number(SaveManager.get_cash()), UITheme.format_number(int(step["price"]))])
