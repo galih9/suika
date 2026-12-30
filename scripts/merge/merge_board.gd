@@ -316,6 +316,8 @@ const SUPPORT_COLORS := {11: Color("#4FA6E2"), 12: Color("#FF8DB5"), 13: Color("
 const NAME_KEYS := {9: "merge.bush", 33: "merge.bush_2", 34: "merge.bush_3", 10: "merge.forest", 11: "merge.toilet", 12: "merge.cherry", 13: "merge.trash", 14: "merge.path", 15: "merge.hedge", 18: "merge.pond", 19: "merge.vending_1", 20: "merge.vending_2", 21: "merge.vending_3", 22: "merge.pine", 23: "merge.flowerbed", 24: "merge.fence", 25: "merge.bench", 26: "merge.fountain", 27: "merge.lantern", 28: "merge.bamboo", 29: "merge.grill", 35: "merge.orchard", 36: "merge.bakery", 37: "merge.cafe", 38: "merge.cat_tree", 39: "merge.lucky_cat", 40: "merge.speaker", 41: "merge.signpost", 42: "merge.tip_jar", 43: "merge.campfire", 44: "merge.cat_box", 45: "merge.yarn", 46: "merge.hammock", 47: "merge.picnic", 48: "merge.swing", 49: "merge.snowman", 50: "merge.fairy_lights", 51: "merge.potion_spring", 52: "merge.potion_fall", 53: "merge.potion_winter", 54: "merge.potion_summer", 55: "merge.potion_desert", 56: "merge.potion_oriental", 57: "merge.potion_blossom", 58: "merge.potion_grave", 59: "merge.potion_ancient", 60: "merge.potion_poseidon", 61: "merge.decor_maple", 62: "merge.decor_pumpkins", 63: "merge.decor_scarecrow", 64: "merge.decor_igloo", 65: "merge.decor_snowy_pine", 66: "merge.decor_ice_cat", 67: "merge.decor_beach", 68: "merge.decor_palm", 69: "merge.decor_sandcastle", 70: "merge.decor_pyramid", 71: "merge.decor_cactus", 72: "merge.decor_pots", 73: "merge.decor_torii", 74: "merge.decor_bonsai", 75: "merge.decor_lanterns", 76: "merge.decor_flower_arch", 77: "merge.decor_heart", 78: "merge.decor_tulips", 79: "merge.decor_crypt", 80: "merge.decor_tombstone", 81: "merge.decor_dead_tree", 82: "merge.decor_portal", 83: "merge.decor_obelisk", 84: "merge.decor_columns", 85: "merge.pier", 86: "merge.boat_shop", 87: "merge.festival", 88: "merge.potion_day", 89: "merge.potion_night", 90: "merge.potion_rain", 91: "merge.potion_storm", 92: "merge.potion_sand", 93: "merge.potion_snow", 94: "merge.potion_leaves", 95: "merge.ruby_1", 96: "merge.ruby_2", 97: "merge.ruby_3", 98: "merge.potion_fire", 99: "merge.potion_teleport", 100: "merge.potion_purgatory", 101: "merge.harvest", 102: "merge.ski", 103: "merge.ring_center", 104: "merge.summer", 105: "merge.empire", 106: "merge.manor"}
 ## Forest blocks (2x2) left clear on a newly bought plot, so new land gives a little room at once.
 const NEW_PLOT_CLEARINGS := 2
+## Forests on the first plot a player buys. It's mostly open, so a new player can build on it right away.
+const FIRST_PLOT_FORESTS := 5
 ## Tiles per side for square items bigger than one tile (id -> size).
 const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
@@ -1761,15 +1763,17 @@ static func buy_plot(plot: Vector2i) -> bool:
 		return false
 	if not SaveManager.spend_cash(next_land_price()):
 		return false
+	var is_first := SaveManager.get_merge_plots().size() == 1
 	SaveManager.add_merge_plot(plot)
-	# New land comes overgrown: forest on every 2x2 block but a couple of random clearings.
+	# New land comes overgrown: forest on every 2x2 block but a couple of random clearings. The first is mostly open.
 	var blocks: Array = []
 	for by in range(GRID_SIZE / 2):
 		for bx in range(GRID_SIZE / 2):
 			blocks.append(Vector2i(bx, by))
 	blocks.shuffle()
+	var clearings := blocks.size() - FIRST_PLOT_FORESTS if is_first else NEW_PLOT_CLEARINGS
 	var items := SaveManager.get_merge_items()
-	for a in forest_anchors(plot, blocks.slice(0, NEW_PLOT_CLEARINGS)):
+	for a in forest_anchors(plot, blocks.slice(0, clearings)):
 		items[a] = FOREST
 	SaveManager.set_merge_items(items)
 	return true

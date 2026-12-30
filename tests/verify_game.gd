@@ -5630,7 +5630,11 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(fresh.values().count(0) + fresh.values().count(1) == MergeBoard.START_ITEMS.size(), "The starter boxes must all be there")
 	SaveManager.add_cash(MergeBoard.next_land_price())
 	MergeBoard.buy_plot(Vector2i(1, 0))
-	_assert(SaveManager.get_merge_items().values().count(forest) == grove + 16 - MergeBoard.NEW_PLOT_CLEARINGS, "Bought land must come forested (with a couple of clearings)")
+	var first_grown := grove + MergeBoard.FIRST_PLOT_FORESTS
+	_assert(SaveManager.get_merge_items().values().count(forest) == first_grown, "The first bought land must be mostly open")
+	SaveManager.add_cash(MergeBoard.next_land_price())
+	MergeBoard.buy_plot(Vector2i(0, 1))
+	_assert(SaveManager.get_merge_items().values().count(forest) == first_grown + 16 - MergeBoard.NEW_PLOT_CLEARINGS, "Later land must come forested (with a couple of clearings)")
 	SaveManager.set_forests_cleared(prev_cleared)
 
 	# Support items boost Juice Stands in range; decorations join up with their neighbours.
