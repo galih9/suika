@@ -14,6 +14,8 @@ TIMB=P('#8A6A50','#6B4F3C','#4E392F','#372824'); PLAST=P('#DCD0B8','#C9BA9E','#9
 IRON=P('#5A5E68','#3E414B','#2C2E37'); LEAF=P('#8FA65A','#6E8A4A','#50703F','#395634','#263E2B'); IVY=P('#7C9A4C','#5A7E40','#3F6236','#2B482C')
 OAK=P('#E0A04C','#C67B3A','#9F5630','#723A2A','#4E2824'); BARK=P('#8D7F74','#655950','#443B38')
 GRASS=P('#8C925E','#7C8455','#6C754D','#5C6545'); GRAVEL=P('#BCB09A','#A99D89','#948976','#7B7164'); COB=P('#8F8E92','#7D7C82','#6A6A72','#55565F')
+BLOCK=P('#C2BCB0','#ABA59A','#87827A','#65615D'); NEW=P('#CBA273','#B0875A','#86623F')      # bare blocks and fresh wood
+RAW=999     # above this height walls are still bare blocks, and roofs are boarded (999: finished, 0: nothing is painted yet)
 PUMP=P('#F6AE52','#E6862F','#B95B22','#7F3B1C')
 def side(c): return np.where(c.n[:,1]>.12,0,np.where(c.n[:,0]>.12,1,2))
 def glass(lit,k,lo,hi,R):
@@ -21,7 +23,26 @@ def glass(lit,k,lo,hi,R):
     elif lit: a,b=C('#FFD977'),C('#FFB648')
     else: a,b=C('#3E4A66'),C('#2C3550')
     g=np.where((k-lo>(hi-lo)*.5)[:,None],a,b); return np.where(R[:,None],g*(.86 if DAY else .96),g)
+def bare_(b,feats,kind):
+    """A wall before its brick, plaster, trim and glass: plain blocks, with new boards nailed over every opening."""
+    u0,v0,z0,u1,v1,z1=b
+    def f(c):
+        i=np.where(c.face==0,0,np.where(c.face==1,1,2)); R=c.face==2; s=c.face>0; o=pick(i,BLOCK); al=np.where(c.face==1,c.u-u0,v1-c.v); L=np.where(c.face==1,u1-u0,v1-v0); k=c.z-z0; wd=lambda j:pick(np.where(R,j+1,j).clip(0,2),NEW)
+        row=np.floor(k/4); q=noise(np.floor((al+2.5*(row%2))/5),row,int(u0*3+v0)); m=s&(q<.2); o[m]*=.94; m=s&(q>.85); o[m]=np.minimum(o[m]*1.05,255); m=s&((k%4<.8)|((al+2.5*(row%2))%5<.5)); o[m]*=.87
+        if kind=='timber': m=s&((al<1)|(al>L-1)|(np.abs(k-(z1-z0)*.5)<1)|(k>z1-z0-2)|(((al+2)%7.5)<.9)); o[m]=wd(1)[m]
+        for face,mid,w,lo,hi,kd,_ in feats:
+            if kd=='clock': continue
+            F=c.face==face; d=al-mid; inn=F&(np.abs(d)<w/2)&(k>=lo)&(k<hi); m=F&(np.abs(d)<w/2+.75)&(k>=lo-1.4)&(k<hi+1.6)&~inn; o[m]=wd(1)[m]*.86; o[inn]=wd(0)[inn]
+            m=inn&((d%1.5<.35) if kd=='door' else ((k-lo)%3<.7)); o[m]*=.78
+            if kd=='door': m=inn&((np.abs(k-lo-4)<.7)|(np.abs(k-lo-11)<.7)); o[m]=wd(1)[m]*.9
+        return o
+    return f
 def wall_(b,feats=(),pal=BRICK,kind='brick',bands=(),ivy=None,base=True,quoin=True):
+    """A finished wall up to RAW, and a bare one above."""
+    raw=RAW; done=done_(b,feats,pal,kind,bands,ivy if raw>900 else None,base,quoin)
+    if raw>900: return done
+    bare=bare_(b,feats,kind); return lambda c:np.where((c.z>raw)[:,None],bare(c),done(c))
+def done_(b,feats=(),pal=BRICK,kind='brick',bands=(),ivy=None,base=True,quoin=True):
     """feats: (face, middle, width, low, high, kind, lit). Along face 1 from u0, along face 2 from v1 back."""
     u0,v0,z0,u1,v1,z1=b
     def f(c):
@@ -62,7 +83,14 @@ def decked(paint):
     def f(c):
         o=paint(c); m=c.face==0; o[m]=np.where(((c.u%2.2)<.4)[:,None],C('#8E6A48'),np.where((noise(c.u/2.2,c.v/9,3)>.5)[:,None],C('#CBA273'),C('#BD9364')))[m]; return o
     return f
+def boards(z0,seed=0):
+    """A roof before its slates: long planks nailed over the beams."""
+    def f(c):
+        s=side(c); row=np.floor((c.z-z0)/3); o=pick(np.where(s==0,0,2),NEW); q=noise(row,c.u*0+seed,5); m=q>.6; o[m]*=.94; m=((c.z-z0)%3)<.7; o[m]*=.84
+        al=np.where(s==0,c.u,c.v); m=((al+row*3)%9)<.35; o[m]*=.86; return o
+    return f
 def slates(ridge_u,z0,seed=0,pal=SLATE):
+    if RAW<900: return boards(z0,seed)
     def f(c):
         al=np.where(ridge_u if not isinstance(ridge_u,str) else side(c)==0,c.u,c.v); s=side(c); row=np.floor((c.z-z0)/3.2); fr=(c.z-z0)%3.2; q=noise(np.floor((al+1.1*(row%2))/2.2),row,seed)
         o=pick(np.where(s==0,1,3),pal); m=q<.14; o[m]=pick(np.where(s==0,2,4),pal)[m]; m=q>.86; o[m]=pick(np.where(s==0,0,2),pal)[m]*.6+o[m]*.4
@@ -70,22 +98,22 @@ def slates(ridge_u,z0,seed=0,pal=SLATE):
     return f
 def gabled(u0,v0,u1,v1,z,rise,along_u,feat=None,ov=1.6,seed=0,wallp=BRICK,kind='brick'):
     """A closed pitched roof: the brick gable under two boards of slates, with pale edges."""
-    r=[]
-    def gp(c):
-        o=wall_((u0,v0,z,u1,v1,z+rise+9),feat or (),wallp,kind,base=False,quoin=False)(c); return o
+    r=[]; gp=wall_((u0,v0,z,u1,v1,z+rise+9),feat or (),wallp,kind,base=False,quoin=False); edge,cap=(TRIM,flat(SLATE[0],SLATE[2],SLATE[4])) if RAW>900 else (NEW,flat(*NEW))
     r.append(gable(u0,v0,z,u1,v1,rise,along_u,gp))
     h=((v1-v0) if along_u else (u1-u0))/2; g=rise/h; sl=slates(along_u,z,seed)
     def paint(c):
-        o=sl(c); m=c.plane>=2; o[m]=pick(np.where(c.face==1,1,2),TRIM)[m]; return o
+        o=sl(c); m=c.plane>=2; o[m]=pick(np.where(c.face==1,1,2),edge)[m]; return o
     t=2.6
     if along_u:
-        m=(v0+v1)/2; r+=[slope(u0-ov,m,u1+ov,v1+ov,z+rise+t,z-ov*g+t,t+1,False,paint),slope(u0-ov,v0-ov,u1+ov,m,z-ov*g+t,z+rise+t,t+1,False,paint),box(u0-ov,m-.5,z+rise+t-1,u1+ov,m+.5,z+rise+t+1,flat(SLATE[0],SLATE[2],SLATE[4]))]
+        m=(v0+v1)/2; r+=[slope(u0-ov,m,u1+ov,v1+ov,z+rise+t,z-ov*g+t,t+1,False,paint),slope(u0-ov,v0-ov,u1+ov,m,z-ov*g+t,z+rise+t,t+1,False,paint),box(u0-ov,m-.5,z+rise+t-1,u1+ov,m+.5,z+rise+t+1,cap)]
     else:
-        m=(u0+u1)/2; r+=[slope(m,v0-ov,u1+ov,v1+ov,z+rise+t,z-ov*g+t,t+1,True,paint),slope(u0-ov,v0-ov,m,v1+ov,z-ov*g+t,z+rise+t,t+1,True,paint),box(m-.5,v0-ov,z+rise+t-1,m+.5,v1+ov,z+rise+t+1,flat(SLATE[0],SLATE[2],SLATE[4]))]
+        m=(u0+u1)/2; r+=[slope(m,v0-ov,u1+ov,v1+ov,z+rise+t,z-ov*g+t,t+1,True,paint),slope(u0-ov,v0-ov,m,v1+ov,z-ov*g+t,z+rise+t,t+1,True,paint),box(m-.5,v0-ov,z+rise+t-1,m+.5,v1+ov,z+rise+t+1,cap)]
     return r
 def spire(u,v,z,a,h,seed=1): return [frustum(u,v,z,a,a,.25,.25,h,slates('x',z,seed))]
 def chimney(u,v,z0,z1,s=5):
-    b=(u-s/2,v-s/2-.5,z0,u+s/2,v+s/2+.5,z1); return [box(*b,wall_(b,base=False,quoin=False)),slab(u,v,z1,s+1.4,s+2.4,2.4,flat(TRIM[0],TRIM[1],TRIM[2])),*[slab(u,v+q,z1+2.4,1.5,1.5,5,flat(C('#3A3034'),C('#B08468'),C('#80584A'))) for q in (-1.9,1.9)]]
+    b=(u-s/2,v-s/2-.5,z0,u+s/2,v+s/2+.5,z1)
+    if RAW<900: return [box(*b,wall_(b,base=False,quoin=False))]        # no cap and pots yet
+    return [box(*b,wall_(b,base=False,quoin=False)),slab(u,v,z1,s+1.4,s+2.4,2.4,flat(TRIM[0],TRIM[1],TRIM[2])),*[slab(u,v+q,z1+2.4,1.5,1.5,5,flat(C('#3A3034'),C('#B08468'),C('#80584A'))) for q in (-1.9,1.9)]]
 def dormer(u,v,z,lit=True,face=1):
     """A small window house on a roof."""
     w=3.1
@@ -93,11 +121,14 @@ def dormer(u,v,z,lit=True,face=1):
     b=(u-9,v-w,z,u,v+w,z+11); f=[(2,w,3.6,2.5,9.5,'win',lit)]; return [box(*b,wall_(b,f,PLAST,'x',base=False)),*gabled(b[0],b[1],b[3],b[4],z+11,7.5,True,ov=.9,wallp=PLAST,kind='x')]
 
 # --- the house ---------------------------------------------------------------------------------------
-def house_(sc,upto=999,tower=999,shut=False,porch=True):
+def house_(sc,upto=999,tower=999,shut=False,porch=True,raw=None):
     """One wide house: a middle part with the front door in a shallow gabled bay, a wing at each end that shares its
     floors and eaves, and the clock tower set back, rising out of the middle of the roof.
     While it's being built: walls up to a height with a closed floor of boards on top (no roofs, no rooms to look into), the
-    tower up to a height, boards in front of the windows, and no porch yet."""
+    tower up to a height, boards in front of the windows, and no porch yet.
+    raw: how high each part (left, middle, right, tower) is finished; what's above is bare."""
+    global RAW
+    was=RAW; part=lambda n:(raw or {}).get(n,was)
     def walls(b,f,**k):
         w=wall_(b,[(*q[:5],'shut' if shut and q[5] in('win','arch') else q[5],q[6]) for q in f],**k); lim=tower if k.get('base') is False else upto; z1=min(b[5],lim)
         return [box(*b[:5],z1,w if z1==b[5] and (roofed or lim is tower) else decked(w))] if z1>b[2] else []
@@ -105,6 +136,7 @@ def house_(sc,upto=999,tower=999,shut=False,porch=True):
     st=lambda c:big.courses(c,STONE,0,3,6.,3)[0]; G=4; E=G+48; B=(25.5,)
     sc.add([box(-65,-59,0,49,-11,4,st),box(-65,-12,0,-34,3,4,st),box(18,-12,0,49,1,4,st)],OUTL); p=[]
     # the middle part
+    RAW=part('middle')
     b=(-37,-50,G,21,-14,E); f=[]
     for i,m in enumerate((6,14.5,43.5,52)): f+=[(1,m,4.4,9,21,'win',i!=1),(1,m,4.4,29,41,'win',i in(1,2))]
     p+=walls(b,f,bands=B)+R(gabled(b[0],b[1],b[3],b[4],E,37,True,seed=2)+dormer(-26.5,-20.5,E+11,True)+dormer(10.5,-20.5,E+11,False))
@@ -112,21 +144,25 @@ def house_(sc,upto=999,tower=999,shut=False,porch=True):
     b=(-17.5,-32,G,1.5,-9,E); f=[(1,9.5,6.4,3,20,'door',0),(1,4.6,3.8,29,42,'arch',True),(1,9.5,3.8,29,42,'arch',True),(1,14.4,3.8,29,42,'arch',True)]
     p+=walls(b,f,bands=B)+R(gabled(b[0],b[1],b[3],b[4],E,21,False,[(1,9.5,3.4,2,11,'arch',False)],seed=9))
     # the wings
+    RAW=part('left')
     b=(-62,-56,G,-36,0,E); f=[(1,m,4.4,lo,lo+12,k,l) for m,lo,k,l in ((7.5,9,'win',True),(18.5,9,'win',True),(7.5,29,'shut',False),(18.5,29,'win',True))]+[(2,7,4.2,9,21,'win',False),(2,7,4.2,29,41,'win',True)]
     p+=walls(b,f,bands=B,ivy=(1,-1,15,46))+R(gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',True)],seed=4))
+    p+=R(chimney(-49,-30,E+22,E+44)); RAW=part('right')
     b=(20,-56,G,46,-2,E); f=[(1,13,10,8,21,'win',True),(1,7.5,4.4,29,41,'win',True),(1,18.5,4.4,29,41,'win',False)]+[(2,m,4.2,lo,lo+12,k,l) for m,lo,k,l in ((7,9,'win',True),(17,9,'win',False),(27,9,'win',True),(37,9,'win',True),(47,9,'win',False),(7,29,'win',False),(17,29,'win',True),(27,29,'shut',False),(37,29,'win',False),(47,29,'win',True))]
     p+=walls(b,f,bands=B,ivy=(2,56,11,34))+R(gabled(b[0],b[1],b[3],b[4],E,28,False,[(1,13,3.8,4,15,'arch',False)],seed=6)+dormer(42,-18,E+9,True,2)+dormer(42,-39,E+9,False,2))
+    p+=R(chimney(33,-36,E+22,E+44))
     # the clock tower
+    RAW=part('tower')
     b=(-15.5,-41,E,-.5,-26,E+65); f=[(1,7.5,0,46,58,'clock',1),(2,7.5,0,46,58,'clock',1)]
     p+=walls(b,f,bands=(43,),base=False)
     ir=flat(IRON[0],IRON[1],IRON[2]); z=E+100
-    if tower>=900: p+=[box(-16.7,-42.2,E+65,.7,-24.8,E+68,flat(TRIM[0],TRIM[1],TRIM[2]))]+spire(-8,-33.5,E+68,8.9,34)+[rod((-8,-33.5,z),(-8,-33.5,z+10),.35,ir),box(-10.2,-33.7,z+6.5,-5.8,-33.3,z+7.5,ir),box(-10.6,-33.7,z+5.5,-9.6,-33.3,z+8.5,ir)]
-    p+=R(chimney(-49,-30,E+22,E+44)+chimney(33,-36,E+22,E+44))
+    if tower>=900: p+=[box(-16.7,-42.2,E+65,.7,-24.8,E+68,flat(*(TRIM if RAW>900 else NEW)[:3]))]+spire(-8,-33.5,E+68,8.9,34)+[rod((-8,-33.5,z),(-8,-33.5,z+10),.35,ir),box(-10.2,-33.7,z+6.5,-5.8,-33.3,z+7.5,ir),box(-10.6,-33.7,z+5.5,-9.6,-33.3,z+8.5,ir)]
+    RAW=part('middle')
     # the porch
     wd=flat(TRIM[0],TRIM[1],TRIM[2])
     if porch: p+=[slab(u,-3.4,G+1,1.2,1.2,19,wd) for u in (-14,-2)]+[box(-15.6,-9,G+20,-.4,-2.4,G+22.6,wd),slope(-16.4,-9,.4,-1.6,G+27.5,G+22.4,2,False,slates(True,G,8))]
     if porch: p+=[box(-17,-9,0,1,-1,G+1,st),box(-14,-1,0,-2,1.5,3,st),box(-15,1.5,0,-1,4,1.5,st)]
-    sc.add(p,OUTL,own=True)
+    sc.add(p,OUTL,own=True); RAW=was
 
 # --- the garden ----------------------------------------------------------------------------------------
 def land(sc):

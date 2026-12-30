@@ -1,5 +1,6 @@
 """The five building phases of the Haunted Cat Manor: python3 phases.py OUT [stages, like 1 or 12345] draws previews.
-Every stage is closed and solid: walls end in a floor of boards, roofs without slates are boarded over."""
+Every stage is closed and solid: walls end in a floor of boards, roofs without slates are boarded over. New walls are bare
+blocks with boards over the openings; brick, trim, glass and slates only come in the last stage, part by part."""
 import manor
 from manor import *
 WL='#4A3020'
@@ -8,20 +9,14 @@ RED,TEAL_,PURP_=P('#D0604A','#B0482E','#7E3022'),P('#5E9A94','#447A76','#2E5654'
 W0=P('#C49A6A','#A67C50','#7E5A3A'); BRD=P('#CBA273','#B0875A','#86623F')
 wood=lambda:flat(*W0)
 wr=lambda:round_([W0[0],W0[0],W0[1],W0[2]])
-def boards(ridge_u,z0,seed=0,pal=None):
-    """A roof before its slates: long planks nailed over the beams."""
-    def f(c):
-        s=side(c); row=np.floor((c.z-z0)/3); o=pick(np.where(s==0,0,2),BRD); q=noise(row,c.u*0+seed,5); m=q>.6; o[m]*=.94; m=((c.z-z0)%3)<.7; o[m]*=.84
-        al=np.where(s==0,c.u,c.v); m=((al+row*3)%9)<.35; o[m]*=.86; return o
-    return f
 def tent(sc,u,v,ex,ey,h,pal):
     """A closed tent; its flap is tied shut on the front."""
     def f(c):
         i=np.where(c.n[:,1]>c.n[:,0],1,2); o=pick(i,TRIM); k=((c.v-v)/2.6+.5)%2<1; end=c.n[:,1]>.9; o[k&~end]=pick(i,[pal[0],pal[1],pal[2]])[k&~end]
         d=np.abs(c.u-u); m=end&(d<.35); o[m]=W0[2]; m=end&(d<2.4*(1-c.z/h))&(d>=.35); o[m]=pick(i,TRIM)[m]*.9; m=c.z<1.6; o[m]=pick(i,pal)[m]; return o
     sc.add([gable(u-ex/2,v-ey/2,0,u+ex/2,v+ey/2,h,False,f)],WL)
-def bricks(sc,u,v,ex=6,ey=5,h=9,pal=BRICK):
-    """Bricks on a pallet."""
+def bricks(sc,u,v,ex=6,ey=5,h=9,pal=BLOCK):
+    """Building blocks (or bricks) on a pallet."""
     def f(c):
         o=pick(c.face,pal); al=np.where(c.face==1,c.u,c.v); r=np.floor(c.z/2); m=(c.face>0)&(((c.z%2)<.6)|((al+1.2*(r%2))%2.4<.4)); o[m]*=.80; m=(c.face==0)&(((c.u%2.4)<.4)|((c.v%1.4)<.35)); o[m]*=.84; return o
     sc.add([slab(u,v,0,ex+1,ey+1,1.6,wood()),slab(u,v,1.6,ex,ey,h,f)],WL)
@@ -56,7 +51,7 @@ def crane(sc,u,v,z=0,h=40,way=1):
     """Two legs, a long arm along v (way 1) or u (way 2), a rope and a load of bricks."""
     w=wr(); r=lambda a,b,q=.75:rod((u+a[0],v+a[1],z+a[2]),(u+b[0],v+b[1],z+b[2]),q,w); T=(lambda a,b:(a,b)) if way==1 else (lambda a,b:(b,a))
     e=(*T(0,13),h+4); p=[r((*T(-4,0),0),(0,0,h)),r((*T(4,0),0),(0,0,h)),r((*T(0,-7),0),(0,0,h)),r((*T(0,-7),h-9),e),r((*T(-2.6,0),h*.36),(*T(2.6,0),h*.36),.5)]
-    rope=lambda c:np.tile(C('#6A5440'),(len(c.u),1)); p+=[rod((u+e[0],v+e[1],z+e[2]),(u+e[0],v+e[1],z+h-15),.3,rope),slab(u+e[0],v+e[1],z+h-22,4.4,3.6,7,flat(BRICK[0],BRICK[1],BRICK[2]))]
+    rope=lambda c:np.tile(C('#6A5440'),(len(c.u),1)); p+=[rod((u+e[0],v+e[1],z+e[2]),(u+e[0],v+e[1],z+h-15),.3,rope),slab(u+e[0],v+e[1],z+h-22,4.4,3.6,7,flat(BLOCK[0],BLOCK[1],BLOCK[2]))]
     sc.add(p,WL)
 def stakes(sc,q,step=11):
     """Pegs with a rope round a plot."""
@@ -88,7 +83,7 @@ def blockhouse(sc,b,h,feats,ch=None):
 SWEET,COSTUME=(-72,28,-54,46),(56,-26,68.5,-7)
 SF=[(1,14,4.4,0,16,'door',0),(2,9,4,8,18,'shut',False)]; CF=[(2,15.5,4.4,0,16,'door',0),(1,4.5,4,8,18,'shut',False)]
 def phase(n):
-    manor.DAY=True; sc=Scene(); BULBS.clear(); land(sc); ground(sc); W_=[]; plain=manor.slates; G,E=4,52
+    manor.DAY=True; sc=Scene(); BULBS.clear(); land(sc); ground(sc); W_=[]; G,E=4,52; manor.RAW=999 if n==1 else 0
     for u,v,k in YEWS[:5]: plant(sc,yew_pic(k,50 if k%2 else 42),u,v,9,4)
     for u,v,k,l in TREES[:4]: plant(sc,tree_pic(k,OAK if l else None),u,v)
     if n==1:
@@ -118,20 +113,21 @@ def phase(n):
         tent(sc,-28,58,14,15,24,RED); logs(sc,-62,62); logs(sc,58,22); logs(sc,38,58); planks(sc,14,40); planks(sc,-24,36); desk(sc,-8,28); barrow(sc,8,18); crate(sc,2,58); slate_pile(sc,60,42); slate_pile(sc,50,42); slate_pile(sc,40,42)
         W_=[(0,-50,-34),(3,-40,-10),(0,-6,-40),(1,14,-24),(0,28,-12),(3,34,-46),(2,-49,6.5,42),(1,-8,-2,42),(2,52.5,-34,42),(0,-62,36),(8,-24,74),(9,46,74)]
     if n==4:
-        manor.slates=boards; manor.house_(sc,tower=E+44,shut=True,porch=False)
-        cottage(sc,*SWEET,24,22,True,SF,seed=11); cottage(sc,*COSTUME,24,22,False,CF,seed=12); manor.slates=plain
+        manor.house_(sc,tower=E+44,porch=False)
+        cottage(sc,*SWEET,24,22,True,SF,seed=11); cottage(sc,*COSTUME,24,22,False,CF,seed=12)
         scaffold(sc,-49,6.5,56,3,16,5); scaffold(sc,52.5,-34,56,3,5,18); scaffold(sc,-8,-2,42,2,14,5); ladder(sc,33,3,52,1); crane(sc,-8,-34,E+44,30,2)
-        for v in (43,56): crypt(sc,56,43) if v==43 else None
+        manor.RAW=999; crypt(sc,56,43)
         for a in ((-40,58),(12,56)): bricks(sc,*a)
         for a in ((-36,22),(-44,28),(-28,28),(20,18),(28,20),(36,18)): slate_pile(sc,*a)
         logs(sc,-60,60); logs(sc,28,54); planks(sc,14,40); planks(sc,-24,42); desk(sc,-8,27); barrow(sc,6,20); crate(sc,2,58); crate(sc,-3,61); heap(sc,42,52,4)
         W_=[(2,-49,6.5,56),(1,-26,12),(0,-8,-2,42),(3,52.5,-38,56),(2,52.5,-30,37),(1,-12,-29,E+44),(12,-8,33),(5,40,58),(6,-50,38),(7,26,32),(8,-24,74),(9,46,74)]
     if n==5:
-        manor.house_(sc); cottage(sc,*SWEET,24,22,True,SF,seed=11,ch=(-66,33,34,56)); cottage(sc,*COSTUME,24,22,False,CF,seed=12)
+        # the left wing and the middle are finished, the brick has reached the first floor of the right wing
+        manor.RAW=999; manor.house_(sc,raw={'right':G+25,'tower':0}); cottage(sc,*SWEET,24,22,True,SF,seed=11,ch=(-66,33,34,56)); manor.RAW=0; cottage(sc,*COSTUME,24,22,False,CF,seed=12); manor.RAW=999
         fence(sc); hedge_(sc,-63,5,-36,8); hedge_(sc,51,-62,54,-34)
         fount(sc,-8,27); graveyard(sc)
         scaffold(sc,36,5,56,3,14,5); scaffold(sc,-68,51,30,2,6,5); ladder(sc,-24,-11,50,1); ladder(sc,71,-15,24,2)
-        slate_pile(sc,20,16); slate_pile(sc,-34,20); bricks(sc,-36,56); planks(sc,-30,48); logs(sc,-52,58); barrow(sc,8,14); crate(sc,-24,34); crate(sc,-28,37); crate(sc,-44,18); crate(sc,58,20)
+        slate_pile(sc,20,16); slate_pile(sc,-34,20); bricks(sc,-36,56,pal=BRICK); planks(sc,-30,48); logs(sc,-52,58); barrow(sc,8,14); crate(sc,-24,34); crate(sc,-28,37); crate(sc,-44,18); crate(sc,58,20)
         for u,v,k in YEWS[5:8]: plant(sc,yew_pic(k,34 if k<8 else 44,8 if k<8 else 10),u,v,8,4)
         W_=[(7,36,5,56),(6,38,5,18),(0,33,5,37.3),(6,-68,51,30),(4,-52,14),(5,24,28),(12,48,22),(1,-12,8),(6,-30,38),(7,74,-4),(8,-34,74),(9,28,74)]
     if n>1:
@@ -142,7 +138,7 @@ def phase(n):
         for u,v,k,l in TREES[6:]: plant(sc,tree_pic(k,OAK if l else None),u,v)
     if n==5:
         for u,v in LAMPS: post(sc,u,v)
-    sc.shadows(); return sc,W_
+    manor.RAW=999; sc.shadows(); return sc,W_
 def top(sc,u,v,lim=200):
     """The highest floor over (u, v) that can be stood on."""
     for z in np.arange(lim,0,-.5):
