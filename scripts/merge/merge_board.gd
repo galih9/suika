@@ -336,7 +336,6 @@ const MAX_ZOOM := 2.5
 const WHEEL_STEP := 1.12
 
 static var _line_ids := {}  # Item id -> its line. Cats ask for it all the time.
-var _item_images: Array[Image] = []
 var _cells: Array[Vector2i] = []
 var _cell_set := {}
 var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
@@ -434,8 +433,6 @@ var _island_rect := Rect2()
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for id in range(ITEM_TEXTURES.size()):
-		_item_images.append(item_texture(id).get_image())
 	_pier_layer = Node2D.new()
 	_pier_layer.y_sort_enabled = true
 	add_child(_pier_layer)

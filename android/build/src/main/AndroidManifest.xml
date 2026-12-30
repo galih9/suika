@@ -36,6 +36,10 @@
         <meta-data
             android:name="org.godotengine.plugin.v2.UpdatePlugin"
             android:value="com.godot.game.app.UpdatePlugin" />
+
+        <meta-data
+            android:name="org.godotengine.plugin.v2.StartGuardPlugin"
+            android:value="com.godot.game.app.StartGuardPlugin" />
         <profileable
             android:shell="true"
             android:enabled="true"

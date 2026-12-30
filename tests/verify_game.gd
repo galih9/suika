@@ -59,6 +59,7 @@ const TESTS: Array[String] = [
 	"_test_ad_manager_and_banner_layout",
 	"_test_localization_and_language_modal",
 	"_test_splash_and_loading_config",
+	"_test_start_guard",
 	"_test_versioning",
 	"_test_play_games_leaderboards",
 	"_test_leaderboard_buttons",
@@ -4658,6 +4659,37 @@ func _test_splash_and_loading_config() -> void:
 			_assert(loading.compute_post_load_progress(0.25, 2.5) < 1.0, "Post-load progress before 3.0s must be < 1.0")
 			_assert(is_equal_approx(loading.compute_post_load_progress(0.25, 3.0), 1.0), "Post-load progress at t=3.0s must reach 1.0")
 			loading.free()
+
+
+class StandInGuard:
+	var calls := 0
+
+	func startedWell() -> void:
+		calls += 1
+
+
+## Phones draw with OpenGL, and the start is only reported as good once the island has been open for a while.
+func _test_start_guard() -> void:
+	_assert(ProjectSettings.get_setting("rendering/renderer/rendering_method.mobile") == "gl_compatibility", "Phones must draw with OpenGL")
+	var manifest := FileAccess.get_file_as_string("res://android/build/src/main/AndroidManifest.xml")
+	_assert(manifest.contains("org.godotengine.plugin.v2." + SceneManager.START_GUARD), "The start guard must be in the Android manifest")
+
+	var real_scene := get_tree().current_scene
+	var guard := StandInGuard.new()
+	Engine.time_scale = 20.0
+	SceneManager.watch_start(guard)
+	await get_tree().create_timer(SceneManager.GOOD_START_SECONDS + 3.0).timeout
+	_assert(guard.calls == 0, "The start isn't good before the island is open")
+	var island := Node.new()  # The real one would change the save.
+	island.scene_file_path = SceneManager.HOME_SCENE
+	get_tree().root.add_child(island)
+	get_tree().current_scene = island
+	await get_tree().create_timer(SceneManager.GOOD_START_SECONDS + 3.0).timeout
+	_assert(guard.calls == 1, "The start is good once the island has been open for a while")
+	Engine.time_scale = 1.0
+	get_tree().current_scene = real_scene
+	island.queue_free()
+	await get_tree().process_frame
 
 
 func _test_versioning() -> void:
