@@ -134,6 +134,8 @@ func refresh_language() -> void:
 		prompt = "cafe.prompt"
 	elif MergeBoard.is_boat_shop(_item_id):
 		prompt = "boat.prompt"
+	elif GameShops.has(_item_id):
+		prompt = GameShops.prompt_key(_item_id)
 	_body_label.text = Loc.t(prompt)
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)

@@ -807,7 +807,7 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level) or MergeBoard.is_fruit_shop(new_level) or MergeBoard.is_ruby(new_level):
+	if MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level) or MergeBoard.is_fruit_shop(new_level) or GameShops.has(new_level) or MergeBoard.is_ruby(new_level):
 		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
 	elif juice and tier >= 2:
@@ -1191,7 +1191,7 @@ func place_from_stash(item_id: int) -> bool:
 		return _use_sky_potion(item_id, get_viewport_rect().size * 0.5)
 	if not MergeBoard.add_box_to_save(item_id):
 		AudioManager.play_pop(0.6)
-		var needs_water := item_id == MergeBoard.PIER or item_id == MergeBoard.BOAT_SHOP or item_id == MergeBoard.SUMMER_ISLAND
+		var needs_water := MergeBoard.needs_water(item_id)
 		var why := MergeBoard.ground_hint(item_id) if needs_water else "grand.no_room" if MergeBoard.is_grand(item_id) else "merge.no_room"
 		var across := MergeBoard.item_dims(item_id)
 		_toasts.show_toast(Loc.t(why, ["%dx%d" % [across.x, across.y]] if MergeBoard.is_grand(item_id) and not needs_water else []), "", PixelIcons.get_icon("box"), UITheme.ORANGE, 1.8, false)
@@ -1324,7 +1324,7 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
 	elif MergeBoard.is_ruby(item_id):
 		_collect_ruby(item_id, screen_pos, cell)
-	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id) or MergeBoard.is_fruit_shop(item_id) or MergeBoard.is_orchard(item_id) or MergeBoard.is_bakery(item_id) or MergeBoard.is_cafe(item_id) or MergeBoard.is_boat_shop(item_id):
+	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id) or MergeBoard.is_fruit_shop(item_id) or MergeBoard.is_orchard(item_id) or MergeBoard.is_bakery(item_id) or MergeBoard.is_cafe(item_id) or MergeBoard.is_boat_shop(item_id) or GameShops.has(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))
 	elif item_id == MergeBoard.FOREST:
@@ -1457,7 +1457,7 @@ func _on_juice_frenzy_confirmed() -> void:
 
 ## Play in a production item's popup: the Dojo plays Slash, the Grill Stall Skewer Sizzle, the
 ## Fruit Shop Juice Jumble, the Apple Orchard Fruit Basket, the Bakery Cake Stack, the
-## Cat Café Café Rush, the Boat Shop Banana Boat Dash and a Juice Stand the falling-fruit game.
+## Cat Café Café Rush, the Boat Shop Banana Boat Dash, the buildings in GameShops the game that moved there, and a Juice Stand the falling-fruit game.
 func _on_juice_play_confirmed() -> void:
 	var mode := GameMode.Mode.NORMAL
 	if MergeBoard.is_dojo(_play_item):
@@ -1472,6 +1472,8 @@ func _on_juice_play_confirmed() -> void:
 		mode = GameMode.Mode.CAFE
 	elif MergeBoard.is_boat_shop(_play_item):
 		mode = GameMode.Mode.BOAT
+	elif GameShops.has(_play_item):
+		mode = GameShops.mode_of(_play_item) as GameMode.Mode
 	elif MergeBoard.is_grill(_play_item):
 		mode = GameMode.Mode.SKEWER
 	launch_minigame(mode)

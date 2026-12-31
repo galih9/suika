@@ -34,6 +34,7 @@ enum Mode {
 	MAZE = 26,
 }
 
+## What the menus of the grand buildings offer. Games with a building of their own are in GameShops instead.
 ## The mini-games of the Cat Music Festival.
 const FESTIVAL: Array[int] = [Mode.DANCE, Mode.DJ, Mode.BAND]
 ## The mini-games of the Cat Harvest Market.
@@ -41,7 +42,7 @@ const HARVEST: Array[int] = [Mode.GUARD, Mode.WHACK, Mode.SIP]
 ## The mini-games of the Winter Skiing Resort.
 const RESORT: Array[int] = [Mode.IGLOO, Mode.SKI, Mode.ICE_HOLES]
 ## The mini-games of the Summer Melon Island.
-const SUMMER: Array[int] = [Mode.HOOK, Mode.COCO, Mode.SHOOTER]
+const SUMMER: Array[int] = [Mode.COCO, Mode.SHOOTER]
 ## The mini-games of the Desert Cat Empire.
 const DESERT: Array[int] = [Mode.PYRAMID, Mode.CARAVAN, Mode.DIG]
 ## The mini-games of the Haunted Cat Manor.
@@ -110,7 +111,7 @@ static func get_display_name(mode: Mode) -> String:
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
 ## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Pyramid Tiles", "Cat Caravan", "Treasure Dig", "Ghost Light", "Haunted Labyrinth").
 static func get_minigame_name(mode: int) -> String:
-	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode) or RESORT.has(mode) or SUMMER.has(mode) or DESERT.has(mode) or MANOR.has(mode):
+	if mode > Mode.MERGE:
 		return Loc.t("minigame.%d" % mode)
 	return Loc.t("minigame.%d" % clampi(mode, 0, 2))
 

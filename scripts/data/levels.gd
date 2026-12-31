@@ -37,7 +37,7 @@ const OPENS := {
 	12: [37],  # Cat Café
 	13: [55, 56, 57, 58, 59, 60, 85, 26, 18],  # The other land potions, Pier, Fountain, Fishpond
 	14: [86, 103],  # Boat Shop, Lifebuoy Ring Center
-	15: [61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84],  # Land decorations
+	15: [107, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84],  # Fishing Dock, land decorations
 	16: [39, 42],  # Lucky Cat, Tip Jar
 	18: [87],  # Cat Music Festival
 	19: [101],  # Cat Harvest Market
@@ -47,7 +47,7 @@ const OPENS := {
 const FRENZY_LEVEL := 3
 ## The buildings that give FIRST_BUILDING_XP, by the first item of their line. An island from before there were
 ## levels starts at the level of the furthest one it has.
-const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 36, 37, 86, 87, 101, 102, 104, 105, 106]
+const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 36, 37, 86, 107, 87, 101, 102, 104, 105, 106]
 
 ## The reward for reaching a level: this much cash for every level (on a new island, see Economy.reward_scale),
 ## BIG_REWARD times as much on the levels that open nothing, and rubies on some.
@@ -105,7 +105,7 @@ static func level_for_mode(mode: int) -> int:
 static func is_mode_open(mode: int) -> bool:
 	if mode == GameMode.Mode.FRENZY:
 		return current() >= FRENZY_LEVEL or SaveManager.get_high_score(GameMode.Mode.FRENZY) > 0
-	return is_open(int(QuickPlayModal.game_info(mode)["item"]))
+	return SaveManager.is_game_kept(mode) or is_open(int(QuickPlayModal.game_info(mode)["item"]))
 
 
 ## The mini-games a level opens.

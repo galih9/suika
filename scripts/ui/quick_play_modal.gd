@@ -6,7 +6,7 @@ extends Control
 ## once the player owns the item that plays it (on the island, in the stash or in the cardboard box); a grand
 ## building has to be finished too. Locked
 ## ones stay in the list, dimmed with a padlock, naming the item to get and a button that opens
-## the Store on it, or the level that opens it (see Levels). Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
+## the Store on it (games that have moved, see GameShops, stay open for whoever had them), or the level that opens it (see Levels). Emits play_pressed(mode) / unlock_pressed(item_id); the scene does the rest.
 
 signal play_pressed(mode: int)
 signal unlock_pressed(item_id: int)
@@ -33,7 +33,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.IGLOO, "item": MergeBoard.SKI_RESORT, "hint": "load.igloo"},
 	{"mode": GameMode.Mode.SKI, "item": MergeBoard.SKI_RESORT, "hint": "load.ski"},
 	{"mode": GameMode.Mode.ICE_HOLES, "item": MergeBoard.SKI_RESORT, "hint": "load.holes"},
-	{"mode": GameMode.Mode.HOOK, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.hook"},
+	{"mode": GameMode.Mode.HOOK, "item": MergeBoard.FISHING_DOCK, "hint": "load.hook"},
 	{"mode": GameMode.Mode.COCO, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.coco"},
 	{"mode": GameMode.Mode.SHOOTER, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.shooter"},
 	{"mode": GameMode.Mode.PYRAMID, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.pyramid"},
@@ -81,6 +81,8 @@ static func game_texture(mode: int) -> Texture2D:
 
 static func is_unlocked(mode: int) -> bool:
 	var item_id := int(game_info(mode)["item"])
+	if SaveManager.is_game_kept(mode):
+		return true
 	if mode == GameMode.Mode.FRENZY and not Levels.is_mode_open(mode):
 		return false
 	return MergeGrand.any_open(item_id) if MergeBoard.is_grand(item_id) else owns_line(item_id)

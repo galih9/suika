@@ -7,9 +7,11 @@ extends Control
 signal play_pressed(mode: int)
 signal closed
 
-## The mini-games of each grand building, and their pictures in the same order.
+## The mini-games of each grand building, and the sheets with pictures of the first ones.
 const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER, MergeBoard.DESERT_EMPIRE: GameMode.DESERT, MergeBoard.HAUNTED_MANOR: GameMode.MANOR}
 const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
+## The rows of those sheets. A game that moves to a building of its own (see GameShops) keeps its row.
+const ROWS := {MergeBoard.FESTIVAL: [GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND], MergeBoard.HARVEST: [GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP]}
 ## Newer games have a picture (140x56) of their own instead of a row in their building's sheet.
 const OWN_PICTURES := {
 	GameMode.Mode.IGLOO: preload("res://assets/ski/igloo_menu.png"),
@@ -50,8 +52,8 @@ static func picture(mode: int, square: bool = false) -> Texture2D:
 		at.atlas = OWN_PICTURES[mode]
 		at.region = Rect2((PICTURE.x - width) * 0.5, 0.0, width, PICTURE.y)
 		return at
-	for building: int in GAMES:
-		var row := (GAMES[building] as Array).find(mode)
+	for building: int in ROWS:
+		var row := (ROWS[building] as Array).find(mode)
 		if row >= 0:
 			at.atlas = PICTURES[building]
 			at.region = Rect2((PICTURE.x - width) * 0.5, PICTURE.y * row, width, PICTURE.y)
@@ -59,7 +61,7 @@ static func picture(mode: int, square: bool = false) -> Texture2D:
 
 
 static func has_picture(mode: int) -> bool:
-	return OWN_PICTURES.has(mode) or GAMES.values().any(func(modes: Array) -> bool: return modes.has(mode))
+	return OWN_PICTURES.has(mode) or ROWS.values().any(func(modes: Array) -> bool: return modes.has(mode))
 
 
 func _init(building: int = MergeBoard.FESTIVAL) -> void:

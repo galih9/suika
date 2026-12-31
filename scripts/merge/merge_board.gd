@@ -182,6 +182,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/summer_3.png"),
 	preload("res://assets/merge/empire_6.png"),
 	preload("res://assets/merge/manor_6.png"),
+	preload("res://assets/merge/dock_1.png"),
+	preload("res://assets/merge/dock_2.png"),
+	preload("res://assets/merge/dock_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -223,8 +226,9 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## with rubies, burns down every Forest on the land it is dragged to. The Teleportation Potion puts everything else
 ## there in the cardboard box, and the Purgatory Potion destroys it all and leaves rubies.
 ## Then the second and third grand buildings, the Cat Harvest Market (9x9) and the Winter Skiing Resort (10x15).
+## Then the buildings with a mini-game of their own (see GameShops): the Fishing Dock (1x1, 2x2, 3x3), on open water.
 ## And the Lifebuoy Ring Center (2x1), where cats take a life ring to swim over water (see MergeRings).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106]]
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -289,6 +293,7 @@ const SUMMER_ISLAND := 104  # 20x20 on open water, a grand building
 const DESERT_EMPIRE := 105  # 25x25, a grand building
 const HAUNTED_MANOR := 106  # 20x20, a grand building
 const RING_CENTER := 103  # 2x1
+const FISHING_DOCK := 107  # 107, 108, 109 (1x1, 2x2, 3x3), on open water (see GameShops)
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
 const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4}
@@ -319,7 +324,7 @@ const NEW_PLOT_CLEARINGS := 2
 ## Forests on the first plot a player buys. It's mostly open, so a new player can build on it right away.
 const FIRST_PLOT_FORESTS := 5
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1), 102: Vector2i(10, 15), 103: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -611,6 +616,8 @@ static func item_name_key(item_id: int) -> String:
 		return "merge.dojo_%d" % (tier_of(item_id) + 1)
 	if is_fruit_shop(item_id):
 		return "merge.fruit_%d" % (tier_of(item_id) + 1)
+	if GameShops.has(item_id):
+		return GameShops.name_key(item_id)
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
@@ -858,6 +865,13 @@ const SIMPLE_GLYPHS := {
 		"XXXXX",
 		".XXX.",
 	],
+	"fish": [
+		"X.XX.",
+		"XXXXX",
+		".XXXX",
+		"XXXXX",
+		"X.XX.",
+	],
 	"ring": [
 		".XXX.",
 		"XX.XX",
@@ -970,6 +984,9 @@ static func _simple_style(item_id: int) -> Dictionary:
 		104: return {"fill": Color("#4FB35A"), "border": Color("#1C5A3A"), "glyph": "fruit"}
 		102: return {"fill": Color("#CFE1F5"), "border": Color("#3E5C8C"), "glyph": "snow"}
 		103: return {"fill": Color("#2FA89A"), "border": Color("#14544C"), "glyph": "ring"}
+		107: return {"fill": Color("#F5894F"), "border": Color("#8A3420"), "glyph": "fish", "tier": "1"}
+		108: return {"fill": Color("#F0713A"), "border": Color("#7E2C1A"), "glyph": "fish", "tier": "2"}
+		109: return {"fill": Color("#E05A2B"), "border": Color("#702414"), "glyph": "fish", "tier": "3"}
 		88: return {"fill": Color("#5CC0F5"), "border": Color("#1C4F7C"), "glyph": "flask"}
 		89: return {"fill": Color("#4A3FA0"), "border": Color("#1C1748"), "glyph": "flask"}
 		90: return {"fill": Color("#6FA8CF"), "border": Color("#274A66"), "glyph": "flask"}
@@ -1170,7 +1187,7 @@ static func is_ruby(item_id: int) -> bool:
 
 ## Buildings with levels: merging two of them drops a ruby.
 static func is_building(item_id: int) -> bool:
-	return is_juice_stand(item_id) or is_dojo(item_id) or is_fruit_shop(item_id)
+	return is_juice_stand(item_id) or is_dojo(item_id) or is_fruit_shop(item_id) or GameShops.has(item_id)
 
 
 static func is_grill(item_id: int) -> bool:
@@ -1519,7 +1536,7 @@ func walk_cost(from: Vector2, to: Vector2, swims: bool = false) -> Dictionary:
 	var wet := false
 	for i in range(1, cells.size()):
 		cost += _get_walk_grid(swims).get_point_weight_scale(cells[i]) * Vector2(cells[i] - cells[i - 1]).length()
-		wet = wet or is_water(cells[i])
+		wet = wet or (is_water(cells[i]) and not is_on_deck(cells[i]))
 	return {"cost": cost, "wet": wet}
 
 
@@ -1548,7 +1565,7 @@ func _make_walk_grid(swims: bool) -> AStarGrid2D:
 			var c := Vector2i(x, y)
 			if not _cell_set.has(c):
 				grid.set_point_solid(c, true)
-			elif is_water(c) and not swims:
+			elif is_water(c) and not swims and not is_on_deck(c):
 				grid.set_point_weight_scale(c, WALK_COST_WATER)
 			elif _occ.has(c):
 				var id := int(_items[_occ[c]].get_meta("level"))
@@ -1556,6 +1573,11 @@ func _make_walk_grid(swims: bool) -> AStarGrid2D:
 			else:
 				grid.set_point_weight_scale(c, WALK_COST_GRASS)
 	return grid
+
+
+## Whether a building with a deck of its own stands on this water tile (see GameShops), so cats keep their paws dry.
+func is_on_deck(cell: Vector2i) -> bool:
+	return _occ.has(cell) and GameShops.is_on_water(int(_items[_occ[cell]].get_meta("level")))
 
 
 func anchor_of(item: Sprite2D) -> Vector2i:
@@ -1827,10 +1849,10 @@ static func add_box_to_save(level: int) -> bool:
 			free[c] = true
 	var spots := free.keys()
 	spots.shuffle()
-	if id == PIER:
+	if id == PIER or GameShops.is_on_water(id):
 		# Next to land or another pier if it can be, so a pier grows out from the shore.
-		var by_shore := func(c: Vector2i) -> bool:
-			return PLOT_DIRS.any(func(d: Vector2i) -> bool: return free.has(c + d) and not water.has(c + d))
+		var by_shore := func(at: Vector2i) -> bool:
+			return footprint(at, id).any(func(c: Vector2i) -> bool: return PLOT_DIRS.any(func(d: Vector2i) -> bool: return free.has(c + d) and not water.has(c + d)))
 		spots = spots.filter(by_shore) + spots
 	var wet := func(c: Vector2i) -> bool: return water.has(c)
 	for c in spots:
@@ -1858,14 +1880,14 @@ static func _grand_with(at: Vector2i, item_id: int) -> Variant:
 
 
 ## Whether the ground at `anchor` is right for an item. `wet` tells if a cell is water without a pier.
-## A Pier and the Summer Melon Island need water, a Boat Shop needs half of each (see boat_side), all the others
+## A Pier, a Fishing Dock and the Summer Melon Island need water, a Boat Shop needs half of each (see boat_side), all the others
 ## dry ground.
 static func ground_suits(anchor: Vector2i, item_id: int, wet: Callable) -> bool:
 	if item_id == PIER:
 		return wet.call(anchor)
 	if item_id == BOAT_SHOP:
 		return boat_side(anchor, wet) >= 0
-	if item_id == SUMMER_ISLAND:
+	if item_id == SUMMER_ISLAND or GameShops.is_on_water(item_id):
 		return footprint(anchor, item_id).all(wet)
 	return not footprint(anchor, item_id).any(wet)
 
@@ -2047,7 +2069,7 @@ func autotile_mask(cell: Vector2i, item_id: int) -> int:
 	for i in range(4):
 		var n: Vector2i = cell + dirs[i]
 		if item_id == PIER:
-			if has_cell(n) and not is_water(n):
+			if has_cell(n) and (not is_water(n) or is_on_deck(n)):
 				mask |= 1 << i
 		elif _items.has(n) and int(_items[n].get_meta("level")) == item_id:
 			mask |= 1 << i
@@ -2179,7 +2201,7 @@ func _apply_item_visual(item: Sprite2D, cell: Vector2i = NO_CELL) -> void:
 		item.set_meta("mask", mask)
 		item.texture = item_texture(id, mask, int(item.get_meta("frame", 0)))
 	item.offset = -item_anchor(item.texture)
-	if id == PIER and not _simplify_mode:
+	if (id == PIER or GameShops.is_on_water(id)) and not _simplify_mode:
 		item.offset.y += PIER_DROP
 
 
@@ -3566,6 +3588,11 @@ func stash_drag_problem() -> String:
 	return "merge.no_room_here"
 
 
+## Whether an item can't stand on dry ground alone.
+static func needs_water(item_id: int) -> bool:
+	return item_id == PIER or item_id == BOAT_SHOP or item_id == SUMMER_ISLAND or GameShops.is_on_water(item_id)
+
+
 ## What ground an item needs, as a translation key.
 static func ground_hint(item_id: int) -> String:
 	match item_id:
@@ -3575,6 +3602,8 @@ static func ground_hint(item_id: int) -> String:
 			return "land.boat_hint"
 		SUMMER_ISLAND:
 			return "land.island_hint"
+		FISHING_DOCK, FISHING_DOCK + 1, FISHING_DOCK + 2:
+			return "land.dock_hint"
 	return "land.no_building"
 
 

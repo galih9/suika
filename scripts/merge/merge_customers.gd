@@ -255,6 +255,14 @@ const FRUIT_SPOTS := [
 const ORCHARD_SPOTS := [[-5.5, 8.5, 0.0], [8.5, -5.5, 0.0], [2.5, 8.5, 0.0], [8.5, 2.5, 0.0]]
 ## Bakery: its three cushions, by the window, by the door and in the front corner.
 const BAKERY_SEATS := [[-5.5, 5.5, 4.0], [5.5, -5.5, 4.0], [5.5, 5.5, 4.0]]
+## Fishing Dock: rods in 6 frames (see tools/fishing_dock_art): 0-2 the float bobs, 3 a bite, 4 and 5 a fish on the line.
+const DOCK_RODS := preload("res://assets/merge/dock_rods.png")
+const DOCK_ROD_FRAMES := 6
+const DOCK_ROD_RIGHT := Vector2(14.0, -14.0)  # From the corner of the cat's frame to the rod's, facing right...
+const DOCK_ROD_LEFT := Vector2(-29.0, -14.0)  # ...and left.
+const BITE_AT := 4.6  # Seconds into the visit: the float goes under, then the fish comes up.
+const HAUL_AT := 5.3
+const LAND_AT := 6.9
 ## Cat Café: a pouf on either side of its two tables, the left table first.
 const CAFE_SEATS := [[-8.5, 8.5, 5.0], [-3.0, 3.0, 5.0], [3.0, -3.0, 5.0], [8.5, -8.5, 5.0]]
 
@@ -319,6 +327,8 @@ static func pay_for(item_id: int) -> float:
 		return Economy.FRUIT_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.FRUIT_PAY.size() - 1)]
 	if MergeBoard.is_dojo(item_id):
 		return Economy.DOJO_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.DOJO_PAY.size() - 1)]
+	if GameShops.has(item_id):
+		return GameShops.pay_for(item_id)
 	return Economy.customer_pay(MergeBoard.tier_of(item_id))
 
 
@@ -337,6 +347,8 @@ static func seats_for(item_id: int) -> Array:
 		return MergeGrand.BUILDINGS[item_id]["spots"]
 	if MergeBoard.is_fruit_shop(item_id):
 		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
+	if GameShops.has(item_id):
+		return GameShops.seats_for(item_id)
 	if not MergeBoard.is_juice_stand(item_id):
 		return []
 	return SEATS[clampi(MergeBoard.tier_of(item_id), 0, SEATS.size() - 1)]
@@ -982,6 +994,8 @@ func _sit_down(c: Dictionary, s: Sprite2D) -> void:
 	s.flip_h = seat_offset(_seat(c)).x > 0.0  # Face in towards the table.
 	if MergeBoard.is_cafe(id):
 		s.flip_h = int(c["seat"]) % 2 == 1  # Across the table from each other.
+	if _seat(c).size() > 3:
+		s.flip_h = bool(_seat(c)[3])
 	_add_prop(c, s)
 	c["groom"] = randf() < GROOM_CHANCE
 	c["idle"] = randi() % IDLE_POSES.size()  # So cats side by side don't move in step.
@@ -1036,6 +1050,19 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		prop.texture = BAKERY_PROPS
 		prop.hframes = BAKERY_PROP_COLUMNS
 		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
+	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.FISHING_DOCK):
+		pose = fishing_pose(t, idle)
+		first = 0
+		prop.texture = DOCK_RODS
+		prop.hframes = DOCK_ROD_FRAMES
+		prop.offset += DOCK_ROD_LEFT if s.flip_h else DOCK_ROD_RIGHT
+	elif GameShops.info(id).has("food"):
+		var menu: Dictionary = GameShops.info(id)["food"]
+		pose = fruit_pose(t, idle, groom) if menu["pose"] == "fruit" else bakery_pose(t, idle, groom)
+		first = food % int(menu["kinds"]) * 3
+		prop.texture = menu["sheet"]
+		prop.hframes = int(menu["kinds"]) * 3
+		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
 	elif MergeBoard.is_cafe(id) and food % 3 == 2:
 		# A slice of the Bakery's cake.
 		pose = bakery_pose(t, idle, groom)
@@ -1062,6 +1089,21 @@ static func _finish_pose(t: float, groom: bool) -> int:
 		return CROUCH
 	var clean: Array = LICKS if groom else CONTENT
 	return clean[mini(int((t - CUP_TIME) / 0.2), clean.size() - 1)]
+
+
+## A cat with its rod out: waiting for a bite, pulling the fish up, pleased with it.
+## Returns [sheet, column, frame of the rod or -1].
+static func fishing_pose(t: float, idle: int) -> Array:
+	if t < SIT_TIME or t > DRINK_TIME - SIT_TIME:
+		return [ACTIONS, CROUCH, -1]
+	if t < BITE_AT:
+		var poses: Array = IDLE_POSES[(idle + int(t / 0.9)) % IDLE_POSES.size()]
+		return [ACTIONS, poses[int(t / IDLE_STEP) % poses.size()], [0, 1, 2, 1][int(t / 0.3 + float(idle)) % 4]]
+	if t < HAUL_AT:
+		return [ACTIONS, LEAN_IN, 3]
+	if t < LAND_AT:
+		return [ACTIONS, SMILE, 4 + int(t / 0.16) % 2]
+	return [ACTIONS, SMILE, -1]
 
 
 ## Three bites between `from` and CUP_TIME, each one holding, biting, then chewing.

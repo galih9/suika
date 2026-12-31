@@ -101,6 +101,10 @@ const KEY_LEVEL_SEEN := "level_seen"
 const KEY_BUILT := "built"
 const KEY_KEPT_OPEN := "kept_open"
 const KEY_CERTIFICATES := "certificates"
+## Mini-games that have moved to a building of their own (see GameShops): those this save has been checked for, and
+## those that stay open without that building, because the player had them before.
+const KEY_MOVED_GAMES := "moved_games"
+const KEY_KEPT_GAMES := "kept_games"
 const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
 const KEY_MERGE_BOX := "storage_box"
@@ -183,6 +187,8 @@ var _level_seen := 1
 var _built: Array[int] = []
 var _kept_open: Array[int] = []
 var _certificates: Array[int] = []  # The grand buildings whose certificate the player has (see Certificates).
+var _moved_games: Array[int] = []
+var _kept_games: Array[int] = []
 var _away_offline := 0.0
 
 
@@ -261,6 +267,7 @@ func _read_config(found: bool) -> void:
 				_box.append(int(id))
 		_boxed_grand = _unpack_kept_grand(_config.get_value(SECTION_MERGE, KEY_BOXED_GRAND, PackedInt32Array()))
 		_load_levels()
+		_load_moved_games()
 		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
 		_missions = missions if missions is Dictionary else {}
 	else:
@@ -309,6 +316,8 @@ func _read_config(found: bool) -> void:
 		_goals = null
 		_best_income = 0.0
 		_forget_levels()
+		_moved_games = GameShops.modes()
+		_kept_games.clear()
 		_missions = {}
 		_stash.clear()
 		_stashed_grand.clear()
@@ -380,6 +389,8 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_LEVEL_SEEN, _level_seen)
 	_config.set_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array(_built))
 	_config.set_value(SECTION_MERGE, KEY_KEPT_OPEN, PackedInt32Array(_kept_open))
+	_config.set_value(SECTION_MERGE, KEY_MOVED_GAMES, PackedInt32Array(_moved_games))
+	_config.set_value(SECTION_MERGE, KEY_KEPT_GAMES, PackedInt32Array(_kept_games))
 	_config.set_value(SECTION_MERGE, KEY_CERTIFICATES, PackedInt32Array(_certificates))
 	if _goals != null:
 		_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(_goals))
@@ -466,6 +477,8 @@ func reset_progress() -> void:
 	_goals = null
 	_best_income = 0.0
 	_forget_levels()
+	_moved_games = GameShops.modes()
+	_kept_games.clear()
 	_missions = {}
 	_stash.clear()
 	_stashed_grand.clear()
@@ -1487,6 +1500,24 @@ func _load_levels() -> void:
 	_level_seen = Levels.level_at(_xp)
 	_built.assign(start["built"])
 	_kept_open.assign(start["kept"])
+
+
+## Comes last: whoever played a game at its grand building, or had that finished, keeps the game when it moves.
+func _load_moved_games() -> void:
+	_moved_games.assign(Array(_config.get_value(SECTION_MERGE, KEY_MOVED_GAMES, PackedInt32Array())))
+	_kept_games.assign(Array(_config.get_value(SECTION_MERGE, KEY_KEPT_GAMES, PackedInt32Array())))
+	for mode in GameShops.modes():
+		if _moved_games.has(mode):
+			continue
+		_moved_games.append(mode)
+		var old_home := GameShops.old_home(mode)
+		if get_high_score(mode as GameMode.Mode) > 0 or _certificates.has(old_home) or MergeGrand.any_open(old_home):
+			_kept_games.append(mode)
+
+
+## Whether a mini-game that has moved stays open for this player without its new building.
+func is_game_kept(mode: int) -> bool:
+	return _kept_games.has(mode)
 
 
 func get_xp() -> int:

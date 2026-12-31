@@ -1,0 +1,82 @@
+class_name GameShops
+extends RefCounted
+
+## Normal buildings that merge like a Juice Stand and have a mini-game of their own, which used to be in the menu
+## of a grand building. One entry each, by the first item of its line; almost everything about such a building
+## follows from it (its name, popup and Play button, Quick Play, XP, daily missions, seats, pay, the ruby for
+## a merge).
+##
+## To add one: an entry here, its mode out of the grand building's list in GameMode and in DailyMissions, its
+## item in QuickPlayModal.GAMES, its pictures, line and sizes in MergeBoard, its price and shop tab in Economy, its
+## level in Levels (OPENS and BUILDINGS), its lights in MergeNight, and these texts in every language: merge.<name>_1 to _3, <name>.prompt
+## and store.desc_<first item>.
+
+## "from": the grand building the game comes from. "pay": what a customer pays, for each level. "seats": where
+## customers go, for each level, like MergeCustomers.SEATS; true as the fourth value makes the cat face left, false right.
+## "food" (can be left out: they have juice) is what they eat: a sheet of 24x20 frames with "kinds" foods of 3 frames each
+## (whole, bitten, nearly gone) next to each other, and "pose": "fruit" (picks it from a display) or "cake" (gets it served).
+## "on_water": it stands on open water, on a deck of its own (its picture goes on MergeBoard.PIER_DROP below its tiles).
+const ALL := {
+	107: {
+		"name": "dock", "mode": GameMode.Mode.HOOK, "from": MergeBoard.SUMMER_ISLAND, "on_water": true, "pay": [4.0, 4.5, 7.0],
+		"seats": [
+			[[-0.4, 2.4, 0.0, true]],
+			[[-4.4, 6.0, 0.0, true], [6.4, 3.6, 0.0, false]],
+			[[-8.4, 9.6, 0.0, true], [10.8, 1.6, 0.0, false], [7.6, 10.0, 0.0, true]],
+		],
+	},
+}
+
+
+## Whether an item is one of these buildings, at any level.
+static func has(item_id: int) -> bool:
+	return ALL.has(_first(item_id))
+
+
+## Its entry, or {}.
+static func info(item_id: int) -> Dictionary:
+	return ALL.get(_first(item_id), {})
+
+
+static func _first(item_id: int) -> int:
+	return int((MergeBoard.LINES[MergeBoard.line_of(item_id)] as Array)[0])
+
+
+static func mode_of(item_id: int) -> int:
+	return int(info(item_id)["mode"])
+
+
+static func name_key(item_id: int) -> String:
+	return "merge.%s_%d" % [info(item_id)["name"], MergeBoard.tier_of(item_id) + 1]
+
+
+static func prompt_key(item_id: int) -> String:
+	return "%s.prompt" % info(item_id)["name"]
+
+
+static func pay_for(item_id: int) -> float:
+	return info(item_id)["pay"][MergeBoard.tier_of(item_id)]
+
+
+static func seats_for(item_id: int) -> Array:
+	return info(item_id)["seats"][MergeBoard.tier_of(item_id)]
+
+
+static func is_on_water(item_id: int) -> bool:
+	return bool(info(item_id).get("on_water", false))
+
+
+## Every mini-game that has moved to a building of its own.
+static func modes() -> Array[int]:
+	var out: Array[int] = []
+	for entry: Dictionary in ALL.values():
+		out.append(int(entry["mode"]))
+	return out
+
+
+## The grand building a game used to be played at.
+static func old_home(mode: int) -> int:
+	for entry: Dictionary in ALL.values():
+		if int(entry["mode"]) == mode:
+			return int(entry["from"])
+	return -1

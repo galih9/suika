@@ -71,7 +71,7 @@ const HARVEST_MINIGAMES: Array[int] = [13, 14, 15]
 ## And for the Winter Skiing Resort.
 const RESORT_MINIGAMES: Array[int] = [16, 17, 18]
 ## And for the Summer Melon Island.
-const SUMMER_MINIGAMES: Array[int] = [19, 21, 20]
+const SUMMER_MINIGAMES: Array[int] = [21, 20]
 ## And for the Desert Cat Empire.
 const DESERT_MINIGAMES: Array[int] = [22, 23, 24]
 const MANOR_MINIGAMES: Array[int] = [25, 26]
@@ -155,7 +155,7 @@ static func hard_score(mode: int) -> int:
 static func _has_customers(items: Array) -> bool:
 	var has_venue := MergeGrand.any_open()
 	for id in items:
-		if MergeBoard.is_juice_stand(int(id)) or MergeBoard.is_dojo(int(id)) or MergeBoard.is_grill(int(id)) or MergeBoard.is_fruit_shop(int(id)) or MergeBoard.is_orchard(int(id)) or MergeBoard.is_bakery(int(id)) or MergeBoard.is_cafe(int(id)):
+		if MergeBoard.is_small_shop(int(id)):
 			has_venue = true
 	return has_venue and items.any(func(id: Variant) -> bool: return MergeBoard.is_bush(int(id)))
 
@@ -187,6 +187,10 @@ static func _open_games(items: Array) -> Array[int]:
 		games.append_array(DESERT_MINIGAMES)
 	if MergeGrand.any_open(MergeBoard.HAUNTED_MANOR):
 		games.append_array(MANOR_MINIGAMES)
+	for first: int in GameShops.ALL:
+		var mode := GameShops.mode_of(first)
+		if SaveManager.is_game_kept(mode) or items.any(func(id: Variant) -> bool: return MergeBoard.line_of(int(id)) == MergeBoard.line_of(first)):
+			games.append(mode)
 	for id in items:
 		if MergeBoard.is_fruit_shop(int(id)):
 			games.append(FRUIT_MINIGAME)
