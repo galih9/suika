@@ -42,7 +42,7 @@ const HARVEST: Array[int] = []
 ## The mini-games of the Winter Skiing Resort.
 const RESORT: Array[int] = []
 ## The mini-games of the Summer Melon Island.
-const SUMMER: Array[int] = [Mode.SHOOTER]
+const SUMMER: Array[int] = []
 ## The mini-games of the Desert Cat Empire.
 const DESERT: Array[int] = [Mode.PYRAMID, Mode.CARAVAN, Mode.DIG]
 ## The mini-games of the Haunted Cat Manor.

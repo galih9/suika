@@ -215,6 +215,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/coconut_1.png"),  # A cat shuffles the shells: see ITEM_FRAMES.
 	preload("res://assets/merge/coconut_2.png"),
 	preload("res://assets/merge/coconut_3.png"),
+	preload("res://assets/merge/booth_1.png"),  # A fruit knocks a target down and the bulbs blink: see ITEM_FRAMES.
+	preload("res://assets/merge/booth_2.png"),
+	preload("res://assets/merge/booth_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -259,7 +262,7 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Then the buildings with a mini-game of their own (see GameShops): the Fishing Dock (1x1, 2x2, 3x3), on open water,
 ## and the Cheese Shop (1x1, then 2x2 twice), with rats that look out of their burrows.
 ## And the Lifebuoy Ring Center (2x1), where cats take a life ring to swim over water (see MergeRings).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109], [110, 111, 112], [113, 114, 115], [116, 117, 118], [119, 120, 121], [122, 123, 124], [125, 126, 127], [128, 129, 130], [131, 132, 133], [134, 135, 136], [137, 138, 139]]
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109], [110, 111, 112], [113, 114, 115], [116, 117, 118], [119, 120, 121], [122, 123, 124], [125, 126, 127], [128, 129, 130], [131, 132, 133], [134, 135, 136], [137, 138, 139], [140, 141, 142]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -335,9 +338,10 @@ const ICE_WORKSHOP := 128  # 128, 129, 130: Ice Stand, Ice Hut, Ice Workshop (1x
 const FRUIT_FARM := 122  # 122, 123, 124: Fruit Stand, Small Farm, Fruit Farm (1x1, 2x2, 3x3; see GameShops)
 const ICE_CABIN := 134  # 134, 135, 136: Fishing Hut, Ice Fishing Cabin, Grand Ice Fishing Cabin (1x1, 2x2, 3x3; see GameShops)
 const COCONUT_STAND := 137  # 137, 138, 139: Coconut Stand, Coconut Hut, Grand Coconut Hut (1x1, 2x2, 3x3; see GameShops)
+const CARNIVAL_BOOTH := 140  # 140, 141, 142: Carnival Stall, Carnival Booth, Grand Carnival Booth (1x1, 2x2, 3x3; see GameShops)
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
-const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4, 110: 4, 111: 4, 112: 4, 113: 8, 114: 8, 115: 8, 116: 8, 117: 8, 118: 8, 119: 8, 120: 8, 121: 8, 122: 8, 123: 8, 124: 8, 125: 8, 126: 8, 127: 8, 128: 8, 129: 8, 130: 8, 131: 8, 132: 8, 133: 8, 134: 8, 135: 8, 136: 8, 137: 12, 138: 12, 139: 12}
+const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4, 110: 4, 111: 4, 112: 4, 113: 8, 114: 8, 115: 8, 116: 8, 117: 8, 118: 8, 119: 8, 120: 8, 121: 8, 122: 8, 123: 8, 124: 8, 125: 8, 126: 8, 127: 8, 128: 8, 129: 8, 130: 8, 131: 8, 132: 8, 133: 8, 134: 8, 135: 8, 136: 8, 137: 12, 138: 12, 139: 12, 140: 8, 141: 8, 142: 8}
 ## A ruby lies still for a while, then a glint runs over it.
 const RUBY_GLINT := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3]
 const RECORD_TURN := [0, 1, 2, 3, 4, 5, 6, 7]
@@ -354,6 +358,8 @@ const RATS := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 3, 2,
 const LOOKOUT := [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7]
 ## The middle shell is held up for a good look at the strawberry, then come three quick swaps.
 const SHELL_GAME := [0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+## A throw at the Carnival Booth, then the targets bob for a while.
+const BOOTH_THROW := [0, 1, 2, 3, 4, 5, 6, 7, 0, 0, 7, 7, 0, 0, 7, 7]
 ## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
 ## move when a cat plays with them, or as a Tip Jar fills up.)
 const ITEM_LOOPS := {
@@ -382,6 +388,9 @@ const ITEM_LOOPS := {
 	128: [0.15, ICE_WORK],
 	129: [0.15, ICE_WORK],
 	130: [0.15, ICE_WORK],
+	140: [0.14, BOOTH_THROW],
+	141: [0.14, BOOTH_THROW],
+	142: [0.14, BOOTH_THROW],
 	110: [0.12, RATS],
 	111: [0.13, RATS],
 	112: [0.11, RATS],
@@ -408,7 +417,7 @@ const NEW_PLOT_CLEARINGS := 2
 ## Forests on the first plot a player buys. It's mostly open, so a new player can build on it right away.
 const FIRST_PLOT_FORESTS := 5
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3, 111: 2, 112: 2, 114: 2, 115: 3, 117: 2, 118: 3, 120: 2, 121: 3, 123: 2, 124: 3, 126: 2, 127: 3, 129: 2, 130: 3, 132: 2, 133: 3, 135: 2, 136: 3, 138: 2, 139: 3}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3, 111: 2, 112: 2, 114: 2, 115: 3, 117: 2, 118: 3, 120: 2, 121: 3, 123: 2, 124: 3, 126: 2, 127: 3, 129: 2, 130: 3, 132: 2, 133: 3, 135: 2, 136: 3, 138: 2, 139: 3, 141: 2, 142: 3}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1), 102: Vector2i(10, 15), 103: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -928,6 +937,13 @@ const SIMPLE_GLYPHS := {
 		".XXX.",
 		"X...X",
 	],
+	"target": [
+		".XXX.",
+		"X...X",
+		"X.X.X",
+		"X...X",
+		".XXX.",
+	],
 	"flask": [
 		".XXX.",
 		"..X..",
@@ -1120,6 +1136,9 @@ static func _simple_style(item_id: int) -> Dictionary:
 		110: return {"fill": Color("#F2B92E"), "border": Color("#8A5410"), "glyph": "cheese", "tier": "1"}
 		111: return {"fill": Color("#EBA91F"), "border": Color("#7E4A0C"), "glyph": "cheese", "tier": "2"}
 		112: return {"fill": Color("#E0980F"), "border": Color("#704008"), "glyph": "cheese", "tier": "3"}
+		140: return {"fill": Color("#F2615A"), "border": Color("#6B1830"), "glyph": "target", "tier": "1"}
+		141: return {"fill": Color("#E04550"), "border": Color("#5C1328"), "glyph": "target", "tier": "2"}
+		142: return {"fill": Color("#C9303F"), "border": Color("#4C0E20"), "glyph": "target", "tier": "3"}
 		122: return {"fill": Color("#EE6A55"), "border": Color("#7A2026"), "glyph": "barn", "tier": "1"}
 		123: return {"fill": Color("#D8483F"), "border": Color("#6A1A20"), "glyph": "barn", "tier": "2"}
 		124: return {"fill": Color("#BC3338"), "border": Color("#5A141A"), "glyph": "barn", "tier": "3"}

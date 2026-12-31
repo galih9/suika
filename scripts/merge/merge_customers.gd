@@ -52,6 +52,8 @@ const RECORD_PROPS := preload("res://assets/merge/record_props.png")
 const RECORD_KINDS := 4  # A record in a sleeve of each colour, a frame each.
 const GUITAR_PROPS := preload("res://assets/merge/guitar_props.png")
 const GUITAR_KINDS := 4  # A small guitar in each colour, a frame each.
+const PLUSH_PROPS := preload("res://assets/merge/booth_props.png")
+const PLUSH_KINDS := 4  # A plush cat in each colour, a frame each.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
 const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
@@ -1114,6 +1116,12 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		first = food % GUITAR_KINDS
 		prop.texture = GUITAR_PROPS
 		prop.hframes = GUITAR_KINDS
+		prop.offset.y -= float(pose[3])
+	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.CARNIVAL_BOOTH):
+		pose = guitar_pose(t, idle, groom)  # It watches the game, wins a plush cat and hugs it, then dances.
+		first = food % PLUSH_KINDS
+		prop.texture = PLUSH_PROPS
+		prop.hframes = PLUSH_KINDS
 		prop.offset.y -= float(pose[3])
 	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.DANCE_STUDIO):
 		pose = studio_pose(t, idle, groom)

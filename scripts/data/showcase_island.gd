@@ -45,7 +45,7 @@ const MAP: Array[String] = [
 	".--------------------...h.e-pb..--------.---p.Pm.xppppppppppppppppppppppppppp...",
 	".--------------------...hb.lpl90--------m---pLjm......................pp........",
 	".--------------------...h0.9p7B.--------P.jjp.lm.....x...y....v.......ppy.......",
-	".--------------------...yanLpppppppppppppppppppp.B.d....g.........g...pp",
+	".--------------------...yanLpppppppppppppppppppp...d....g.........g...pp",
 	".--------------------...Q-y.p.aybc.upulcGclupubc.............d.......Bpp",
 	".--------------------...--B.p8Q-.q-HpHn...nHpHq-..;-------------------pp",
 	".--------------------...ya..pa--.--fpf.....fpf--..--------------------pp",
@@ -84,7 +84,8 @@ const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vecto
 	Vector3i(75, 30, 128), Vector3i(73, 30, 129), Vector3i(77, 29, 130),
 	Vector3i(0, 1, 131), Vector3i(13, 4, 132), Vector3i(67, 30, 133),
 	Vector3i(15, 7, 134), Vector3i(13, 9, 135), Vector3i(13, 0, 136),
-	Vector3i(49, 1, 137), Vector3i(25, 11, 138), Vector3i(46, 0, 139)]
+	Vector3i(49, 1, 137), Vector3i(25, 11, 138), Vector3i(46, 0, 139),
+	Vector3i(49, 55, 140), Vector3i(48, 52, 141), Vector3i(48, 31, 142)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],

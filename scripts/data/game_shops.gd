@@ -112,6 +112,14 @@ const ALL := {
 			[[2.6, 13.4, 0.0, false], [12.8, 6.6, 0.0, true], [12.8, -0.4, 0.0, true]],
 		],
 	},
+	140: {
+		"name": "booth", "mode": GameMode.Mode.SHOOTER, "from": MergeBoard.SUMMER_ISLAND, "pay": [4.0, 4.5, 6.5],
+		"seats": [  # In front of the counter, beside the targets (SPOTS in tools/carnival_booth/booth.py).
+			[[6.0, 0.6, 0.0, true]],
+			[[-1.2, 7.4, 2.0, false], [9.2, 4.0, 0.0, true]],
+			[[-6.6, 10.6, 2.0, false], [4.4, 10.6, 2.0, true], [13.0, 6.4, 0.0, true]],
+		],
+	},
 }
 
 

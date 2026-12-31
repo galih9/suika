@@ -71,7 +71,7 @@ const HARVEST_MINIGAMES: Array[int] = []
 ## And for the Winter Skiing Resort.
 const RESORT_MINIGAMES: Array[int] = []
 ## And for the Summer Melon Island.
-const SUMMER_MINIGAMES: Array[int] = [20]
+const SUMMER_MINIGAMES: Array[int] = []
 ## And for the Desert Cat Empire.
 const DESERT_MINIGAMES: Array[int] = [22, 23, 24]
 const MANOR_MINIGAMES: Array[int] = [25, 26]
