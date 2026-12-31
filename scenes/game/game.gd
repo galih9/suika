@@ -433,6 +433,9 @@ func _board_to_ui(local_pos: Vector2) -> Vector2:
 # --- Run state -------------------------------------------------------------------------------
 
 func _reset_run_state() -> void:
+	if _challenge.has("line"):  # Won, then started over from the pause menu: a normal run from here.
+		_challenge["over"] = true
+		_challenge = {}
 	_target_score = 0
 	_displayed_score = 0.0
 	_best_at_start = SaveManager.get_high_score(_board.game_mode)
@@ -487,17 +490,9 @@ func _announce_training() -> void:
 	_layout_board()
 
 
-## Settles a forest challenge at game over: a win clears the forest and pays the bonus.
+## Settles a forest challenge at game over, if reaching the target (see ForestGoalModal) didn't already.
 func _resolve_challenge(final_score: int) -> void:
-	_challenge_line = ""
-	if _challenge.is_empty():
-		return
-	var target := int(_challenge["target"])
-	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
-	var won := final_score >= target
-	SceneManager.forest_challenge = {}
-	SceneManager.forest_result = {"won": won, "bonus": bonus}
-	_challenge_line = Loc.t("forest.result_won", [UITheme.format_number(bonus)]) if won else Loc.t("forest.result_lost", [UITheme.format_number(target)])
+	_challenge_line = ForestGoalModal.finish(_challenge, final_score)
 	_challenge = {}
 
 
@@ -505,7 +500,7 @@ func _on_board_score_changed(new_score: int, new_best: int, delta_points: int) -
 	_target_score = new_score
 	if not _challenge.is_empty() and not _challenge_hit and new_score >= int(_challenge["target"]):
 		_challenge_hit = true
-		_toasts.show_toast(Loc.t("forest.goal_reached"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.8, true)
+		ForestGoalModal.reached(self, _challenge, new_score, _board.finish_run, _on_menu_pressed)
 	if delta_points <= 0:
 		_displayed_score = float(new_score)
 		_score_value.text = UITheme.format_number(new_score)
@@ -526,7 +521,7 @@ func _on_board_score_changed(new_score: int, new_best: int, delta_points: int) -
 		if is_instance_valid(_training_card) and new_score >= TRAINING_CARD_UNTIL:
 			_training_card.queue_free()
 		if _training and new_score >= MergeTutorial.TRAINING_SCORE:
-			_board.finish_training.call_deferred()  # Once this merge is done with.
+			_board.finish_run.call_deferred()  # Once this merge is done with.
 
 
 func _check_skin_unlocks(score: int) -> void:

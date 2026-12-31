@@ -720,6 +720,11 @@ func _lose_heart(reason: String, world_pos: Vector2) -> void:
 		_trigger_game_over()
 
 
+## Ends the run without a loss: the player goes home after a won forest challenge (see ForestGoalModal).
+func finish_run() -> void:
+	_trigger_game_over()
+
+
 func _trigger_game_over() -> void:
 	if is_game_over:
 		return

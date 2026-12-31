@@ -327,7 +327,13 @@ func play_click() -> void:
 	_play_stream(_stream_click, 1.0)
 
 
+## Set while a run ends with a win and the player goes straight home.
+var skip_game_over := false
+
+
 func play_game_over() -> void:
+	if skip_game_over:
+		return
 	_play_stream(_stream_game_over, 1.0)
 
 

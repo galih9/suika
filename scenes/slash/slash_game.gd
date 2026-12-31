@@ -259,6 +259,9 @@ func _layout_arena() -> void:
 # --- Run state ---------------------------------------------------------------------------------
 
 func _reset_run_state() -> void:
+	if _challenge.has("line"):  # Won, then started over from the pause menu: a normal run from here.
+		_challenge["over"] = true
+		_challenge_done = true
 	_target_score = 0
 	_displayed_score = 0.0
 	_best_at_start = SaveManager.get_high_score(GameMode.Mode.SLASH)
@@ -293,8 +296,7 @@ func _on_arena_score_changed(new_score: int, new_best: int, delta_points: int) -
 	_target_score = new_score
 	if not _challenge.is_empty() and not _challenge_done and not _challenge_hit and new_score >= int(_challenge["target"]):
 		_challenge_hit = true
-		_toasts.show_toast(Loc.t("forest.goal_reached"), "", PixelIcons.get_icon("land"), UITheme.GREEN, 1.8, true)
-		AudioManager.play_toast(true)
+		ForestGoalModal.reached(self, _challenge, new_score, _arena.finish_run, _on_menu_pressed)
 	if delta_points <= 0:
 		_displayed_score = float(new_score)
 		_score_value.text = UITheme.format_number(new_score)
@@ -531,20 +533,13 @@ func _refresh_sound_button() -> void:
 	UITheme.set_button_content(_pause_sound_button, "sound" if on else "mute", Loc.t("game.sound_on") if on else Loc.t("game.sound_off"), 24, UITheme.TEXT_DARK if on else UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 28.0)
 
 
-## Settles a forest challenge at game over: a win clears the forest and pays the bonus.
+## Settles a forest challenge at game over, if reaching the target (see ForestGoalModal) didn't already.
 ## Returns the summary line ("" for a normal run).
 func _resolve_challenge(final_score: int) -> String:
 	if _challenge.is_empty() or _challenge_done:
 		return ""
 	_challenge_done = true
-	SceneManager.forest_challenge = {}
-	var target := int(_challenge["target"])
-	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
-	var won := final_score >= target
-	SceneManager.forest_result = {"won": won, "bonus": bonus}
-	if won:
-		return Loc.t("forest.result_won", [UITheme.format_number(bonus)])
-	return Loc.t("forest.result_lost", [UITheme.format_number(target)])
+	return ForestGoalModal.finish(_challenge, final_score)
 
 
 func _on_menu_pressed() -> void:

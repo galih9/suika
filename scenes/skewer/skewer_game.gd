@@ -204,9 +204,10 @@ func _process(delta: float) -> void:
 	_score_label.text = UITheme.format_number(roundi(_displayed_score))
 	if not _challenge.is_empty() and not _challenge_hit and puzzle.score >= int(_challenge["target"]):
 		_challenge_hit = true
-		_goal_label.text = Loc.t("forest.goal_reached")
+		_goal_label.text = Loc.t("forest.cleared")
 		_goal_label.add_theme_color_override("font_color", UITheme.GREEN_SHADOW)
 		_punch(_goal_label)
+		ForestGoalModal.reached(self, _challenge, puzzle.score, _end_run.bind("skewer.time_up"), _on_home_pressed)
 
 
 # --- Building the screen -----------------------------------------------------------------------
@@ -1130,20 +1131,12 @@ func _end_run(title_key: String) -> void:
 	_over_card.create_tween().tween_property(_over_card, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Settles a forest challenge at the end of the run: a win clears the forest and pays the bonus.
-## Returns the summary line ("" for a normal run).
+## Settles a forest challenge at the end of the run, if reaching the target (see ForestGoalModal) didn't
+## already. Returns the summary line ("" for a normal run).
 func _resolve_challenge(final_score: int) -> String:
-	if _challenge.is_empty():
-		return ""
-	var target := int(_challenge["target"])
-	var bonus := MergeBoard.resolve_forest_challenge(_challenge["cell"], target, final_score)
-	var won := final_score >= target
-	SceneManager.forest_challenge = {}
-	SceneManager.forest_result = {"won": won, "bonus": bonus}
+	var line := ForestGoalModal.finish(_challenge, final_score)
 	_challenge = {}
-	if won:
-		return Loc.t("forest.result_won", [UITheme.format_number(bonus)])
-	return Loc.t("forest.result_lost", [UITheme.format_number(target)])
+	return line
 
 
 func is_over() -> bool:

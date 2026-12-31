@@ -25,7 +25,7 @@ enum GameOverReason {
 	NONE,
 	OVERFLOW,
 	WAVE_TIMEOUT,
-	TUTORIAL,  # The tutorial's short first run reached its score.
+	FINISHED,  # Nothing was lost: see finish_run().
 }
 
 const INNER_HALF_WIDTH := JarContainer.INNER_HALF_WIDTH
@@ -762,9 +762,10 @@ func _on_danger_game_over() -> void:
 	_trigger_game_over(GameOverReason.OVERFLOW)
 
 
-## Ends the tutorial's short first run (see MergeTutorial.TRAINING_SCORE).
-func finish_training() -> void:
-	_trigger_game_over(GameOverReason.TUTORIAL)
+## Ends the run without a loss: the tutorial's short first one (see MergeTutorial.TRAINING_SCORE), or a won
+## forest challenge (see ForestGoalModal).
+func finish_run() -> void:
+	_trigger_game_over(GameOverReason.FINISHED)
 
 
 func _trigger_game_over(reason: GameOverReason) -> void:

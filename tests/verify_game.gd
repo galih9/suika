@@ -68,6 +68,7 @@ const TESTS: Array[String] = [
 	"_test_touch_scroll",
 	"_test_store_tabs_and_merge_tutorial",
 	"_test_daily_missions_and_random_challenges",
+	"_test_forest_goal_popup",
 	"_test_new_decorations_and_tester_tools",
 	"_test_stash_and_box_rewards",
 	"_test_shops_and_cardboard_box",
@@ -11670,3 +11671,92 @@ func _test_big_island_saves_work() -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 	SaveManager.end_visit()
+
+
+## Every mini-game a forest can ask for: the forest is gone the moment the target is reached, and a popup
+## asks whether to go home or keep playing.
+func _test_forest_goal_popup() -> void:
+	var items := SaveManager.get_merge_items()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var music := SaveManager.is_music_enabled()
+	var selected := SceneManager.selected_mode
+	var intros := [SaveManager.is_frenzy_intro_hidden(), SaveManager.is_slash_intro_hidden()]
+	SaveManager.set_frenzy_intro_hidden(true)  # The popup waits while another one is open.
+	SaveManager.set_slash_intro_hidden(true)
+	SaveManager.set_music_enabled(false)
+	var forest := Vector2i(40, 40)
+	for mode: int in Economy.FOREST_CHALLENGE_MODES:
+		for go_home in [false, true]:
+			SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+			SceneManager.selected_mode = mode as GameMode.Mode
+			SceneManager.forest_challenge = {"cell": forest, "target": 1 if mode <= GameMode.Mode.SLASH else 0, "mode": mode}
+			var scene: Control = (load(MergeBoard.challenge_scene(mode)) as PackedScene).instantiate()
+			scene.set_meta("instant", true)
+			add_child(scene)
+			if mode <= GameMode.Mode.SLASH:
+				(scene.get("_arena" if mode == GameMode.Mode.SLASH else "_board") as Node).emit_signal("score_changed", 5, 5, 5)
+			var modal: ForestGoalModal = null
+			for i in range(20):
+				await get_tree().process_frame
+				for child in scene.get_children():
+					if child is ForestGoalModal:
+						modal = child
+				if modal != null and modal.is_open():
+					break
+			_assert(not SaveManager.get_merge_items().has(forest) and SceneManager.forest_challenge.is_empty() and bool(SceneManager.forest_result.get("won", false)), "Mode %d must clear the forest as soon as the target is reached" % mode)
+			_assert(modal != null and modal.is_open() and get_tree().paused, "Mode %d must stop and ask how to go on" % mode)
+			if modal == null:
+				scene.free()
+				continue
+			var runs := SaveManager.get_games_played()
+			_assert(modal._go_home.is_valid() and modal._pay_out.is_valid(), "Mode %d must know the way home" % mode)
+			var left := [0]
+			modal._go_home = func() -> void: left[0] += 1  # The tests stay here.
+			modal._home_button.pressed.emit()
+			_assert(modal.is_open() and left[0] == 0, "A tap meant for the game must not choose in mode %d" % mode)
+			modal._open_for = 1.0
+			if go_home:
+				modal._home_button.pressed.emit()
+				modal._home_button.pressed.emit()
+				_assert(left[0] == 1 and SaveManager.get_games_played() == runs + 1, "Going home from mode %d must end and count the run once" % mode)
+				_assert(not AudioManager.skip_game_over, "The next loss must be heard again")
+			else:
+				modal._keep_button.pressed.emit()
+				_assert(not get_tree().paused and left[0] == 0 and SaveManager.get_games_played() == runs, "Keep playing must go on with mode %d" % mode)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				_assert(not is_instance_valid(modal) and not get_tree().paused, "Mode %d must ask only once" % mode)
+				var cleared := SaveManager.get_forests_cleared()
+				modal = null
+				var line: Variant = scene.call("_resolve_challenge", 0)
+				if mode in [GameMode.Mode.NORMAL, GameMode.Mode.FRENZY]:
+					line = scene.get("_challenge_line")
+				_assert(not String(line).is_empty() and SaveManager.get_forests_cleared() == cleared and bool(SceneManager.forest_result.get("won", false)), "The end of mode %d must still say it's won, and pay it only once" % mode)
+			scene.queue_free()
+			await get_tree().process_frame
+			_assert(not get_tree().paused, "Leaving mode %d must not leave the next screen paused" % mode)
+			SceneManager.forest_result = {}
+
+	# The run ends while the popup waits for the finger: the summary says it, no popup comes after it.
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	var challenge := {"cell": forest, "target": 5, "mode": GameMode.Mode.NORMAL}
+	var host := Control.new()
+	add_child(host)
+	var late := ForestGoalModal.reached(host, challenge, 5, Callable(), Callable())
+	_assert(not ForestGoalModal.finish(challenge, 7).is_empty(), "The summary must have its line")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(not is_instance_valid(late) and not get_tree().paused, "No popup may open after the end")
+	host.queue_free()
+
+	# Missing the target still leaves the forest.
+	SaveManager.set_merge_items({forest: MergeBoard.FOREST})
+	ForestGoalModal.finish({"cell": forest, "target": 5, "mode": GameMode.Mode.NORMAL}, 4)
+	_assert(SaveManager.get_merge_items().has(forest) and not bool(SceneManager.forest_result.get("won", true)), "Missing the target must leave the forest")
+	SceneManager.forest_result = {}
+	SceneManager.selected_mode = selected
+	SaveManager.set_frenzy_intro_hidden(intros[0])
+	SaveManager.set_slash_intro_hidden(intros[1])
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
