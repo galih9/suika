@@ -19,7 +19,6 @@ CATS={'gus':dict(fur=('5A2028','96402A','CE6A2E','F0923E','FBB862','FFDE9C'),lig
  'countess':dict(fur=('100E1C','1E1B32','322E4E','4A466E','686694','9A98C6'),light=('1E1B32','3A3658','565280','7674A2'),mark=('100E1C','1E1B32','322E4E'),eye=('C07A18','F6C234','FFEE96'),nose='7A4A6E',w=.94,h=1.0,fluff=.9,ear=1.18,chub=.86),
  'pearl':dict(fur=('6E5C7E','A693AC','D4C6CE','EFE6E4','FBF6F0','FFFFFF'),light=('A693AC','DCCFD4','F6EFEA','FFFFFF'),mark=('8A4426','CE7434','F6A850'),eye=('3478B8','6EC0EC','C4F0FF'),nose='EC8090',w=1.02,h=.98,fluff=5.,ear=.9,chub=1.04),
  'captain':dict(fur=('20283C','3A4660','5A6884','7E8EA8','A6B4C8','D2DCE6'),light=('7A84A0','B4BECE','E2E6EC','FFFFFF'),mark=('1C2236','303A54','48566E'),eye=('3C8E7C','7CD8B4','D0FFE4'),nose='B8606C',w=.98,h=1.04,fluff=3.,ear=1.02,chub=.92)}
-DROP=np.array([[0,0,1,0,0],[0,1,2,1,0],[0,1,2,1,0],[1,2,2,2,1],[1,3,2,2,1],[1,2,2,2,1],[0,1,1,1,0]])
 F=np.float32; HS=1.1                                       # HS: how big the head is next to the body
 def ell(p,c,r):
     x,y,z=p[0]-c[0],p[1]-c[1],p[2]-c[2]; a,b,d=x/r[0],y/r[1],z/r[2]; k=np.sqrt(a*a+b*b+d*d)+1e-5; a,b,d=a/r[0],b/r[1],d/r[2]; return k*(k-1)/(np.sqrt(a*a+b*b+d*d)+1e-6)
@@ -30,14 +29,20 @@ def cut(a,b,k): return -mix(-a,b,k)                          # a without b
 def turn(q):
     cy,sy,cp,sp,cr,sr=math.cos(q['yaw']),math.sin(q['yaw']),math.cos(q['pitch']),math.sin(q['pitch']),math.cos(q['roll']),math.sin(q['roll'])
     return np.array([[cr,-sr,0],[sr,cr,0],[0,0,1]])@np.array([[1,0,0],[0,cp,sp],[0,-sp,cp]])@np.array([[cy,0,sy],[0,1,0],[-sy,0,cy]])
-def call_me(im,A,z,at):
-    """The yellow 'call me' hand: thumb and little finger out, three fingers curled."""
-    H,W=A.shape; yy,xx=np.mgrid[0:H,0:W]; k=5.3; x=((xx+.5)/z-at[0])*k+78; y=((yy+.5)/z-at[1])*k+672; p=[x,y,x*0]; f=lambda a,b,ra,rb:cap(p,(*a,0),(*b,0),ra,rb)
-    palm=mix(f((128,960),(168,800),40,50),f((168,800),(200,770),50,40),30); th=mix(palm,f((150,790),(102,706),24,19),26); pk=mix(th,f((205,815),(318,757),26,16),22); body=pk; ink=rgb('6A3410')
-    def lay(d):
-        m=d<0; A[m|(d<k*1.05)]=True; im[(d<k*1.05)&~m]=ink; im[m]=rgb('FFC93C'); lx,ly=x+16,y+16; im[m&~(np.roll(m,(-max(1,round(3*z)),-max(1,round(3*z))),(0,1)))]=rgb('F0A024'); return m
-    lay(body)
-    for a,b in(((222,790),(268,748)),((208,765),(247,718)),((190,745),(218,696))): d=f(a,b,23,20); m=d<0; t=(d<k*1.)&~m&((y-790)+(x-190)*.3<0); im[t]=ink; A[t|m]=True; im[m]=rgb('FFC93C'); im[m&(((x-b[0])+(y-b[1]))>16)]=rgb('F0A024'); im[m&(np.hypot(x-b[0]+6,y-b[1]+8)<6)]=rgb('FFE48A')
+CALL=[(78,700),(83,687),(95,682),(110,683),(125,690),(139,704),(151,720),(160,710),(168,697),(182,685),(202,677),(222,675),(235,682),(241,699),(255,703),(265,714),(265,729),(279,734),(287,754),(303,745),(320,739),(332,744),(334,756),(325,769),(306,781),(285,795),(262,808),(240,826),(217,840),(203,858),(198,885),(198,930),(198,1010),(103,1010),(103,930),(102,885),(100,850),(103,828),(118,813),(131,800),(132,780),(127,762),(116,745),(100,726),(85,715)]
+FOLDS=[((204,718),(222,714),(241,699)),((233,743),(247,740),(266,729)),((252,775),(268,769),(288,754))]
+def call_me(im,A,z,at,k=4.9):
+    """The yellow 'call me' hand, drawn as one outline: thumb and little finger out, three short curled fingers with a fold under each."""
+    from PIL import ImageDraw
+    H,W=A.shape; n=len(CALL); P=[]; q=4
+    for i in range(n):                                      # a soft curve through the points
+        p0,p1,p2,p3=(np.array(CALL[(i+j)%n],float) for j in(-1,0,1,2))
+        for u in(0,.25,.5,.75): P.append(.5*(2*p1+(p2-p0)*u+(2*p0-5*p1+4*p2-p3)*u*u+(3*p1-p0-3*p2+p3)*u**3))
+    at_=lambda v:(((v[0]-78)/k+at[0])*z,((v[1]-672)/k+at[1])*z); g=Image.new('L',(W*q,H*q)); ImageDraw.Draw(g).polygon([tuple(c*q for c in at_(v)) for v in P],fill=255); m=np.asarray(g.resize((W,H),Image.BOX))>127
+    sh=lambda M,dy,dx:np.roll(M,(dy,dx),(0,1)); o=(sh(m,1,0)|sh(m,-1,0)|sh(m,0,1)|sh(m,0,-1))&~m; o[0]=False; e=max(1,round(z)); A[m|o]=True; im[o]=rgb('5E2E10'); im[m]=rgb('FFCB45'); im[m&~sh(m,-3*e,-2*e)]=rgb('F0A52C'); im[m&~sh(m,2*e,1*e)&sh(m,-4*e,-4*e)]=rgb('FFE288')
+    g=Image.new('L',(W,H)); d=ImageDraw.Draw(g)
+    for f in FOLDS: d.line([at_(v) for v in f],fill=255,width=e)
+    fo=np.asarray(g)>127; up=sh(fo,-e,0)&m&~fo; im[up]=rgb('F0A52C'); im[fo&(m|o)]=rgb('9A5412')
 class Cat:
     def __init__(s,who,pose):
         s.who=who; s.q={**POSE,**pose}; s.c={**CATS[who],'w':CATS[who]['w']*(1+s.q['wide'])}; s.R=turn(s.q).astype(F); q=s.q; s.er=10.8*q['es']; s.E=[(sg*13.8*q['ex'],-3.+q['ey'],16.6+10.8*(1-q['es'])*.9) for sg in(-1,1)]     # es, ex, ey: eye size, spacing, height; ns: a painted nose of that size; neck, jowl: thicker; eh, ehl: ear length
@@ -137,6 +142,8 @@ class Cat:
             ex=s.E[i]; bd,_,_,pu,pl=s.lids(l,i); near=np.hypot(l[0]-ex[0],l[1]-ex[1])<13; ey=(w==1)&(np.sign(l[0])==(-1,1)[i])
             dv=np.stack([l[0]-ex[0],l[1]-ex[1],l[2]-ex[2]],-1)/s.er; lk=np.array((q['lx']*.62,q['ly']*.62,1.)); lk/=np.linalg.norm(lk); rx=np.array((lk[2],0,-lk[0])); rx/=np.linalg.norm(rx); ry=np.cross(lk,rx); a1,b1=dv@rx,dv@ry
             C[ey]=rgb('FFFAF0'); ir=ey&(np.hypot(a1,b1)<q['iris']); C[ir]=rgb(c['eye'][1]); pp=ey&((a1/(.16+.40*q['pupil']))**2+(b1/max(.60,.16+.40*q['pupil']))**2<1); C[pp]=rgb('140C18'); gl=ey&(np.hypot(a1+.24,b1+.32)<.20); C[gl]=rgb('FFFFFF')
+            if q['lips']==4:                                # empty eyes: no shine, only a dull grey reflection, and a tired fold below
+                C[gl]=rgb('140C18'); C[ey&(np.hypot(a1,b1)<.98)&(np.hypot(a1,b1)>.70)]=rgb(c['eye'][0])*.45+rgb('201820')*.55; C[ey&(np.abs(a1)<.34)&(np.abs(b1+.30)<.085)]=rgb('6E6878'); fo=(w==0)&hd&(l[2]>3)&(np.sign(l[0])==(-1,1)[i])&(np.abs(np.hypot((l[0]-ex[0])*.92,l[1]-ex[1])-s.er-3.2)<.55)&(l[1]>ex[1]+5.5); C[fo]=rgb(c['fur'][2])
             ed=(w==0)&near&(l[2]>ex[2]-3)&hd&(bd<s.er+3.2)&((np.abs(pu)<1.25)&(pl<2.2)|(np.abs(pl)<.8)&(pu<2.2)); C[ed]=ink
         C[w==2]=rgb(c['nose']); fr=hd&(l[2]>3)&(w==0)
         # the mouth is drawn on a flat sheet in front of the face, so its lines stay smooth when the head turns
@@ -180,9 +187,6 @@ class Cat:
         im[fold]=ink; o=np.zeros((H,W),bool)
         for dy,dx in((0,1),(0,-1),(1,0),(-1,0)): o|=sh(A,dy,dx)
         o&=~A; o[0]=False; im[o]=ink; A=A|o
-        if q['wet']>.3:
-            for dx,dy in((-34,-6),(-27,14),(-9,-24),(8,-19),(27,-12),(30,12),(-14,24),(13,27),(-36,34),(32,40),(4,43)):
-                y0,x0=int((q['hy']+dy+HY)*z),int((q['hx']+dx+HX)*z); g=max(1,round(z)); im[y0-3*g:y0+4*g,x0-2*g:x0+3*g][DROP.repeat(g,0).repeat(g,1)==1]=ink; A[y0-3*g:y0+4*g,x0-2*g:x0+3*g]|=DROP.repeat(g,0).repeat(g,1)>0; im[y0-3*g:y0+4*g,x0-2*g:x0+3*g][DROP.repeat(g,0).repeat(g,1)==2]=rgb('6EC4F6'); im[y0-3*g:y0+4*g,x0-2*g:x0+3*g][DROP.repeat(g,0).repeat(g,1)==3]=rgb('FFFFFF')
         for sg in(() if q['only'] else (-1,1)):
             for k in range(3):
                 L0=np.array((sg*(20 if q['lips']==2 else 12),10.5+k*1.8,27.)); L1=np.array((sg*(33+2*k),6+k*5.5-q_*3+q['frown']*3+q['wet']*7,20.)); p2=[]
@@ -190,7 +194,7 @@ class Cat:
                 for u in np.linspace(0,1,round(70*z)):
                     bx=(1-u)**2*p2[0][0]+2*u*(1-u)*p2[1][0]+u*u*p2[2][0]; by=(1-u)**2*p2[0][1]+2*u*(1-u)*p2[1][1]+u*u*p2[2][1]; i,j_=int(by*z),int(bx*z)
                     if 0<=i<H and 0<=j_<W: im[i,j_]=rgb('FFFFFF') if s.who!='countess' else rgb('B4B2D6'); A[i,j_]=True
-        if q['shaka']: call_me(im,A,z,(-41+HX,31+HY))
+        if q['shaka']: call_me(im,A,z,(-43+HX,33+HY))
         pm=pt>=2; pm|=o&(sh(pm,1,0)|sh(pm,-1,0)|sh(pm,0,1)|sh(pm,0,-1)); return Image.fromarray(np.dstack([np.clip(im,0,255),A*255]).astype('uint8')),pm
 # moods: what differs from POSE
 MOOD=dict(
@@ -198,10 +202,10 @@ MOOD=dict(
  curious=dict(hy=0.,hx=2.,roll=.05,yaw=.46,pitch=.10,lu=.14,lx=.9,ly=.7,pupil=.5,brow=.5,smile=.1,sq=1.),
  eager=dict(hy=-8.,hx=9.,roll=.10,yaw=.40,pitch=.02,bx=4.,by=-5.,lu=0.,lx=.8,ly=.6,pupil=1.,brow=1.2,jaw=.70,mw=.95,tongue=0.,cheek=.5,smile=.9,sq=1.05),
  happy=dict(hy=1.,hx=1.,roll=.10,yaw=.06,pitch=-.16,by=-1.,lu=.02,ll=.02,lu2=.34,ll2=.22,lx=.05,ly=-.08,pupil=1.75,iris=.96,es=.78,ex=1.16,ey=-3.,ns=1.15,rim=1.,brow=.2,cheek=.2,jowl=.8,neck=1.6,eh=.3,ehl=.3,ear=0.,wide=.02,sq=1.1,lips=1,shaka=1.,arm=0.,point=0.),
- bliss=dict(hy=3.,hx=1.,roll=-.34,yaw=-.12,pitch=-.04,by=0.,lu=.46,ll=.24,tilt=-.26,lx=.1,ly=.1,pupil=1.8,iris=.96,es=.80,ex=1.14,ey=-2.,ns=.85,cheek=.5,jowl=1.3,neck=1.4,ehl=.3,wide=.10,lips=5,sq=.97,arm=0.,point=0.),
- cross=dict(hy=0.,hx=0.,roll=.05,yaw=.03,pitch=-.10,by=0.,lu=.03,ll=.03,lx=0.,ly=-.05,pupil=1.5,iris=1.1,es=.70,ex=1.16,ey=-4.,ns=1.3,cheek=.3,jowl=1.3,neck=1.8,wide=.04,lips=2,sq=1.,arm=0.,point=0.),
- impatient=dict(hy=3.,hx=1.,roll=.10,yaw=.58,pitch=.04,by=3.,lu=.42,ll=.24,tilt=-.16,lx=-.30,ly=.1,pupil=1.1,iris=.95,es=.80,ex=1.04,ey=-4.,ns=1.35,frown=.8,ear=.35,snout=1.,jowl=1.,neck=1.6,wide=.08,lips=3,sq=1.),
- soaked=dict(hy=1.,yaw=0.,roll=0.,pitch=.02,lu=.12,ll=.10,lx=0.,ly=0.,pupil=1.75,iris=.97,es=.72,ex=1.10,ey=-2.,ns=1.1,rim=1.,jowl=.5,neck=1.6,wide=-.07,lips=4,wet=1.,sq=1.02,arm=0.,point=0.))
+ bliss=dict(hy=3.,hx=1.,roll=-.34,yaw=-.12,pitch=-.04,by=0.,lu=.46,ll=.24,tilt=-.26,lx=.1,ly=.1,pupil=1.8,iris=.96,es=.80,ex=1.14,ey=-2.,ns=.85,cheek=0.15,jowl=0.1,neck=1.0,ehl=.3,wide=0.02,lips=5,sq=.97,arm=0.,point=0.),
+ cross=dict(hy=0.,hx=0.,roll=.05,yaw=.03,pitch=-.10,by=0.,lu=.03,ll=.03,lx=0.,ly=-.05,pupil=1.5,iris=1.1,es=.70,ex=1.16,ey=-4.,ns=1.3,cheek=0.0,jowl=0.1,neck=1.1,wide=-0.03,lips=2,sq=1.,arm=0.,point=0.),
+ impatient=dict(cheek=0.0,hy=3.,hx=1.,roll=.10,yaw=.58,pitch=.04,by=3.,lu=.42,ll=.24,tilt=-.16,lx=-.30,ly=.1,pupil=1.1,iris=.95,es=.80,ex=1.04,ey=-4.,ns=1.35,frown=.8,ear=.35,snout=1.,jowl=0.0,neck=1.0,wide=0.0,lips=3,sq=1.),
+ soaked=dict(cheek=0.0,hy=1.,yaw=0.,roll=0.,pitch=.02,tilt=.05,lu=.27,ll=.17,lx=0.,ly=0.,pupil=1.5,iris=.97,es=.72,ex=1.10,ey=-2.0,ns=1.1,rim=1.,jowl=-0.2,neck=1.2,wide=-0.07,lips=4,wet=0.0,sq=1.02,arm=0.,point=0.))
 def pose(mood,**k): return {**POSE,**MOOD[mood],'gone':1.,**k}
 TIP=16.                                                    # the row of the hand's picture that belongs on the line
 def hand(who): return Cat(who,{**POSE,'only':1.,'ay':TIP-HY+6.2}).draw()[0]
