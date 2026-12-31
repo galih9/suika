@@ -130,6 +130,7 @@ const TESTS: Array[String] = [
 	"_test_ski_shop",
 	"_test_juice_bar",
 	"_test_carnival_booth",
+	"_test_desert_and_manor_shops",
 	"_test_ice_workshop",
 	"_test_simplify_mode",
 	"_test_away_earnings",
@@ -2651,26 +2652,7 @@ func _test_pyramid_tiles() -> void:
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
 
-	# The empire's popup, Quick Play and the missions, once it's finished.
-	var id := MergeBoard.DESERT_EMPIRE
-	for done in [false, true]:
-		SaveManager.set_merge_items({}, true)
-		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": MergeGrand.phase_count(id) if done else 1, "work": 0.0, "hired": 0}})
-		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Pyramid Tiles only once the empire is finished")
-		var asked := false
-		for d in range(120):
-			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
-				asked = asked or int(m["mode"]) == mode
-		_assert(asked == done, "Missions for it must only come up once the empire is finished")
-	_assert(FestivalModal.has_picture(mode) and FestivalModal.picture(mode).get_size() == FestivalModal.PICTURE, "It needs its picture in the empire's menu")
-	var menu := FestivalModal.new(id)
-	add_child(menu)
-	var played := []
-	menu.play_pressed.connect(func(m: int) -> void: played.append(m))
-	menu.open("grand.show_empire")
-	menu.get_play_button(mode).pressed.emit()
-	_assert(played == [mode], "The empire's menu must start Pyramid Tiles")
-	menu.queue_free()
+	_assert(FestivalModal.has_picture(mode) and FestivalModal.picture(mode).get_size() == FestivalModal.PICTURE, "It needs its picture")
 	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_plots(plots)
 	SaveManager.set_merge_items(items, true, null, null, grand)
@@ -3192,11 +3174,7 @@ func _test_cat_caravan() -> void:
 	ch._end_run()
 	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
 	ch.queue_free()
-	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
-	add_child(menu)
-	await get_tree().process_frame
-	_assert(menu.get_play_button(mode) != null and QuickPlayModal.scene_for(mode) == SceneManager.CARAVAN_SCENE, "Cat Caravan must be in the empire's menu and Quick Play")
-	menu.queue_free()
+	_assert(QuickPlayModal.scene_for(mode) == SceneManager.CARAVAN_SCENE and FestivalModal.has_picture(mode), "Cat Caravan must be in Quick Play")
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
 	SaveManager.set_merge_items({}, true)
@@ -5734,7 +5712,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 143, "Merge Mode must have 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 158, "Merge Mode must have 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops and Hedge Mazes, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -8639,7 +8617,7 @@ func _test_haunted_manor() -> void:
 	board.set_simplify_mode(false)
 	_assert(shown.call("walkers"), "And show them again")
 	scene._on_item_tapped(id, Vector2(300, 400), at)
-	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).keys() == [GameMode.Mode.GHOST, GameMode.Mode.MAZE], "A tap on the open manor must offer its mini-games")
+	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).is_empty() and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.lantern_shop_2")) and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.hedge_maze_2")), "A tap on the open manor must say which buildings have its mini-games")
 
 	items.erase(at)
 	SaveManager.set_merge_items(items, true)
@@ -10471,11 +10449,7 @@ func _test_treasure_dig() -> void:
 	ch._end_run()
 	_assert(not SaveManager.get_merge_items().has(forest), "Beating the target must clear the forest")
 	ch.queue_free()
-	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
-	add_child(menu)
-	await get_tree().process_frame
-	_assert(menu.get_play_button(mode) != null, "Treasure Dig must be in the empire's menu")
-	menu.queue_free()
+	_assert(FestivalModal.has_picture(mode), "Treasure Dig must keep its picture")
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
 	SaveManager.set_merge_items({}, true)
@@ -10630,13 +10604,10 @@ func _test_ghost_light() -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
-	# Open once the Haunted Cat Manor is, and then missions and forests ask for it too.
+	# Open with a Lantern Shop, and then missions and forests ask for it too.
 	SaveManager.set_merge_items({}, true)
-	_assert(not QuickPlayModal.is_unlocked(mode), "Ghost Light must wait for the manor")
-	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 4, "work": 0.0, "hired": 0}})
-	_assert(not QuickPlayModal.is_unlocked(mode) and not DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "And for all of its phases")
-	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 5, "work": 0.0, "hired": 0}})
-	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode) and (FestivalModal.GAMES[MergeBoard.HAUNTED_MANOR] as Array).has(mode), "The open manor must bring Ghost Light to its menu and the missions")
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.LANTERN_SHOP}, true)
+	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "A Lantern Shop must bring Ghost Light to the missions")
 	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.GHOST_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.GHOST_SCENE, "Quick Play must open Ghost Light")
 	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.ghost"), "Ghost Light needs its picture and name")
 	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for Ghost Light")
@@ -10816,9 +10787,8 @@ func _test_haunted_labyrinth() -> void:
 	await get_tree().process_frame
 
 	SaveManager.set_merge_items({}, true)
-	_assert(not QuickPlayModal.is_unlocked(mode), "Haunted Labyrinth must wait for the manor")
-	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 5, "work": 0.0, "hired": 0}})
-	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode) and (FestivalModal.GAMES[MergeBoard.HAUNTED_MANOR] as Array).has(mode), "The open manor must bring it to its menu and the missions")
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HEDGE_MAZE}, true)
+	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "A Hedge Maze must bring it to the missions")
 	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.MAZE_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.MAZE_SCENE, "Quick Play must open Haunted Labyrinth")
 	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.maze"), "It needs its picture and name")
 	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for it")
@@ -11404,5 +11374,99 @@ func _test_carnival_booth() -> void:
 	SaveManager._kept_games.append(mode)
 	_assert(QuickPlayModal.is_unlocked(mode), "Whoever played Fruit Shooter at the island must keep it")
 	SaveManager._kept_games = kept
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	await get_tree().process_frame
+
+
+## The Tile Workshop, Camel Stable, Treasure Museum, Lantern Shop and Hedge Maze (see GameShops): three levels that merge,
+## cats that get something to hold and pay, their mini-games, and the ghost cats round a Lantern Shop at night.
+func _test_desert_and_manor_shops() -> void:
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var kept := SaveManager._kept_games.duplicate()
+	var night := SaveManager.is_night()
+	for id: int in [MergeBoard.TILE_WORKSHOP, MergeBoard.CAMEL_STABLE, MergeBoard.TREASURE_MUSEUM, MergeBoard.LANTERN_SHOP, MergeBoard.HEDGE_MAZE]:
+		var mode := GameShops.mode_of(id)
+		var title := Loc.t(GameShops.name_key(id + 1))
+		SaveManager._kept_games.erase(mode)
+		for tier in range(3):
+			_assert(MergeBoard.item_size(id + tier) == tier + 1 and MergeBoard.tier_of(id + tier) == tier, "%s level %d must be %d tiles wide" % [title, tier + 1, tier + 1])
+			var pic := MergeBoard.item_texture(id + tier)
+			var last := int(MergeBoard.ITEM_FRAMES[id + tier]) - 1
+			_assert(pic.get_width() == 32 * (tier + 1) and MergeBoard.item_texture(id + tier, 0, last) != pic, "%s must move" % title)
+			var loop: Array = MergeBoard.ITEM_LOOPS[id + tier][1]
+			_assert(loop.min() == 0 and loop.max() == last, "%s must show every frame" % title)
+			var glow: Texture2D = load("res://assets/merge/night/%s.png" % MergeNight.GLOW_FILES[id + tier])
+			_assert(glow.get_size() == (MergeBoard.ITEM_TEXTURES[id + tier] as Texture2D).get_size(), "The night picture of %s must fit" % title)
+			_assert(MergeCustomers.seats_for(id + tier).size() == tier + 1, "%s level %d must have room for %d cats" % [title, tier + 1, tier + 1])
+			for lang: String in Loc.TABLES:
+				for key: String in [GameShops.name_key(id + tier), GameShops.prompt_key(id), "store.desc_%d" % id]:
+					_assert((Loc.TABLES[lang].STRINGS as Dictionary).has(key), "%s is missing in %s" % [key, lang])
+			if tier > 0:
+				var worth := func(i: int) -> float: return MergeCustomers.pay_for(i) * MergeCustomers.seats_for(i).size()
+				_assert(worth.call(id + tier) > 2.0 * worth.call(id + tier - 1), "A merged %s must bring in more than two apart" % title)
+		_assert(MergeBoard.is_max_tier(id + 2) and Economy.STORE_ITEMS.has(id) and not Economy.STORE_ITEMS.has(id + 1), "The shop must sell only the first level")
+
+		# Merging up to level 3, cats that come and pay, and the popup.
+		SaveManager.set_merge_items({}, true)
+		_assert(not QuickPlayModal.is_unlocked(mode), "Its game must need a %s" % title)
+		SaveManager.set_merge_items({Vector2i(0, 2): id, Vector2i(1, 2): id, Vector2i(4, 2): id + 1, Vector2i(3, 7): MergeBoard.BUSH}, true)
+		_assert(QuickPlayModal.is_unlocked(mode), "Its game must be open with a %s" % title)
+		SaveManager.set_night(true)
+		var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+		get_tree().root.add_child(home)
+		await get_tree().process_frame
+		var board: MergeBoard = home._board
+		var find := func(level: int) -> Array: return board._items.keys().filter(func(c: Vector2i) -> bool: return int(board._items[c].get_meta("level")) == level)
+		board._merge(board._items[Vector2i(0, 2)], Vector2i(0, 2), board._items[Vector2i(1, 2)], Vector2i(1, 2))
+		var two: Array = find.call(id + 1)
+		_assert(two.size() == 2 and board._can_merge(board._items[two[0]], board._items[two[1]]), "Two of level 1 must make level 2")
+		board._merge(board._items[two[0]], two[0], board._items[two[1]], two[1])
+		var top: Array = find.call(id + 2)
+		_assert(top.size() == 1, "Two of level 2 must make level 3")
+		var shop: Sprite2D = board._items[top[0]]
+		var cats := board.get_customers()
+		for seat in range(3):
+			cats.send_cat(shop, seat)
+		var cash := SaveManager.get_cash()
+		var gifts := {}
+		var guests := 0
+		for i in range(900):
+			cats.step(0.05)
+			var there := cats._customers.filter(func(c: Dictionary) -> bool: return c["state"] == "drink" and c["item"] == shop)
+			guests = maxi(guests, there.size())
+			for c: Dictionary in there:
+				var prop: Sprite2D = c["prop"]
+				if prop.visible:
+					_assert(prop.texture == MergeCustomers.SHOP_PROPS, "Cats must hold something from the %s" % title)
+					gifts[prop.frame] = true
+		var gift := int(GameShops.info(id)["gift"])
+		_assert(guests >= 2 and SaveManager.get_cash() > cash, "Cats must come to the %s and pay" % title)
+		_assert(not gifts.is_empty() and gifts.keys().all(func(n: int) -> bool: return n >= gift and n < gift + MergeCustomers.GIFT_KINDS), "And hold its own things (got %s)" % [gifts.keys()])
+		if id == MergeBoard.LANTERN_SHOP:
+			board.night = 1.0
+			board._night.update(0.1)
+			var ghosts: Array = shop.get_meta("ghosts", [])
+			_assert(ghosts.size() == 2 and ghosts.all(func(s: Sprite2D) -> bool: return s.visible), "Two ghost cats must come to a big Lantern Shop at night")
+			board.night = 0.0
+			board._night.update(0.1)
+			_assert(ghosts.all(func(s: Sprite2D) -> bool: return not s.visible), "And leave in the morning")
+		home._on_item_tapped(id + 2, Vector2.ZERO, top[0])
+		_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t(GameShops.prompt_key(id)) and GameShops.mode_of(home._play_item) == mode, "Tapping it must offer its game")
+		home.queue_free()
+		await get_tree().process_frame
+
+		SaveManager.set_merge_items({}, true)
+		SaveManager._kept_games.append(mode)
+		_assert(QuickPlayModal.is_unlocked(mode), "Whoever had the game before must keep it")
+	var menu := FestivalModal.new(MergeBoard.DESERT_EMPIRE)
+	add_child(menu)
+	await get_tree().process_frame
+	menu.refresh_language()
+	_assert([143, 146, 149].all(func(id: int) -> bool: return menu._subtitle_label.text.contains(Loc.t(GameShops.name_key(id + 1)))), "The empire must say which buildings have its games")
+	menu.queue_free()
+	SaveManager._kept_games = kept
+	SaveManager.set_night(night)
+	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	await get_tree().process_frame

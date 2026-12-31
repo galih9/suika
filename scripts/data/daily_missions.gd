@@ -73,8 +73,8 @@ const RESORT_MINIGAMES: Array[int] = []
 ## And for the Summer Melon Island.
 const SUMMER_MINIGAMES: Array[int] = []
 ## And for the Desert Cat Empire.
-const DESERT_MINIGAMES: Array[int] = [22, 23, 24]
-const MANOR_MINIGAMES: Array[int] = [25, 26]
+const DESERT_MINIGAMES: Array[int] = []
+const MANOR_MINIGAMES: Array[int] = []
 
 ## Missions completed since a scene last announced them (descriptions), whatever completed them.
 ## Run summaries and Merge Mode's toasts take them with take_completed().

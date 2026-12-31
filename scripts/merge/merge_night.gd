@@ -101,6 +101,21 @@ const LIGHTS := {
 	140: {"front": true, "reach": 2.0, "own": 0.36, "halos": [[11, 39, 11]]},
 	141: {"front": true, "reach": 3.0, "own": 0.35, "halos": [[22, 73, 14], [33, 65, 12], [50, 78, 8]]},
 	142: {"front": true, "reach": 4.0, "own": 0.36, "halos": [[30, 96, 16], [36, 116, 14], [51, 59, 13], [51, 101, 12], [68, 124, 12], [78, 117, 8]]},
+	143: {"reach": 2.0, "own": 0.38, "halos": [[17, 23, 15]]},
+	144: {"front": true, "reach": 2.8, "own": 0.36, "halos": [[23, 67, 11], [36, 36, 20]]},
+	145: {"front": true, "reach": 3.8, "own": 0.36, "halos": [[37, 78, 11], [47, 83, 11], [57, 88, 11], [72, 87, 11], [54, 48, 20], [80, 130, 9]]},
+	146: {"reach": 2.0, "own": 0.42, "halos": [[17, 20, 11]]},
+	147: {"front": true, "reach": 2.8, "own": 0.4, "halos": [[20, 59, 10], [34, 66, 10], [35, 27, 12]]},
+	148: {"front": true, "reach": 3.8, "own": 0.4, "halos": [[43, 86, 13], [45, 39, 12], [62, 47, 12]]},
+	149: {"reach": 2.0, "own": 0.38, "halos": [[19, 26, 14]]},
+	150: {"front": true, "reach": 2.8, "own": 0.38, "halos": [[48, 72, 11], [36, 30, 18]]},
+	151: {"front": true, "reach": 3.8, "own": 0.38, "halos": [[75, 104, 11], [68, 108, 11], [68, 76, 10], [54, 45, 20]]},
+	152: {"reach": 2.4, "own": 0.4, "halos": [[18, 21, 17], [10, 48, 12], [17, 52, 12]]},
+	153: {"front": true, "reach": 3.6, "own": 0.38, "halos": [[34, 31, 21], [39, 73, 13], [56, 78, 13], [10, 77, 13]]},
+	154: {"front": true, "reach": 4.6, "own": 0.4, "halos": [[50, 55, 29], [21, 117, 13], [53, 133, 13], [65, 127, 13], [80, 120, 13], [13, 127, 13], [79, 137, 13]]},
+	155: {"reach": 1.8, "own": 0.3, "halos": [[5, 42, 11]]},
+	156: {"front": true, "reach": 2.6, "own": 0.3, "halos": [[10, 70, 13]]},
+	157: {"front": true, "reach": 3.4, "own": 0.3, "halos": [[11, 123, 14]]},
 	101: {"cats": 0.85, "reach": 8.0, "own": 0.52, "halos": [[92, 134, 15], [196, 134, 15], [121, 123, 12], [167, 123, 12], [67, 150, 12], [221, 150, 12], [144, 51, 16], [122, 69, 13], [166, 91, 13], [77, 108, 12], [211, 108, 12], [77, 175, 13], [211, 175, 13], [101, 210, 12], [187, 210, 12], [144, 165, 28]]},
 	102: {"cats": 0.8, "reach": 10.0, "own": 0.5, "halos": [[22, 270, 16], [47, 271, 15], [84, 221, 13], [84, 263, 30], [186, 272, 15], [206, 282, 15], [228, 281, 15], [252, 269, 15], [196, 259, 11], [339, 230, 14], [308, 253, 16], [240, 103, 16], [162, 142, 14], [200, 189, 14], [128, 223, 14], [164, 266, 14], [157, 330, 22]]},
 	104: {"cats": 0.7, "reach": 12.0, "color": FIRE, "own": 0.12, "lift": 0.5, "halos": [[312, 376, 40], [478, 257, 16], [538, 283, 16], [426, 285, 16], [485, 310, 16], [66, 310, 14], [148, 351, 14], [128, 319, 14], [146, 203, 20], [320, 136, 34]]},
@@ -115,7 +130,7 @@ const GLOW_FILES := {
 	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
 	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
 	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
-	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 110: "cheese_1", 111: "cheese_2", 112: "cheese_3", 122: "farm_1", 123: "farm_2", 124: "farm_3", 134: "ice_cabin_1", 135: "ice_cabin_2", 136: "ice_cabin_3", 137: "coconut_1", 138: "coconut_2", 139: "coconut_3", 113: "record_1", 114: "record_2", 115: "record_3", 119: "guitar_1", 120: "guitar_2", 121: "guitar_3", 116: "studio_1", 117: "studio_2", 118: "studio_3", 131: "ski_shop_1", 132: "ski_shop_2", 133: "ski_shop_3", 125: "bar_1", 126: "bar_2", 127: "bar_3", 128: "ice_shop_1", 129: "ice_shop_2", 130: "ice_shop_3", 140: "booth_1", 141: "booth_2", 142: "booth_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3", 105: "empire_6", 106: "manor_6",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 110: "cheese_1", 111: "cheese_2", 112: "cheese_3", 122: "farm_1", 123: "farm_2", 124: "farm_3", 134: "ice_cabin_1", 135: "ice_cabin_2", 136: "ice_cabin_3", 137: "coconut_1", 138: "coconut_2", 139: "coconut_3", 113: "record_1", 114: "record_2", 115: "record_3", 119: "guitar_1", 120: "guitar_2", 121: "guitar_3", 116: "studio_1", 117: "studio_2", 118: "studio_3", 131: "ski_shop_1", 132: "ski_shop_2", 133: "ski_shop_3", 125: "bar_1", 126: "bar_2", 127: "bar_3", 128: "ice_shop_1", 129: "ice_shop_2", 130: "ice_shop_3", 140: "booth_1", 141: "booth_2", 142: "booth_3", 143: "tiles_1", 144: "tiles_2", 145: "tiles_3", 146: "camel_1", 147: "camel_2", 148: "camel_3", 149: "museum_1", 150: "museum_2", 151: "museum_3", 152: "lantern_shop_1", 153: "lantern_shop_2", 154: "lantern_shop_3", 155: "maze_1", 156: "maze_2", 157: "maze_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3", 105: "empire_6", 106: "manor_6",
 	107: "dock_1", 108: "dock_2", 109: "dock_3",
 }
 ## Too low or too thin to stand in the way of a light.
@@ -123,6 +138,9 @@ const LETS_LIGHT_BY: Array[int] = [14, 18, 23, 24, 43, 45, 46, 47, 48, 50, 85, 9
 const NO_MOON_SHADOW: Array[int] = [14, 18, 47, 85, 87, 101, 102, 104, 105, 106]
 ## Grand buildings with a picture of what shines on their "middle" and "front" too (see MergeGrand).
 const GLOWING_PARTS := {101: {"middle": "harvest_4_pole", "front": "harvest_4_front"}, 102: {"front": "ski_5_front"}}
+## Ghost cats that the lanterns of a Lantern Shop draw at night: item id -> how many.
+const SHOP_GHOSTS := {MergeBoard.LANTERN_SHOP + 1: 1, MergeBoard.LANTERN_SHOP + 2: 2}
+const GHOST_ROUND := 14.0  # Seconds for a round.
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
 const MARGIN := 48.0  # Map pixels round the land.
 const MAX_MAP := 2048.0
@@ -150,6 +168,7 @@ var _was_dragging := false
 var _walls := {}  # Tile -> the outline of what stands there and stops light, in tile coordinates.
 var _placed: Array = []  # What stands on the island: [item, id, cell].
 var _rect := Rect2()
+var _ghost_time := 0.0
 var _known := {}  # Pools worked out before: what they depend on -> [outline, lit cells].
 static var _white: Texture2D
 
@@ -234,6 +253,7 @@ func update(delta: float) -> void:
 	if _next_check <= 0.0:
 		_next_check = CHECK_EVERY
 		refresh()
+	_float_ghosts(delta)
 	_light_cats()
 
 
@@ -354,6 +374,44 @@ func _measure_land() -> void:
 	(_ground.material as ShaderMaterial).set_shader_parameter("light_map", _view.get_texture())
 	for m in _materials.values():
 		_tune(m)
+
+
+## The ghost cats of the Lantern Shops go slowly round them, and are only there at night.
+func _float_ghosts(delta: float) -> void:
+	_ghost_time += delta
+	for item in _board.get_item_sprites():
+		var many := int(SHOP_GHOSTS.get(int(item.get_meta("level")), 0))
+		if many == 0:
+			continue
+		if not item.has_meta("ghosts"):
+			if amount <= 0.0:
+				continue
+			var made: Array[Sprite2D] = []
+			for i in range(many):
+				var s := Sprite2D.new()
+				s.texture = MergeManor.GHOST_CATS
+				s.hframes = 4
+				s.vframes = 4
+				s.centered = false
+				s.offset = -MergeManor.GHOST_ANCHOR
+				s.set_meta("depth", 0.0)
+				item.add_child(s)
+				made.append(s)
+			item.set_meta("ghosts", made)
+		var ghosts: Array[Sprite2D] = item.get_meta("ghosts")
+		var out := float(MergeBoard.item_dims(int(item.get_meta("level"))).x) * 4.0 + 7.0
+		for i in range(ghosts.size()):
+			var s := ghosts[i]
+			s.visible = amount > 0.0
+			var a := (_ghost_time / GHOST_ROUND + float(i) / ghosts.size()) * TAU
+			var at := Vector2(cos(a), sin(a)) * out
+			s.position = MergeCustomers._iso(at.x, at.y, 7.0 + 2.5 * sin(a * 3.0 + float(i))).round()
+			s.set_meta("depth", at.x + at.y)
+			s.show_behind_parent = at.x + at.y < 0.0
+			s.flip_h = -sin(a) - cos(a) < 0.0
+			s.frame = i * 8 + int(_ghost_time * 4.0 + float(i)) % 4
+			s.modulate.a = MergeManor.GHOST_SHOW * amount
+			s.self_modulate = _board.untinted(0.7)
 
 
 # --- The light map -----------------------------------------------------------------------------

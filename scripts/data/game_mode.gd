@@ -44,9 +44,9 @@ const RESORT: Array[int] = []
 ## The mini-games of the Summer Melon Island.
 const SUMMER: Array[int] = []
 ## The mini-games of the Desert Cat Empire.
-const DESERT: Array[int] = [Mode.PYRAMID, Mode.CARAVAN, Mode.DIG]
+const DESERT: Array[int] = []
 ## The mini-games of the Haunted Cat Manor.
-const MANOR: Array[int] = [Mode.GHOST, Mode.MAZE]
+const MANOR: Array[int] = []
 
 
 static func get_display_name(mode: Mode) -> String:

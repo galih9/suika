@@ -36,11 +36,11 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.HOOK, "item": MergeBoard.FISHING_DOCK, "hint": "load.hook"},
 	{"mode": GameMode.Mode.COCO, "item": MergeBoard.COCONUT_STAND, "hint": "load.coco"},
 	{"mode": GameMode.Mode.SHOOTER, "item": MergeBoard.CARNIVAL_BOOTH, "hint": "load.shooter"},
-	{"mode": GameMode.Mode.PYRAMID, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.pyramid"},
-	{"mode": GameMode.Mode.CARAVAN, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.caravan"},
-	{"mode": GameMode.Mode.DIG, "item": MergeBoard.DESERT_EMPIRE, "hint": "load.dig"},
-	{"mode": GameMode.Mode.GHOST, "item": MergeBoard.HAUNTED_MANOR, "hint": "load.ghost"},
-	{"mode": GameMode.Mode.MAZE, "item": MergeBoard.HAUNTED_MANOR, "hint": "load.maze"},
+	{"mode": GameMode.Mode.PYRAMID, "item": MergeBoard.TILE_WORKSHOP, "hint": "load.pyramid"},
+	{"mode": GameMode.Mode.CARAVAN, "item": MergeBoard.CAMEL_STABLE, "hint": "load.caravan"},
+	{"mode": GameMode.Mode.DIG, "item": MergeBoard.TREASURE_MUSEUM, "hint": "load.dig"},
+	{"mode": GameMode.Mode.GHOST, "item": MergeBoard.LANTERN_SHOP, "hint": "load.ghost"},
+	{"mode": GameMode.Mode.MAZE, "item": MergeBoard.HEDGE_MAZE, "hint": "load.maze"},
 ]
 
 var _dim: ColorRect

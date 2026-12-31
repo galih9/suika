@@ -15,6 +15,7 @@ extends RefCounted
 ## customers go, for each level, like MergeCustomers.SEATS; true as the fourth value makes the cat face left, false right.
 ## "food" (can be left out: they have juice) is what they eat: a sheet of 24x20 frames with "kinds" foods of 3 frames each
 ## (whole, bitten, nearly gone) next to each other, and "pose": "fruit" (picks it from a display) or "cake" (gets it served).
+## "gift": instead, they get one of three things to hold: the first of them on MergeCustomers.SHOP_PROPS.
 ## "on_water": it stands on open water, on a deck of its own (its picture goes on MergeBoard.PIER_DROP below its tiles).
 const ALL := {
 	107: {
@@ -118,6 +119,46 @@ const ALL := {
 			[[6.0, 0.6, 0.0, true]],
 			[[-1.2, 7.4, 2.0, false], [9.2, 4.0, 0.0, true]],
 			[[-6.6, 10.6, 2.0, false], [4.4, 10.6, 2.0, true], [13.0, 6.4, 0.0, true]],
+		],
+	},
+	143: {
+		"name": "tile_shop", "mode": GameMode.Mode.PYRAMID, "from": MergeBoard.DESERT_EMPIRE, "pay": [4.25, 4.5, 6.5], "gift": 0,
+		"seats": [  # Beside the painter, so that the picture stays in sight.
+			[[5.8, 0.2, 0.0, true]],
+			[[-2.0, 9.6, 0.0, false], [9.4, 0.6, 0.0, true]],
+			[[-5.0, 13.2, 0.0, false], [2.4, 13.2, 0.0, false], [13.2, -1.0, 0.0, true]],
+		],
+	},
+	146: {
+		"name": "camel_stable", "mode": GameMode.Mode.CARAVAN, "from": MergeBoard.DESERT_EMPIRE, "pay": [4.25, 4.5, 6.5], "gift": 3,
+		"seats": [  # Beside the camels.
+			[[5.8, 0.2, 0.0, true]],
+			[[4.8, 5.4, 2.0, true], [9.4, -1.0, 0.0, true]],
+			[[-4.0, 13.2, 0.0, false], [0.4, 10.4, 2.0, false], [13.2, 1.6, 0.0, true]],
+		],
+	},
+	149: {
+		"name": "museum", "mode": GameMode.Mode.DIG, "from": MergeBoard.DESERT_EMPIRE, "pay": [4.25, 4.5, 6.5], "gift": 6,
+		"seats": [  # Beside the dig, so that the find stays in sight.
+			[[5.8, 0.0, 0.0, true]],
+			[[5.6, 4.6, 2.0, true], [9.4, -0.6, 0.0, true]],
+			[[4.0, 10.2, 2.0, true], [13.2, -4.6, 0.0, true], [13.2, 2.4, 0.0, true]],
+		],
+	},
+	152: {
+		"name": "lantern_shop", "mode": GameMode.Mode.GHOST, "from": MergeBoard.HAUNTED_MANOR, "pay": [4.75, 5.0, 7.25], "gift": 9,
+		"seats": [  # SPOTS in tools/lantern_shop/shop.py.
+			[[3.2, -1.2, 2.0, false]],
+			[[-0.8, 6.8, 2.0, false], [6.6, 1.4, 2.0, true]],
+			[[-3.4, 10.0, 2.0, false], [5.6, 9.8, 2.0, true], [9.8, 3.0, 2.0, false]],
+		],
+	},
+	155: {
+		"name": "hedge_maze", "mode": GameMode.Mode.MAZE, "from": MergeBoard.HAUNTED_MANOR, "pay": [4.75, 5.0, 7.25], "gift": 12,
+		"seats": [  # SPOTS in tools/hedge_maze/maze.py, and beside the hedge.
+			[[5.6, 1.4, 0.0, true]],
+			[[-1.9, 6.4, 2.0, false], [9.4, 1.6, 0.0, true]],
+			[[-3.4, 10.4, 2.0, false], [6.4, 10.2, 2.0, true], [13.2, 2.0, 0.0, true]],
 		],
 	},
 }

@@ -54,6 +54,9 @@ const GUITAR_PROPS := preload("res://assets/merge/guitar_props.png")
 const GUITAR_KINDS := 4  # A small guitar in each colour, a frame each.
 const PLUSH_PROPS := preload("res://assets/merge/booth_props.png")
 const PLUSH_KINDS := 4  # A plush cat in each colour, a frame each.
+const SHOP_PROPS := preload("res://assets/merge/shop_props.png")  # What cats get at the buildings with a "gift" in GameShops.
+const SHOP_PROP_COLUMNS := 15
+const GIFT_KINDS := 3  # In a row, for each of those buildings.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
 const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
@@ -1122,6 +1125,12 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		first = food % PLUSH_KINDS
 		prop.texture = PLUSH_PROPS
 		prop.hframes = PLUSH_KINDS
+		prop.offset.y -= float(pose[3])
+	elif GameShops.info(id).has("gift"):
+		pose = guitar_pose(t, idle, groom)  # It looks round, gets something nice to hold, then dances.
+		first = int(GameShops.info(id)["gift"]) + food % GIFT_KINDS
+		prop.texture = SHOP_PROPS
+		prop.hframes = SHOP_PROP_COLUMNS
 		prop.offset.y -= float(pose[3])
 	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.DANCE_STUDIO):
 		pose = studio_pose(t, idle, groom)
