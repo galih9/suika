@@ -1,5 +1,6 @@
 """The Ice Fishing Cabin, three merge levels: python3 cabin.py [OUT]. Writes ice_cabin_1..3.png (FRAMES pictures side by
-side: the cats fish, the stove smokes). Navy planks, white trim, a snowy roof with a giant red and white float, and a
+side: the cats fish, the stove smokes), night/ice_cabin_1..3.png with only what shines at night, and ice_cabin_props.png,
+the fried fish that guests eat. Navy planks, white trim, a snowy roof with a giant red and white float, and a
 frozen pond with fishing holes. Drawn with the Desert Cat Empire's solid renderer and some parts of the Ski Shop. The
 cats are the game's own sitting cats in jumpers (cat_outfits.png)."""
 import os,sys
@@ -118,7 +119,7 @@ def rods(im,cats,k):
         if q in (4,5,7): d.point([(hx-2,hy-1),(hx+3,hy-1),(hx-1,hy+(q==5)),(hx+2,hy)],fill=R('#E4F6FF'))
     return im
 def finish(s,k,cats,smoke=None,extra=()):
-    im=done(s,k,[(fisher(r,k+sh,fl),(u,v,3)) for r,u,v,_,_,fl,sh in cats]+list(extra),smoke); return rods(im,[c[1:] for c in cats],k)
+    im=done(s,k,[(fisher(r,k+sh,fl),(u,v,3)) for r,u,v,_,_,fl,sh in cats]+list(extra),smoke); return im if shop.NIGHT else rods(im,[c[1:] for c in cats],k)
 
 def level1(k):
     """One tile: a small closed hut with a float on its roof, and a cat at a fishing hole."""
@@ -126,7 +127,12 @@ def level1(k):
     u0,v0,u1,v1,z=-2.6,-3.3,2.6,-1.2,20
     house(s,u0,v0,u1,v1,z,5); window(s,2,u1,-3.1,-1.4,9,17,0,frame=WHITE)
     roof(s,u0-.6,v0-.3,u1+.7,v1+.8,z-1,7,1,.1); bobber(s,-.2,-2.3,z+6.5,1.6)
-    return finish(s,k,[(0,-1.2,1.9,*h,False,0)])
+    im=finish(s,k,[(0,-1.2,1.9,*h,False,0)])
+    if shop.NIGHT:                                 # a lamp that burns under the eaves after dark
+        for y,r in enumerate(('.YY.','YWWY','YWWY','.YY.')):
+            for x,q in enumerate(r):
+                if q!='.': im.putpixel((17+x,43+y),(*C('#FFC95C' if q=='Y' else '#FFF6CF').astype(int),255))
+    return im
 def level2(k):
     """Four tiles: the cabin beside a frozen pond."""
     s=start(2,102); h=(3.4,3.5); ground(s,2,[(.2,3.6,7.0,3.4)],[h])
@@ -150,10 +156,24 @@ def level3(k):
     drying(s,10.4,-6.4,3,5.2,3); sled(s,-8.0,.2,3,5.); bucket(s,9.4,-.6,3)
     return finish(s,k,[(2,-9.0,8.8,*A1,False,0),(3,9.6,3.6,*B1,True,4)],(1.6,-8.4,z+28))
 LEVELS=(level1,level2,level3)
-def picture(i,k=0): return LEVELS[i](k)
+def picture(i,k=0,night=False):
+    shop.CATS,shop.NIGHT=True,night; return LEVELS[i](k)
+MEALS=((['.oo...o','oaaaooa','oeaabaa','oaaaooa','.oo...o'],{'o':'#2A1F1A','a':'#5AA6EC','b':'#D8F0FF','e':'#16213E'}),
+       (['.oo...o','oaaaooa','oeaabaa','oaaaooa','.oo...o'],{'o':'#2A1F1A','a':'#FF9A4C','b':'#FFE0B0','e':'#16213E'}))
+def props():
+    """Whole, bitten, nearly gone; in the same place as the Cheese Shop's cheese, pointed at the mouth."""
+    S=Image.new('RGBA',(24*6,20))
+    for n,(art,key) in enumerate(MEALS):
+        for f in range(3):
+            for y,row in enumerate(art):
+                for x,ch in enumerate(row[2*f:]):
+                    if f and x==0 and ch!='.': ch='o'
+                    if ch!='.': S.putpixel((24*(3*n+f)+17+2*f+x,8+y),(*C(key[ch]).astype(int),255))
+    return S
 if __name__=='__main__':
-    out=sys.argv[1] if len(sys.argv)>1 else A
+    out=sys.argv[1] if len(sys.argv)>1 else A; os.makedirs(out+'/night',exist_ok=True); props().save(f'{out}/ice_cabin_props.png')
     for i in range(3):
-        f=[picture(i,k) for k in range(FRAMES)]; w,h=f[0].size; S=Image.new('RGBA',(w*FRAMES,h)); [S.paste(p,(w*k,0)) for k,p in enumerate(f)]
-        assert not np.asarray(S)[0,:,3].any(),'sticks out at the top'
-        S.save(f'{out}/ice_cabin_{i+1}.png')
+        for sub,night in (('',False),('night/',True)):
+            f=[picture(i,k,night) for k in range(FRAMES)]; w,h=f[0].size; S=Image.new('RGBA',(w*FRAMES,h)); [S.paste(p,(w*k,0)) for k,p in enumerate(f)]
+            assert not np.asarray(S)[0,:,3].any(),'sticks out at the top'
+            S.save(f'{out}/{sub}ice_cabin_{i+1}.png')
