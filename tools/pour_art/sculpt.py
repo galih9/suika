@@ -1,6 +1,6 @@
-"""The pub's customers as one connected body. A cat is sculpted from soft volumes that melt into each other (skull, cheeks,
-muzzle, jaw, lids round real eyeballs, shoulder, arm, toes), posed, and then drawn on the pixel grid in a few flat tones with
-tufted fur. So a smile pushes the cheeks up, the jaw drops with the mouth, and the pointing paw grows out of the shoulder.
+"""The pub's customers: flat 2D stills, one per mood. To keep every still in one piece, a cat is first shaped from soft volumes that melt into each other (skull, cheeks,
+muzzle, jaw, lids round real eyeballs, shoulder, arm, toes), posed, and then drawn on the pixel grid in plain
+colours with dark outlines, without any lighting. So a smile pushes the cheeks up, the jaw drops with the mouth, and the pointing paw grows out of the shoulder.
 Everything is a number in POSE, so moods blend into each other. x to the right, y down, z towards us; 1 unit = 1 pixel."""
 import math
 import numpy as np
@@ -46,9 +46,8 @@ class Cat:
         t=np.abs((g*4.6+.15)%1-.42)/.58; d=d-fl*np.clip((g+.25)*1.6,0,1)*np.clip((1.45-g)*3,0,1)*t*np.clip(1-np.abs(l[2]-2)/22,0,1)
         d=mix(d,ell(l,(0,2,21),(9,12,9)),8)                   # the bridge of the nose
         d=mix(d,ell(m,(13,-13.5-q['brow']*4+q['frown']*2.6,16.5),(11,5,7)),9)      # brows are a fold of the forehead
-        d=mix(d,ell(l,(0,18.5+j*11,14-j*2),(10.5+2*q['mw'],6.4,11)),5.5)          # the jaw goes down with the mouth
+        d=mix(d,ell(l,(0,16+j*9.5,10),(12+5*q['mw']*min(1,.5+j),7.5+j*4,14)),10)        # the chin gets longer as one piece with the cheeks
         d=mix(d,ell(m,(6.6,11-ch*1.4,24),(8.8+1.4*q['mw'],6.9,8.6)),3.6)          # the two cushions of the muzzle
-        if j>.02: d=cut(d,s.gap(l),1.4)
         for i,sg in enumerate((-1,1)):
             e=q['ear'] if i==0 else max(q['ear'],q['ear2']); H=s.c['ear']; base=(sg*20,-17+e*3,-2); tip=(sg*(28+e*17),(-41*H)+e*25,-3-e*8)
             f=[l[0],l[1],(l[2]+2)*1.7-2]; a=cap(f,base,tip,13.5,1.6); a=np.maximum(a,-cap([l[0],l[1],l[2]],(base[0]+sg*.5,base[1]+3,9.5),(tip[0]*.97,tip[1]*.93,5),9.2,.8)); d=mix(d,a,6)
@@ -77,72 +76,70 @@ class Cat:
     def arms(s,p):
         q=s.q; c=s.c['chub']; x,y=q['bx'],q['by']; S=(x+17*c,y+49,2); h=q['hold']
         T=np.array((q['ax'],q['ay'],27.)); T=np.array((S[0]+7,74.,30.))*(1-q['arm'])+T*q['arm']; rest=(1-q['arm'])*(1-h); Lr=s.R; 
-        cheek=lambda sg:np.array((q['hx'],q['hy'],8))+Lr@np.array((sg*25*s.c['w'],20,27.))*HS; T=T*(1-h)+cheek(1)*h
-        el=np.array(((S[0]+T[0])/2-1+5*h,max(S[1],T[1])*.55+min(S[1],T[1])*.45+7-2*h-7*rest,13+3*h)); a=cap(p,S,el,12.5,11.6); a=mix(a,cap(p,el,T,11.6,9.8),6); u=T-el; a=mix(a,s.paw(p,T,(((1,-.10,.12) if q['point']>.3 else (-1,-.25,.3)) if rest<.5 else (.1,.16,1)) if h<.5 else (-.45,-1,.1),q['point'] if h<.5 else 0,1.),4)
-        S2=(x-18*c,y+49,2); P=np.array((q['px'],q['py'],q['pz']))*(1-h)+cheek(-1)*h; el=np.array(((S2[0]+P[0])/2-3-4*h,(S2[1]+P[1])/2+3+3*h,14.)); b=cap(p,S2,el,12.5,11.8); b=mix(b,cap(p,el,P,11.8,10),6); b=mix(b,s.paw(p,P,(.12,.16,1) if h<.5 else (.45,-1,.1),0,1.06),4)
+        cheek=lambda sg:np.array((q['hx'],q['hy'],8))+Lr@np.array((sg*24*s.c['w'],19,38.))*HS; T=T*(1-h)+cheek(1)*h
+        el=np.array(((S[0]+T[0])/2-1+5*h,max(S[1],T[1])*.55+min(S[1],T[1])*.45+7-2*h-7*rest,13+3*h)); a=cap(p,S,el,12.5,11.6); a=mix(a,cap(p,el,T,11.6,9.8),6); dr=((1,-.10,.12) if q['point']>.3 else (-1,-.25,.3)) if rest<.5 else (.1,.16,1); dr=dr if h<.5 else (-.45,-1,.1); side=q['point']>.3 and rest<.5 and h<.5; s.toes=[(T,(.1,1) if rest>.5 and h<.5 else dr,(1.6,6.) if side else (-3.2,3.2))]; a=mix(a,s.paw(p,T,dr,q['point'] if h<.5 else 0,1.),4)
+        S2=(x-18*c,y+49,2); P=np.array((q['px'],q['py'],q['pz']))*(1-h)+cheek(-1)*h; el=np.array(((S2[0]+P[0])/2-3-4*h,(S2[1]+P[1])/2+3+3*h,14.)); b=cap(p,S2,el,12.5,11.8); b=mix(b,cap(p,el,P,11.8,10),6); s.toes.append((P,(.1,1) if h<.5 else (.45,-1),(-3.2,3.2))); b=mix(b,s.paw(p,P,(.12,.16,1) if h<.5 else (.45,-1,.1),0,1.06),4)
         return a,b
     def parts(s,p):
-        l=s.local(p); h=s.head(l); b=s.body(p); b=cut(b,s.gap(l),1.4) if s.q['jaw']>.02 else b; a,a2=s.arms(p); f=mix(h,b,5); f=mix(f,mix(a,b,5) if False else a,2.6); f=mix(f,a2,2.6)
+        l=s.local(p); h=s.head(l); b=s.body(p); a,a2=s.arms(p); f=mix(h,b,5); f=mix(f,mix(a,b,5) if False else a,2.6); f=mix(f,a2,2.6)
         E=np.full(h.shape,99.,F)
         for e in s.E: E=np.minimum(E,np.sqrt((l[0]-e[0])**2+(l[1]-e[1])**2+(l[2]-e[2])**2)-s.er)
         q=s.q; j=q['jaw']; X=np.abs(l[0]); N=ell(l,(0,4.6-q['cheek'],30.5),(4.4,3.,3.4)); T=np.full(h.shape,99.,F); K=T
-        if j>.05: out=q['tongue']; T=mix(ell(l,(0,18+j*11,17),((4.6+3*q['mw']),1.5+j*3.4,11)),ell(l,(out*1.5,17+j*11+out*5,29),((3.5+2.4*q['mw'])*max(out,.01)+.1,3+out*5,2.6)),3) if out>.1 else ell(l,(0,18+j*11,17),((4.6+3*q['mw']),1.5+j*3.4,11)); K=cap([X,l[1],l[2]],(5.6*q['mw']+1.2,13.4,28),(5.4*q['mw']+1.4,13.4+3.4+j*2.4,27.4),2.,.4); K=np.minimum(K,cap([X,l[1],l[2]],(4.8*q['mw'],17.6+j*10.6,24),(4.9*q['mw'],15.4+j*10,24.6),1.5,.4))
         return l,h,b,a,a2,f,E,N,T,K
     def dist(s,p): r=s.parts(p); return np.minimum.reduce([r[5],r[6],r[7],r[8],r[9]])
     def draw(s,z=1.):
-        """Returns the picture and the mask of the left paw, which lies on the bar."""
+        """A flat drawing: plain colours, one shade along the lower right edge, dark lines. Returns it and the mask of the arms."""
         H,W=round(CH*z),round(CW*z); yy,xx=np.mgrid[0:H,0:W]; x=((xx+.5)/z-HX).astype(F).ravel(); y=((yy+.5)/z-HY).astype(F).ravel(); t=np.full(x.shape,62,F); live=np.arange(x.size); hit=np.zeros(x.size,bool)
         for _ in range(46):
             d=s.dist([x[live],y[live],t[live]]); h=d<.12; hit[live[h]]=True; t[live]-=np.where(h,0,np.maximum(d*.72,.1)); live=live[~h&(t[live]>-34)]
             if not live.size: break
-        I=np.nonzero(hit)[0]; P=[x[I],y[I],t[I]]; r=s.parts(P); l,h,b,a,a2,f,E,N,T,K=r; w=np.argmin(np.stack([f,E,N,T,K]),0); e=.6; g=[]
-        for k in range(3): u=list(P); v=list(P); u[k]=P[k]+e; v[k]=P[k]-e; g.append(s.dist(u)-s.dist(v))
-        n=np.stack(g,-1); n/=np.linalg.norm(n,axis=-1,keepdims=True)+1e-6; ao=np.clip(s.dist([P[k]+n[:,k]*5 for k in range(3)])/5,0,1); LI=np.array((-.50,-.62,.60)); lam=n@LI
-        part=np.argmin(np.stack([h,b,a,a2]),0); q=s.q; c=s.c; v=.47+.40*lam+.30*(ao-.75)
-        # tufts: the borders between the tones break up along the fur
-        gx=np.where(part==0,l[0],P[0]-q['bx']); gy=np.where(part==0,l[1],P[1]-q['by']-30); an=np.arctan2(gy,gx); rr=np.hypot(gx,gy); tuft=np.abs((an*rr/5.4+np.floor(rr/6.)*.5)%1-.5)*2; calm=np.where(part==0,np.clip((np.hypot(l[0],l[1]-4)-13)/10,.0,1),np.where(part==1,1,.55)); v=v+.13*(tuft-.5)*((rr/6)%1+.35)*calm
-        pal=lambda v,cs:np.stack([rgb(k) for k in cs])[np.clip(np.floor(v*len(cs)),0,len(cs)-1).astype(int)]
-        C=pal(v,c['fur']); X=np.abs(l[0]); hd=part==0; q_=q['cheek']
-        lt=hd&((((X-6.8)/11.5)**2+((l[1]-12)/8.6)**2<1+.22*(tuft-.5))|((X<11)&(l[1]>12)))&(l[2]>8)|(part==1)&(((P[0]-q['bx']-1)/19)**2+((P[1]-q['by']-66)/34)**2<1+.5*(tuft-.5))|(part>=2)&(np.where(part==2,s.paw(P,s.tip,(1,0,0),0,1.) if False else 99,99)<1); C[lt]=pal(v+.06,c['light'])[lt]
-        if s.who in('gus','captain'):                       # stripes run round the skull, the arms and the flanks
-            st=hd&(l[1]<-9)&(np.abs((l[0]/8.6+.5)%1-.5)<.23*np.clip((-l[1]-9)/9,0,1)+.05*(tuft-.5))&(X<14)
-            st|=hd&(X>20+2*np.sin(l[1]))&(np.abs(((l[1]+X*.22)/9.5)%1-.5)<.21*np.clip((X-19)/9,0,1))&(l[1]>-10)
-            st|=(part==1)&(np.abs(P[0]-q['bx'])>17)&(np.abs(((P[1]-q['by']+np.abs(P[0]-q['bx'])*.3)/13)%1-.5)<.20*np.clip((np.abs(P[0]-q['bx'])-16)/12,0,1)); 
-            dx=P[0]-q['bx']; st|=(part==2)&(np.abs((dx/9.5)%1-.5)<.16)&(P[1]>99) if q['hold']<.5 else np.zeros_like(st)
-            C[st&~lt]=pal(v,c['mark'])[st&~lt]
+        I=np.nonzero(hit)[0]; P=[x[I],y[I],t[I]]; l,h,b,a,a2,f,E,N,T,K=s.parts(P); w=np.argmin(np.stack([f,E,N]),0); part=np.argmin(np.stack([h,b,a,a2]),0); q=s.q; c=s.c; X=np.abs(l[0]); hd=part==0; q_=q['cheek']; j=q['jaw']
+        A=hit.reshape(H,W); grid=lambda v,e: (lambda g:(g.__setitem__(I,v),g.reshape(H,W))[1])(np.full(H*W,e,np.asarray(v).dtype)); pt=grid(part,-1); sh=lambda m,dy,dx:np.roll(m,(dy,dx),(0,1))
+        # the shade is a plain strip inside the lower right edge of each part, and under the chin
+        n=max(1,round(z)); shade=np.zeros((H,W),bool)
+        for k,wd in((0,4),(1,5),(2,3),(3,3)): m=pt==k; m2=m if k!=1 else pt>=1; shade|=m&~sh(m2,-wd*n,-wd*n)&~(sh(pt>k,-wd*n,-wd*n)&(k<1))
+        for u in range(1,8): shade|=(pt>=1)&sh(pt==0,u*n,0)
+        sd=shade.ravel()[I]; fl=lambda m,base,dark: C.__setitem__(m,np.where(sd[:,None],rgb(dark),rgb(base))[m])
+        C=np.where(sd[:,None],rgb(c['fur'][2]),rgb(c['fur'][3])).astype(F); jag=lambda v,k:np.abs((v/k)%1-.5)*2
+        an=np.arctan2(l[1]-12,l[0]); lt=hd&((((X-6.4)/11.5)**2+((l[1]-12)/8.2)**2<1+.16*jag(an*9,3.2))|((X<(11+4*q['mw']*j))&(l[1]>12)))&(l[2]>6); ab=np.arctan2(P[1]-q['by']-66,P[0]-q['bx']-1); lt|=(part==1)&(((P[0]-q['bx']-1)/18)**2+((P[1]-q['by']-66)/34)**2<1+.24*jag(ab*20,4)); fl(lt,c['light'][2],c['light'][1])
+        if s.who in('gus','captain'):
+            st=hd&(l[1]<-10)&(np.abs((l[0]/9+.5)%1-.5)<.24*np.clip((-l[1]-9)/9,0,1))&(X<14); st|=hd&(X>21)&(np.abs(((l[1]+X*.22)/10)%1-.5)<.22*np.clip((X-20)/8,0,1))&(l[1]>-8); dx=np.abs(P[0]-q['bx']); st|=(part==1)&(np.abs(((P[1]-q['by']+dx*.3)/14)%1-.5)<.22*np.clip((dx-17)/12,0,1)); fl(st&~lt,c['mark'][2],c['mark'][1])
         if s.who=='pearl':
-            o=hd&(((l[0]-20)/20)**2+((l[1]+18)/19)**2<1+.4*(tuft-.5)); C[o]=pal(v,('6E2E22','A8502A','DC7E38','F6A850','FFCB80'))[o]; o=hd&(((l[0]+27)/13)**2+((l[1]+10)/16)**2<1+.4*(tuft-.5)); C[o]=pal(v,('241F2E','3A3346','5A5066','7E748A'))[o]; o=(part==1)&(((P[0]+30)/16)**2+((P[1]-80)/20)**2<1+.4*(tuft-.5)); C[o]=pal(v,('6E2E22','A8502A','DC7E38','F6A850'))[o]
-        ii=hd&(X>13)&(l[1]<-20)&(l[2]>-3)&(np.abs(X-(20+(-l[1]-19)*.27*1))<np.clip((l[1]+41*c['ear'])*.36,0,8))&(q['ear']<.45)&(l[2]<11); C[ii]=pal(v+.12,('5E2438','9A4054','CC6A74','EE9A98'))[ii]
-        ink=rgb(c['fur'][0])*.45+rgb('120A18')*.55
-        cr=(part>=2)&(w==0)&(s.dist([P[k]+n[:,k]*2.4 for k in range(3)])<1.55); C[cr]=pal(v*0+.02,c['fur'][:4])[cr]*.8+ink*.2
-        for i in range(2):                                  # the eye itself; the lids shade it
+            o=hd&(((l[0]-20)/20)**2+((l[1]+18)/19)**2<1+.2*jag(l[0]+l[1],5)); fl(o&~lt,'F6A850','DC7E38'); o=hd&(((l[0]+27)/13)**2+((l[1]+10)/16)**2<1+.2*jag(l[0]-l[1],5)); fl(o&~lt,'6A5E78','4E445E'); o=(part==1)&(((P[0]+30)/16)**2+((P[1]-80)/20)**2<1+.2*jag(P[0]+P[1],5)); fl(o,'F6A850','DC7E38')
+        ii=hd&(X>13)&(l[1]<-20)&(l[2]>-3)&(np.abs(X-(20+(-l[1]-19)*.27))<np.clip((l[1]+41*c['ear'])*.36,0,8))&(q['ear']<.45)&(l[2]<11); fl(ii,'E8949A','C86C7C')
+        if q['wet']>.3: wt=P[1]<q['hy']+6+6*np.sin(P[0]*.45)+3*np.sin(P[0]*1.1); C[wt]=C[wt]*.62+rgb('3F9CE8')*.38
+        ink=rgb(c['fur'][0])*.5+rgb('120A18')*.5; ln=.85 if z<1.3 else .8
+        for i in range(2):                                  # eyes: flat white, flat colour, pupil, one shine
             ex=s.E[i]; bd,_,_,pu,pl=s.lids(l,i); near=np.hypot(l[0]-ex[0],l[1]-ex[1])<13; ey=(w==1)&(np.sign(l[0])==(-1,1)[i])
-            dv=np.stack([l[0]-ex[0],l[1]-ex[1],l[2]-ex[2]],-1)/s.er; lk=np.array((q['lx']*.62,q['ly']*.62,1.)); lk/=np.linalg.norm(lk); rx=np.array((lk[2],0,-lk[0])); rx/=np.linalg.norm(rx); ry=np.cross(lk,rx); a1,a2_=dv@rx,dv@ry; rd=np.hypot(a1,a2_)
-            C[ey]=np.where((dv[:,1]<-.35)[:,None],rgb('C8BCC8'),rgb('FFFAF0'))[ey]; ir=ey&(rd<.80); C[ir]=pal(np.clip(.5+a2_*.62,0,.99),c['eye'])[ir]; C[ey&(rd<.86)&(rd>=.76)]=rgb(c['eye'][0])*.5
-            pw=.13+.45*q['pupil']; ph=.60+.02*q['pupil']; pp=ey&((a1/pw)**2+(a2_/ph)**2<1); C[pp]=rgb('140C18'); gl=ey&(np.hypot(a1+.26,a2_+.34)<.17+.07*q['pupil']); C[gl]=rgb('FFFFFF'); gl=ey&(np.hypot(a1-.30,a2_-.34)<.10*q['pupil']+.02); C[gl]=rgb('FFFFFF')
-            fz=l[2]>ex[2]-3; ed=(w==0)&near&fz&hd&(bd<s.er+3.2)&((np.abs(pu)<1.25)&(pl<2.2)|(np.abs(pl)<.8)&(pu<2.2)); C[ed]=ink
-        nz=w==2; C[nz]=(rgb(c['nose'])*np.clip(.72+.45*lam,.5,1.25)[:,None])[nz]; tg=w==3; C[tg]=pal(v,('8A2E4A','C84E68','F07E8C','FFAAA8'))[tg]; C[w==4]=np.where((lam>.1)[:,None],rgb('FFFFFF'),rgb('D8D0DC'))[w==4]
-        if q['jaw']>.02: g_=s.gap(l); mo=(w==0)&(part<2)&(g_<.7)&(l[2]<30); C[mo]=np.where((l[1]>16+q['jaw']*8)[:,None],rgb('5E1830'),rgb('30101E'))[mo]
-        front=hd&(l[2]>12)&(w==0); yc=12.6-q_*1.4+3.4*np.sin(np.clip(X/7.6,0,1)*math.pi)-np.clip(X-7.6,0,9)*q['smile']*.95+np.clip(X-7.6,0,9)**2*.02; wd=7.8+5.2*q['mw']
-        C[front&(X<wd)&(np.abs(l[1]-yc-.6)<.85)&(q['jaw']<.35)]=ink; C[front&(X<.8)&(l[1]>7-q_)&(l[1]<13.4-q_)]=ink
-        for a_,b_ in((8.6,10),(11.4,12.4),(8.8,13.4)): C[front&(np.hypot(X-a_,l[1]-b_+q_*1.4)<.8)]=rgb(c['fur'][1])
-        if q['wet']>.3: wt=P[1]<q['hy']+6+6*np.sin(P[0]*.45)+3*np.sin(P[0]*1.1); C[wt]=C[wt]*(1-.36*q['wet'])+rgb('3F9CE8')*.36*q['wet']
-        # on the grid: folds where one part passes in front of another, then the outline
-        im=np.zeros((H*W,3),F); im[I]=C; A=hit.reshape(H,W); im=im.reshape(H,W,3); Z=np.where(hit,t,-60).reshape(H,W); fold=np.zeros((H,W),bool); mat=np.full(H*W,-1); mat[I]=w; mat=mat.reshape(H,W)
-        for dy,dx in((0,1),(0,-1),(1,0),(-1,0)): Zn=np.roll(Z,(dy,dx),(0,1)); An=np.roll(A,(dy,dx),(0,1)); fold|=A&An&(Zn-Z>4.6)&(mat==0)
-        im[fold]=im[fold]*.30+ink*.7; o=np.zeros((H,W),bool); nb=np.zeros((H,W,3),F); k=np.zeros((H,W),F)
-        for dy,dx in((0,1),(0,-1),(1,0),(-1,0)): m=np.roll(A,(dy,dx),(0,1)); o|=m; nb+=np.roll(im,(dy,dx),(0,1))*m[...,None]; k+=m
-        o&=~A; o[0]=False; im[o]=(nb/np.maximum(k,1)[...,None])[o]*.22+ink*.6; A=A|o
-        # whiskers grow out of the muzzle and hang with the mood
+            dv=np.stack([l[0]-ex[0],l[1]-ex[1],l[2]-ex[2]],-1)/s.er; lk=np.array((q['lx']*.62,q['ly']*.62,1.)); lk/=np.linalg.norm(lk); rx=np.array((lk[2],0,-lk[0])); rx/=np.linalg.norm(rx); ry=np.cross(lk,rx); a1,b1=dv@rx,dv@ry
+            C[ey]=rgb('FFFAF0'); ir=ey&(np.hypot(a1,b1)<.76); C[ir]=rgb(c['eye'][1]); pp=ey&((a1/(.16+.40*q['pupil']))**2+(b1/.60)**2<1); C[pp]=rgb('140C18'); gl=ey&(np.hypot(a1+.24,b1+.32)<.20); C[gl]=rgb('FFFFFF')
+            ed=(w==0)&near&(l[2]>ex[2]-3)&hd&(bd<s.er+3.2)&((np.abs(pu)<1.25)&(pl<2.2)|(np.abs(pl)<.8)&(pu<2.2)); C[ed]=ink
+        C[w==2]=rgb(c['nose']); fr=hd&(l[2]>3)&(w==0); yc=12.6-q_*1.4+3.4*np.sin(np.clip(X/7.6,0,1)*math.pi)-np.clip(X-7.6,0,9)*q['smile']*.95+np.clip(X-7.6,0,9)**2*.02; wd=7.8+5.2*q['mw']
+        if j>.05:                                           # an open mouth is painted on the face: the lip line above, a round bowl below
+            lo=yc-3.4*np.sin(np.clip(X/7.6,0,1)*math.pi)+2+(5+j*15)*np.sqrt(np.clip(1-(X/wd)**2,0,1)); mo=fr&(X<wd)&(l[1]>yc)&(l[1]<lo); C[mo]=rgb('4A1428')
+            ty=lo-3.5-j*3.5+X*X*.05; C[mo&(l[1]>ty)]=rgb('EE7C8C')
+            if q['tongue']>.1: L=fr&(((l[0]-2.5)/5.6)**4+((l[1]-(12+j*13))/(5+q['tongue']*7))**4<1)&(l[1]>12+j*9); Lo=fr&(((l[0]-2.5)/6.7)**4+((l[1]-(12+j*13))/(6.1+q['tongue']*7))**4<1)&(l[1]>12+j*9); C[Lo&~L&~(mo&(l[1]<ty))]=ink; C[L]=rgb('EE7C8C'); C[L&(np.abs(l[0]-2.5)<.6)&(l[1]<12+j*13+3)]=rgb('C4526C')
+            te=mo&(np.abs(X-7.2)<np.clip(2.2-(l[1]-yc-.6)*.42,0,3)); C[te]=rgb('FFFFFF'); C[fr&(X<wd+.6)&(np.abs(l[1]-lo)<ln)&(l[1]>yc)&~((q['tongue']>.1)&(np.abs(l[0]-2.5)<6))]=ink
+        C[fr&(X<wd)&(np.abs(l[1]-yc-.4)<ln)]=ink; C[fr&(X<.8)&(l[1]>7-q_)&(l[1]<13.4-q_)]=ink
+        im=np.zeros((H*W,3),F); im[I]=C; im=im.reshape(H,W,3); Z=np.where(hit,t,-60).reshape(H,W); mat=grid(w,-1); fold=np.zeros((H,W),bool)
+        for dy,dx in((0,1),(0,-1),(1,0),(-1,0)): fold|=A&sh(A,dy,dx)&(mat==0)&((sh(Z,dy,dx)-Z>3.4)&((sh(pt,dy,dx)!=pt)|(sh(Z,dy,dx)-Z>11))|(pt==1)&(sh(pt,dy,dx)>=2)&(np.abs(sh(Z,dy,dx)-Z)>.9)|(pt>=1)&(sh(pt,dy,dx)==0)&(sh(Z,dy,dx)-Z>-2))
+        for dy,dx in((0,1),(0,-1),(1,0),(-1,0)): fold|=(pt==0)&(mat==0)&sh(mat==1,dy,dx)          # a line round the eyes
+        for k,(c0,dr,gaps) in zip((2,3),s.toes):             # short strokes between the toes
+            d2=np.array(dr[:2],float); d2/=np.linalg.norm(d2); n2=np.array((-d2[1],d2[0])); m=pt==k
+            for g in gaps:
+                e=[u for u in np.arange(0,24,.4) if (lambda v:0<=int(v[1])<H and 0<=int(v[0])<W and m[int(v[1]),int(v[0])])((np.array(c0[:2])+d2*u+n2*g+(HX,HY))*z)]
+                for u in np.arange((max(e) if e else 0)-5.5,(max(e) if e else 0)+.3,.4) if e else (): v=(np.array(c0[:2])+d2*u+n2*g*(1+.02*u)+(HX,HY))*z; fold[int(v[1]),int(v[0])]|=m[int(v[1]),int(v[0])]
+        im[fold]=ink; o=np.zeros((H,W),bool)
+        for dy,dx in((0,1),(0,-1),(1,0),(-1,0)): o|=sh(A,dy,dx)
+        o&=~A; o[0]=False; im[o]=ink; A=A|o
         for sg in(-1,1):
-            for j in range(3):
-                L0=np.array((sg*11,10.5+j*1.8,27.)); L1=np.array((sg*(34+2*j),6+j*5.5-q['cheek']*3+q['frown']*3+q['wet']*7,20.)); pt=[]
-                for L_ in(L0,(L0+L1)/2-np.array((0,1.6,0)),L1): v_=s.R@(L_*np.array((c['w'],c['h']*q['sq'],1)))*HS; pt.append((v_[0]+q['hx']+HX,v_[1]+q['hy']+HY))
-                for u in np.linspace(0,1,60):
-                    bx=(1-u)**2*pt[0][0]+2*u*(1-u)*pt[1][0]+u*u*pt[2][0]; by=(1-u)**2*pt[0][1]+2*u*(1-u)*pt[1][1]+u*u*pt[2][1]; i,j_=int(by*z),int(bx*z)
-                    if 0<=i<H and 0<=j_<W: im[i,j_]=rgb('F4ECEC') if s.who!='countess' else rgb('A8A6CC'); A[i,j_]=True
-        pm=np.zeros(H*W,bool); pm[I]=part>=2; pm=pm.reshape(H,W); pm|=o&(np.roll(pm,1,0)|np.roll(pm,-1,0)|np.roll(pm,1,1)|np.roll(pm,-1,1))
-        return Image.fromarray(np.dstack([np.clip(im,0,255),A*255]).astype('uint8')),pm
+            for k in range(3):
+                L0=np.array((sg*12,10.5+k*1.8,27.)); L1=np.array((sg*(33+2*k),6+k*5.5-q_*3+q['frown']*3+q['wet']*7,20.)); p2=[]
+                for L_ in(L0,(L0+L1)/2-np.array((0,1.6,0)),L1): v_=s.R@(L_*np.array((c['w'],c['h']*q['sq'],1)))*HS; p2.append((v_[0]+q['hx']+HX,v_[1]+q['hy']+HY))
+                for u in np.linspace(0,1,round(70*z)):
+                    bx=(1-u)**2*p2[0][0]+2*u*(1-u)*p2[1][0]+u*u*p2[2][0]; by=(1-u)**2*p2[0][1]+2*u*(1-u)*p2[1][1]+u*u*p2[2][1]; i,j_=int(by*z),int(bx*z)
+                    if 0<=i<H and 0<=j_<W: im[i,j_]=rgb('FFFFFF') if s.who!='countess' else rgb('B4B2D6'); A[i,j_]=True
+        pm=pt>=2; pm|=o&(sh(pm,1,0)|sh(pm,-1,0)|sh(pm,0,1)|sh(pm,0,-1)); return Image.fromarray(np.dstack([np.clip(im,0,255),A*255]).astype('uint8')),pm
 # moods: what differs from POSE
 MOOD=dict(
  bored=dict(hy=7.,hx=-3.,roll=-.13,yaw=.34,pitch=.10,by=5.,lu=.46,ll=.10,tilt=.05,lx=.9,ly=.15,pupil=.05,brow=-.2,smile=-.55,ear=.10,sq=.97),
