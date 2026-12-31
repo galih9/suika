@@ -1,173 +1,152 @@
-"""Pictures of the pouring mini-game of the Midnight Pub: big cats that point, glasses that fill, the dispenser, the pub.
-180 x 320 like the other mini-games. Smooth shapes from tools/sip_art/drinks.py, the wall from tools/ghost_art/rooms.py."""
+"""Pictures of the pouring mini-game of the Midnight Pub, 180 x 320. The arrangement follows the video kiki sent (Root Bear on
+Playdate): a big customer on the left, a paw that shows the line, one tap and one big glass on the right, a tip jar and a
+watch on the bar, and a plain wall. The cats, the tap and the colours are our own. Smooth shapes from tools/sip_art/drinks.py."""
 import os,sys,math,functools
 REPO=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..',''); sys.dont_write_bytecode=True
-sys.path[:0]=[REPO+'tools/sip_art',REPO+'tools/ghost_art']
+sys.path.insert(0,REPO+'tools/sip_art')
 import numpy as np
-from PIL import Image,ImageDraw
+from PIL import Image,ImageDraw,ImageFont
 import drinks as D
-import art as G                                            # hats and the bow
-import rooms as R
 from drinks import rgb,ramp,ell,poly,tube
-W,H=180,320
-TABLE=234                                                  # the back edge of the counter hides the cats below here
-SODA={'blue':(['2358A8','2F7FD6','4FB6F2','9BE8FF'],'B8F0FF','173A78'),'gold':(['D07F18','F2AE2A','FFD04C','FFF0A0'],'FFF3B0','7A4412'),'green':(['3A8A3C','5DB848','90DC5C','D4F8A0'],'E0FBB4','1F5A2C')}
-ORDER=('blue','gold','green')
-def pic(w,h,line): D.size(w,h); return D.Pic(line)
-# --- cats: 100 x 128, the head round (HX, HY); the paw points to the right
-HX,HY=46,44
-FUR={'orange':(['C2661F','E48632','F6A54E','FFC583'],'4A2413','FFE6CB','2F8A44',True),'black':(['2C2A3A','414052','5A5970','7F7E97'],'16141F','73728A','F2C230',False),
-     'white':(['BDB4B4','DCD5D2','F4F0EC','FFFFFF'],'463A40','FFFFFF','3A86D8',False),'grey':(['6A7088','8A90A8','A9B0C6','CED4E4'],'2C3044','E4E8F2','3AA0A0',False)}
+D.TILT=.16; D.S=5                                                 # we look at the bar almost from the front
+W,H=180,320; BAR=254                                       # the bar hides everything below this row
+INK='1C1220'; WALL=('38222E','44293A','553446'); BRASS=['8A5420','C98A2E','F2BE4C','FFE7A0']; WOOD=['5A3024','82492F','AE6B42','D0905C']
+SODA=['1F5FB8','2E86E0','55B4F6']; FOAM=['B9D8EE','E4F3FB','FFFFFF']
+def pic(w,h,line=INK): D.size(w,h); return D.Pic(line)
+hx=lambda c:tuple(int(v) for v in rgb(c))
+def two(p,m,base,dark,cx,cy,rx,ry):
+    """A flat colour with one soft-edged shadow on the lower right."""
+    p.put(m,base); p.on(m&~ell(cx-rx*.16,cy-ry*.18,rx,ry),dark)
+# --- the customers: 124 x 150, the head round (HX, HY)
+HX,HY=52,56
+FUR={'orange':('F0963C','CC6F28','FFE2BC','B85A20'),'black':('4C495E','353246','8A86A0','2A2838'),'white':('F4EEE6','CFC4C4','FFFFFF','B8AAAC'),'grey':('98A2B8','737D96','D8DEEA','5E6880')}
 @functools.lru_cache(None)
-def cat(kind,face='ask',tip=0,wear=None):
-    """tip: how far the pointing paw is below (+) or above (-) its middle; None: both paws rest."""
-    C,line,belly,eye,stripes=FUR[kind]; p=pic(100,128,line); X,Y=D.XX,D.YY; x0,y0=HX,HY; hap=face=='happy'; sad=face in('sad','wet')
-    sh=lambda cx,cy,a=.75,k=.020:ramp(C,a-k*(X-cx)-k*1.1*(Y-cy))
-    t=tube([(x0-15,y0+48),(x0-25,y0+44),(x0-29,y0+34),(x0-25,y0+26)],4); p.put(t,sh(x0-22,y0+36,.5))
-    b=ell(x0,y0+42,19,25)|((np.abs(X-x0)<19)&(Y>y0+42)); p.edge(b); p.put(b,sh(x0-3,y0+34)); p.on(ell(x0+1,y0+46,11.5,18)|((np.abs(X-x0-1)<11.5)&(Y>y0+46)),belly)
-    if tip is not None:                                     # a short, chubby paw, straight out to the line
-        a=[(x0+12,y0+30),(x0+20,y0+30+tip*.45),(x0+27,y0+30+tip)]; m=tube(a,5.4); p.edge(m); p.put(m,ramp(C,.8-.05*(Y-(y0+30+tip*.6)))); q=ell(x0+28,y0+30+tip,5.6,5.6); p.put(q,ramp([C[1],belly,belly],.75-.05*(Y-(y0+30+tip))))
-        m=tube([(x0+31,y0+30+tip),(x0+34,y0+30+tip)],2.1); p.edge(m); p.put(m,belly)
-    rest=(-1,) if tip is not None else (-1,1)
-    for s in rest:
-        up=hap; a=[(x0+s*14,y0+30),(x0+s*(23 if up else 17),y0+(23 if up else 37))]; m=tube(a,5.2); p.edge(m); p.put(m,sh(x0+s*17,y0+31)); p.put(ell(a[1][0],a[1][1],4.6,4.6),belly)
-    ear=5 if sad else 0
+def cat(kind,face,scale=1.):
+    """bored: waiting; eager: the drink is close to the line; wink: close enough; bliss: perfect; cross: too little; soaked."""
+    F,K,B,S=FUR[kind]; p=pic(124,150); X,Y=D.XX,D.YY; x,y=HX,HY; I=INK; eager=face=='eager'; T=lambda pts,r,c=I:p.on(tube([(x+a,y+b) for a,b in pts],r),c)
+    lean={'eager':5,'bored':0}.get(face,0); body=((np.abs(X-x+3)<30+.10*(Y-y))&(Y>y+16)); two(p,body,F,K,x-6,y+70,35,90); p.on(ell(x+4,y+74,20,38),B)
+    x+=lean; flat=face in('soaked','cross')
     for s in(-1,1):
-        e=poly([(x0+s*6,y0-15),(x0+s*(21+ear*.8),y0-27+ear*1.8),(x0+s*25,y0-5)]); p.edge(e); p.put(e,sh(x0,y0-12)); p.on(poly([(x0+s*12,y0-15),(x0+s*(19.4+ear*.8),y0-22+ear*1.8),(x0+s*21.6,y0-9)]),'F59AB0')
-    h=ell(x0,y0,26,20.5); p.edge(h); p.put(h,sh(x0-3,y0-2,.76,.014))
-    if stripes:
-        for q in(-7,0,7): p.on(tube([(x0+q,y0-20),(x0+q*.9,y0-(12 if q else 10))],1.7)&h,C[0])
-        for s in(-1,1): p.on(tube([(x0+s*26,y0+1),(x0+s*21,y0+1.6)],1.1)&h,C[0])
-    p.on(ell(x0,y0+9,9.5,6.8),belly); I='1E1626'
-    for s in(-1,1): p.on(ell(x0+s*17.5,y0+7.5,3.6,2.2),'F7A0B2',.85)
+        tip=(x+s*(33 if not flat else 43),y-(44 if not flat else 21)); e=poly([(x+s*7,y-22),tip,(x+s*36,y-4)]); p.edge(e,w=1.3); p.put(e,F if s<0 else K); p.on(poly([(x+s*15,y-22),(tip[0]-s*3,tip[1]+7),(x+s*31,y-10)]),'E88A9A')
+    h=(np.abs((X-x)/37)**2.4+np.abs((Y-y)/27)**2.4)<1; p.edge(h,w=1.3); p.put(h,F); p.on(h&~((np.abs((X-x+5)/37)**2.4+np.abs((Y-y+4)/27)**2.4)<1),K)
+    if kind in('orange','grey'):
+        for a in(-9,0,9): p.on(tube([(x+a,y-29),(x+a*.8,y-(17 if a else 13))],2.1)&h,S)
+    if kind=='white': p.on(ell(x+22,y-20,18,15)&h,'E8A050')
+    # muzzle
+    big=face in('wink','bliss'); mw,mh=(20,11) if not eager else (18,12); my=y+13
+    m=ell(x-7,my,mw*.62,mh)|ell(x+7,my,mw*.62,mh); p.on(m,B)
+    ex=15; ey=y-4
+    def eye(s,rx,ry,px,py,lid=0,pr=2.9):
+        c=x+s*ex; o=ell(c,ey,rx,ry); p.edge(o,w=1.1); p.put(o,'FFFFFF'); p.on(o&ell(c+px,ey+py,pr,pr),I)
+        if lid: l=o&(Y<ey-ry+lid*2*ry); p.on(l,F); q=ey-ry+lid*2*ry; p.on(D.grow(o,1)&(np.abs(Y-q)<.95),I)
+    for s in(-1,1): p.on(ell(x+s*28,y+8,5,3),'F08C8C',.55 if kind!='black' else .4)
+    if face=='bored':
+        for s in(-1,1): eye(s,8,7.4,2.2,1.6,.52)
+        T([(-5+0,20),(0,17.4),(5,20)],1.1); 
+    elif eager:
+        for s in(-1,1): eye(s,9.4,10.4,4.2,2.4,0,2.6)
+        for s in(-1,1): T([(s*20,-20),(s*11,-22.5)],1.2)
+        o=((np.abs(X-x)/11.5)**2+(np.maximum(Y-(y+15),0)/13)**2<1)&(Y>y+15); p.edge(o,w=1.1); p.put(o,'6E1E34'); p.on(o&(Y>y+22),'F07C90'); d=tube([(x+9,y+20),(x+9.4,y+31)],1.7); p.edge(d,w=.8); p.put(d,'9ADCF8')
+    elif face=='wink':
+        T([(-22,-2),(-15,-6),(-8,-2)],1.4); eye(1,8.4,7.4,1.6,.6,.36); T([(8,-17),(22,-14)],1.4)
+        o=((np.abs(X-x)/16)**2+(np.maximum(Y-(y+12),0)/12)**2<1)&(Y>y+12+((X-x)/16)**2*-3); p.edge(o,w=1.1); p.put(o,'6E1E34'); p.on(o&(Y<y+17),'FFFFFF'); p.on(o&(Y>y+20),'F07C90')
+    elif face=='bliss':
+        for s in(-1,1): T([(s*ex-8*math.cos(q),-6+6*math.sin(q)) for q in np.linspace(0,math.pi,12)],1.4); p.on(tube([(x+s*(ex+4),y+2),(x+s*(ex+5),y+9)],1.7),'9ADCF8')
+        [T([(g*6-6*math.cos(q),12.5+6*math.sin(q)) for q in np.linspace(0,math.pi,12)],1.2) for g in(-1,1)]
+    elif face=='cross':
+        for s in(-1,1): eye(s,7.6,6.4,1.6,1.4,.30); T([(s*23,-15),(s*7,-8.6)],1.7)
+        T([(-8,22),(-4,18.4),(0,20),(4,18.4),(8,22)],1.2)
+    else:
+        for s in(-1,1): T([(s*8,-5+0),(s*20,-9)],1.5); T([(s*8,-5),(s*20,-.5)],1.5)
+        T([(-9,20),(-5,17.6),(0,20.4),(5,17.6),(9,20)],1.2)
+    p.on(poly([(x-3.4,y+4.6),(x+3.4,y+4.6),(x,y+8.6)]),'D8566E')
     for s in(-1,1):
-        ex=x0+s*11
-        if hap: p.on(tube([(ex-3.6,y0+1.8),(ex-1.8,y0-1.4),(ex,y0-2.2),(ex+1.8,y0-1.4),(ex+3.6,y0+1.8)],1.),I)
-        elif face=='wet': p.on(tube([(ex+s*3.4,y0-3.6),(ex-s*2.6,y0-.4),(ex+s*3.4,y0+2.6)],1.),I)
-        else:
-            p.on(ell(ex,y0-.5,4.1,5.4),I); p.on(ell(ex+.2,y0+2.4,2.7,1.9),eye); p.on(ell(ex-1.3,y0-3,1.5,1.6),'FFFFFF')
-            if face=='sad':
-                p.on(tube([(ex-s*4.5,y0-8.6),(ex+s*3.4,y0-6.6)],.9),line); m=tube([(ex+s*3,y0+5.5),(ex+s*3.4,y0+11)],1.6); p.on(m,'7CC8F6')
-            if face=='look': p.on(ell(ex,y0-.5,4.1,5.4),I); p.on(ell(ex+1.6,y0+1.2,1.9,2.3),eye); p.on(ell(ex+1.4,y0-2.6,1.5,1.6),'FFFFFF')
-    p.on(poly([(x0-2,y0+4.6),(x0+2,y0+4.6),(x0,y0+6.8)]),'E8687E')
-    if hap: m=(ell(x0,y0+8.6,4,4.6)&(Y>y0+8.6)); p.on(m,'8A2A3E'); p.on(m&(Y>y0+11),'F58AA0')
-    elif sad: p.on(tube([(x0-3,y0+12),(x0-1.4,y0+10.2),(x0+1.4,y0+10.2),(x0+3,y0+12)],.75),I)
-    else: p.on(tube([(x0-3.8,y0+8.6),(x0-2,y0+10.2),(x0,y0+8.2),(x0+2,y0+10.2),(x0+3.8,y0+8.6)],.7),I)
-    im=p.done()
-    if wear:
-        f,at,z={'witch':(G.witch_hat,(-1,-27),2),'pumpkin':(G.pumpkin_cap,(0,-22),2),'bow':(G.bow,(0,22),1.7)}[wear]
-        q=big(f); im.alpha_composite(q,(max(0,int(x0+at[0]-q.width/2)),max(0,int(y0+at[1]-q.height/2)+(3 if sad and wear!='bow' else 0))))
-    return im
+        for b in(9,14): p.on(tube([(x+s*24,y+b),(x+s*35,y+b+(b-11)*.6)],.6),S if kind!='white' else 'A89A9E')
+    if face=='wink':                                       # one short paw on the heart
+        m=tube([(x-15,y+55),(x-6,y+51)],8.2); p.edge(m,w=1.2); p.put(m,F); p.put(ell(x-3,y+49,8,7.4),B)
+        for a in(-3,1.6): p.on(tube([(x+a,y+45.5),(x+a+1,y+49.5)],.8),S)
+    if face=='bliss':
+        for s in(-1,1):
+            m=tube([(x+s*28,y+35),(x+s*24,y+27)],8.8); p.edge(m,w=1.2); p.put(m,F if s<0 else K); m=ell(x+s*23,y+25,8.6,8); p.put(m,B)
+            for a in(-3,3): p.on(tube([(x+s*23+a,y+18),(x+s*23+a*.8,y+22)],.8),S)
+    if face=='soaked':
+        for a,b,l in((-27,-14,9),(-8,-24,8),(13,-22,10),(31,-4,9),(-20,24,8),(20,26,9)): m=tube([(x+a,y+b),(x+a,y+b+l)],2.3)|ell(x+a,y+b+l,3,3); p.edge(m,'1A3E78',.8); p.put(m,SODA[2]); p.on(ell(x+a-1,y+b+l-1,.9,.9),'FFFFFF')
+    return p.done(scale)
 @functools.lru_cache(None)
-def big(f):
-    """The guests' hats of Ghost Light, drawn afresh at a bigger size instead of blown up pixels."""
-    z={G.witch_hat:1.55,G.pumpkin_cap:1.6,G.bow:1.55}[f]; old=D.Pic.done; D.Pic.done=lambda s,scale=1.:old(s,z)
-    try: return f()
-    finally: D.Pic.done=old
-# --- glasses: 64 x 76, the foot's middle at (32, 72); y in glass pixels
-SHAPES={'tall':dict(y0=14,ks=[(14,15.5),(40,14.6),(73,12.4)]),'mug':dict(y0=16,ks=[(16,16.5),(40,16.8),(73,16)]),'round':dict(y0=14,ks=[(14,13.5),(26,16.4),(44,18),(60,16.6),(73,12)])}
-def brim(shape): return SHAPES[shape]['y0']+2.5
-FLOOR=68.
-@functools.lru_cache(None)
-def glass(shape,col,level):
-    """level: the row of the surface; None is an empty glass."""
-    D.CX,D.FY=32,72; q=SHAPES[shape]; p=pic(64,76,'3A5474')
-    if shape=='mug':
-        m=(ell(50,43,10.5,14.5)&~ell(50,43,5.8,9.6))&(D.XX>46); p.put(m,ramp(D.GLASS,.75-.03*(D.XX-50)-.012*(D.YY-43)))
-    liq,top,_=SODA[col] if col else (['A6C8E2','C2DDEE','D6EAF6','E6F4FB'],'E6F4FB','')
-    empty=level is None or level>=FLOOR-1; lv=FLOOR-1 if empty else level
-    if empty: liq,top=['A6C8E2','C2DDEE','D6EAF6','E6F4FB'],'E6F4FB'
-    D.glass(p,q['y0'],73,q['ks'],liq,top,lv-q['y0'],wall=1.6,base=2.6,shine=(.14,.60))
-    if not empty:
-        for i,(a,b) in enumerate(((-5,9),(4,5),(8,16),(-1,20),(-8,27),(5,31),(-3,39),(9,42))):
-            y=68-b
-            if y>level+7 and y<66: p.on(ell(32+a,y,.95,.95),'FFFFFF',.55)
-    D.finish(p); D.CX,D.FY=28,60; return p.done()
-# --- the dispenser: 60 x 184; tier i at TIER[i]; its spouts stick out to the left (drawn apart, see tap)
-TIER=(24,60,96)
-def icon(p,kind,x,y,r):
-    if kind=='blue': p.on(ell(x,y,r,r)&~ell(x-r*.5,y-r*.35,r*.86,r*.86),'FFF0A8')
-    if kind=='gold': p.on(ell(x,y+r*.25,r*.68,r*.70)|poly([(x,y-r*1.05),(x+r*.58,y+r*.05),(x-r*.58,y+r*.05)]),'FFFBE0'); p.on(ell(x-r*.22,y+r*.4,r*.18,r*.24),'E89A20')
-    if kind=='green':
-        p.on(ell(x,y,r,r),'F4FFD8'); p.on(ell(x,y,r*.80,r*.80),'6CC24A'); a=np.arctan2(D.YY-y,D.XX-x)
-        for t in range(3): p.on(ell(x,y,r*.80,r*.80)&(np.abs(np.sin(a-t*math.pi/3-.3))*np.hypot(D.XX-x,D.YY-y)<r*.11),'F4FFD8')
-NAVY=['1E2A56','2C3E74','405698','6076B4']; GOLD=['8A5A1E','C98E2E','F0C04C','FFE99A']; WOOD=['5A3220','824C2C','AA6C40','CF925A']
-@functools.lru_cache(None)
-def dispenser():
-    p=pic(60,184,'1A1430'); X,Y=D.XX,D.YY
-    top=ell(30,12,25,10)&(Y<13); p.put(top,ramp(GOLD,.8-.012*(X-10)-.05*(Y-4)))
-    b=(X>5)&(X<57)&(Y>12)&(Y<182); p.put(b,ramp(NAVY,.82-.016*(X-5)))
-    for y0,y1 in((11,15.5),(116,120.5),(176,182)): m=(X>3)&(X<59)&(Y>y0)&(Y<y1); p.edge(m); p.put(m,ramp(GOLD,.85-.010*(X-3)-.08*(Y-y0)))
-    for x in(8.2,53.8): p.on((np.abs(X-x)<.7)&(Y>19)&(Y<113),'E0AE44',.9)
-    for i,k in enumerate(ORDER):
-        y=TIER[i]+14-7+4; liq,_,ln=SODA[k]
-        m=ell(32,y,15.4,14.6); p.edge(m); p.put(m,ramp(GOLD,.62-.030*(X-32)-.035*(Y-y))); m=ell(32,y,12.4,11.7); p.edge(m,ln); p.put(m,ramp(liq,.62-.022*(X-32)-.036*(Y-y)))
-        for a,c in((-6,6),(5,7.4),(8,1),(-3,9)): p.on(ell(32+a,y+c,.9,.9),'FFFFFF',.6)
-        icon(p,k,32,y,6.4); p.on(ell(26,y-6.6,3,1.5),'FFFFFF',.85)
-    m=(X>12)&(X<50)&(Y>127)&(Y<169); p.on(D.grow(m,1),'C98E2E'); p.on(m,ramp(NAVY,.45-.012*(X-12)))
-    icon(p,'blue',31,148,12); 
+def paw(kind,up):
+    """The paw that shows the line: it comes up from behind the bar, short and thick. 44 x 80; its toe points at row 20."""
+    F,K,B,S=FUR[kind]; p=pic(44,80); X,Y=D.XX,D.YY; m=(np.abs(X-16)<8.6)&(Y>20)&(Y<80); p.put(m,F); p.on(m&(X>20.5),K)
+    m=ell(17,20,12,10.4); p.edge(m,w=1.2); p.on((np.abs(X-16)<7.6)&(Y>26)&(Y<31.5),F); p.put(m,F); p.on(m&~ell(15.4,18.6,12,10.4),K)
+    t=tube([(26,20),(35,20)],3.7); p.edge(t,w=1.1); p.put(t,F); p.on(ell(36.4,20,2.4,2.6),B)
+    for a in(24.5,): 
+        for b in(12.6,27.4): p.on(tube([(a-4,b+(1 if b<20 else -1)),(a+1,b+(3 if b<20 else -3))],.8),S)
     return p.done()
+# --- one big glass: 64 x 106, its foot's middle at (32, 100)
+KS=[(8,19.5),(26,21.5),(50,18.6),(100,13.6)]; BRIM,FLOOR=12.5,94.; prof=D.spline(KS)
+def width(y): return prof(np.asarray(y,float))
 @functools.lru_cache(None)
-def tap(k,down):
-    """A brass pipe with a drooping spout, and the diamond shaped handle from kiki's sketch. 60 x 34, spout at (6, 26)."""
-    reach={'blue':0,'gold':8,'green':16}[k]; p=pic(64,36,'3A2210'); X,Y=D.XX,D.YY; sx=6+reach
-    m=tube([(47,14),(sx+5,14),(sx+1,16),(sx,20),(sx,25)],2.5); p.put(m,ramp(GOLD,.8-.10*(Y-14)*(X>sx+4)-.09*(X-sx)*(X<=sx+4))); m=(np.abs(X-sx)<3.8)&(np.abs(Y-25)<1.5); p.edge(m); p.put(m,ramp(GOLD,.7-.08*(X-sx)))
-    liq,_,ln=SODA[k]; cx,cy=40,14+(2.5 if down else 0); a,b=14.5,(9.4 if down else 11); d=np.abs(X-cx)/a+np.abs(Y-cy)/b
-    m=d<1; p.edge(m,ln,1.1); p.put(m,ramp(liq,.72-.018*(X-cx)-.045*(Y-cy)-(0 if not down else .12))); p.on((d<1)&(d>.80),ramp(liq,.95-.02*(X-cx)-.09*(Y-cy)))
-    icon(p,k,cx,cy,4.6); return p.done()
-# --- the pub
-def bottle(d,x,y,h,c,w=6):
-    c=rgb(c); f=lambda k:tuple(int(v) for v in np.clip(c*k,0,255)); L_=(28,18,24); n=max(4,h//3)
-    d.rectangle((x-1,y-h+n,x+w,y),fill=L_); d.rectangle((x+w//2-2,y-h-2,x+w//2+1,y-h+n),fill=L_); d.rectangle((x,y-h+n+1,x+w-1,y-1),fill=f(1)); d.rectangle((x+w//2-1,y-h,x+w//2,y-h+n+1),fill=f(1))
-    d.line((x,y-h+n+2,x,y-2),fill=f(1.45)); d.line((x+w-1,y-h+n+1,x+w-1,y-1),fill=f(.66)); d.rectangle((x+w//2-1,y-h-1,x+w//2,y-h),fill=(214,170,96)); m=y-(h-n)//2; d.rectangle((x+1,m-2,x+w-2,m+1),fill=(246,232,200))
+def glass(level,foam,line):
+    """level: the row of the soda's top; foam: how thick the foam on it is; line: the row the cat asks for."""
+    D.CX=32; p=pic(64,106,'E4F0F8'); X,Y=D.XX,D.YY; w=width(Y); out=D.vessel(8,100,prof); p.put(out,'76647C'); u=(X-32)/w
+    inn=(np.abs(X-32)<w-2.2)&(Y<FLOOR); p.on(inn&(Y>9),'5E4660'); p.on(out&(Y>FLOOR+.4),'A8B8CC')
+    L=min(level,FLOOR); liq=inn&(Y>L); p.on(liq,SODA[1]); p.on(liq&(u>.45),SODA[0]); p.on(liq&(u<-.62),SODA[2])
+    for a,b in((-.35,5),(.2,11),(-.1,19),(.4,24),(-.5,30),(.1,37),(-.25,45),(.3,52)):
+        yy=FLOOR-b; 
+        if yy>L+3: p.on(ell(32+a*float(width(yy)),yy,1.1,1.1),'BFE6FF')
+    if foam>.6:
+        f=inn&(Y<=L+.6)&(Y>L-foam); p.on(f,FOAM[1]); p.on(f&(u>.5),FOAM[0]); 
+        for i in range(9):                                # bubbly edges
+            a=-.86+i*.215; q=32+a*float(width(L-foam)); p.on(ell(q,L-foam+.6,2.5,1.5)&(np.abs(X-32)<w-2.2),FOAM[2]); p.on(ell(q+2,L+.6,1.9,1.5)&(np.abs(X-32)<w-2.2),FOAM[1])
+            if foam>8: p.on(ell(32+((i*7)%9-4)*3.5,L-foam*(.25+.5*((i*5)%7)/7),1.2,1.1)&f,FOAM[2] if i%2 else FOAM[0])
+    mouth=ell(32,8,19.5,3.1); p.put(mouth,'E4F0F8'); p.put(ell(32,8,17.6,1.9),'5E4660')
+    p.on((np.abs(u+.70)<.075)&(Y>18)&(Y<62),'FFFFFF',.75); p.on((np.abs(u+.70)<.075)&(Y>66)&(Y<72),'FFFFFF',.75)
+    if line:
+        for q in np.arange(-.9,.9,.36): m=(u>q)&(u<q+.235)&(np.abs(Y-line)<1.05); p.on(D.grow(m,1),INK); 
+        for q in np.arange(-.9,.9,.36): p.on((u>q)&(u<q+.235)&(np.abs(Y-line)<1.05),'FFE27A')
+    D.CX=28; return p.done()
+# --- the tap: 96 x 76; the spout's end at (42, 72)
 @functools.lru_cache(None)
-def pub():
-    s=R.Room('2F4A60','355469',11); d=s.d
-    s.window(38,98,54,104,True,(74,122,10),['6A2432','A83C4C','8A2E40'])
-    x0,x1=104,160                                           # shelves of soda bottles and mugs
-    s.box(x0-4,92,x1+4,98,R.WOOD,4); s.box(x0-2,98,x1+2,196,R.WOOD,2); d.rectangle((x0+2,100,x1-2,193),fill='#2A1814'); r=__import__('random').Random(5)
-    for j,y in enumerate((128,160,192)):
-        s.box(x0,y,x1,y+4,R.WOOD,3); x=x0+4
-        while x<x1-8:
-            if j==1 and x>x0+24: 
-                d.rectangle((x-1,y-10,x+7,y-1),fill='#24140F'); d.rectangle((x,y-9,x+6,y-1),fill='#BFDDEE'); d.line((x+1,y-8,x+1,y-2),fill='#FFFFFF'); d.rectangle((x+8,y-8,x+10,y-3),outline='#9CC4DC'); x+=13; continue
-            bottle(d,x,y-1,r.choice((17,20,23)),r.choice(('2F7FD6','F2AE2A','5DB848','C8465A','8A5AC8'))); x+=8
-    # lamps under the beam
-    for x in(98,):
-        d.line((x,78,x,92),fill='#24140F',width=2)
-    a=np.asarray(s.im).astype(float)[40:360,30:210]; yy,xx=np.mgrid[0:H,0:W]
-    k=np.zeros((H,W))
-    for lx,ly,rr in((68,66,130),(150,60,120)): k=np.maximum(k,np.clip(1-np.hypot(xx-lx,(yy-ly)*.9)/rr,0,1))
-    bay=(xx%2*.5+(yy%2)*.75)%1; k=np.floor(k*9+bay*.7)/9
-    a=a*(np.array([.50,.50,.66])+k[...,None]*np.array([.62,.46,.18])); im=Image.fromarray(np.clip(a,0,255).astype('uint8')).convert('RGBA')
-    p=pic(26,22,'24140F'); m=poly([(9,3),(17,3),(24,14),(2,14)]); p.put(m,ramp(['1E5A5E','2F7E80','54A8A2','8AD0C4'],.7-.04*(D.XX-10))); m=ell(13,15,6.4,4.6)&(D.YY>13.4); p.put(m,'FFF3B8'); im.alpha_composite(p.done(),(55,46)); return im
-@functools.lru_cache(None)
-def counter():
-    """The bar: a lit wooden top and a midnight blue front with gold lines. 180 x 86, for y = TABLE on."""
-    h=H-TABLE; im=Image.new('RGBA',(W,h)); d=ImageDraw.Draw(im); r=__import__('random').Random(3); hx=lambda c:tuple(int(v) for v in rgb(c))+(255,)
-    d.rectangle((0,0,W,h),fill=hx('22141A')); d.rectangle((0,1,W,20),fill=hx('B87646'))
-    for y,c in((1,'E8B47A'),(2,'D0945C'),(7,'A5673C'),(13,'A5673C'),(19,'D89C62'),(20,'8A5230')): d.line((0,y,W,y),fill=hx(c))
-    for _ in range(34): x,y=r.randrange(-10,W),r.choice((4,5,9,10,11,15,16,17)); d.line((x,y,x+r.randrange(6,24),y),fill=hx(r.choice(('C4844F','AC6C40'))))
-    d.rectangle((0,22,W,27),fill=hx('F0C04C')); d.line((0,22,W,22),fill=hx('FFE99A')); d.line((0,27,W,27),fill=hx('8A5A1E')); d.line((0,28,W,28),fill=hx('1A1430'))
-    d.rectangle((0,29,W,h),fill=hx('2C3E74'))
-    for x in range(0,W,6): d.line((x,29,x,h),fill=hx('263666'))
-    for x in(4,64,124):
-        d.rectangle((x,35,x+52,h-9),fill=hx('1A1430')); d.rectangle((x+1,36,x+51,h-10),fill=hx('C98E2E')); d.rectangle((x+2,37,x+50,h-11),fill=hx('1A1430')); d.rectangle((x+3,38,x+49,h-12),fill=hx('34487F')); d.line((x+3,38,x+49,38),fill=hx('1E2A56')); d.line((x+3,38,x+3,h-12),fill=hx('1E2A56')); d.line((x+3,h-12,x+49,h-12),fill=hx('5068A8'))
-    p=pic(30,30,'34487F'); p.put(ell(15,15,13,13),'34487F'); icon(p,'blue',16,15,10); q=p.done()
-    for x in(15,75,135): im.alpha_composite(q,(x,43))
-    d.rectangle((0,h-6,W,h),fill=hx('C98E2E')); d.line((0,h-6,W,h-6),fill=hx('FFE99A')); d.line((0,h-7,W,h-7),fill=hx('1A1430'))
-    # drip tray under the taps
-    p=pic(64,16,'2A1A10'); m=ell(32,8,30,6.6); p.put(m,ramp(GOLD,.8-.012*(D.XX-20)-.05*(D.YY-6))); m=ell(32,7.4,26.6,5); p.edge(m); p.put(m,'5A4A52'); 
-    for x in range(8,60,4): p.on((np.abs(D.XX-x)<.6)&ell(32,7.4,26.6,5),'8E8492')
-    im.alpha_composite(p.done(),(74,3))
-    p=pic(30,18,'3A2016'); m=ell(15,8,13,4.6)|((np.abs(D.XX-15)<13*np.sqrt(np.clip(1-((D.YY-8)/8)**2,0,1)))&(D.YY>8)); p.put(m,ramp(['7A3A4A','A84E60','D07484','F0A4AC'],.8-.03*(D.XX-10)-.05*(D.YY-6)))   # a bowl of fish crackers
-    for x,y in((8,7),(14,5.6),(20,7),(11,9),(17,9.4)):
-        m=ell(x,y,3,1.8)|poly([(x+2,y),(x+5,y-2),(x+5,y+2)]); p.edge(m,'8A4A14'); p.put(m,'FFC458')
-    im.alpha_composite(p.done(),(2,1)); return im
-@functools.lru_cache(None)
-def bubble(k=None,w=62,h=50):
-    """What the cat wants: a glass of that drink and its sign. The tail points down."""
-    im=Image.new('RGBA',(w,h+9)); p=pic(w,h+9,'2A2440'); b=ell(w/2,h/2,w/2-2,h/2-2)|poly([(w/2-7,h-8),(w/2+5,h-8),(w/2+1,h+6)]); p.put(b,ramp(['D8E0F0','FFFFFF'],1.35-(D.YY)/h)); im=p.done()
-    if k:
-        p=pic(36,42,'3A5474'); D.CX,D.FY=18,39; D.glass(p,6,40,[(6,11),(40,8.6)],SODA[k][0],SODA[k][1],6,wall=1.2,base=1.8); icon(p,k,18,25,6.2); D.finish(p); D.CX,D.FY=28,60; im.alpha_composite(p.done(),((w-36)//2,3))
+def tap(pull):
+    """pull 0..1: the lever comes down."""
+    p=pic(96,76,'2A1614'); X,Y=D.XX,D.YY; f=lambda a:np.clip(a,0,1)
+    m=(X>42)&(X<84)&(np.abs(Y-44)<6); p.put(m,ramp(BRASS,.86-.085*(Y-38))); m=(X>60)&(X<65)&(np.abs(Y-44)<8.4); p.edge(m); p.put(m,ramp(BRASS,.88-.062*(Y-36)))
+    m=(np.abs((X-80)/7)**2.4+np.abs((Y-44)/17)**2.4)<1; p.edge(m); p.put(m,ramp(BRASS,.84-.026*(Y-29)-.01*(X-80)))
+    m=(np.abs(X-42)<6.4-.10*np.clip(Y-50,0,18))&(Y>44)&(Y<70); p.edge(m); p.put(m,ramp(BRASS,.72-.075*(X-42))); m=(np.abs(X-42)<6.6)&(Y>66)&(Y<72); p.edge(m); p.put(m,ramp(BRASS,.80-.07*(X-42)))
+    m=(np.abs((X-42)/12)**2.6+np.abs((Y-44)/11.5)**2.6)<1; p.edge(m); p.put(m,ramp(BRASS,.72-.030*(X-42)-.040*(Y-44))); p.on(ell(37.6,38.6,2.8,1.9),'FFFBE2')
+    m=(np.abs(X-42)<3.6)&(Y>26)&(Y<34); p.edge(m); p.put(m,ramp(BRASS,.74-.09*(X-42))); m=ell(42,22,7.6,7.2); p.edge(m); p.put(m,ramp(BRASS,.72-.045*(X-42)-.05*(Y-22))); 
+    p.on(ell(42.4,22.4,4.4,4.2)&~ell(40.2,20.9,3.8,3.6),'7A4418')
+    a=-.52+pull*.98; c,s=-math.cos(a),math.sin(a); d=(X-38)*c+(Y-44)*s; e=-(X-38)*s+(Y-44)*c      # the lever, to the left
+    m=(d>0)&(d<16)&(np.abs(e)<2.3); p.edge(m); p.put(m,ramp(BRASS,.68+.12*e)); g=np.clip((d-14)/22,0,1); m=(d>14)&(d<34)&(np.abs(e)<3.4+1.9*np.sin(g*2.2))|ell(38+34*c,44+34*s,4.8,4.8); p.edge(m); p.put(m,ramp(WOOD,.66+.085*e)); m=(d>13)&(d<16.5)&(np.abs(e)<4); p.edge(m); p.put(m,ramp(BRASS,.7+.09*e))
+    return p.done()
+SPOUT=(42,72)
+FONT=REPO+'assets/fonts/Fredoka-Bold.ttf'
+def pixtext(im,t,x,y,size,col):
+    """Text in whole pixels."""
+    f=ImageFont.truetype(FONT,size); m=Image.new('L',im.size); ImageDraw.Draw(m).text((x,y),t,font=f,fill=255,anchor='mm'); im.paste(Image.new(im.mode,im.size,hx(col)+((255,) if im.mode=='RGBA' else ())),(0,0),m.point(lambda v:255*(v>110)))
+def wall():
+    """A plain, dark wall with lamplight on it, and the tall sign board that the tap comes out of."""
+    yy,xx=np.mgrid[0:H,0:W]; k=np.clip(1-np.hypot((xx-84)/118,(yy-168)/132),0,1)*2.3; bay=(xx%2*.5+(yy%2)*.75)%1; i=np.clip(np.floor(k+bay*.55-.2),0,2).astype(int)
+    im=Image.fromarray(np.array([rgb(c) for c in WALL])[i].astype('uint8')).convert('RGBA'); p=pic(30,176,'2A1614'); X,Y=D.XX,D.YY
+    m=(X>2)&(Y>2)&(Y<172); p.put(m,ramp(BRASS,.62-.03*X)); m=(X>5)&(Y>5.4)&(Y<168.6); p.put(m,'243564'); p.on(m&(X<7),'18244A'); im.alpha_composite(p.done(),(156,12))
+    for j,ch in enumerate('MOON SODA'): pixtext(im,ch,171,30+j*11,13,'FFE9B0') if ch!=' ' else None
     return im
+def bar():
+    im=Image.new('RGBA',(W,H-BAR)); d=ImageDraw.Draw(im); r=__import__('random').Random(8); d.rectangle((0,0,W,H-BAR),fill=hx(INK)); d.rectangle((0,1,W,46),fill=hx('B4703F'))
+    d.line((0,1,W,1),fill=hx('E8AE72')); d.line((0,2,W,2),fill=hx('CC8850'))
+    for y in(14,30): d.line((0,y,W,y),fill=hx('7E4629')); d.line((0,y+1,W,y+1),fill=hx('C88450'))
+    for _ in range(30): x,y=r.randrange(-20,W),r.choice((6,8,10,19,22,26,35,38,42)); d.line((x,y,x+r.randrange(10,44),y),fill=hx(r.choice(('9C5C34','C07C48'))))
+    for x,y in((58,22),(118,37)): d.ellipse((x,y,x+9,y+4),fill=hx('8A4E2C')); d.ellipse((x+2,y+1,x+7,y+3),fill=hx('6E3B22'))
+    d.rectangle((0,46,W,48),fill=hx('D89A5E')); d.line((0,49,W,49),fill=hx(INK)); d.rectangle((0,50,W,H-BAR),fill=hx('7A452C')); d.line((0,50,W,50),fill=hx('5A3024'))
+    for x in range(20,W,40): d.line((x,51,x,H-BAR),fill=hx('5A3024'))
+    return im
+@functools.lru_cache(None)
+def jar(n):
+    """The tip jar: it fills with coins."""
+    p=pic(40,48); X,Y=D.XX,D.YY; m=(np.abs((X-20)/16)**3+np.abs((Y-28)/17)**3)<1; p.put(m,'8CA6BC'); q=(np.abs((X-20)/14)**3+np.abs((Y-28)/15)**3)<1; p.on(q,'5E4660'); h=min(24,4+n*.42); p.on(q&(Y>43-h),'E0A030')
+    for i in range(26): a,b=(i*11)%27-13,(i*7)%24; c=ell(20+a,42-b,3.4,1.9); (p.on(D.grow(c,.8)&q,'8A5420'),p.on(c&q,'FFD25A')) if b<h-1 else None
+    m=ell(20,9.6,12.6,3.4)|((np.abs(X-20)<12.6)&(Y>9.6)&(Y<13)); p.edge(m); p.put(m,'C4DAE8'); p.on(ell(20,9.4,10,1.9),'5E4660'); m=ell(20,28,10.8,8.6); p.edge(m); p.put(m,'FFF3D8'); im=p.done(); pixtext(im,str(n),20,28,13,INK); return im
+@functools.lru_cache(None)
+def watch(n):
+    p=pic(44,52); X,Y=D.XX,D.YY; m=ell(22,8,5.6,5.2)&~ell(22,8,3.2,2.9); p.put(m,BRASS[1]); m=(np.abs(X-22)<3.4)&(Y>11)&(Y<16); p.edge(m); p.put(m,BRASS[2]); m=ell(22,31,18,17.4); p.edge(m); p.put(m,ramp(BRASS,.68-.02*(X-22)-.026*(Y-31))); m=ell(22,31,14.4,13.8); p.edge(m); p.put(m,'FFF7E4' if n>10 else 'FFC4B4')
+    for i in range(12): a=i*math.pi/6; p.on(ell(22+12*math.sin(a),31-11.6*math.cos(a),.8,.8),'A88A6A')
+    im=p.done(); pixtext(im,str(n),22,31,15,INK if n>10 else 'C02A3A'); return im
