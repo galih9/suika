@@ -94,6 +94,7 @@ const TESTS: Array[String] = [
 	"_test_festival_games",
 	"_test_protect_the_fruit",
 	"_test_whack_a_rat",
+	"_test_cheese_shop",
 	"_test_slide_and_sip",
 	"_test_patch_the_ice",
 	"_test_build_the_igloo",
@@ -1400,6 +1401,70 @@ func _test_boat_dash() -> void:
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
 	SaveManager.set_boat_tutorial_seen(seen)
+
+
+func _test_cheese_shop() -> void:
+	var first := MergeBoard.CHEESE_SHOP
+	var mode := GameMode.Mode.WHACK
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var kept := SaveManager._kept_games.duplicate()
+	SaveManager._kept_games.clear()
+	_assert(Economy.STORE_ITEMS.has(first) and not Economy.STORE_ITEMS.has(first + 1) and Economy.item_price(first) > 0, "The Store must sell the Cheese Stand only")
+	for t in range(3):
+		var id := first + t
+		_assert(MergeBoard.item_size(id) == [1, 2, 2][t] and MergeBoard.tier_of(id) == t and MergeBoard.is_max_tier(id) == (t == 2), "Cheese Shop level %d must have its size" % (t + 1))
+		_assert(MergeCustomers.seats_for(id).size() == t + 1 and MergeCustomers.pay_for(id) >= 2.5, "Cheese Shop level %d must serve %d cats" % [t + 1, t + 1])
+		for frame in range(4):
+			_assert(MergeBoard.item_texture(id, 0, frame).get_width() == 32 * MergeBoard.item_size(id), "The rats must have all their frames")
+	_assert(MergeBoard.RATS.min() == 0 and MergeBoard.RATS.max() == 3, "The rats must hide, look out and blink")
+	# Whack-a-Rat goes with the shop, not with the market any more, unless the player had it already.
+	_assert(not GameMode.HARVEST.has(mode), "Whack-a-Rat must be out of the market's menu")
+	for case: Array in [[first, false], [first + 2, false], [MergeBoard.BOX, false], [MergeBoard.BOX, true]]:
+		SaveManager.set_merge_items({Vector2i(0, 0): case[0], Vector2i(4, 4): MergeBoard.BUSH}, true)
+		SaveManager._kept_games.assign([mode] if case[1] else [])
+		var open: bool = case[1] or case[0] != MergeBoard.BOX
+		_assert(QuickPlayModal.is_unlocked(mode) == open, "Quick Play must have Whack-a-Rat with a Cheese Shop, or for those who had it")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-06-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == open, "Its missions must come up for the same players")
+	SaveManager._kept_games.clear()
+
+	# On the island: tap to play, cats come for cheese and pay, two shops merge.
+	SaveManager.set_merge_items({Vector2i(0, 0): first + 1, Vector2i(3, 0): first + 1, Vector2i(6, 0): first, Vector2i(6, 6): MergeBoard.BUSH}, true)
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	home._on_item_tapped(first, Vector2.ZERO, Vector2i(6, 0))
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("cheese.prompt") and not home._juice_modal._frenzy_button.visible, "Tapping it must offer Whack-a-Rat")
+	home._juice_modal.close()
+	var board: MergeBoard = home._board
+	var crowd := board.get_customers()
+	crowd.set_process(false)
+	var guests := 0
+	while crowd.try_spawn():
+		guests += 1
+	_assert(guests == 5, "The three shops must take 5 cats at a time (got %d)" % guests)
+	var cash := SaveManager.get_cash()
+	var bites := {}
+	for i in range(300):
+		crowd.step(0.1)
+		for c in crowd._customers:
+			if c["state"] == "drink" and (c["prop"] as Sprite2D).visible:
+				_assert((c["prop"] as Sprite2D).texture == GameShops.info(first)["food"]["sheet"], "They must eat cheese")
+				bites[(c["prop"] as Sprite2D).frame] = true
+	_assert(bites.size() == 3 and SaveManager.get_cash() >= cash + 10, "The cheese must go bite by bite, and be paid for")
+	for a: Vector2i in [Vector2i(0, 0), Vector2i(3, 0)]:
+		_assert(board._items.has(a), "The shops must stand where they were put")
+	board._merge(board._items[Vector2i(0, 0)], Vector2i(0, 0), board._items[Vector2i(3, 0)], Vector2i(3, 0))
+	_assert(board._items.values().any(func(s: Sprite2D) -> bool: return int(s.get_meta("level")) == first + 2), "Two Cheese Huts must make a Cheese Shop")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager._kept_games.assign(kept)
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
 
 
 func _test_whack_a_rat() -> void:
@@ -9586,8 +9651,7 @@ func _test_protect_the_fruit() -> void:
 			home._harvest_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
 			home._harvest_modal.get_play_button(mode).pressed.emit()
 			_assert(played == [mode], "Its Play must start Protect the Fruit")
-			_assert(home._harvest_modal.get_play_button(GameMode.Mode.WHACK) != null, "Whack-a-Rat must be in the market's menu too")
-			_assert(home._harvest_modal.get_play_button(GameMode.Mode.SIP) != null, "And so must Juice Slide")
+			_assert(home._harvest_modal.get_play_button(GameMode.Mode.SIP) != null, "Juice Slide must be in the market's menu too")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)

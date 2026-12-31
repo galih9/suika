@@ -185,6 +185,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/dock_1.png"),
 	preload("res://assets/merge/dock_2.png"),
 	preload("res://assets/merge/dock_3.png"),
+	preload("res://assets/merge/cheese_1.png"),
+	preload("res://assets/merge/cheese_2.png"),
+	preload("res://assets/merge/cheese_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -226,9 +229,10 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## with rubies, burns down every Forest on the land it is dragged to. The Teleportation Potion puts everything else
 ## there in the cardboard box, and the Purgatory Potion destroys it all and leaves rubies.
 ## Then the second and third grand buildings, the Cat Harvest Market (9x9) and the Winter Skiing Resort (10x15).
-## Then the buildings with a mini-game of their own (see GameShops): the Fishing Dock (1x1, 2x2, 3x3), on open water.
+## Then the buildings with a mini-game of their own (see GameShops): the Fishing Dock (1x1, 2x2, 3x3), on open water,
+## and the Cheese Shop (1x1, then 2x2 twice), with rats that look out of their burrows.
 ## And the Lifebuoy Ring Center (2x1), where cats take a life ring to swim over water (see MergeRings).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109]]
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109], [110, 111, 112]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -294,11 +298,14 @@ const DESERT_EMPIRE := 105  # 25x25, a grand building
 const HAUNTED_MANOR := 106  # 20x20, a grand building
 const RING_CENTER := 103  # 2x1
 const FISHING_DOCK := 107  # 107, 108, 109 (1x1, 2x2, 3x3), on open water (see GameShops)
+const CHEESE_SHOP := 110  # 110, 111, 112 (1x1, 2x2, 2x2)
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
-const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4}
+const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4, 110: 4, 111: 4, 112: 4}
 ## A ruby lies still for a while, then a glint runs over it.
 const RUBY_GLINT := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3]
+## The rats at a Cheese Shop: hidden, then ears, then a good look round with a blink or two.
+const RATS := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 1]
 ## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
 ## move when a cat plays with them, or as a Tip Jar fills up.)
 const ITEM_LOOPS := {
@@ -310,6 +317,9 @@ const ITEM_LOOPS := {
 	95: [0.09, RUBY_GLINT],
 	96: [0.09, RUBY_GLINT],
 	97: [0.09, RUBY_GLINT],
+	110: [0.12, RATS],
+	111: [0.13, RATS],
+	112: [0.11, RATS],
 }
 ## Decorations drawn from a 4x4 sheet of 32x40 frames, picked by which neighbours match:
 ## frame = north (y-1) 1 + east (x+1) 2 + south (y+1) 4 + west (x-1) 8.
@@ -324,7 +334,7 @@ const NEW_PLOT_CLEARINGS := 2
 ## Forests on the first plot a player buys. It's mostly open, so a new player can build on it right away.
 const FIRST_PLOT_FORESTS := 5
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3, 111: 2, 112: 2}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1), 102: Vector2i(10, 15), 103: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -872,6 +882,13 @@ const SIMPLE_GLYPHS := {
 		"XXXXX",
 		"X.XX.",
 	],
+	"cheese": [
+		"...XX",
+		".XXXX",
+		"XXXXX",
+		"X.XX.",
+		"XXXXX",
+	],
 	"ring": [
 		".XXX.",
 		"XX.XX",
@@ -987,6 +1004,9 @@ static func _simple_style(item_id: int) -> Dictionary:
 		107: return {"fill": Color("#F5894F"), "border": Color("#8A3420"), "glyph": "fish", "tier": "1"}
 		108: return {"fill": Color("#F0713A"), "border": Color("#7E2C1A"), "glyph": "fish", "tier": "2"}
 		109: return {"fill": Color("#E05A2B"), "border": Color("#702414"), "glyph": "fish", "tier": "3"}
+		110: return {"fill": Color("#F2B92E"), "border": Color("#8A5410"), "glyph": "cheese", "tier": "1"}
+		111: return {"fill": Color("#EBA91F"), "border": Color("#7E4A0C"), "glyph": "cheese", "tier": "2"}
+		112: return {"fill": Color("#E0980F"), "border": Color("#704008"), "glyph": "cheese", "tier": "3"}
 		88: return {"fill": Color("#5CC0F5"), "border": Color("#1C4F7C"), "glyph": "flask"}
 		89: return {"fill": Color("#4A3FA0"), "border": Color("#1C1748"), "glyph": "flask"}
 		90: return {"fill": Color("#6FA8CF"), "border": Color("#274A66"), "glyph": "flask"}

@@ -73,8 +73,9 @@ const MAP: Array[String] = [
 const PIER := ":"
 ## Letter -> item id (see MergeBoard.ITEM_TEXTURES).
 const ITEMS := {"p": 14, "h": 15, "f": 23, "F": 24, "b": 9, "B": 33, "G": 34, "P": 22, "m": 28, "c": 12, "l": 27, "n": 25, "t": 13, "o": 11, "S": 65, "i": 66, "s": 49, "U": 62, "w": 63, "y": 68, "a": 69, "x": 71, "v": 72, "j": 74, "L": 75, "H": 77, "u": 78, "g": 80, "d": 81, "O": 83, "K": 84, "*": 50, "1": 19, "2": 20, "3": 21, "4": 38, "5": 39, "6": 40, "7": 41, "8": 42, "9": 45, "0": 44, "!": 0, "@": 1, "#": 2, "<": 3, ">": 4, "^": 5, "{": 30, "M": 61, "Q": 67, "Y": 70, "C": 79, "k": 43, "q": 47, "z": 64, "E": 10, "N": 26, "(": 6, ")": 7, "%": 8, "[": 16, "]": 17, "&": 29, "~": 32, "Z": 35, "$": 36, "+": 86, "T": 73, "A": 76, "R": 82, "e": 46, "r": 48, "}": 31, "=": 103, "I": 18, "?": 37, "D": 87, "X": 101, "V": 102, "W": 104, "J": 105, ";": 106}
-## Items that stand on the piers: x, y, item id.
-const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vector3i(26, 46, 50), Vector3i(30, 46, 50), Vector3i(27, 45, 25), Vector3i(29, 45, 25), Vector3i(28, 46, 39), Vector3i(27, 44, 68), Vector3i(29, 44, 68)]
+## Items that stand on the piers, and those without a letter: x, y, item id.
+const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vector3i(26, 46, 50), Vector3i(30, 46, 50), Vector3i(27, 45, 25), Vector3i(29, 45, 25), Vector3i(28, 46, 39), Vector3i(27, 44, 68), Vector3i(29, 44, 68),
+	Vector3i(64, 1, 110), Vector3i(65, 1, 111), Vector3i(67, 1, 112)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],

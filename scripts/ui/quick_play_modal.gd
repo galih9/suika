@@ -28,7 +28,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.DJ, "item": MergeBoard.FESTIVAL, "hint": "load.dj"},
 	{"mode": GameMode.Mode.BAND, "item": MergeBoard.FESTIVAL, "hint": "load.band"},
 	{"mode": GameMode.Mode.GUARD, "item": MergeBoard.HARVEST, "hint": "load.guard"},
-	{"mode": GameMode.Mode.WHACK, "item": MergeBoard.HARVEST, "hint": "load.whack"},
+	{"mode": GameMode.Mode.WHACK, "item": MergeBoard.CHEESE_SHOP, "hint": "load.whack"},
 	{"mode": GameMode.Mode.SIP, "item": MergeBoard.HARVEST, "hint": "load.sip"},
 	{"mode": GameMode.Mode.IGLOO, "item": MergeBoard.SKI_RESORT, "hint": "load.igloo"},
 	{"mode": GameMode.Mode.SKI, "item": MergeBoard.SKI_RESORT, "hint": "load.ski"},
