@@ -77,6 +77,9 @@ const LIGHTS := {
 	134: {"front": true, "reach": 2.0, "own": 0.35, "halos": [[19, 45, 11]]},
 	135: {"front": true, "reach": 2.8, "own": 0.35, "halos": [[27, 65, 12], [48, 69, 10]]},
 	136: {"front": true, "reach": 3.8, "own": 0.35, "halos": [[37, 96, 13], [55, 105, 12], [69, 110, 11]]},
+	137: {"reach": 2.0, "own": 0.38, "halos": [[26, 44, 10]]},
+	138: {"front": true, "reach": 2.8, "own": 0.35, "halos": [[33, 69, 11], [48, 69, 11]]},
+	139: {"front": true, "reach": 4.0, "own": 0.36, "color": FIRE, "halos": [[19, 96, 15], [58, 113, 15], [30, 102, 10], [40, 72, 10], [64, 75, 10]]},
 	113: {"reach": 2.2, "own": 0.4, "halos": [[10, 10, 11]]},
 	114: {"front": true, "reach": 3.0, "own": 0.35, "halos": [[28, 24, 12], [16, 62, 10], [42, 65, 12]]},
 	115: {"front": true, "reach": 4.0, "own": 0.38, "halos": [[44, 38, 16], [18, 63, 11], [40, 74, 11], [64, 66, 13], [76, 62, 11], [54, 94, 12], [72, 90, 12], [20, 90, 10]]},
@@ -109,7 +112,7 @@ const GLOW_FILES := {
 	3: "juice_1", 4: "juice_2", 5: "juice_3", 6: "juice_4", 7: "juice_5", 8: "juice_6", 16: "dojo_1", 17: "dojo_2",
 	19: "vending_1", 20: "vending_2", 21: "vending_3", 27: "lantern", 29: "grill", 30: "fruit_1", 31: "fruit_2", 32: "fruit_3",
 	35: "orchard", 36: "bakery", 37: "cafe", 43: "campfire", 50: "fairy_lights", 64: "decor_igloo", 75: "decor_lanterns",
-	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 110: "cheese_1", 111: "cheese_2", 112: "cheese_3", 122: "farm_1", 123: "farm_2", 124: "farm_3", 134: "ice_cabin_1", 135: "ice_cabin_2", 136: "ice_cabin_3", 113: "record_1", 114: "record_2", 115: "record_3", 119: "guitar_1", 120: "guitar_2", 121: "guitar_3", 116: "studio_1", 117: "studio_2", 118: "studio_3", 131: "ski_shop_1", 132: "ski_shop_2", 133: "ski_shop_3", 125: "bar_1", 126: "bar_2", 127: "bar_3", 128: "ice_shop_1", 129: "ice_shop_2", 130: "ice_shop_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3", 105: "empire_6", 106: "manor_6",
+	79: "decor_crypt", 82: "decor_portal", 83: "decor_obelisk", 86: "boat_shop", 87: "festival_3", 110: "cheese_1", 111: "cheese_2", 112: "cheese_3", 122: "farm_1", 123: "farm_2", 124: "farm_3", 134: "ice_cabin_1", 135: "ice_cabin_2", 136: "ice_cabin_3", 137: "coconut_1", 138: "coconut_2", 139: "coconut_3", 113: "record_1", 114: "record_2", 115: "record_3", 119: "guitar_1", 120: "guitar_2", 121: "guitar_3", 116: "studio_1", 117: "studio_2", 118: "studio_3", 131: "ski_shop_1", 132: "ski_shop_2", 133: "ski_shop_3", 125: "bar_1", 126: "bar_2", 127: "bar_3", 128: "ice_shop_1", 129: "ice_shop_2", 130: "ice_shop_3", 101: "harvest_4", 102: "ski_5", 104: "summer_3", 105: "empire_6", 106: "manor_6",
 	107: "dock_1", 108: "dock_2", 109: "dock_3",
 }
 ## Too low or too thin to stand in the way of a light.

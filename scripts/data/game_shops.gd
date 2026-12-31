@@ -103,6 +103,15 @@ const ALL := {
 			[[-3.5, 14.0, 0.0, false], [14.0, -4.6, 0.0, true], [13.6, 8.4, 0.0, true]],
 		],
 	},
+	137: {
+		"name": "coconut", "mode": GameMode.Mode.COCO, "from": MergeBoard.SUMMER_ISLAND, "pay": [4.25, 4.5, 6.5],
+		"food": {"sheet": preload("res://assets/merge/coconut_props.png"), "kinds": 1, "pose": "fruit"},
+		"seats": [  # Beside the table, so that the shells stay in sight.
+			[[5.8, 0.6, 0.0, true]],
+			[[6.4, 6.4, 2.0, true], [9.2, -0.6, 0.0, true]],
+			[[2.6, 13.4, 0.0, false], [12.8, 6.6, 0.0, true], [12.8, -0.4, 0.0, true]],
+		],
+	},
 }
 
 

@@ -13,7 +13,7 @@ const RUBIES := 250000
 ## (down-left). The letter of an item stands on its anchor (see ITEMS), "-" marks the other tiles it covers,
 ## ":" is a Pier, "." is empty and " " isn't land.
 const MAP: Array[String] = [
-	"..V---------S...E-E-E-E-M-.M-U...U...UM-d.d....d.....Y-.....x......y...Y-.......",
+	"..V---------S...E-E-E-E-M-.M-U...U...UM-d.d..........Y-.....x......y...Y-.......",
 	"..----------....----------.--..U...U..--F...C-....pp.--.v.y...R-.....v.--...x...",
 	"..----------....E-P..PE-.....X--------..Fggg--....pp............................",
 	"S.----------....--I--.--M-M-.---------M-F.....ggx.ppJ------------------------...",
@@ -83,7 +83,8 @@ const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vecto
 	Vector3i(77, 27, 125), Vector3i(77, 24, 126), Vector3i(77, 0, 127),
 	Vector3i(75, 30, 128), Vector3i(73, 30, 129), Vector3i(77, 29, 130),
 	Vector3i(0, 1, 131), Vector3i(13, 4, 132), Vector3i(67, 30, 133),
-	Vector3i(15, 7, 134), Vector3i(13, 9, 135), Vector3i(13, 0, 136)]
+	Vector3i(15, 7, 134), Vector3i(13, 9, 135), Vector3i(13, 0, 136),
+	Vector3i(49, 1, 137), Vector3i(25, 11, 138), Vector3i(46, 0, 139)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],
