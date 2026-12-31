@@ -1,5 +1,6 @@
 """The Record Shop, three merge levels: python3 shop.py [OUT]. Writes record_1..3.png (FRAMES pictures side by
-side: the records turn). Drawn with the solid renderer of the Desert Cat Empire, so nothing faces the camera."""
+side: the records turn), the same in night/ with only what shines at night, and record_props.png (the records that
+cats pick from the crates). Drawn with the solid renderer of the Desert Cat Empire, so nothing faces the camera."""
 import os,sys,math
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','desert_empire'))
 import numpy as np
@@ -15,7 +16,11 @@ SLEEVES=['#F4664F','#FFD04A','#3FBFB4','#FF8DB5','#5AA0F0','#FFF6E0','#9BD45A','
 def tint(h,k): return np.clip(C(h)*k,0,255)
 def start(n,h):
     """n tiles wide, h pixels high; the middle of its tiles is u = v = 0."""
-    iso.W,iso.H=32*n,h; iso.CX,iso.CY=16*n,h-8*n; return iso.Scene()
+    iso.W,iso.H=32*n,h; iso.CX,iso.CY=16*n,h-8*n; s=iso.Scene(); s.shine={}; return s
+def shine(s,keep):
+    """What was drawn last is lit at night, where keep(colours) says so. Whatever is drawn in front later hides it."""
+    s.shine[s.n]=(s.id==s.n)&~s.line&keep(s.rgb)
+def one_of(*cols): return lambda a:np.any([np.abs(a-C(q)).sum(-1)<3 for q in cols],0)
 def vinyl(r,label,turn,z=1.45):
     """Colours of a record by the distance from its middle, with a shine that lies still and a label that turns."""
     def f(a,b):
@@ -56,7 +61,7 @@ def horn(s,a,b,r0,r1):
     def paint(c):
         x,y,w=c.u-B[0],c.v-B[1],c.z/iso.ZK-B[2]; k=x*D[0]+y*D[1]+w*D[2]; d=np.sqrt(np.maximum(x*x+y*y+w*w-k*k,0))
         o=round_([GOLD[0],GOLD[1],'#DC9A2E',GOLD[2]],(.6,.2,-.2))(c); m=k>-.25; o[m]=C(GOLD[0]); o[m&(d<r1*.74)]=C('#C07E22'); o[m&(d<r1*.42)]=C('#7A4420'); return o
-    lo=np.minimum(a,b)-np.array([R,R,R*iso.ZK]); hi=np.maximum(a,b)+np.array([R,R,R*iso.ZK]); s.add([Field(f,(tuple(lo),tuple(hi)),paint,.12)],WLINE)
+    lo=np.minimum(a,b)-np.array([R,R,R*iso.ZK]); hi=np.maximum(a,b)+np.array([R,R,R*iso.ZK]); s.add([Field(f,(tuple(lo),tuple(hi)),paint,.12)],WLINE); shine(s,one_of(GOLD[0],'#C07E22','#7A4420'))
 def brick(pal,z0,seed=0):
     P=[C(q) for q in pal]
     def f(c):
@@ -75,6 +80,7 @@ def window(s,face,at,a0,a1,z0,z1,show,door=False):
         return o
     G2=['#FFE7A0']
     s.add([box(a0,at-.1,z0,a1,at+d,z1,paint) if face==1 else box(at-.1,a0,z0,at+d,a1,z1,paint)],LINE)
+    trim=one_of(*CREAM,*(G if door else ())); shine(s,lambda a:~trim(a))
 def awning(s,face,at,a0,a1,z,out,drop,cols=(CORAL,CREAM)):
     def paint(c):
         a=c.u if face==1 else c.v; k=(np.floor((a-a0)/2.)%2).astype(int); f=np.minimum(c.face,2); P=np.array([[C(q) for q in p] for p in cols]); o=P[k,f]; return o
@@ -121,7 +127,7 @@ def level2(k):
     awning(s,1,V1,U0-.2,U1+.2,23,2.6,4); awning(s,2,U1,V0+.6,V1-.4,23,2.2,4.8)
     s.add([box(-3.6,-2.4,Z+4,1.4,-.4,Z+7,flat(*GOLD))],LINE)
     s.add([disc_wall(-1.1,-1.8,Z+18.4,5.0,.9,'#F4664F',t)],LINE)
-    crate(s,-4.3,6.1,2,3.6,2.2,4,0); crate(s,6.1,-3.8,2,2.2,3.8,4,4,False)
+    shine(s,LABEL); crate(s,-4.3,6.1,2,3.6,2.2,4,0); crate(s,6.1,-3.8,2,2.2,3.8,4,4,False)
     s.shadows(); return s
 def level3(k):
     """Nine tiles: the full shop. Its roof is a giant record player."""
@@ -139,13 +145,13 @@ def level3(k):
     for a in (V0+1.2,V1-4.8): window(s,2,U1,a,a+3.6,F+7,Z-4,0)
     s.add([disc_wall((U0+U1)/2,V1,(F+Z)/2+1.5,2.4,.35,'#3FBFB4',0)],LINE,cast=False)
     g=flat(GOLD[0],GOLD[0],GOLD[1]); w=U1; b=F+8; y=(V0+V1)/2
-    s.add([box(w,y-1.9,b,w+.35,y-.6,b+3,g),box(w,y+.9,b,w+.35,y+2.2,b+3,g),box(w,y-1.1,b,w+.35,y-.6,b+10,g),box(w,y+1.7,b,w+.35,y+2.2,b+10,g),box(w,y-1.1,b+8,w+.35,y+2.2,b+10,g)],LINE,cast=False)
+    s.add([box(w,y-1.9,b,w+.35,y-.6,b+3,g),box(w,y+.9,b,w+.35,y+2.2,b+3,g),box(w,y-1.1,b,w+.35,y-.6,b+10,g),box(w,y+1.7,b,w+.35,y+2.2,b+10,g),box(w,y-1.1,b+8,w+.35,y+2.2,b+10,g)],LINE,cast=False); shine(s,lambda a:a[...,0]>=0)
     # the record player on the roof
     s.add([box(U0-.9,V0-.9,Z,U1+.9,V1+.9,Z+7,lambda c:np.where(((c.face>0)&(np.floor(c.z-Z)==5))[:,None],pick(c.face,[C(q) for q in GOLD]),pick(c.face,[C(q) for q in WOOD])))],WLINE)
     s.add([box(U0-.3,V0-.3,Z+7,U1+.3,V1+.3,Z+8,flat('#FFF1D2',CREAM[1],CREAM[2]))],WLINE,outline=False,cast=False)
     m=(-3.1,-1.7); T=Z+8
     s.add([lathe(m[0],m[1],T,2,lambda q:0*q+7.5,round_(['#E9E4F2','#B9B0CC','#8C82A6','#6E6488'],(.8,.4,0)))],LINE)
-    s.add([disc_flat(m[0],m[1],T+2,7.1,1,'#F4664F',t)],LINE)
+    s.add([disc_flat(m[0],m[1],T+2,7.1,1,'#F4664F',t)],LINE); shine(s,LABEL)
     s.add([lathe(m[0],m[1],T+3,2.5,lambda q:0*q+.45,flat('#FFFFFF','#CFC8E6','#8C82A6'))],LINE)
     pv=(4.7,-8.4); ar=round_(['#FFFFFF','#DAD4E8','#A79DC0','#7C7298'],(.7,.3,-.1))
     s.add([lathe(*pv,T,5,lambda q:0*q+1.4,flat(*GOLD))],LINE)
@@ -155,11 +161,29 @@ def level3(k):
     crate(s,-8.4,9.7,2,3.6,2.4,5,0); crate(s,3.2,9.7,2,3.2,2.4,5,3); crate(s,9.7,-5.6,2,2.4,4.4,5,5,False); crate(s,9.7,1.4,2,2.4,4.4,5,2,False)
     speaker(s,9.4,9.4,2,3.4,3.4,15)
     s.shadows(); return s
+LABEL=one_of('#F4664F','#FFE9B8')
 LEVELS=(level1,level2,level3)
-def picture(i,k=0):
-    s=LEVELS[i](k); return Image.fromarray(np.dstack([np.clip(s.rgb,0,255),s.a*255]).astype('uint8'))
+def picture(i,k=0,night=False):
+    s=LEVELS[i](k); a=s.a; rgb=np.clip(s.rgb,0,255)
+    if night:
+        a=np.zeros_like(s.a)
+        for n,m in s.shine.items(): a|=m&(s.id==n)&~s.line
+        rgb=np.where((s.dark&~s.noshade)[...,None],rgb/np.array([.80,.72,.80]),rgb); rgb=np.clip(rgb*1.08+8,0,255)*a[...,None]
+    return Image.fromarray(np.dstack([rgb,a*255]).astype('uint8'))
+def props():
+    """A record in its sleeve, as a cat holds it: 4 colours, in frames like those of the cats."""
+    S=Image.new('RGBA',(24*4,20))
+    for i,h in enumerate(('#F4664F','#3FBFB4','#FFD04A','#8558C4')):
+        for x in range(8):
+            for y in range(8):                          # the sleeve leans like everything on the island
+                c=C(LINE) if x in (0,7) or y in (0,7) else C('#2A2436') if (x-3.5)**2+(y-3.5)**2<4 else tint(h,1.12 if y<3 else 1.)
+                S.putpixel((24*i+15+x,7+y-x//2),(*[int(w) for w in c],255))
+    return S
 if __name__=='__main__':
     out=sys.argv[1] if len(sys.argv)>1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../assets/merge')
-    n=int(sys.argv[2]) if len(sys.argv)>2 else FRAMES
+    os.makedirs(out+'/night',exist_ok=True); props().save(out+'/record_props.png')
     for i in range(3):
-        f=[picture(i,k) for k in range(n)]; w,h=f[0].size; S=Image.new('RGBA',(w*n,h)); [S.paste(p,(w*k,0)) for k,p in enumerate(f)]; S.save(f'{out}/record_{i+1}.png')
+        for night in (False,True):
+            f=[picture(i,k,night) for k in range(FRAMES)]; w,h=f[0].size; S=Image.new('RGBA',(w*FRAMES,h))
+            for k,q in enumerate(f): S.paste(q,(w*k,0))
+            S.save(f"{out}/{'night/' if night else ''}record_{i+1}.png")
