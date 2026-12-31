@@ -97,7 +97,7 @@ class Cat:
     def draw(s,z=1.):
         """A flat drawing: plain colours, one shade along the lower right edge, dark lines. Returns it and the mask of the arms."""
         H,W=round(CH*z),round(CW*z); yy,xx=np.mgrid[0:H,0:W]; x=((xx+.5)/z-HX).astype(F).ravel(); y=((yy+.5)/z-HY).astype(F).ravel(); t=np.full(x.shape,62,F); live=np.arange(x.size); hit=np.zeros(x.size,bool)
-        for _ in range(46):
+        for _ in range(110):
             d=s.dist([x[live],y[live],t[live]]); h=d<.12; hit[live[h]]=True; t[live]-=np.where(h,0,np.maximum(d*.72,.1)); live=live[~h&(t[live]>-34)]
             if not live.size: break
         I=np.nonzero(hit)[0]; P=[x[I],y[I],t[I]]; l,h,b,a,a2,f,E,N,T,K=s.parts(P); w=np.argmin(np.stack([f,E,N]),0); part=np.argmin(np.stack([h-3.*s.q['snout'],b,a,a2]),0); q=s.q; c=s.c; X=np.abs(l[0]); hd=part==0; q_=q['cheek']; j=q['jaw']
