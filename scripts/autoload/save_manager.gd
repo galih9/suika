@@ -88,6 +88,8 @@ const KEY_NIGHT := "night"
 const KEY_WEATHER := "weather"
 ## How many forests the player has cleared (prices and challenge targets grow with it).
 const KEY_FORESTS_CLEARED := "forests_cleared"
+## Forests that went to a potion: they don't make the next one dearer, so they are counted apart.
+const KEY_FORESTS_BURNT := "forests_burnt"
 ## Whether the Merge Mode intro tutorial was finished or skipped.
 const KEY_MERGE_TUTORIAL := "tutorial_done"
 ## Ids of the island goals that are done (see IslandGoals).
@@ -169,6 +171,7 @@ var _land_looks := {}  # Vector2i plot -> look; plots still in spring are left o
 var _night := false  # The sky over the island.
 var _weather: int = MergeWeather.Kind.CLEAR
 var _forests_cleared: int = 0
+var _forests_burnt: int = 0
 var _merge_tutorial_done: bool = false
 var _goals: Variant = null  # Ids of the goals that are done, or null before the island has had any.
 var _missions := {}
@@ -266,6 +269,7 @@ func _read_config(found: bool) -> void:
 		_night = bool(_config.get_value(SECTION_MERGE, KEY_NIGHT, false))
 		_weather = clampi(int(_config.get_value(SECTION_MERGE, KEY_WEATHER, 0)), 0, MergeWeather.Kind.size() - 1)
 		_forests_cleared = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_CLEARED, 0))
+		_forests_burnt = int(_config.get_value(SECTION_MERGE, KEY_FORESTS_BURNT, 0))
 		_merge_tutorial_done = bool(_config.get_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, false))
 		_goals = Array(_config.get_value(SECTION_MERGE, KEY_GOALS)) if _config.has_section_key(SECTION_MERGE, KEY_GOALS) else null
 		_best_income = maxf(float(_config.get_value(SECTION_MERGE, KEY_BEST_INCOME, 0.0)), 0.0)
@@ -327,6 +331,7 @@ func _read_config(found: bool) -> void:
 		_night = false
 		_weather = MergeWeather.Kind.CLEAR
 		_forests_cleared = 0
+		_forests_burnt = 0
 		_merge_tutorial_done = false
 		_goals = null
 		_best_income = 0.0
@@ -415,6 +420,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_NIGHT, _night)
 	_config.set_value(SECTION_MERGE, KEY_WEATHER, _weather)
 	_config.set_value(SECTION_MERGE, KEY_FORESTS_CLEARED, _forests_cleared)
+	_config.set_value(SECTION_MERGE, KEY_FORESTS_BURNT, _forests_burnt)
 	_config.set_value(SECTION_MERGE, KEY_MERGE_TUTORIAL, _merge_tutorial_done)
 	_config.set_value(SECTION_MERGE, KEY_BEST_INCOME, _best_income)
 	_config.set_value(SECTION_MERGE, KEY_XP, _xp)
@@ -505,6 +511,7 @@ func reset_progress() -> void:
 	_night = false
 	_weather = MergeWeather.Kind.CLEAR
 	_forests_cleared = 0
+	_forests_burnt = 0
 	_merge_tutorial_done = false
 	_goals = null
 	_best_income = 0.0
@@ -1315,6 +1322,7 @@ func clear_merge_island() -> void:
 	_night = false
 	_weather = MergeWeather.Kind.CLEAR
 	_forests_cleared = 0
+	_forests_burnt = 0
 	_save()
 	merge_land_changed.emit()
 	merge_items_changed.emit()
@@ -1670,6 +1678,16 @@ func get_forests_cleared() -> int:
 func set_forests_cleared(count: int) -> void:
 	_forests_cleared = maxi(count, 0)
 	_save()
+
+
+func add_forests_burnt(count: int) -> void:
+	_forests_burnt += maxi(count, 0)
+	_save()
+
+
+## Every forest the player got rid of, whichever way.
+func get_forests_gone() -> int:
+	return _forests_cleared + _forests_burnt
 
 
 func get_merge_plots() -> Array[Vector2i]:

@@ -1933,6 +1933,7 @@ static func clear_forest(cell: Vector2i) -> bool:
 	SaveManager.set_forests_cleared(SaveManager.get_forests_cleared() + 1)
 	DailyMissions.add(DailyMissions.CLEAR_FOREST, 1)
 	SaveManager.add_xp(Levels.FOREST_XP)
+	PlayGamesManager.sync_achievements()
 	SaveManager.set_merge_items(items)
 	return true
 
@@ -1958,6 +1959,8 @@ static func burn_forests(plot: Vector2i) -> Array[Vector2i]:
 		items.erase(cell)
 	DailyMissions.add(DailyMissions.CLEAR_FOREST, burnt.size())
 	SaveManager.add_xp(Levels.FOREST_XP * burnt.size())
+	SaveManager.add_forests_burnt(burnt.size())
+	PlayGamesManager.sync_achievements()
 	SaveManager.set_merge_items(items)
 	return burnt
 
@@ -2979,6 +2982,8 @@ func purge_land(at: Vector2i) -> int:
 	if int(there["forests"]) > 0:
 		DailyMissions.add(DailyMissions.CLEAR_FOREST, int(there["forests"]))
 		SaveManager.add_xp(Levels.FOREST_XP * int(there["forests"]))
+		SaveManager.add_forests_burnt(int(there["forests"]))
+		PlayGamesManager.sync_achievements()
 	for i in range(spots.size()):
 		_rain_ruby(_items[spots[i]], 1.0 + 0.8 * float(i + 1) / float(spots.size()))
 	return int(there["rubies"])

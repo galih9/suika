@@ -63,6 +63,7 @@ const TESTS: Array[String] = [
 	"_test_versioning",
 	"_test_play_games_leaderboards",
 	"_test_leaderboard_buttons",
+	"_test_lumberjack_achievement",
 	"_test_slash_mode",
 	"_test_cash_store_and_merge_island",
 	"_test_touch_scroll",
@@ -5001,6 +5002,7 @@ class _MockPlayGamesBackend extends RefCounted:
 	var check_sign_in_calls: int = 0
 	var sign_in_calls: int = 0
 	var submitted_scores: Array[Dictionary] = []
+	var achievements: Array[Array] = []
 	var shown_leaderboards: Array[String] = []
 	var show_all_calls: int = 0
 
@@ -5018,6 +5020,9 @@ class _MockPlayGamesBackend extends RefCounted:
 	func submitScore(leaderboard_id: String, score: int) -> void:
 		submitted_scores.append({"id": leaderboard_id, "score": score})
 		score_submitted.emit(leaderboard_id, score, true, "")
+
+	func reportAchievement(id: String, count: int, needed: int) -> void:
+		achievements.append([id, count, needed])
 
 	func showLeaderboard(leaderboard_id: String) -> void:
 		shown_leaderboards.append(leaderboard_id)
@@ -5353,6 +5358,53 @@ func _test_leaderboard_buttons() -> void:
 		_assert(not get_tree().paused, "Leaving %s must not leave the game paused" % what)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	PlayGamesManager.reset_for_tests()
+	SaveManager.take_back_xp(SaveManager.get_xp() - prev_xp)
+	SaveManager.spend_cash(SaveManager.get_cash() - prev_cash)
+
+
+func _test_lumberjack_achievement() -> void:
+	var id := Achievements.LUMBERJACK
+	_assert(id.begins_with("CgkIsO-U8bYREAIQ") and not Leaderboards.IDS.values().has(id), "Lumberjack must have an ID of this game that is no leaderboard's")
+	var prev_items := SaveManager.get_merge_items()
+	var prev_cleared := SaveManager.get_forests_cleared()
+	var prev_burnt := SaveManager._forests_burnt
+	var prev_missions := SaveManager.get_daily_missions()
+	var prev_cash := SaveManager.get_cash()
+	var prev_xp := SaveManager.get_xp()
+	SaveManager.set_forests_cleared(0)
+	SaveManager._forests_burnt = 0
+	var forest := MergeBoard.FOREST
+	SaveManager.set_merge_items({Vector2i(0, 0): forest, Vector2i(2, 0): forest, Vector2i(4, 0): forest, Vector2i(6, 0): forest}, true)
+	var backend := _MockPlayGamesBackend.new()
+	PlayGamesManager.set_test_backend(backend)
+
+	# Signed out: nothing is sent, but it isn't lost either.
+	SaveManager.add_cash(MergeBoard.forest_price())
+	_assert(MergeBoard.pay_to_clear_forest(Vector2i(0, 0)) and backend.achievements.is_empty(), "Nothing may be sent while signed out")
+	backend.sign_in_result.emit(true, "")
+	_assert(backend.achievements == [[id, 1, 3]], "Signing in must send the forest cleared before it")
+	var target := MergeBoard.forest_challenge_target()
+	MergeBoard.resolve_forest_challenge(Vector2i(2, 0), target, target)
+	_assert(backend.achievements.size() == 2 and backend.achievements[1] == [id, 2, 3], "Winning a forest must count, and two aren't enough")
+	# The last two go up in flames together.
+	MergeBoard.burn_forests(Vector2i.ZERO)
+	_assert(backend.achievements.size() == 3 and backend.achievements[2] == [id, 3, 3], "The third forest must finish the achievement")
+	_assert(SaveManager.get_forests_cleared() == 2 and SaveManager.get_forests_gone() == 4, "Burnt forests must count without making the next one dearer")
+	SaveManager._read_config(true)
+	_assert(SaveManager.get_forests_gone() == 4, "The count must be saved")
+	PlayGamesManager.sync_achievements()
+	_assert(backend.achievements.size() == 3, "A finished achievement must not be sent again")
+	# Someone who cleared their forests before this update.
+	backend.achievements.clear()
+	PlayGamesManager.set_test_backend(backend)
+	backend.sign_in_result.emit(true, "")
+	_assert(backend.achievements == [[id, 3, 3]], "Earlier forests must count at the next sign-in")
+
+	PlayGamesManager.reset_for_tests()
+	SaveManager._forests_burnt = prev_burnt
+	SaveManager.set_forests_cleared(prev_cleared)
+	SaveManager.set_merge_items(prev_items, true)
+	SaveManager.set_daily_missions(prev_missions)
 	SaveManager.take_back_xp(SaveManager.get_xp() - prev_xp)
 	SaveManager.spend_cash(SaveManager.get_cash() - prev_cash)
 

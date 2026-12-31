@@ -8,8 +8,11 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.util.Log;
 
+import com.google.android.gms.games.AchievementsClient;
 import com.google.android.gms.games.PlayGames;
 import com.google.android.gms.games.SnapshotsClient;
+import com.google.android.gms.games.achievement.Achievement;
+import com.google.android.gms.games.achievement.AchievementBuffer;
 import com.google.android.gms.games.snapshot.Snapshot;
 import com.google.android.gms.games.snapshot.SnapshotContents;
 import com.google.android.gms.games.snapshot.SnapshotMetadataChange;
@@ -28,7 +31,7 @@ import java.util.Set;
 
 /**
  * Godot Android plugin bridging Google Play Games Services (PGS v2) sign-in
- * and leaderboards to GDScript via PlayGamesManager, and Saved Games via CloudSave.
+ * leaderboards and achievements to GDScript via PlayGamesManager, and Saved Games via CloudSave.
  */
 public class PlayGamesPlugin extends GodotPlugin {
 
@@ -215,6 +218,62 @@ public class PlayGamesPlugin extends GodotPlugin {
                         emitSignal(LEADERBOARD_ERROR_SIGNAL, "open_failed");
                     });
         });
+    }
+
+    /**
+     * The player has done {@code count} of the {@code needed} things for an achievement. Works for
+     * both kinds in Play Console: one that counts steps moves along, one that doesn't is unlocked
+     * once it is done. Play Games shows its own popup, and sends it later if the phone is offline.
+     */
+    @UsedByGodot
+    public void reportAchievement(final String achievementId, final long count, final long needed) {
+        final String safeId = achievementId == null ? "" : achievementId.trim();
+        runOnUiThread(() -> {
+            Activity activity = getActivity();
+            if (activity == null || !isConfigured() || safeId.isEmpty() || count <= 0) {
+                return;
+            }
+            final boolean done = count >= needed;
+            AchievementsClient client = PlayGames.getAchievementsClient(activity);
+            client.load(false)
+                    .addOnSuccessListener(data -> {
+                        AchievementBuffer all = data.get();
+                        if (all == null) {
+                            unlockIfDone(client, safeId, done);
+                            return;
+                        }
+                        try {
+                            for (Achievement one : all) {
+                                if (!safeId.equals(one.getAchievementId())) {
+                                    continue;
+                                }
+                                if (one.getState() == Achievement.STATE_UNLOCKED) {
+                                    return;
+                                }
+                                if (one.getType() == Achievement.TYPE_INCREMENTAL) {
+                                    int total = one.getTotalSteps();
+                                    client.setSteps(safeId, done ? total : (int) Math.min(count, total));
+                                } else {
+                                    unlockIfDone(client, safeId, done);
+                                }
+                                return;
+                            }
+                            Log.w(TAG, "Play Games doesn't know the achievement " + safeId);
+                        } finally {
+                            all.release();
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        Log.w(TAG, "Failed to load achievements", e);
+                        unlockIfDone(client, safeId, done);
+                    });
+        });
+    }
+
+    private static void unlockIfDone(AchievementsClient client, String achievementId, boolean done) {
+        if (done) {
+            client.unlock(achievementId);
+        }
     }
 
     /** Reads the save in the player's account. Changes nothing. */

@@ -1,7 +1,7 @@
 extends Node
 
-## Manages Google Play Games Services (PGS v2) sign-in, high score submission, and native
-## leaderboards UI via the in-project PlayGamesPlugin Android singleton.
+## Manages Google Play Games Services (PGS v2) sign-in, high score submission, achievements, and
+## native leaderboards UI via the in-project PlayGamesPlugin Android singleton.
 
 signal sign_in_changed(is_signed_in: bool, message: String)
 signal score_submitted(mode: int, score: int, success: bool, message: String)
@@ -20,6 +20,8 @@ var _pending_explicit_modes: Dictionary = {}
 var _pending_open_mode: int = -2
 ## Best score per mode that Google has confirmed since signing in.
 var _sent_scores: Dictionary = {}
+## Achievement ID -> the furthest count sent since signing in.
+var _sent_achievements: Dictionary = {}
 ## Mode -> ID in place of the real boards (tests).
 var _test_ids: Dictionary = {}
 
@@ -152,6 +154,22 @@ func sync_saved_high_scores() -> void:
 			_plugin.submitScore(get_leaderboard_id(mode), best)
 
 
+## Tells Google how far the player is with each achievement. Called whenever a count may have changed, and on
+## signing in, so progress made while signed out (or before the achievement existed) still counts.
+func sync_achievements() -> void:
+	if not _signed_in or not is_plugin_configured() or SaveManager.is_visiting():
+		return
+	_send_achievement(Achievements.LUMBERJACK, SaveManager.get_forests_gone(), Achievements.LUMBERJACK_FORESTS)
+
+
+func _send_achievement(id: String, count: int, needed: int) -> void:
+	count = mini(count, needed)
+	if count <= int(_sent_achievements.get(id, 0)):
+		return
+	_sent_achievements[id] = count
+	_plugin.reportAchievement(id, count, needed)
+
+
 func show_leaderboard(mode: GameMode.Mode = GameMode.Mode.NORMAL) -> void:
 	if not is_runtime_supported():
 		leaderboard_failed.emit("android_only")
@@ -190,10 +208,12 @@ func _on_plugin_sign_in_result(authenticated: bool, message: String) -> void:
 	_sign_in_in_progress = false
 	_signed_in = authenticated
 	_sent_scores.clear()
+	_sent_achievements.clear()
 	sign_in_changed.emit(authenticated, message)
 
 	if authenticated:
 		sync_saved_high_scores()
+		sync_achievements()
 		if _pending_open_mode != -2:
 			var mode_to_open := _pending_open_mode
 			_pending_open_mode = -2
@@ -232,6 +252,7 @@ func set_test_backend(backend: Object) -> void:
 	_sign_in_in_progress = false
 	_pending_scores.clear()
 	_sent_scores.clear()
+	_sent_achievements.clear()
 	_pending_explicit_modes.clear()
 	_pending_open_mode = -2
 	if backend != null:
