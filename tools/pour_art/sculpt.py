@@ -105,7 +105,7 @@ class Cat:
     def parts(s,p):
         l=s.local(p); h=s.head(l); b=s.body(p); a,a2=s.arms(p)
         if s.q['gone']: a=np.full(h.shape,99.,F)
-        if s.q['shaka']: a2=np.full(h.shape,99.,F)
+        a2=np.full(h.shape,99.,F)                           # no cat shows its left paw (kiki)
         if s.q['only']: T=(s.q['ax'],s.q['ay'],27.); h=b=a2=np.full(h.shape,99.,F); a=mix(cap(p,(T[0]-9,T[1]+100,27),(T[0]-2,T[1]+4,27),16,9.6),s.paw(p,T,(1,-.10,.12),1.9,1.14),4); s.toes=[(T,(1,-.10,.12),(1.8,6.6)),(T,(1,0),())]
         f=mix(h,b,5); f=mix(f,mix(a,b,5) if False else a,2.6); f=mix(f,a2,2.6)
         E=np.full(h.shape,99.,F)
