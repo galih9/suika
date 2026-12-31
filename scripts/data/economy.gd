@@ -47,7 +47,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 22, 23, 24, 25]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Pyramid Tiles, Cat Caravan, Treasure Dig
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 22, 23, 24, 25, 26]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Pyramid Tiles, Cat Caravan, Treasure Dig
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -74,6 +74,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	23: [100, 20, 350],  # Cat Caravan (level 1 is worth 85, levels 1 to 3 about 475: 5 x the level a treasure and 5 a camel that gets home)
 	24: [150, 25, 400],  # Treasure Dig (a whole level is about 200: 1 a square, 110 for the treasures, 50 for the level)
 	25: [150, 25, 450],  # Ghost Light (rooms 1 to 3 are worth about 90, 220 and 390 together)
+	26: [150, 25, 450],  # Haunted Labyrinth (a maze is worth about 250: 1 a candy, 30 for the last one, 10 to 80 a ghost)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops

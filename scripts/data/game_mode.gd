@@ -31,6 +31,7 @@ enum Mode {
 	CARAVAN = 23,
 	DIG = 24,
 	GHOST = 25,
+	MAZE = 26,
 }
 
 ## The mini-games of the Cat Music Festival.
@@ -44,7 +45,7 @@ const SUMMER: Array[int] = [Mode.HOOK, Mode.COCO, Mode.SHOOTER]
 ## The mini-games of the Desert Cat Empire.
 const DESERT: Array[int] = [Mode.PYRAMID, Mode.CARAVAN, Mode.DIG]
 ## The mini-games of the Haunted Cat Manor.
-const MANOR: Array[int] = [Mode.GHOST]
+const MANOR: Array[int] = [Mode.GHOST, Mode.MAZE]
 
 
 static func get_display_name(mode: Mode) -> String:
@@ -99,13 +100,15 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.dig")
 		Mode.GHOST:
 			return Loc.t("mode.ghost")
+		Mode.MAZE:
+			return Loc.t("mode.maze")
 		_:
 			return Loc.t("mode.normal")
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Pyramid Tiles", "Cat Caravan", "Treasure Dig", "Ghost Light").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Pyramid Tiles", "Cat Caravan", "Treasure Dig", "Ghost Light", "Haunted Labyrinth").
 static func get_minigame_name(mode: int) -> String:
 	if mode == Mode.SKEWER or mode == Mode.JUMBLE or mode == Mode.BASKET or mode == Mode.CAKE or mode == Mode.CAFE or mode == Mode.BOAT or FESTIVAL.has(mode) or HARVEST.has(mode) or RESORT.has(mode) or SUMMER.has(mode) or DESERT.has(mode) or MANOR.has(mode):
 		return Loc.t("minigame.%d" % mode)
@@ -164,5 +167,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "DIG"
 		Mode.GHOST:
 			return "GHOST"
+		Mode.MAZE:
+			return "MAZE"
 		_:
 			return "NORMAL"

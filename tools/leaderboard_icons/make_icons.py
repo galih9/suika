@@ -347,3 +347,14 @@ i.put(cell('manor/ghost_keeper', 48, 56, 2, 0), 62, 66)
 for x, y, k in ((14, 74, 0), (14, 14, 1)): i.put(cell('manor/ghost_ghosts', 56, 56, 6, k), x, y, 'top')
 for x, y in ((20, 32), (66, 26)): i.spark(x, y, 3)
 i.save('ghost-light')
+
+# 26. Haunted Labyrinth: the cat runs for the candy with two ghost cats behind it, between the hedges.
+i = Icon(64, '#51506e')
+for y in range(6):
+    for x in range(6): i.bg.alpha_composite(cell('manor/labyrinth_floors', 12, 12, (x*3+y) % 4, 0, False), (min(x*12-4, 52) if x else 0, min(y*12-4, 52) if y else 0))
+for y, k in ((0, 0), (48, 1)):
+    for x in range(6): i.bg.alpha_composite(cell('manor/labyrinth_walls', 12, 16, 10, (x+k) % 2, False), (max(x*12-4, 0), y))
+i.put(cell('manor/labyrinth_ghosts', 24, 26, 0, 3), 11, 24); i.put(cell('manor/labyrinth_ghosts', 24, 26, 1, 0), 14, 42)
+i.put(cell('manor/labyrinth_cat', 22, 24, 1, 0), 38, 32)
+i.put(cell('manor/labyrinth_small', 14, 16, 1, 0), 55, 28, 'top'); i.put(cell('manor/labyrinth_small', 14, 16, 4, 0), 56, 42, 'top'); i.spark(50, 21, 2)
+i.save('haunted-labyrinth')

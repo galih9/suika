@@ -105,6 +105,7 @@ const TESTS: Array[String] = [
 	"_test_cat_caravan",
 	"_test_treasure_dig",
 	"_test_ghost_light",
+	"_test_haunted_labyrinth",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -8186,7 +8187,7 @@ func _test_haunted_manor() -> void:
 	board.set_simplify_mode(false)
 	_assert(shown.call("walkers"), "And show them again")
 	scene._on_item_tapped(id, Vector2(300, 400), at)
-	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).keys() == [GameMode.Mode.GHOST], "A tap on the open manor must offer Ghost Light")
+	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).keys() == [GameMode.Mode.GHOST, GameMode.Mode.MAZE], "A tap on the open manor must offer its mini-games")
 
 	items.erase(at)
 	SaveManager.set_merge_items(items, true)
@@ -9879,6 +9880,12 @@ func _test_wide_screens() -> void:
 		_assert(free.has_point(haunted._to_screen(Vector2(0, haunted._row(haunted.FIRST_ROW)))) and free.has_point(haunted._to_screen(Vector2(180, haunted._row(haunted.LAST_ROW)))), "Ghost Light must fit from the highest ghosts to the cat's feet on a %s screen" % wide_size)
 		haunted.queue_free()
 		await get_tree().process_frame
+		var maze: Node = load(SceneManager.MAZE_SCENE).instantiate()
+		add_child(maze)
+		await get_tree().process_frame
+		_assert(free.has_point(maze._to_screen(Vector2(0, maze._row(maze.MAZE_ROW - 4)))) and free.has_point(maze._to_screen(Vector2(180, maze._row(maze.FRONT_ROW)))), "Haunted Labyrinth must show the whole maze on a %s screen" % wide_size)
+		maze.queue_free()
+		await get_tree().process_frame
 		AdManager.set_simulated_banner_height_pixels(-1)
 	SceneManager.selected_mode = GameMode.Mode.NORMAL
 	root.size = before
@@ -10191,10 +10198,192 @@ func _test_ghost_light() -> void:
 	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 4, "work": 0.0, "hired": 0}})
 	_assert(not QuickPlayModal.is_unlocked(mode) and not DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "And for all of its phases")
 	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 5, "work": 0.0, "hired": 0}})
-	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode) and FestivalModal.GAMES[MergeBoard.HAUNTED_MANOR] == [mode], "The open manor must bring Ghost Light to its menu and the missions")
+	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode) and (FestivalModal.GAMES[MergeBoard.HAUNTED_MANOR] as Array).has(mode), "The open manor must bring Ghost Light to its menu and the missions")
 	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.GHOST_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.GHOST_SCENE, "Quick Play must open Ghost Light")
 	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.ghost"), "Ghost Light needs its picture and name")
 	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for Ghost Light")
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+## Haunted Labyrinth: the maze, the cat and the ghosts, then the scene played by touch.
+func _test_haunted_labyrinth() -> void:
+	var L := HauntedLabyrinth
+	# Every maze: joined, the same on both sides, without dead ends.
+	for sd in range(1, 41):
+		var m := HauntedLabyrinth.new(sd)
+		var seen := m._far_from(L.START)
+		_assert(seen.size() == m._free.size() and m.all > 90, "Every square must be reached (seed %d)" % sd)
+		for cell: Vector2i in m._free:
+			_assert(m.is_free(m._mirror(cell)) and m._exits(cell) >= 2 and not L.CRYPT.has_point(cell), "No dead ends, and both sides alike (seed %d, %s)" % [sd, cell])
+		for cell: Vector2i in L.LANTERNS + L.CORNERS + ([L.START, L.GATE] as Array[Vector2i]):
+			_assert(m.is_free(cell), "%s must be free" % cell)
+		_assert(m.lanterns.size() == 4 and not m.candies.has(L.START), "Four lanterns, and no candy under the cat")
+	# The longer, the faster and the smarter.
+	for r in range(30):
+		_assert(L.speed_at(r + 1) >= L.speed_at(r) and L.wits_at(r + 1) >= L.wits_at(r) and L.roam_at(r + 1) <= L.roam_at(r) and L.scared_at(r + 1) <= L.scared_at(r) and L.scared_at(r) > 2.0, "Ghosts must never get easier")
+	_assert(L.speed_at(3) > L.speed_at(0) and L.wits_at(3) > L.wits_at(0) and L.speed_at(0) < L.CAT_SPEED * 0.7 and L.speed_at(99) < L.CAT_SPEED * 1.1, "They must start slow and end about as fast as the cat")
+	_assert(L.ghosts_in(1) == 3 and L.ghosts_in(9) == 5, "Three ghosts at first, five at most")
+
+	# The cat on a small round course: 1..5 across, rows 13 and 15, with a way down from the middle.
+	var c := HauntedLabyrinth.new(2)
+	c.ghosts.clear()
+	c.wait = 0.0
+	c._free.clear()
+	c.candies = {Vector2i(9, 9): 0}
+	c.lanterns.clear()
+	for x in range(1, 6):
+		c._free[Vector2i(x, 13)] = true
+		c._free[Vector2i(x, 15)] = true
+	c._free[Vector2i(1, 14)] = true
+	c._free[Vector2i(5, 14)] = true
+	c._free[Vector2i(3, 14)] = true
+	c.cat = {"cell": Vector2i(1, 13), "way": Vector2i.RIGHT, "gone": 0.0}
+	var one := 1.0 / L.CAT_SPEED
+	_assert(c.turn(Vector2i.DOWN) and c.cat["way"] == Vector2i.DOWN, "A way that's there must be taken at once")
+	c.cat = {"cell": Vector2i(1, 13), "way": Vector2i.RIGHT, "gone": 0.5}
+	_assert(c.turn(Vector2i.DOWN) and c.want == Vector2i.DOWN and c.cat["way"] == Vector2i.RIGHT, "A swipe must wait for its turn")
+	c.step(one * 2.0)
+	_assert(c.cat["cell"] == Vector2i(3, 13) and c.cat["way"] == Vector2i.DOWN and c.want == Vector2i.ZERO, "And be used at the next way down")
+	c.cat = {"cell": Vector2i(1, 13), "way": Vector2i.RIGHT, "gone": 0.25}
+	_assert(c.turn(Vector2i.LEFT) and c.place(c.cat).is_equal_approx(Vector2(1.25, 13)) and c.cat["way"] == Vector2i.LEFT, "Back must work on the spot")
+	c.cat = {"cell": Vector2i(1, 13), "way": Vector2i.RIGHT, "gone": 0.0}
+	c.want = Vector2i.ZERO
+	var before := c.place(c.cat)
+	for i in range(400):
+		c.step(0.03)
+		var now := c.place(c.cat)
+		_assert(now.distance_to(before) > 0.05, "The cat must never stop running (at %s)" % now)
+		before = now
+
+	# Candy, lantern, ghost and what catches whom.
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	var e := HauntedLabyrinth.new(3)
+	_assert(e.step(0.5).is_empty() and e.time == 0.0 and e.wait > 0.0, "First everybody waits a moment")
+	e.wait = 0.0
+	e.cat = {"cell": Vector2i(1, 1), "way": Vector2i.DOWN, "gone": 0.0}
+	e.candies = {Vector2i(1, 2): 0, Vector2i(9, 17): 1}
+	e.lanterns = {Vector2i(1, 3): true}
+	e._free[Vector2i(1, 2)] = true
+	var ghost := {"kind": L.CHASER, "state": L.OUT, "wait": 0.0, "cell": Vector2i(9, 17), "way": Vector2i.LEFT, "gone": 0.0}
+	e.ghosts = [ghost]
+	_assert(types.call(e.step(one)) == ["candy"] and e.score == 1, "A candy must be eaten")
+	_assert(types.call(e.step(one)) == ["lantern"] and ghost["state"] == L.SCARED and e.scared > 5.0, "A lantern must scare the ghosts")
+	ghost["cell"] = e.cat["cell"]
+	ghost["gone"] = 0.0
+	var score := e.score
+	_assert(types.call(e.step(0.01)) == ["ghost"] and ghost["state"] == L.EYES and e.score == score + 10 and e.hearts == 3, "A scared ghost must be caught")
+	for i in range(400):
+		e.wait = 0.0
+		e.cat = {"cell": Vector2i(1, 1), "way": Vector2i.DOWN, "gone": 0.0}
+		e.step(0.02)
+		if ghost["state"] == L.HOME:
+			break
+	_assert(ghost["state"] == L.HOME, "Its eyes must go home")
+	ghost.merge({"state": L.OUT, "cell": Vector2i(1, 1), "gone": 0.0, "way": Vector2i.DOWN}, true)
+	e.cat = {"cell": Vector2i(1, 1), "way": Vector2i.DOWN, "gone": 0.0}
+	_assert(types.call(e.step(0.01)) == ["caught"] and e.hearts == 2 and not e.turn(Vector2i.UP), "Any other ghost must cost a heart")
+	_assert(types.call(e.step(L.CAUGHT_TIME + 0.1)) == ["again"] and e.cat["cell"] == L.START and e.candies.size() == 1 and e.wait > 0.0, "Then it goes on from the start, with the same candy")
+	e.wait = 0.0
+	e.candies = {e.next_to(L.START, e.cat["way"]): 0}
+	_assert(types.call(e.step(one)).has("clear"), "The last candy must finish the maze")
+	_assert(types.call(e.step(L.CLEAR_TIME + 0.1)) == ["level"] and e.level == 2 and e.hearts == 3 and e.ghosts.size() == 4 and e.eaten == 0, "And bring the next one, with one more ghost and a heart back")
+
+	# The tunnel.
+	var t := HauntedLabyrinth.new(3)
+	t.wait = 0.0
+	t.ghosts.clear()
+	t.cat = {"cell": Vector2i(0, L.TUNNEL), "way": Vector2i.LEFT, "gone": 0.0}
+	t.step(one * 1.5)
+	_assert(t.place(t.cat).distance_to(Vector2(L.COLUMNS - 1.5, L.TUNNEL)) < 0.01, "Out on the left must be in on the right")
+
+	# Clever ghosts find a cat that runs up and down, ghosts at the start take longer.
+	var needed := [0.0, 0.0]
+	for k in range(2):
+		for sd in range(1, 21):
+			var g := HauntedLabyrinth.new(sd)
+			g.time = L.RANK_TIME * 12.0 * k
+			var from := g.time
+			while g.hearts == L.HEARTS and g.time < from + 60.0:
+				if g.wait <= 0.0:
+					g.scared = 0.0
+					g.cat = {"cell": L.START, "way": g.cat["way"], "gone": 0.0}
+				g.step(0.05)
+			needed[k] += g.time - from
+	_assert(needed[1] < needed[0] * 0.8, "Later the ghosts must find the cat sooner (%s)" % str(needed))
+
+	# The scene.
+	var mode := GameMode.Mode.MAZE
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Haunted Labyrinth must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	scene.run.wait = 0.0
+	scene.run.cat = {"cell": Vector2i(1, L.TUNNEL), "way": Vector2i.RIGHT, "gone": 0.6}
+	var swipe := func(way: Vector2i, finger: int = 0) -> void:
+		var from := Vector2(90, 200)
+		scene._on_pad_input(_touch_event(scene._to_screen(from), true, finger))
+		for i in range(1, 4):
+			var drag := InputEventScreenDrag.new()
+			drag.index = finger
+			drag.position = scene._to_screen(from + Vector2(way) * 4.0 * i)
+			scene._on_pad_input(drag)
+		scene._on_pad_input(_touch_event(scene._to_screen(from + Vector2(way) * 12.0), false, finger))
+	swipe.call(Vector2i.UP)
+	_assert(scene.run.want == Vector2i.UP and scene._turned, "A swipe must turn the cat")
+	swipe.call(Vector2i.LEFT)
+	_assert(scene.run.cat["way"] == Vector2i.LEFT and scene.run.want == Vector2i.ZERO, "And back at once")
+	var key := InputEventKey.new()
+	key.keycode = KEY_DOWN
+	key.pressed = true
+	scene._unhandled_key_input(key)
+	_assert(scene.run.want == Vector2i.DOWN or scene.run.cat["way"] == Vector2i.DOWN, "The arrow keys must turn it, too")
+	for level in range(1, 4):  # Every place is painted, in every kind of state.
+		scene.run.level = level
+		scene.run._start_level()
+		scene.run.wait = 0.0
+		for i in range(60):
+			if i == 30:
+				scene.run.candies = {scene.run.next_to(scene.run.cat["cell"], scene.run.cat["way"]): 0}
+			if i == 10:
+				scene.run.lanterns[scene.run.next_to(scene.run.cat["cell"], scene.run.cat["way"])] = true
+				scene.run.candies.clear()
+				scene.run.candies[Vector2i(1, 1)] = 0
+			scene._process(0.05)
+			if i % 6 == 0:
+				await get_tree().process_frame
+	scene.open_tutorial()
+	var so_far: float = scene.run.time
+	scene._process(1.0)
+	_assert(scene.run.time == so_far, "Ghosts must wait while the how-to card is open")
+	scene.close_tutorial()
+	for i in range(12000):
+		if scene.is_over():
+			break
+		scene._process(0.05)
+		if i % 40 == 0:
+			await get_tree().process_frame
+	_assert(scene.is_over() and scene._over_layer.visible and scene.run.hearts == 0, "Nobody steering must end the run")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.run.level == 1 and scene.run.hearts == 3, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.set_merge_items({}, true)
+	_assert(not QuickPlayModal.is_unlocked(mode), "Haunted Labyrinth must wait for the manor")
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.HAUNTED_MANOR}, true, null, null, {Vector2i(2, 2): {"phase": 5, "work": 0.0, "hired": 0}})
+	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode) and (FestivalModal.GAMES[MergeBoard.HAUNTED_MANOR] as Array).has(mode), "The open manor must bring it to its menu and the missions")
+	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.MAZE_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.MAZE_SCENE, "Quick Play must open Haunted Labyrinth")
+	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.maze"), "It needs its picture and name")
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for it")
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)
 
