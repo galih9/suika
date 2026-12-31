@@ -100,7 +100,7 @@ class Cat:
         for _ in range(46):
             d=s.dist([x[live],y[live],t[live]]); h=d<.12; hit[live[h]]=True; t[live]-=np.where(h,0,np.maximum(d*.72,.1)); live=live[~h&(t[live]>-34)]
             if not live.size: break
-        I=np.nonzero(hit)[0]; P=[x[I],y[I],t[I]]; l,h,b,a,a2,f,E,N,T,K=s.parts(P); w=np.argmin(np.stack([f,E,N]),0); part=np.argmin(np.stack([h,b,a,a2]),0); q=s.q; c=s.c; X=np.abs(l[0]); hd=part==0; q_=q['cheek']; j=q['jaw']
+        I=np.nonzero(hit)[0]; P=[x[I],y[I],t[I]]; l,h,b,a,a2,f,E,N,T,K=s.parts(P); w=np.argmin(np.stack([f,E,N]),0); part=np.argmin(np.stack([h-3.*s.q['snout'],b,a,a2]),0); q=s.q; c=s.c; X=np.abs(l[0]); hd=part==0; q_=q['cheek']; j=q['jaw']
         A=hit.reshape(H,W); grid=lambda v,e: (lambda g:(g.__setitem__(I,v),g.reshape(H,W))[1])(np.full(H*W,e,np.asarray(v).dtype)); pt=grid(part,-1); sh=lambda m,dy,dx:np.roll(m,(dy,dx),(0,1))
         # the shade is a plain strip inside the lower right edge of each part, and under the chin
         n=max(1,round(z)); shade=np.zeros((H,W),bool)
