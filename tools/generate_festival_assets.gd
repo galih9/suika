@@ -1429,36 +1429,37 @@ func _worker(img: Image, p: Dictionary, col: int) -> void:
 	match col / 2:
 		0:  # Hammer: up over the head, then down on the nail.
 			if not second:
-				_line(img, Vector2(11, 10), Vector2(14, 7), fur, 2)
-				_line(img, Vector2(15, 6), Vector2(17, 4), WOOD[0])
+				_line(img, Vector2(13, 8), Vector2(17, 4), WOOD[0])
+				_line(img, Vector2(11, 10), Vector2(12, 9), fur, 2)
 				_rect(img, 16, 1, 19, 3, STEEL[1])
 				_rect(img, 16, 1, 19, 1, STEEL[0])
 			else:
-				_rect(img, 11, 11, 14, 12, fur)
-				_rect(img, 15, 12, 18, 12, WOOD[0])
+				_rect(img, 13, 12, 18, 12, WOOD[0])
+				_rect(img, 11, 11, 12, 12, fur)
 				_rect(img, 18, 11, 20, 14, STEEL[1])
 				_rect(img, 18, 11, 20, 11, STEEL[0])
 		1:  # Saw, pushed out and pulled back.
-			var out := 2 if second else 0
-			_rect(img, 11, 11, 13 + out, 12, fur)
-			_rect(img, 14 + out, 10, 15 + out, 13, Color("#F2584E"))
+			var out := 1 if second else 0
+			_rect(img, 11, 11, 11 + out, 12, fur)
+			_rect(img, 12 + out, 10, 13 + out, 13, Color("#F2584E"))
 			for i in range(6):
-				_rect(img, 16 + out + i, 11 + i / 3, mini(16 + out + i, 22), 13, STEEL[0] if i % 2 == 0 else STEEL[1])
+				_rect(img, 14 + out + i, 11 + i / 3, 14 + out + i, 13, STEEL[0] if i % 2 == 0 else STEEL[1])
 		2:  # Shovel: into the ground, then up with a load.
 			if not second:
 				_line(img, Vector2(12, 8), Vector2(18, 14), WOOD[0])
 				_rect(img, 17, 14, 20, 16, STEEL[1])
-				_rect(img, 11, 10, 13, 11, fur)
-				_rect(img, 14, 11, 15, 12, pad)
+				_rect(img, 11, 10, 12, 11, fur)
+				_rect(img, 13, 10, 14, 11, pad)
 			else:
 				_line(img, Vector2(10, 14), Vector2(17, 8), WOOD[0])
 				_rect(img, 17, 6, 21, 8, STEEL[1])
 				_rect(img, 18, 4, 20, 5, Color("#C99A66"))
-				_rect(img, 11, 11, 13, 12, fur)
-				_rect(img, 14, 10, 15, 11, pad)
+				_rect(img, 11, 11, 12, 12, fur)
+				_rect(img, 13, 10, 14, 11, pad)
 		3:  # Paint roller, up and down.
 			var y := 10 if second else 3
-			_line(img, Vector2(11, 10), Vector2(15, y + 4), fur, 2)
+			_line(img, Vector2(13, 12 if second else 9), Vector2(17, y + 5), STEEL[2])
+			_line(img, Vector2(11, 10), Vector2(12, 11 if second else 9), fur, 2)
 			_rect(img, 17, y + 1, 17, y + 5, STEEL[2])
 			_rect(img, 18, y - 1, 20, y + 2, Color("#FF7F8E"))
 			_rect(img, 18, y - 1, 18, y + 2, Color("#FFC0C8"))
@@ -1557,8 +1558,8 @@ func _big_player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 					return Color("#5E5878")
 				return Color("#2A1F1A") if v < 0.9 and posmod(floori(u * 2.0), 3) == 0 else Color("#FFFFFF")
 			_obox(img, 0.0, 0.0, 7.0, 10.0, 4.0, 3, [Color("#FFFFFF"), Color("#4B4560"), Color("#332D48")], ink, keys)
-			_reach(img, left, _p(-2.0, -0.3, 10.0 + beat), fur, pad)
-			_reach(img, right, _p(1.5, -0.3, 11.0 - beat), fur, pad)
+			_reach(img, left, _p(0.4, -0.3, 10.0 + beat), fur, pad)
+			_reach(img, right, _p(3.2, -0.3, 11.0 - beat), fur, pad)
 		7:
 			var deck := func(u: float, v: float) -> Color:
 				for at: float in [-2.7, 2.7]:
@@ -1585,12 +1586,12 @@ func _big_player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			_obox(img, 0.0, 1.5, 0.0, 10.0, 4.6, 9, [Color("#8A82A4"), Color("#3A2F5C"), Color("#2A2146")], ink, deck, lights)
 			_reach(img, right, _p(2.4, 0.4, 9.0), fur, pad)
 			if beat == 1:
-				_rect(img, hx - 3, hy - 2, hx - 2, hy + 8, ink)
-				_rect(img, hx - 2, hy, hx - 1, hy + 7, fur)
-				_rect(img, hx - 2, hy - 2, hx - 1, hy - 1, pad)
-				_rect(img, hx - 1, hy + 7, hx, hy + 8, fur)
+				_rect(img, hx - 3, hy + 4, hx - 1, hy + 9, ink)
+				_rect(img, hx - 2, hy + 5, hx - 1, hy + 8, fur)
+				_rect(img, hx - 2, hy + 4, hx - 1, hy + 5, pad)
+				_rect(img, hx, hy + 7, hx, hy + 8, fur)
 			else:
-				_reach(img, left, _p(-2.4, 0.4, 9.0), fur, pad)
+				_reach(img, left, _p(-0.9, 0.4, 9.0), fur, pad)
 	img.flip_x()
 	_c = stage_centre
 
@@ -1672,9 +1673,8 @@ func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			_rect(img, 17, 17, 20, 18, fur)
 			_rect(img, 20, 17, 20, 18, pad)
 			if beat == 1:
-				_rect(img, 8, 12, 9, 16, fur)
-				_rect(img, 8, 11, 9, 12, pad)
-				_rect(img, 9, 16, 10, 17, fur)
+				_rect(img, 9, 15, 10, 18, fur)
+				_rect(img, 9, 14, 10, 15, pad)
 			else:
 				_rect(img, 9, 17, 10, 20, fur)
 				_rect(img, 9, 20, 10, 20, pad)
@@ -1720,7 +1720,7 @@ func _player(img: Image, p: Dictionary, part: int, beat: int) -> void:
 			_put(bass, 22, 18, Color("#5A3420"))
 			_rect(bass, 18, 21, 21, 21, Color("#5A3420"))
 			_add(img, bass, ink)
-			_line(img, Vector2(12, 16), Vector2(17, 8 + beat), fur, 2)
-			_rect(img, 18, 7 + beat, 19, 8 + beat, pad)
+			_line(img, Vector2(14, 16), Vector2(17, 13 + beat), fur, 2)
+			_rect(img, 18, 12 + beat, 19, 13 + beat, pad)
 			_rect(img, 13, 17 + beat, 17, 18 + beat, fur)
 			_rect(img, 17, 17 + beat, 18, 18 + beat, pad)

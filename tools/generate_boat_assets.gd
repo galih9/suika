@@ -380,9 +380,9 @@ func _swimmer(col: int, row: int) -> void:
 	for side: int in [-1, 1]:
 		var up: bool = (side < 0) == left_up
 		_layer(func() -> void:
-			var hand := Vector2(20.0 + 15.5 * side, 12.0 if up else 24.0)
-			_stroke([[20.0 + 9.0 * side, 26.0], [20.0 + 14.0 * side, 21.0], [hand.x, hand.y]], 4.2, fur if side < 0 else Color(c["shade"]))
-			_ellipse(hand.x, hand.y, 2.8, 2.6, Color(c["belly"]) if c["style"] != "plain" else fur))
+			var hand := Vector2(20.0 + 15.5 * side, 18.5 if up else 24.0)
+			_stroke([[20.0 + 9.0 * side, 26.0], [20.0 + 13.5 * side, 23.0], [hand.x, hand.y]], 5.0, fur if side < 0 else Color(c["shade"]))
+			_ellipse(hand.x, hand.y, 3.1, 2.9, Color(c["belly"]) if c["style"] != "plain" else fur))
 		if not up:
 			var hx := 20 + 15 * side
 			_rect(hx - 4, 27, hx + 3, 28, FOAM)
@@ -401,8 +401,8 @@ func _flying(c: Dictionary) -> void:
 	_layer(func() -> void:
 		_stroke([[24.0, 30.0], [31.0, 34.0], [35.0, 31.0]], 3.4, Color(c["mark"])))
 	_layer(func() -> void:
-		for limb in [[13.0, 24.0, 4.5, 19.0], [27.0, 24.0, 35.5, 19.0], [15.0, 31.0, 9.0, 36.5], [25.0, 31.0, 30.0, 36.5]]:
-			_stroke([[limb[0], limb[1]], [limb[2], limb[3]]], 4.4, fur)
+		for limb in [[13.0, 24.0, 6.5, 20.5], [27.0, 24.0, 33.5, 20.5], [15.0, 31.0, 9.0, 36.5], [25.0, 31.0, 30.0, 36.5]]:
+			_stroke([[limb[0], limb[1]], [limb[2], limb[3]]], 5.0, fur)
 			_ellipse(limb[2], limb[3], 2.8, 2.6, paw))
 	_layer(func() -> void:
 		_ellipse(20.0, 27.5, 8.4, 7.4, Color(c["wear"]))

@@ -294,7 +294,7 @@ func _paint_crowd(beat: int) -> void:
 
 func _fruit_in_hand(fan: int) -> Vector2:
 	var spot: Array = CROWD[fan]
-	return Vector2(int(spot[0]) + 22, _neck_y + int(spot[1]) - 48)
+	return Vector2(int(spot[0]) + 21, _neck_y + int(spot[1]) - 43)
 
 
 ## A fruit with its middle at `at`, turned by quarters.
@@ -344,5 +344,5 @@ func _tutorial_rows() -> Array:
 	return [
 		[_picture(64, 58, [[NOTES, Rect2(160, 28, 40, 28), Vector2(12, 0)], [TARGETS, Rect2(96, 32, 48, 32), Vector2(8, 26)]]), "band.tut_1"],
 		[_picture(64, 62, [[BAND, Rect2(192 + 16, 14, 64, 62), Vector2(0, 0)]]), "band.tut_2"],
-		[_picture(64, 62, [[FANS, Rect2(256, 0, 64, 62), Vector2(0, 0)], [FRUITS, Rect2(48, 0, 24, 24), Vector2(40, 6)]]), "band.tut_3"],
+		[_picture(64, 62, [[FANS, Rect2(256, 0, 64, 62), Vector2(0, 0)], [FRUITS, Rect2(48, 0, 24, 24), Vector2(39, 11)]]), "band.tut_3"],
 	]

@@ -35,7 +35,7 @@ def cat(k,pose='run',f=0,lean=0):
     if c['mark']=='stripe':p.on(q&((Y*1.0)%5<1.6)&(Y<33),c['md'])
     # poles, trailing behind
     for s in(-1,1):
-        if cheer: pts=[(bx+s*14,12),(bx+s*18.5,1.5)]
+        if cheer: pts=[(bx+s*14.4,19),(bx+s*18.5,7)]
         elif tuck: pts=[(bx+s*10,33),(bx+s*16,13)]
         else: pts=[(bx+s*13.5,32+(1.5*s if f else -1.5*s)),(bx+s*18.4,15+(1.5*s if f else -1.5*s))]
         m=tube(pts,.62);p.put(m,'4A4658');x,y=pts[1];m=ell(x,y+2.4,1.9,1.);put(p,m,'E9EEF6')
@@ -48,7 +48,7 @@ def cat(k,pose='run',f=0,lean=0):
     p.on(m&(np.abs(Y-32.4-.03*(X-bx)**2*-1)<1.05),'FFF6EA');p.on(m&(np.abs(X-bx)<.5),jac[0])
     # arms
     for s in(-1,1):
-        if cheer:pts=[(bx+s*7.5,27),(bx+s*12.4,20),(bx+s*14,13)]
+        if cheer:pts=[(bx+s*7.5,28),(bx+s*12.2,25),(bx+s*14.2,20)] # short arms: the paws come up beside the cheeks
         elif tuck:pts=[(bx+s*7.5,28),(bx+s*10.6,32),(bx+s*8,35)]
         elif hit:pts=[(bx+s*7.5,28),(bx+s*15,24)]
         else:pts=[(bx+s*7.5,28),(bx+s*11.6,29.5),(bx+s*13.2,32+(1.5*s if f else -1.5*s))]

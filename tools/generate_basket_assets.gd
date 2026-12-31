@@ -108,8 +108,8 @@ func _make_catcher() -> Image:
 	return sheet
 
 
-## Seen from the front, both paws up holding the basket on its head. The basket stays put in every
-## frame, so what's drawn inside it lines up.
+## Seen from the front, the basket on its head and two short paws up beside the cheeks (kiki doesn't like
+## long arms). The basket stays put in every frame, so what's drawn inside it lines up.
 func _cat(c: Dictionary, col: int) -> void:
 	var fur := Color(c["fur"])
 	var dark := fur.darkened(0.2)
@@ -136,7 +136,7 @@ func _cat(c: Dictionary, col: int) -> void:
 	_rect(16, 52 - lift_l, 22, 53 - lift_l, belly)
 	_rect(25, 52 - lift_r, 31, 53 - lift_r, belly)
 	# Body, with a light tummy.
-	_ellipse(24.0, 44.0 + low, 8.5, 7.5, fur)
+	_ellipse(24.0, 43.0 + low, 9.0, 8.5, fur)
 	_ellipse(24.0, 46.5 + low, 5.0, 4.5, belly)
 	if style == "tabby":
 		for y in [44, 47]:
@@ -144,49 +144,41 @@ func _cat(c: Dictionary, col: int) -> void:
 			_rect(30, y + low, 32, y + low, mark)
 	elif style == "calico":
 		_ellipse(30.0, 45.0 + low, 2.5, 3.5, mark)
-	# Arms, up to the basket.
-	for side in [-1, 1]:
-		var x: int = 24 + side * 16
-		var from: int = 24 + side * 8
-		for k in range(9):
-			var ax := roundi(lerpf(float(from), float(x), float(k) / 8.0))
-			var ay := roundi(lerpf(41.0, 30.0, pow(float(k) / 8.0, 1.4)))
-			_rect(ax - 2, ay, ax + 1, ay + 3, dark)
-		_rect(x - 2, 16, x + 1, 30, fur)
 	_outline(LINE)
 
 	# Head, over the arms, on a layer of its own so it gets its own outline.
 	var under := _img
 	_canvas(W, H)
-	var hy := 30.5 + low
+	var top := low - 3  # Its head reaches up into the bottom of the basket.
+	var hy := 30.5 + top
 	for side in [-1, 1]:  # Ears.
 		for k in range(6):
 			# A triangle leaning outwards, clear of the basket's bottom corners.
 			var tip_x: int = 24 + int(side) * 13 - (1 if side > 0 else 0)
 			var inner: int = tip_x - int(side) * (k + 1)
-			_rect(mini(tip_x, inner), 18 + low + k, maxi(tip_x, inner), 18 + low + k, fur)
+			_rect(mini(tip_x, inner), 18 + top + k, maxi(tip_x, inner), 18 + top + k, fur)
 			if k >= 2:
-				_rect(mini(tip_x - int(side), inner + int(side)), 18 + low + k, maxi(tip_x - int(side), inner + int(side)), 18 + low + k, pink)
+				_rect(mini(tip_x - int(side), inner + int(side)), 18 + top + k, maxi(tip_x - int(side), inner + int(side)), 18 + top + k, pink)
 	_ellipse(24.0, hy, 13.0, 9.5, fur)
 	if style == "tabby":
-		_rect(23, 21 + low, 24, 25 + low, mark)
-		_rect(19, 22 + low, 20, 24 + low, mark)
-		_rect(27, 22 + low, 28, 24 + low, mark)
+		_rect(23, 21 + top, 24, 25 + top, mark)
+		_rect(19, 22 + top, 20, 24 + top, mark)
+		_rect(27, 22 + top, 28, 24 + top, mark)
 		for y in [30, 33]:
-			_rect(11, y + low, 13, y + low, mark)
-			_rect(34, y + low, 36, y + low, mark)
+			_rect(11, y + top, 13, y + top, mark)
+			_rect(34, y + top, 36, y + top, mark)
 	elif style == "calico":
 		for y in range(21, 30):
 			for x in range(10, 21):
-				if _img.get_pixel(x, y + low).is_equal_approx(fur) and x + y < 47:
-					_put(x, y + low, mark)
+				if _img.get_pixel(x, y + top).is_equal_approx(fur) and x + y < 47:
+					_put(x, y + top, mark)
 		for y in range(21, 27):
 			for x in range(30, 38):
-				if _img.get_pixel(x, y + low).is_equal_approx(fur) and x - y > 7:
-					_put(x, y + low, Color("#3A3A48"))
-	_ellipse(24.0, 35.0 + low, 5.5, 3.5, belly)
-	_rect(23, 33 + low, 24, 33 + low, pink)
-	var ey := 28 + low
+				if _img.get_pixel(x, y + top).is_equal_approx(fur) and x - y > 7:
+					_put(x, y + top, Color("#3A3A48"))
+	_ellipse(24.0, 35.0 + top, 5.5, 3.5, belly)
+	_rect(23, 33 + top, 24, 33 + top, pink)
+	var ey := 28 + top
 	var lid := Color("#1E1E26") if fur.get_luminance() > 0.35 else Color("#F5F1E8")
 	match col:
 		6:
@@ -195,8 +187,8 @@ func _cat(c: Dictionary, col: int) -> void:
 				_rect(ex, ey + 2, ex, ey + 3, lid)
 				_rect(ex + 1, ey + 1, ex + 2, ey + 1, lid)
 				_rect(ex + 3, ey + 2, ex + 3, ey + 3, lid)
-			_rect(21, 35 + low, 26, 36 + low, Color("#B5384F"))
-			_rect(22, 37 + low, 25, 37 + low, Color("#FF6F8E"))
+			_rect(21, 35 + top, 26, 36 + top, Color("#B5384F"))
+			_rect(22, 37 + top, 25, 37 + top, Color("#FF6F8E"))
 		7:
 			# Crossed eyes, wobbly mouth and soot on the face.
 			for ex in [16, 28]:
@@ -204,9 +196,9 @@ func _cat(c: Dictionary, col: int) -> void:
 					_put(ex + k, ey + k, lid)
 					_put(ex + 3 - k, ey + k, lid)
 			for x in range(21, 27):
-				_put(x, 36 + low + (x % 2), LINE)
+				_put(x, 36 + top + (x % 2), LINE)
 			for s in [[13, 31], [14, 32], [33, 23], [34, 24], [33, 24], [31, 33], [32, 33]]:
-				_put(int(s[0]), int(s[1]) + 2 + low, Color("#4A4A52"))
+				_put(int(s[0]), int(s[1]) + 2 + top, Color("#4A4A52"))
 		_:
 			# Looking up: pupils at the top of big round eyes.
 			for ex in [16, 28]:
@@ -214,31 +206,33 @@ func _cat(c: Dictionary, col: int) -> void:
 				_rect(ex, ey, ex + 3, ey + 2, Color(c["eyes"]))
 				_rect(ex + 1, ey, ex + 2, ey + 2, Color("#1E1E26"))
 				_put(ex + 1, ey, Color.WHITE)
-			_put(21, 35 + low, LINE)  # A little "w" of a smile.
-			_put(26, 35 + low, LINE)
-			_rect(22, 36 + low, 22, 36 + low, LINE)
-			_rect(25, 36 + low, 25, 36 + low, LINE)
-			_rect(23, 35 + low, 24, 35 + low, LINE)
+			_put(21, 35 + top, LINE)  # A little "w" of a smile.
+			_put(26, 35 + top, LINE)
+			_rect(22, 36 + top, 22, 36 + top, LINE)
+			_rect(25, 36 + top, 25, 36 + top, LINE)
+			_rect(23, 35 + top, 24, 35 + top, LINE)
 	# Whiskers and cheeks.
 	for x in [13, 33]:
-		_rect(x, 34 + low, x + 1, 34 + low, pink)
+		_rect(x, 34 + top, x + 1, 34 + top, pink)
 	# Collar and bell.
-	_rect(18, 40 + low, 29, 41 + low, Color(c["collar"]))
-	_rect(23, 41 + low, 24, 43 + low, Color("#FFD84A"))
-	_put(24, 43 + low, Color("#C8961E"))
+	_rect(18, 38 + low, 29, 39 + low, Color(c["collar"]))
+	_rect(23, 39 + low, 24, 41 + low, Color("#FFD84A"))
+	_put(24, 41 + low, Color("#C8961E"))
 	_outline(LINE)
 	under.blend_rect(_img, Rect2i(0, 0, W, H), Vector2i.ZERO)
 
-	# The basket's front, then the paws holding it.
+	# The basket's front, then the paws.
 	_canvas(W, H)
 	_basket_front()
 	_outline(LINE)
 	# The front rim stops at the opening: no line across the inside.
 	under.blend_rect(_img, Rect2i(0, 0, W, H), Vector2i.ZERO)
 	_canvas(W, H)
-	for x in [6, 38]:
-		_rect(x, 13, x + 3, 17, belly.lerp(fur, 0.35))
-		_rect(x, 13, x + 3, 13, belly)
+	for side in [-1, 1]:
+		var up: float = 1.0 if (step == 0 and side < 0) or (step == 2 and side > 0) or col == 6 else 0.0
+		for k in range(5):
+			_ellipse(24.0 + side * (9.5 + 1.2 * k), 41.5 + low - (1.1 + 0.25 * up) * k, 3.0, 3.0, fur if side < 0 else dark)
+		_ellipse(24.0 + side * 14.5, 36.5 + low - up, 3.2, 3.0, belly if style != "plain" else fur.lightened(0.12))
 	_outline(LINE)
 	under.blend_rect(_img, Rect2i(0, 0, W, H), Vector2i.ZERO)
 	_img = under

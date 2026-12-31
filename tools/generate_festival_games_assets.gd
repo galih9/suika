@@ -43,7 +43,7 @@ extends SceneTree
 ##   band.png        96x80, 5 columns x 3 (guitar, drums, bass), feet at (48, 76): 0-1 playing,
 ##                   2 solo, 3 hit by a fruit, 4 sorry.
 ##   fans.png        64x72, 6 columns x 5 cats, from behind: 0-1 nodding, 2 cheering, 3 booing,
-##                   4 about to throw, 5 thrown. A held fruit goes at (54, 20) in 4.
+##                   4 about to throw, 5 thrown. A held fruit goes at (53, 25) in 4.
 ##   neck.png        180x184: the guitar neck with its three strings.
 ##   notes.png       40x28, 5 sizes (far to near) x 3 strings.
 ##   targets.png     48x32, 3 columns x 3 strings: idle, pressed, hit.
@@ -327,12 +327,14 @@ func _cat(c: Dictionary, cx: int, hy: int, pose: Dictionary) -> void:
 		_arm(c, x, y, arm)
 
 
+## kiki's rule: cats have SHORT, chubby paws, never long thin arms. A paw stays within about 14 px of its
+## shoulder, so one that's up is beside the cheek and never over the head.
 func _arm(c: Dictionary, x: float, y: float, arm: Array) -> void:
 	_layer(func() -> void:
 		var points := arm.map(func(p: Array) -> Array: return [x + float(p[0]), y + float(p[1])])
-		_stroke(points, 5.6, Color(c["fur"]) if float(arm[-1][0]) < 0.0 else Color(c["shade"]))
+		_stroke(points, 6.6, Color(c["fur"]) if float(arm[-1][0]) < 0.0 else Color(c["shade"]))
 		var hand: Array = points[-1]
-		_ellipse(hand[0], hand[1], 3.6, 3.4, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
+		_ellipse(hand[0], hand[1], 4.0, 3.8, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
 
 
 ## The head of Cafe Rush's guests with its scarf or collar, on a 48x48 picture laid down at (x, y).
@@ -541,21 +543,21 @@ func _wear(outfit: String, col: Color, dark: Color) -> void:
 	_img = under
 
 
-## Arms: out and up beside the head, on the hip, or hanging. s: -1 left, 1 right.
-static func _up(s: float, far := 0.0) -> Array:
-	return [[s * 8, 38], [s * (19 + far), 34], [s * (23 + far), 17]]
+## Arms: up beside the cheek, on the hip, or hanging. s: -1 left, 1 right.
+static func _up(s: float) -> Array:
+	return [[s * 8, 38], [s * 15, 36], [s * 19, 30]]
 
 
 static func _hip(s: float) -> Array:
-	return [[s * 8, 38], [s * 17, 41], [s * 11, 47]]
+	return [[s * 8, 38], [s * 13, 41], [s * 10, 45]]
 
 
 static func _down(s: float) -> Array:
-	return [[s * 8, 38], [s * 13, 48]]
+	return [[s * 8, 38], [s * 12, 45]]
 
 
 static func _out(s: float) -> Array:
-	return [[s * 8, 38], [s * 17, 37], [s * 25, 31]]
+	return [[s * 8, 38], [s * 19, 34]]
 
 
 func _cat_frame(col: int, row: int) -> void:
@@ -570,21 +572,21 @@ func _cat_frame(col: int, row: int) -> void:
 		3:
 			_cat(c, 32, 12, {"mood": BLINK, "feet": [[-7, 54], [7, 54]], "front_arms": [[[-8, 40], [-12, 45], [-3, 42]], [[8, 40], [12, 45], [3, 42]]]})
 		4:
-			_cat(c, 32, 10, {"mood": JOY, "dx": -2, "arms": [_hip(-1.0), [[8, 38], [19, 32], [26, 15]]], "feet": [[-6, 56], [13, 54]], "tail": -1})
+			_cat(c, 32, 10, {"mood": JOY, "dx": -2, "arms": [_hip(-1.0), [[8, 38], [16, 35], [21, 29]]], "feet": [[-6, 56], [13, 54]], "tail": -1})
 		5:
 			_cat(c, 32, 4, {"mood": JOY, "arms": [_out(-1.0), _out(1.0)], "feet": [[-10, 54], [10, 54]]})
 		6:
 			_cat(c, 32, 11, {"mood": BORED, "arms": [_down(-1.0), _down(1.0)], "feet": [[-6, 55], [6, 55]], "nod": 2})
 		7:
-			_layer(func() -> void: _stroke([[55, 24], [58, 5]], 3.0, Color("#6FF0E0")))
-			_stroke([[55, 22], [58, 5]], 1.0, WHITE)
+			_layer(func() -> void: _stroke([[52, 36], [56, 17]], 3.0, Color("#6FF0E0")))
+			_stroke([[52, 34], [56, 17]], 1.0, WHITE)
 			_cat(c, 32, 10, {"mood": JOY, "dx": 1, "arms": [_down(-1.0), _up(1.0)]})
 		8:
 			_cat(c, 32, 10, {"mood": ANGRY, "feet": [[-7, 56], [7, 56]], "front_arms": [[[8, 39], [13, 44], [-4, 43]], [[-8, 39], [-13, 45], [4, 46]]]})
 		9:
-			_cat(c, 32, 10, {"mood": ANGRY, "back": true, "dx": -1, "arms": [[[-8, 38], [-15, 44], [-13, 49]], [[8, 38], [16, 42], [18, 36]]], "feet": [[-6, 56], [6, 52]], "tail": 1})
+			_cat(c, 32, 10, {"mood": ANGRY, "back": true, "dx": -1, "arms": [[[-8, 38], [-13, 42], [-12, 45]], [[8, 38], [14, 41], [17, 36]]], "feet": [[-6, 56], [6, 52]], "tail": 1})
 		10:
-			_cat(c, 32, 10, {"mood": ANGRY, "back": true, "dx": 1, "arms": [[[-8, 38], [-16, 42], [-18, 36]], [[8, 38], [15, 44], [13, 49]]], "feet": [[-6, 52], [6, 56]], "tail": -1})
+			_cat(c, 32, 10, {"mood": ANGRY, "back": true, "dx": 1, "arms": [[[-8, 38], [-14, 41], [-17, 36]], [[8, 38], [13, 42], [12, 45]]], "feet": [[-6, 52], [6, 56]], "tail": -1})
 		11:
 			_cat(c, 32, 10, {"arms": [_down(-1.0), _down(1.0)]})
 		12:
@@ -596,7 +598,8 @@ func _cat_frame(col: int, row: int) -> void:
 ## The moves, after a video of dancing kittens that kiki picked. Four poses each; the other half of a
 ## round is the same four mirrored. In a pose: hip, chest and head are offsets from standing straight,
 ## lh and rh the left and right hand from the chest, lf and rf the feet from the middle of the ground,
-## front the hands drawn over the head and body ("l", "r"), look where the face turns to.
+## (it only gets as far as REACH from the shoulder), front the hands drawn over the head and body ("l", "r"), look where the face turns to.
+const REACH := 12.0  # How far a dancer's paw gets from its shoulder: short paws, no long arms.
 const DANCES := [
 	[  # Strut: paws held out to the sides, rocking from leg to leg and kicking one out.
 		{"hip": [-2, 0], "chest": [-3, 0], "head": [-3, 0], "tilt": -2, "lh": [-18, -3], "rh": [18, 3], "lf": [-7, 0], "rf": [15, -3], "look": -1},
@@ -628,11 +631,11 @@ const DANCES := [
 		{"hip": [1, 3], "chest": [1, 3], "head": [1, 4], "tilt": 1, "lh": [-16, 6], "rh": [16, 6], "lf": [-11, 0], "rf": [12, 0]},
 		{"hip": [1, -2], "chest": [1, -2], "head": [1, -3], "lh": [-15, 8], "rh": [8, 4], "lf": [-8, -4], "rf": [5, -1], "front": "r"},
 	],
-	[  # Cheer: down, then up in the air with both paws high. Not mirrored, see _dancer().
+	[  # Cheer: down, then up in the air with both paws by the cheeks. Not mirrored, see _dancer().
 		{"hip": [0, 5], "chest": [0, 6], "head": [0, 7], "lh": [-15, 9], "rh": [15, 9], "lf": [-8, 0], "rf": [8, 0], "mood": BLINK},
-		{"hip": [0, -4], "chest": [0, -4], "head": [0, -4], "lh": [-19, -12], "rh": [19, -12], "lf": [-6, -1], "rf": [6, -1], "mood": JOY},
-		{"hip": [0, -4], "chest": [0, -4], "head": [0, -4], "lh": [-21, -20], "rh": [21, -20], "lf": [-10, -8], "rf": [10, -8], "mood": JOY},
-		{"hip": [0, 2], "chest": [0, 2], "head": [0, 3], "lh": [-21, -14], "rh": [21, -14], "lf": [-9, 0], "rf": [9, 0], "mood": JOY},
+		{"hip": [0, -4], "chest": [0, -4], "head": [0, -4], "lh": [-17, -6], "rh": [17, -6], "lf": [-6, -1], "rf": [6, -1], "mood": JOY},
+		{"hip": [0, -4], "chest": [0, -4], "head": [0, -4], "lh": [-18, -9], "rh": [18, -9], "lf": [-10, -8], "rf": [10, -8], "mood": JOY},
+		{"hip": [0, 2], "chest": [0, 2], "head": [0, 3], "lh": [-18, -7], "rh": [18, -7], "lf": [-9, 0], "rf": [9, 0], "mood": JOY},
 	],
 	[  # Worn out: arms hanging, puffing.
 		{"hip": [0, 2], "chest": [0, 3], "head": [0, 5], "lh": [-10, 17], "rh": [10, 17], "mood": BORED},
@@ -710,11 +713,12 @@ func _dancer(col: int, row: int) -> void:
 			if front.contains("l" if side < 0.0 else "r") != over:
 				continue
 			var hand := chest + _v(pose, "lh" if side < 0.0 else "rh", [side * 11.0, 13.0])
+			var top := chest + Vector2(side * 7.5, -1.0)
+			hand = top + (hand - top).limit_length(REACH)
 			_layer(func() -> void:
-				var top := chest + Vector2(side * 7.5, -1.0)
-				var elbow := _bend(top, hand, 9.0, Vector2(side * 0.7, 1.0))
-				_stroke([[top.x, top.y], [elbow.x, elbow.y], [hand.x, hand.y]], 6.0, fur if side < 0.0 else shade)
-				_ellipse(hand.x, hand.y, 3.9, 3.7, belly if not plain else fur))
+				var elbow := _bend(top, hand, REACH * 0.5, Vector2(side * 0.7, 1.0))
+				_stroke([[top.x, top.y], [elbow.x, elbow.y], [hand.x, hand.y]], 6.8, fur if side < 0.0 else shade)
+				_ellipse(hand.x, hand.y, 4.1, 3.9, belly if not plain else fur))
 		if not over:
 			_head(c, head.x, head.y, int(pose.get("mood", BLINK if col % 4 == 3 and move == 2 else CALM)), false, int(pose.get("look", 0)), int(pose.get("tilt", 0)))
 
@@ -756,9 +760,9 @@ func _fan(col: int, row: int) -> void:
 		3:  # A fist in the air, ears flat.
 			_cat(c, 32, 10, {"back": true, "mood": ANGRY, "arms": [_up(-1.0), _hip(1.0)], "tail": 1})
 		4:
-			_cat(c, 32, 10, {"back": true, "mood": ANGRY, "dx": 1, "arms": [_hip(-1.0), [[8, 38], [20, 36], [22, 26]]], "tail": -1})
+			_cat(c, 32, 10, {"back": true, "mood": ANGRY, "dx": 1, "arms": [_hip(-1.0), [[8, 38], [15, 37], [19, 31]]], "tail": -1})
 		5:
-			_cat(c, 32, 10, {"back": true, "mood": ANGRY, "dx": -1, "arms": [_hip(-1.0), [[8, 38], [20, 29], [22, 5]]], "tail": -1})
+			_cat(c, 32, 10, {"back": true, "mood": ANGRY, "dx": -1, "arms": [_hip(-1.0), [[8, 38], [16, 34], [20, 27]]], "tail": -1})
 
 
 func _shadow(_col: int, _row: int) -> void:
@@ -790,9 +794,9 @@ func _guitarist(c: Dictionary, col: int, mood: int, bass: bool) -> void:
 		_arm(c, 48.0, float(hy), _up(1.0))
 		return
 	_axe(48.0, float(hy), s, bass)
-	var strum: float = [44.0, 49.0, 43.0, 0.0, 51.0][col]
-	_arm(c, 48.0, float(hy), [[-s * 9, 39], [-s * 14, 44], [-s * 5, strum]])
-	_arm(c, 48.0, float(hy), [[s * 9, 39], [s * 15, 45], [s * (19 if col % 2 == 0 else 15), 32 if col % 2 == 0 else 35]])
+	var strum: float = [44.0, 48.0, 43.0, 0.0, 49.0][col]
+	_arm(c, 48.0, float(hy), [[-s * 9, 39], [-s * 12, 43], [-s * 6, strum]])
+	_arm(c, 48.0, float(hy), [[s * 9, 39], [s * 13, 40], [s * (18 if col % 2 == 0 else 15), 34 if col % 2 == 0 else 36]])
 
 
 ## An electric guitar across the tummy, its neck pointing to side `s`.
@@ -842,14 +846,14 @@ func _drummer(c: Dictionary, col: int, mood: int) -> void:
 	_ellipse(48.0, 62.6, 11.0, 9.4, WHITE)
 	_stamp(PAW, 43, 58, PURPLE[2])
 	# Arms and sticks.
-	var ends := [[-26, 34, 20, 40], [-20, 40, 26, 34], [-24, 12, 24, 12], [-25, 20, 25, 20], [-14, 42, 14, 42]]
+	var ends := [[-20, 34, 17, 41], [-17, 41, 20, 34], [-19, 30, 19, 30], [-19, 30, 19, 30], [-14, 42, 14, 42]]
 	var e: Array = ends[col]
 	for s: float in [-1.0, 1.0]:
 		var hand := Vector2(float(e[0 if s < 0.0 else 2]), float(e[1 if s < 0.0 else 3]))
 		if col < 3:
-			var way := Vector2(s * 6.0, -10.0) if hand.y < 38.0 else Vector2(s * 8.0, 7.0)
+			var way := Vector2(s * (7.0 if col == 2 else 11.0), -14.0 if col == 2 else -7.0) if hand.y < 38.0 else Vector2(s * 9.0, 6.0)
 			_layer(func() -> void: _stroke([[48.0 + hand.x, hy + hand.y], [48.0 + hand.x + way.x, hy + hand.y + way.y]], 2.4, Color("#F0CB92")))
-		_arm(c, 48.0, float(hy), [[s * 9.0, 36], [s * 17.0, 40 if hand.y > 25.0 else 32], [hand.x, hand.y]])
+		_arm(c, 48.0, float(hy), [[s * 9.0, 36], [s * 14.0, 39 if hand.y > 38.0 else 36], [hand.x, hand.y]])
 
 
 ## A drum seen from the front, a little from above: `r` wide to each side, top skin at y.
@@ -1398,18 +1402,19 @@ func _pad(col: int, row: int) -> void:
 func _dj_paw(col: int, _row: int) -> void:
 	var c: Dictionary = CATS[col]
 	_layer(func() -> void:
-		_stroke([[16, 13], [17, 84]], 15.0, Color(c["shade"]))
-		_stroke([[15, 13], [16, 84]], 12.4, Color(c["fur"]))
+		# Short and chubby: it gets wide right behind the paw.
+		_poly([[7.5, 12], [25, 12], [27.5, 32], [30.5, 80], [1.5, 80], [4.5, 32]], Color(c["shade"]))
+		_poly([[7.5, 12], [22, 12], [23.5, 32], [26, 80], [1.5, 80], [4.5, 32]], Color(c["fur"]))
 		if c["style"] == "tabby":
-			for y in [28, 35, 42]:
-				_rect(9, y, 15, y + 1, Color(c["mark"]))
+			for y in [24, 30]:
+				_rect(6, y, 13, y + 1, Color(c["mark"]))
 		elif c["style"] == "calico":
-			_ellipse(13.0, 40.0, 5.0, 7.0, Color(c["mark"]))
-		_rect(8, 47, 24, 51, Color(c["wear"]))
-		_rect(8, 51, 24, 51, Color(c["wear_d"]))
-		_ellipse(16.0, 11.0, 10.0, 8.6, Color(c["shade"]))
-		_ellipse(15.5, 10.4, 9.2, 8.0, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
-	for x in [12, 18]:  # Its toes.
+			_ellipse(11.0, 29.0, 4.6, 4.6, Color(c["mark"]))
+		_rect(3, 36, 28, 41, Color(c["wear"]))
+		_rect(3, 41, 28, 41, Color(c["wear_d"]))
+		_ellipse(16.0, 11.4, 12.4, 9.6, Color(c["shade"]))
+		_ellipse(15.5, 10.8, 11.4, 9.0, Color(c["belly"]) if c["style"] != "plain" else Color(c["fur"])))
+	for x in [11, 19]:  # Its toes.
 		_rect(x, 3, x + 1, 8, Color(c["shade"]) if c["style"] == "plain" else Color(c["shade"]).lerp(Color(c["belly"]), 0.3))
 
 
