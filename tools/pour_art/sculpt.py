@@ -13,7 +13,7 @@ POSE=dict(hx=0.,hy=0.,yaw=.30,pitch=.04,roll=0.,sq=1.,       # the head: place, 
     brow=0.,frown=0.,cheek=0.,jaw=0.,mw=1.,smile=0.,tongue=0.,ear=0.,ear2=0.,puff=0.,
     arm=1.,ax=33.,ay=40.,point=1.,                          # the right arm: how far out, where its paw is
     px=-25.,py=73.,pz=30.,hold=0.,                          # the left paw; hold 1: both paws on the cheeks
-    lu2=0.,ll2=0.,earl=0.,iris=.76,rim=0.,wide=0.,snout=0.,lips=0,es=1.,ex=1.,ey=0.,ns=0.,neck=0.,jowl=0.,eh=1.,ehl=1.,shaka=0.,       # the right eye's own lids, the left ear alone, iris size, pale rings, head width, longer nose, mouth: 0 usual 1 goofy 2 flat smile 3 long frown 4 small and blank
+    lu2=0.,ll2=0.,earl=0.,iris=.76,rim=0.,wide=0.,snout=0.,lips=0,es=1.,ex=1.,ey=0.,ns=0.,neck=0.,jowl=0.,eh=1.,ehl=1.,shaka=0.,chad=0.,       # the right eye's own lids, the left ear alone, iris size, pale rings, head width, longer nose, mouth: 0 usual 1 goofy 2 flat smile 3 long frown 4 small and blank
     wet=0.,only=0.,gone=0.)                                 # gone: the pointing arm is left out; only: nothing but that hand
 CATS={'gus':dict(fur=('5A2028','96402A','CE6A2E','F0923E','FBB862','FFDE9C'),light=('B87860','E8B890','FFE0B8','FFF4DC'),mark=('4E1C26','7E3226','A8482A'),eye=('6E9A2E','B8D84A','E8F48A'),nose='D8606A',w=1.12,h=.96,fluff=2.2,ear=1.,chub=1.12),
  'countess':dict(fur=('100E1C','1E1B32','322E4E','4A466E','686694','9A98C6'),light=('1E1B32','3A3658','565280','7674A2'),mark=('100E1C','1E1B32','322E4E'),eye=('C07A18','F6C234','FFEE96'),nose='7A4A6E',w=.94,h=1.0,fluff=.9,ear=1.18,chub=.86),
@@ -60,6 +60,7 @@ class Cat:
         q=s.q; X=np.abs(l[0]); m=[X,l[1],l[2]]; ch=q['cheek']; j=q['jaw']; g=np.arctan2(l[1],X); fl=s.c['fluff']*(1-.7*q['wet'])
         d=ell(l,(0,-5,-2),(33,25.5,26)); d=mix(d,ell(m,(18,9-ch*4+q['jowl']*4,6),(16+ch*1.5+q['jowl']*3,12.5+ch+q['jowl']*3,16)),9)
         t=np.abs((g*4.6+.15)%1-.42)/.58; d=d-fl*np.clip((g+.25)*1.6,0,1)*np.clip((1.45-g)*3,0,1)*t*np.clip(1-np.abs(l[2]-2)/22,0,1)
+        if q['chad']: d=mix(d,ell(m,(16,18,2),(14,13,17)),7); d=mix(d,ell(l,(0,29,10),(16,11,13)),6)      # the heroic jaw
         d=mix(d,ell(l,(0,2+q['snout']*3,21+q['snout']*3),(9,12,9+q['snout']*4)),8)                   # the bridge of the nose
         d=mix(d,ell(m,(13,-13.5-q['brow']*4+q['frown']*2.6,16.5),(11,5,7)),9)      # brows are a fold of the forehead
         d=mix(d,ell(l,(0,16+j*9.5,10),(12+5*q['mw']*min(1,.5+j),7.5+j*4,14)),10)        # the chin gets longer as one piece with the cheeks
@@ -127,7 +128,7 @@ class Cat:
         for u in range(1,1 if q['shaka'] else 8): shade|=(pt>=1)&sh(pt==0,u*n,0)
         sd=shade.ravel()[I]; fl=lambda m,base,dark: C.__setitem__(m,np.where(sd[:,None],rgb(dark),rgb(base))[m])
         C=np.where(sd[:,None],rgb(c['fur'][2]),rgb(c['fur'][3])).astype(F); jag=lambda v,k:np.abs((v/k)%1-.5)*2
-        an=np.arctan2(l[1]-12,l[0]); lt=hd&((((X-6.4)/11.5)**2+((l[1]-12)/8.2)**2<1+.16*jag(an*9,3.2))|((X<(11+4*q['mw']*j))&(l[1]>12)))&(l[2]>6); ab=np.arctan2(P[1]-q['by']-66,P[0]-q['bx']-1); lt|=(part==1)&(((P[0]-q['bx']-1)/18)**2+((P[1]-q['by']-66)/34)**2<1+.24*jag(ab*20,4)); fl(lt,c['light'][2],c['light'][1])
+        an=np.arctan2(l[1]-12,l[0]); lt=hd&((((X-6.4)/11.5)**2+((l[1]-12)/8.2)**2<1+.16*jag(an*9,3.2))|((X<(11+4*q['mw']*j))&(l[1]>12)))&(l[2]>6); lt=lt&(q['chad']<.5); ab=np.arctan2(P[1]-q['by']-66,P[0]-q['bx']-1); lt|=(part==1)&(((P[0]-q['bx']-1)/18)**2+((P[1]-q['by']-66)/34)**2<1+.24*jag(ab*20,4)); fl(lt,c['light'][2],c['light'][1])
         if s.who in('gus','captain'):
             st=hd&(l[1]<-10)&(np.abs((l[0]/9+.5)%1-.5)<.24*np.clip((-l[1]-9)/9,0,1))&(X<14); st|=hd&(X>21)&(np.abs(((l[1]+X*.22)/10)%1-.5)<.22*np.clip((X-20)/8,0,1))&(l[1]>-8); dx=np.abs(P[0]-q['bx']); st|=(part==1)&(np.abs(((P[1]-q['by']+dx*.3)/14)%1-.5)<.22*np.clip((dx-17)/12,0,1)); fl(st&~lt,c['mark'][2],c['mark'][1])
             top=q['ay']+16 if q['only'] else 99; ar=(part==2)&(q['only']>0)&(P[1]>top-1)|(part==3)&(q['hold']<.5)&(P[1]>q['by']+40)&(P[1]<62); ax_=P[0]-(q['ax']-5 if q['only'] else -23); fl(ar&(np.abs(((P[1]-top+ax_*.15)/13)%1-.3)<.17*np.clip((ax_+3)/9,0,1)),c['mark'][2],c['mark'][1])
@@ -135,6 +136,7 @@ class Cat:
             o=hd&(((l[0]-20)/20)**2+((l[1]+18)/19)**2<1+.2*jag(l[0]+l[1],5)); fl(o&~lt,'F6A850','DC7E38'); o=hd&(((l[0]+27)/13)**2+((l[1]+10)/16)**2<1+.2*jag(l[0]-l[1],5)); fl(o&~lt,'6A5E78','4E445E'); o=(part==1)&(((P[0]+30)/16)**2+((P[1]-80)/20)**2<1+.2*jag(P[0]+P[1],5)); fl(o,'F6A850','DC7E38')
         ii=hd&(X>13)&(l[1]<-20)&(l[2]>-3)&(np.abs(X-(20+(-l[1]-19)*.27))<np.clip((l[1]+41*c['ear'])*.36,0,8))&(q['ear']<.45)&(l[2]<11)&((q['ehl'] if s.q['ehl']<.6 else 1.)*(l[0]<0)+(q['eh'] if q['eh']<.6 else 1.)*(l[0]>=0)>.6); fl(ii,'E8949A','C86C7C')
         if q['wet']>.3 and not q['rim']: wt=P[1]<q['hy']+6+6*np.sin(P[0]*.45)+3*np.sin(P[0]*1.1); C[wt]=C[wt]*.72+rgb('3F9CE8')*.28
+        if q['lips']==7: fl(hd&(X<1.6+.045*np.clip(l[1]+20,0,40)**1.55)&(l[1]<14)&(l[2]>4)&(l[1]>-24),c['light'][2],c['light'][1])
         if q['rim']:
             for e in s.E: o=hd&(l[2]>4)&(np.hypot((l[0]-e[0])*.92,l[1]-e[1])<s.er+1.5); fl(o,c['light'][2],c['light'][1])
         ink=rgb(c['fur'][0])*.5+rgb('120A18')*.5; ln=.85 if z<1.3 else .8
@@ -167,6 +169,16 @@ class Cat:
             ym=pb+1.8+.016*np.clip(X-2,0,30)**2; C[fr&(X<17)&(np.abs(l[1]-ym)<ln*1.1)]=ink; C[fr&(X<.8)&(l[1]>pb-.5)&(l[1]<ym)]=ink
         elif lp==4:                                         # blank: a short flat line
             ym=pb+2.8+.022*X**2; C[fr&(X<8.5)&(np.abs(l[1]-ym)<ln)]=ink; C[fr&(X<.8)&(l[1]>pb-.5)&(l[1]<ym)]=ink
+        elif lp==6:                                         # the heroic one: full lips, hollow cheeks, a square chin
+            fm=hd&(w==0); ym=pb+6.2+.8*np.sin(np.clip(X/3.4,0,1)*math.pi)-.012*X**2; C[fm&(X<8.5)&(l[1]<=ym)&(l[1]>ym-2.8*(1-(X/8.5)**2)-.2)]=rgb('D87880'); C[fm&(X<8.)&(l[1]>ym)&(l[1]<ym+3.8*(1-(X/8.)**2))]=rgb('F2A2A4'); C[fm&(X<10)&(np.abs(l[1]-ym)<ln*.8)]=ink; C[fr&(X<.8)&(l[1]>pb-.5)&(l[1]<ym-2.6)]=ink
+            yy_=l[1]; cx=21.5-5.5*np.sin(np.clip((yy_-3)/21,0,1)*math.pi); sk=fm&(X>cx)&(X<cx+3.6)&(yy_>4)&(yy_<23); C[sk]=(C*.80+ink*.20)[sk]; C[fm&(np.abs(X-cx)<.95)&(yy_>3)&(yy_<24)]=ink
+            bx=np.abs(((X/16.5)**4+(np.clip(yy_-20,0,40)/15.5)**4)**.25-1); g=fm&(bx<.05)&(yy_>24); C[g]=(C*.35+ink*.65)[g]; g=fm&(X<.7)&(yy_>28)&(yy_<32); C[g]=(C*.55+ink*.45)[g]; g=fm&(X<7)&(np.abs(yy_-ym-6.2)<.6); C[g]=(C*.7+ink*.3)[g]
+            g=fr&(X<3.4)&(yy_>-9)&(yy_<ny-2); C[g]=(C*.72+rgb(c['nose'])*.28)[g]
+        elif lp==7:                                         # excuse me?: a small open mouth and one raised brow
+            top=pb+2.+.050*X**2; lo=pb+9.-.035*X**2; mo=fr&(X<7.6)&(l[1]>top)&(l[1]<lo); C[mo]=rgb('3A1420'); C[mo&(l[1]>lo-3.2)]=rgb('E8909A'); C[fr&(X<9)&(np.abs(l[1]-top)<ln)]=ink; C[fr&(X<7.6)&(np.abs(l[1]-lo)<ln*.8)&(l[1]>top)]=ink; C[fr&(X<.8)&(l[1]>pb-.5)&(l[1]<pb+2.4)]=ink
+            hh=hd&(w==0)&(l[2]>0); C[hh&(l[0]<-5)&(l[0]>-24)&(np.abs(l[1]-(-13.6-.10*(l[0]+14)+0*l[0]))<1.3)]=ink; C[hh&(l[0]>5)&(l[0]<25)&(np.abs(l[1]-(-20.5+.050*(l[0]-15)**2))<1.3)]=ink
+        elif lp==8:                                         # looking away: a short crooked line
+            ym=pb+1.9+.035*np.clip(X-1,0,30)**2+.05*l[0]; C[fr&(X<8.5)&(np.abs(l[1]-ym)<ln)]=ink; C[fr&(X<.8)&(l[1]>pb-.5)&(l[1]<ym)]=ink
         elif lp==5:                                         # smug: a tiny curl
             ym=pb+1.6+1.9*np.sin(np.clip(X/4.6,0,1.)*math.pi)-np.clip(X-4.6,0,5)*.8; C[fr&(X<6.8)&(np.abs(l[1]-ym)<ln)]=ink; C[fr&(X<.8)&(l[1]>pb-.5)&(l[1]<pb+2)]=ink
         else:
@@ -189,7 +201,7 @@ class Cat:
         o&=~A; o[0]=False; im[o]=ink; A=A|o
         for sg in(() if q['only'] else (-1,1)):
             for k in range(3):
-                L0=np.array((sg*(20 if q['lips']==2 else 12),10.5+k*1.8,27.)); L1=np.array((sg*(33+2*k),6+k*5.5-q_*3+q['frown']*3+q['wet']*7,20.)); p2=[]
+                L0=np.array((sg*(20 if q['lips']==2 else 23 if q['chad'] else 12),10.5+k*1.8,27.)); L1=np.array((sg*(33+2*k),6+k*5.5-q_*3+q['frown']*3+q['wet']*7,20.)); p2=[]
                 for L_ in(L0,(L0+L1)/2-np.array((0,1.6,0)),L1): v_=s.R@(L_*np.array((c['w'],c['h']*q['sq'],1)))*HS; p2.append((v_[0]+q['hx']+HX,v_[1]+q['hy']+HY))
                 for u in np.linspace(0,1,round(70*z)):
                     bx=(1-u)**2*p2[0][0]+2*u*(1-u)*p2[1][0]+u*u*p2[2][0]; by=(1-u)**2*p2[0][1]+2*u*(1-u)*p2[1][1]+u*u*p2[2][1]; i,j_=int(by*z),int(bx*z)
@@ -202,9 +214,9 @@ MOOD=dict(
  curious=dict(hy=0.,hx=2.,roll=.05,yaw=.46,pitch=.10,lu=.14,lx=.9,ly=.7,pupil=.5,brow=.5,smile=.1,sq=1.),
  eager=dict(hy=-8.,hx=9.,roll=.10,yaw=.40,pitch=.02,bx=4.,by=-5.,lu=0.,lx=.8,ly=.6,pupil=1.,brow=1.2,jaw=.70,mw=.95,tongue=0.,cheek=.5,smile=.9,sq=1.05),
  happy=dict(hy=1.,hx=1.,roll=.10,yaw=.06,pitch=-.16,by=-1.,lu=.02,ll=.02,lu2=.34,ll2=.22,lx=.05,ly=-.08,pupil=1.75,iris=.96,es=.78,ex=1.16,ey=-3.,ns=1.15,rim=1.,brow=.2,cheek=.2,jowl=.8,neck=1.6,eh=.3,ehl=.3,ear=0.,wide=.02,sq=1.1,lips=1,shaka=1.,arm=0.,point=0.),
- bliss=dict(hy=3.,hx=1.,roll=-.34,yaw=-.12,pitch=-.04,by=0.,lu=.46,ll=.24,tilt=-.26,lx=.1,ly=.1,pupil=1.8,iris=.96,es=.80,ex=1.14,ey=-2.,ns=.85,cheek=0.15,jowl=0.1,neck=1.0,ehl=.3,wide=0.02,lips=5,sq=.97,arm=0.,point=0.),
- cross=dict(hy=0.,hx=0.,roll=.05,yaw=.03,pitch=-.10,by=0.,lu=.03,ll=.03,lx=0.,ly=-.05,pupil=1.5,iris=1.1,es=.70,ex=1.16,ey=-4.,ns=1.3,cheek=0.0,jowl=0.1,neck=1.1,wide=-0.03,lips=2,sq=1.,arm=0.,point=0.),
- impatient=dict(cheek=0.0,hy=3.,hx=1.,roll=.10,yaw=.58,pitch=.04,by=3.,lu=.42,ll=.24,tilt=-.16,lx=-.30,ly=.1,pupil=1.1,iris=.95,es=.80,ex=1.04,ey=-4.,ns=1.35,frown=.8,ear=.35,snout=1.,jowl=0.0,neck=1.0,wide=0.0,lips=3,sq=1.),
+ bliss=dict(hy=-7.,hx=0.,roll=0.,yaw=0.,pitch=-.03,by=0.,lu=.42,ll=.20,tilt=-.22,lx=0.,ly=.02,pupil=.12,iris=1.02,es=.72,ex=1.0,ey=-6.,sq=1.04,ns=1.05,neck=2.4,chad=1.,lips=6,ear=.10,arm=0.,point=0.),
+ cross=dict(hy=1.,hx=0.,roll=.03,yaw=0.,pitch=-.08,by=0.,lu=.42,ll=.20,tilt=.06,lx=0.,ly=.05,sq=1.08,pupil=1.6,iris=1.,es=.76,ex=1.16,ey=-3.,ns=1.5,cheek=.1,jowl=.2,neck=1.3,wide=.06,lips=7,ear=.72,arm=0.,point=0.),
+ impatient=dict(hy=1.,hx=0.,roll=.10,yaw=.40,pitch=-.10,by=1.,lu=.42,ll=.20,tilt=-.32,lx=.50,ly=-.10,pupil=.45,iris=1.,es=.78,ex=1.04,ey=-3.,ns=.95,snout=.3,neck=1.5,lips=8,earl=.62,ear2=.12,frown=.5),
  soaked=dict(cheek=0.0,hy=1.,yaw=0.,roll=0.,pitch=.02,tilt=.05,lu=.27,ll=.17,lx=0.,ly=0.,pupil=1.5,iris=.97,es=.72,ex=1.10,ey=-2.0,ns=1.1,rim=1.,jowl=-0.2,neck=1.2,wide=-0.07,lips=4,wet=0.0,sq=1.02,arm=0.,point=0.))
 def pose(mood,**k): return {**POSE,**MOOD[mood],'gone':1.,**k}
 TIP=16.                                                    # the row of the hand's picture that belongs on the line
