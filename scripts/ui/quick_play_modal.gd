@@ -32,7 +32,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.SIP, "item": MergeBoard.JUICE_BAR, "hint": "load.sip"},
 	{"mode": GameMode.Mode.IGLOO, "item": MergeBoard.ICE_WORKSHOP, "hint": "load.igloo"},
 	{"mode": GameMode.Mode.SKI, "item": MergeBoard.SKI_SHOP, "hint": "load.ski"},
-	{"mode": GameMode.Mode.ICE_HOLES, "item": MergeBoard.SKI_RESORT, "hint": "load.holes"},
+	{"mode": GameMode.Mode.ICE_HOLES, "item": MergeBoard.ICE_CABIN, "hint": "load.holes"},
 	{"mode": GameMode.Mode.HOOK, "item": MergeBoard.FISHING_DOCK, "hint": "load.hook"},
 	{"mode": GameMode.Mode.COCO, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.coco"},
 	{"mode": GameMode.Mode.SHOOTER, "item": MergeBoard.SUMMER_ISLAND, "hint": "load.shooter"},

@@ -94,6 +94,15 @@ const ALL := {
 			[[4.4, 9.2, 3.0, false], [9.4, -1.6, 3.0, true], [-2.6, 9.6, 3.0, true]],
 		],
 	},
+	134: {
+		"name": "cabin", "mode": GameMode.Mode.ICE_HOLES, "from": MergeBoard.SKI_RESORT, "pay": [4.0, 4.25, 6.25],
+		"food": {"sheet": preload("res://assets/merge/ice_cabin_props.png"), "kinds": 2, "pose": "fruit"},
+		"seats": [  # Beside the pond, so that the cats that fish and their holes stay in sight.
+			[[6.2, -0.6, 0.0, true]],
+			[[4.2, 10.2, 0.0, false], [9.6, -1.4, 0.0, true]],
+			[[-3.5, 14.0, 0.0, false], [14.0, -4.6, 0.0, true], [13.6, 8.4, 0.0, true]],
+		],
+	},
 }
 
 

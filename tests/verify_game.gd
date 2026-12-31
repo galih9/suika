@@ -97,6 +97,7 @@ const TESTS: Array[String] = [
 	"_test_cheese_shop",
 	"_test_fruit_farm",
 	"_test_slide_and_sip",
+	"_test_ice_cabin",
 	"_test_patch_the_ice",
 	"_test_build_the_igloo",
 	"_test_ski_race",
@@ -1821,6 +1822,70 @@ func _test_slide_and_sip() -> void:
 
 
 ## Patch the Ice, the ski resort's block game: rules in IceHoles, played in scenes/ski/ice_holes_game.gd.
+## The Ice Fishing Cabin (see GameShops): three levels that merge, cats that eat its fish, and Patch the Ice.
+func _test_ice_cabin() -> void:
+	var first := MergeBoard.ICE_CABIN
+	var mode := GameMode.Mode.ICE_HOLES
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var kept := SaveManager._kept_games.duplicate()
+	SaveManager._kept_games.clear()
+	_assert(Economy.STORE_ITEMS.has(first) and not Economy.STORE_ITEMS.has(first + 1) and Economy.item_price(first) > 0, "The Store must sell the Fishing Hut only")
+	var worth := func(id: int) -> float: return MergeCustomers.pay_for(id) * MergeCustomers.seats_for(id).size()
+	for t in range(3):
+		var id := first + t
+		_assert(MergeBoard.item_size(id) == t + 1 and MergeBoard.tier_of(id) == t and MergeBoard.is_max_tier(id) == (t == 2), "Ice Fishing Cabin level %d must be %d tiles wide" % [t + 1, t + 1])
+		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Every level needs a name")
+		_assert(MergeBoard.item_texture(id, 0, 7).get_width() == 32 * (t + 1), "The cats that fish must have all their frames")
+		_assert(t == 0 or worth.call(id) > 2.0 * worth.call(id - 1), "A merged Ice Fishing Cabin must bring in more than two apart")
+	_assert(MergeBoard.ICE_FISHING.min() == 0 and MergeBoard.ICE_FISHING.max() == 7, "They must pull up a fish")
+	# Patch the Ice goes with the cabin, not with the resort any more, unless the player had it already.
+	_assert(not GameMode.RESORT.has(mode) and GameShops.old_home(mode) == MergeBoard.SKI_RESORT and FestivalModal.has_picture(mode), "Patch the Ice must have left the resort's menu, with its picture")
+	for case: Array in [[first, false], [first + 2, false], [MergeBoard.BOX, false], [MergeBoard.BOX, true]]:
+		SaveManager.set_merge_items({Vector2i(0, 0): case[0], Vector2i(4, 4): MergeBoard.BUSH}, true)
+		SaveManager._kept_games.assign([mode] if case[1] else [])
+		var open: bool = case[1] or case[0] != MergeBoard.BOX
+		_assert(QuickPlayModal.is_unlocked(mode) == open, "Quick Play must have Patch the Ice with an Ice Fishing Cabin, or for those who had it")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-06-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == open, "Its missions must come up for the same players")
+	SaveManager._kept_games.clear()
+
+	# On the island: tap to play, cats come for fish and pay, two cabins merge.
+	SaveManager.set_merge_items({Vector2i(0, 0): first + 1, Vector2i(3, 0): first + 1, Vector2i(6, 0): first, Vector2i(6, 6): MergeBoard.BUSH}, true)
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	home._on_item_tapped(first, Vector2.ZERO, Vector2i(6, 0))
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("cabin.prompt") and not home._juice_modal._frenzy_button.visible, "Tapping it must offer Patch the Ice")
+	home._juice_modal.close()
+	var board: MergeBoard = home._board
+	var crowd := board.get_customers()
+	crowd.set_process(false)
+	var guests := 0
+	while crowd.try_spawn():
+		guests += 1
+	_assert(guests == 5, "The three cabins must take 5 cats at a time (got %d)" % guests)
+	var cash := SaveManager.get_cash()
+	var bites := {}
+	for i in range(300):
+		crowd.step(0.1)
+		for c in crowd._customers:
+			if c["state"] == "drink" and (c["prop"] as Sprite2D).visible:
+				_assert((c["prop"] as Sprite2D).texture == GameShops.info(first)["food"]["sheet"], "They must eat the cabin's fish")
+				bites[(c["prop"] as Sprite2D).frame % 3] = true
+	_assert(bites.size() == 3 and SaveManager.get_cash() >= cash + 10, "The fish must go bite by bite, and be paid for")
+	board._merge(board._items[Vector2i(0, 0)], Vector2i(0, 0), board._items[Vector2i(3, 0)], Vector2i(3, 0))
+	_assert(board._items.values().any(func(s: Sprite2D) -> bool: return int(s.get_meta("level")) == first + 2), "Two Ice Fishing Cabins must make a Grand one")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager._kept_games.assign(kept)
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+
+
 func _test_patch_the_ice() -> void:
 	# Lakes: enough holes, never touching, and three blocks that all fit.
 	for sd in range(1, 13):
@@ -1942,16 +2007,6 @@ func _test_patch_the_ice() -> void:
 	_assert(not scene.is_over() and scene.current_score() == 0 and scene.ice.lake == 1 and scene._closing.is_empty(), "Play Again must start afresh")
 	scene.queue_free()
 	await get_tree().process_frame
-
-	# The resort's menu.
-	var menu := FestivalModal.new(MergeBoard.SKI_RESORT)
-	add_child(menu)
-	var played: Array[int] = []
-	menu.play_pressed.connect(func(m: int) -> void: played.append(m))
-	menu.open("ski.show")
-	menu.get_play_button(mode).pressed.emit()
-	_assert(played == [mode] and FestivalModal.OWN_PICTURES[mode].get_size() == FestivalModal.PICTURE, "The resort's menu must start Patch the Ice")
-	menu.queue_free()
 
 	# Forest challenge.
 	var forest := Vector2i(40, 40)
@@ -2733,31 +2788,21 @@ func _test_build_the_igloo() -> void:
 	await get_tree().process_frame
 	SceneManager.forest_result = {}
 
-	# The resort's menu, Quick Play and the missions, only once the resort is finished.
-	# (Build the Igloo itself is at the Ice Workshop now: see _test_ice_workshop.)
+	# The resort's menu, only once the resort is finished: it tells which buildings have its games now.
 	var id := MergeBoard.SKI_RESORT
-	var stays: int = GameMode.RESORT.back()
+	_assert(GameMode.RESORT.is_empty() and DailyMissions.RESORT_MINIGAMES.is_empty(), "Every game of the resort has a building of its own")
 	SaveManager.set_merge_plots([Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)])
 	for done in [false, true]:
 		SaveManager.set_merge_items({}, true)
 		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": (MergeGrand.BUILDINGS[id]["phases"] as Array).size() if done else 1, "work": 0.0, "hired": 0}})
-		_assert(QuickPlayModal.is_unlocked(stays) == done, "Quick Play must have its games only once the resort is finished")
-		var asked := false
-		for d in range(120):
-			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
-				asked = asked or int(m["mode"]) == stays
-		_assert(asked == done, "Missions for it must only come up once the resort is finished")
 		var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
 		get_tree().root.add_child(home)
 		await get_tree().process_frame
 		home._on_item_tapped(id, Vector2.ZERO, Vector2i.ZERO)
 		_assert(home._resort_modal.is_open() == done and home._grand_modal.is_open() != done, "Tapping the resort must open its games once it's finished")
 		if done:
-			var played := []
-			home._resort_modal.play_pressed.disconnect(home.launch_minigame)
-			home._resort_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
-			home._resort_modal.get_play_button(stays).pressed.emit()
-			_assert(played == [stays], "Its Play must start the game")
+			for shop: int in [MergeBoard.ICE_WORKSHOP, MergeBoard.SKI_SHOP, MergeBoard.ICE_CABIN]:
+				_assert(home._resort_modal._subtitle_label.text.contains(Loc.t(MergeBoard.item_name_key(shop + 1))), "It must name the building that has the game")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)
@@ -5641,7 +5686,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 134, "Merge Mode must have 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 137, "Merge Mode must have 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
