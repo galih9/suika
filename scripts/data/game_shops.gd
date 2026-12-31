@@ -76,6 +76,16 @@ const ALL := {
 			[[-9.4, 10.4, 4.5, false], [5.6, 10.4, 4.5, false], [12.8, 3.4, 0.0, true]],
 		],
 	},
+	128: {
+		"name": "ice", "mode": GameMode.Mode.IGLOO, "from": MergeBoard.SKI_RESORT, "pay": [4.75, 5.25, 7.75],
+		"food": {"sheet": preload("res://assets/merge/ice_shop_props.png"), "kinds": 3, "pose": "cake"},  # Ice lollies.
+		# On the right, so that the cats at work stay in sight.
+		"seats": [
+			[[5.4, -1.0, 0.0, true]],
+			[[9.8, 2.4, 0.0, true], [9.8, -4.2, 0.0, true]],
+			[[13.4, 9.0, 0.0, true], [13.4, 2.6, 0.0, true], [13.4, -3.8, 0.0, true]],
+		],
+	},
 }
 
 

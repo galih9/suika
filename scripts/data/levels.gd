@@ -39,7 +39,7 @@ const OPENS := {
 	14: [86, 103],  # Boat Shop, Lifebuoy Ring Center
 	15: [107, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84],  # Fishing Dock, land decorations
 	16: [125, 39, 42],  # Smoothie Counter, Lucky Cat, Tip Jar
-	18: [87],  # Cat Music Festival
+	18: [128, 87],  # Ice Stand, Cat Music Festival
 	19: [101],  # Cat Harvest Market
 	20: [102, 104, 105, 106],  # Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor
 }
@@ -47,7 +47,7 @@ const OPENS := {
 const FRENZY_LEVEL := 3
 ## The buildings that give FIRST_BUILDING_XP, by the first item of their line. An island from before there were
 ## levels starts at the level of the furthest one it has.
-const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 110, 36, 113, 37, 122, 116, 119, 86, 107, 125, 87, 101, 102, 104, 105, 106]
+const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 110, 36, 113, 37, 122, 116, 119, 86, 107, 125, 128, 87, 101, 102, 104, 105, 106]
 
 ## The reward for reaching a level: this much cash for every level (on a new island, see Economy.reward_scale),
 ## BIG_REWARD times as much on the levels that open nothing, and rubies on some.

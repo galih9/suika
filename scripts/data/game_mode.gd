@@ -40,7 +40,7 @@ const FESTIVAL: Array[int] = []
 ## The mini-games of the Cat Harvest Market.
 const HARVEST: Array[int] = []
 ## The mini-games of the Winter Skiing Resort.
-const RESORT: Array[int] = [Mode.IGLOO, Mode.SKI, Mode.ICE_HOLES]
+const RESORT: Array[int] = [Mode.SKI, Mode.ICE_HOLES]
 ## The mini-games of the Summer Melon Island.
 const SUMMER: Array[int] = [Mode.COCO, Mode.SHOOTER]
 ## The mini-games of the Desert Cat Empire.

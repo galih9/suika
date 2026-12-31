@@ -69,7 +69,7 @@ const FESTIVAL_MINIGAMES: Array[int] = []
 ## The same for the Cat Harvest Market.
 const HARVEST_MINIGAMES: Array[int] = []
 ## And for the Winter Skiing Resort.
-const RESORT_MINIGAMES: Array[int] = [16, 17, 18]
+const RESORT_MINIGAMES: Array[int] = [17, 18]
 ## And for the Summer Melon Island.
 const SUMMER_MINIGAMES: Array[int] = [21, 20]
 ## And for the Desert Cat Empire.
