@@ -51,6 +51,14 @@ const ALL := {
 			[[-8.6, 8.4, 5.0, false], [-2.6, 7.6, 5.0, true], [3.8, 6.8, 5.0, false]],
 		],
 	},
+	119: {
+		"name": "guitar", "mode": GameMode.Mode.BAND, "from": MergeBoard.FESTIVAL, "pay": [4.0, 4.5, 6.5],
+		"seats": [  # Around the buskers, so that they stay in sight.
+			[[6.0, -0.4, 0.0, true]],
+			[[-3.0, 9.4, 0.0, false], [9.4, -2.0, 0.0, true]],
+			[[-1.6, 13.4, 0.0, false], [13.0, -6.4, 0.0, true], [13.0, 1.2, 0.0, true]],
+		],
+	},
 }
 
 
@@ -106,3 +114,12 @@ static func old_home(mode: int) -> int:
 		if int(entry["mode"]) == mode:
 			return int(entry["from"])
 	return -1
+
+
+## The names of the buildings that took over the games of a grand building, for when its own menu is empty.
+static func names_from(grand: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for first: int in ALL:
+		if int(ALL[first]["from"]) == grand:
+			out.append(Loc.t("merge.%s_2" % ALL[first]["name"]))
+	return out

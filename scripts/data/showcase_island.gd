@@ -77,7 +77,8 @@ const ITEMS := {"p": 14, "h": 15, "f": 23, "F": 24, "b": 9, "B": 33, "G": 34, "P
 const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vector3i(26, 46, 50), Vector3i(30, 46, 50), Vector3i(27, 45, 25), Vector3i(29, 45, 25), Vector3i(28, 46, 39), Vector3i(27, 44, 68), Vector3i(29, 44, 68),
 	Vector3i(64, 1, 110), Vector3i(65, 1, 111), Vector3i(67, 1, 112),
 	Vector3i(63, 2, 113), Vector3i(60, 1, 114), Vector3i(73, 0, 115),
-	Vector3i(62, 32, 116), Vector3i(64, 30, 117), Vector3i(58, 30, 118)]
+	Vector3i(62, 32, 116), Vector3i(64, 30, 117), Vector3i(58, 30, 118),
+	Vector3i(78, 22, 119), Vector3i(77, 18, 120), Vector3i(77, 14, 121)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],

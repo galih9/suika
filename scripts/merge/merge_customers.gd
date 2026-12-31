@@ -50,6 +50,8 @@ const FUN_PROPS := preload("res://assets/merge/cat_fun_props.png")
 const FUN_PROP_COLUMNS := 3  # A marshmallow: white, toasted, half eaten.
 const RECORD_PROPS := preload("res://assets/merge/record_props.png")
 const RECORD_KINDS := 4  # A record in a sleeve of each colour, a frame each.
+const GUITAR_PROPS := preload("res://assets/merge/guitar_props.png")
+const GUITAR_KINDS := 4  # A small guitar in each colour, a frame each.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
 const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
@@ -214,6 +216,8 @@ const SNIFF_TIME := 1.2  # A Fruit Shop cat sniffs the display, then reaches up 
 const PICK_TIME := 2.0
 const FLIP_TIME := 2.6  # A Record Shop cat flips through a crate, looks at the record it picked until LISTEN_TIME, then dances to it.
 const LISTEN_TIME := 4.0
+const TUNE_TIME := 1.8  # A Guitar Shop cat listens to the busker, tries out a guitar until JAM_TIME, then dances.
+const JAM_TIME := 4.4
 const STUDIO_BREAK := [3.0, 3.9]  # A Dance Studio cat dances, stops to look at its feet from here to here, then dances on.
 const CATCH_ROUND := 0.95  # An Orchard cat has 3 goes at catching an apple, this long each.
 const CATCH_DROP := 0.2  # In each: when the apple lets go, and when it lands in the basket.
@@ -1073,6 +1077,12 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		first = food % RECORD_KINDS
 		prop.texture = RECORD_PROPS
 		prop.hframes = RECORD_KINDS
+	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.GUITAR_SHOP):
+		pose = guitar_pose(t, idle, groom)
+		first = food % GUITAR_KINDS
+		prop.texture = GUITAR_PROPS
+		prop.hframes = GUITAR_KINDS
+		prop.offset.y -= float(pose[3])
 	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.DANCE_STUDIO):
 		pose = studio_pose(t, idle, groom)
 	elif MergeBoard.is_cafe(id) and food % 3 == 2:
@@ -1195,6 +1205,22 @@ static func studio_pose(t: float, idle: int, groom: bool) -> Array:
 		var poses: Array = IDLE_POSES[idle % IDLE_POSES.size()]
 		return [ACTIONS, poses[mini(int((t - STUDIO_BREAK[0]) / IDLE_STEP), poses.size() - 1)], -1]
 	return [FUN, DANCE + (idle + int(t / 0.2)) % 4, -1]
+
+
+## The same for a Guitar Shop cat, plus how far its guitar bobs up: it listens to the busker, tries out a small
+## guitar, then dances.
+static func guitar_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SIT_TIME:
+		return [ACTIONS, CROUCH, -1, 0]
+	if t < TUNE_TIME:
+		var listen: Array = IDLE_POSES[idle % IDLE_POSES.size()]
+		return [ACTIONS, listen[int((t - SIT_TIME) / IDLE_STEP) % listen.size()], -1, 0]
+	if t < JAM_TIME:
+		var hold: Array = HOLD_POSES[idle % HOLD_POSES.size()]
+		return [MEALS, hold[int((t - TUNE_TIME) / IDLE_STEP) % hold.size()], 0, int((t - TUNE_TIME) / 0.26) % 2]
+	if t < CUP_TIME:
+		return [FUN, DANCE + int((t - JAM_TIME) / 0.2) % 4, -1, 0]
+	return [ACTIONS, _finish_pose(t, groom), -1, 0]
 
 
 ## The same for an Apple Orchard cat, plus how far it has stepped aside and where its apple is

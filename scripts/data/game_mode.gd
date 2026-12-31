@@ -36,7 +36,7 @@ enum Mode {
 
 ## What the menus of the grand buildings offer. Games with a building of their own are in GameShops instead.
 ## The mini-games of the Cat Music Festival.
-const FESTIVAL: Array[int] = [Mode.BAND]
+const FESTIVAL: Array[int] = []
 ## The mini-games of the Cat Harvest Market.
 const HARVEST: Array[int] = [Mode.GUARD, Mode.SIP]
 ## The mini-games of the Winter Skiing Resort.

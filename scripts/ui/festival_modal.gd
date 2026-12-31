@@ -104,6 +104,7 @@ func _ready() -> void:
 	close_btn.pressed.connect(close)
 	header.add_child(close_btn)
 	_subtitle_label = UITheme.make_label("", 22, UITheme.TEXT_MUTED, true)
+	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_subtitle_label)
 	_games = GridContainer.new()
 	_games.add_theme_constant_override("h_separation", 12)
@@ -173,7 +174,7 @@ func _make_game(mode: int) -> Control:
 
 func refresh_language() -> void:
 	_title_label.text = Loc.t(MergeBoard.item_name_key(_building))
-	_subtitle_label.text = Loc.t("festival.subtitle")
+	_subtitle_label.text = Loc.t("festival.subtitle") if not (GAMES[_building] as Array).is_empty() else Loc.t("festival.games_at", [", ".join(GameShops.names_from(_building))])
 	_info_label.text = Loc.t("grand.now_playing", [Loc.t(_show_key)]) + "  ·  " + Loc.t("grand.pays", [int(MergeCustomers.pay_for(_building))]) + "\n" + Loc.t("grand.move_hint")
 	for mode: int in GAMES[_building]:
 		_names[mode].text = GameMode.get_minigame_name(mode)

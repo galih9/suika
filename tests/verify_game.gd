@@ -121,6 +121,8 @@ const TESTS: Array[String] = [
 	"_test_desert_empire",
 	"_test_haunted_manor",
 	"_test_record_shop",
+	"_test_guitar_shop",
+	"_test_guitar_shop",
 	"_test_dance_studio",
 	"_test_simplify_mode",
 	"_test_away_earnings",
@@ -5569,7 +5571,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 119, "Merge Mode must have 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 122, "Merge Mode must have 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -9595,11 +9597,7 @@ func _test_festival_games() -> void:
 		home._on_item_tapped(id, Vector2.ZERO, at)
 		_assert(home._festival_modal.is_open() == done and home._grand_modal.is_open() != done, "Tapping the festival must open its games once it's finished")
 		if done:
-			var played := []
-			home._festival_modal.play_pressed.disconnect(home.launch_minigame)
-			home._festival_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
-			home._festival_modal.get_play_button(GameMode.FESTIVAL[0]).pressed.emit()
-			_assert(played == [GameMode.FESTIVAL[0]], "A game's Play must start that game")
+			_assert(home._festival_modal._subtitle_label.text.contains(Loc.t("merge.guitar_2")), "With all its games moved, the festival must say where they are")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)
@@ -10907,6 +10905,76 @@ func _test_dance_studio() -> void:
 	_assert(not QuickPlayModal.is_unlocked(mode), "Dance Floor needs a Dance Studio")
 	SaveManager._kept_games.append(mode)
 	_assert(QuickPlayModal.is_unlocked(mode), "Whoever played Dance Floor at the festival must keep it")
+	SaveManager._kept_games = kept
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	await get_tree().process_frame
+
+
+## The Guitar Shop (see GameShops): three levels that merge, buskers, cats that try out guitars, and Cat Band.
+func _test_guitar_shop() -> void:
+	var id := MergeBoard.GUITAR_SHOP
+	var mode := GameMode.Mode.BAND
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var kept := SaveManager._kept_games.duplicate()
+	SaveManager._kept_games.erase(mode)
+	for tier in range(3):
+		_assert(MergeBoard.is_building(id + tier) and MergeBoard.item_size(id + tier) == tier + 1 and MergeBoard.tier_of(id + tier) == tier, "Guitar Shop level %d must be %d tiles wide" % [tier + 1, tier + 1])
+		var pic := MergeBoard.item_texture(id + tier)
+		_assert(pic.get_width() == 32 * (tier + 1) and MergeBoard.item_texture(id + tier, 0, 7) != pic, "Its buskers must play")
+		_assert(Loc.t(MergeBoard.item_name_key(id + tier)) != MergeBoard.item_name_key(id + tier), "Every level needs a name")
+		if tier > 0:
+			var worth := func(i: int) -> float: return MergeCustomers.pay_for(i) * MergeCustomers.seats_for(i).size()
+			_assert(worth.call(id + tier) > 2.0 * worth.call(id + tier - 1), "A merged Guitar Shop must bring in more than two apart")
+	_assert(MergeBoard.is_max_tier(id + 2) and Economy.STORE_ITEMS.has(id) and not Economy.STORE_ITEMS.has(id + 1), "The shop must sell only the first level")
+	_assert(not GameMode.FESTIVAL.has(mode) and GameShops.old_home(mode) == MergeBoard.FESTIVAL and FestivalModal.has_picture(mode), "Cat Band must have left the festival's menu, with its picture")
+
+	# What a cat does there: every pose is on its sheet, and it holds a guitar only while it tries it out.
+	var held := false
+	var danced := false
+	for i in range(int(MergeCustomers.DRINK_TIME / 0.05)):
+		for groom in [false, true]:
+			var pose := MergeCustomers.guitar_pose(i * 0.05, i, groom)
+			_assert(MergeCustomers.WARDROBE.has(pose[0]) and int(pose[1]) < MergeCustomers.COLUMNS and int(pose[2]) < 1, "A pose at the Guitar Shop must exist")
+			held = held or int(pose[2]) == 0
+			danced = danced or (pose[0] == MergeCustomers.FUN and int(pose[1]) >= MergeCustomers.DANCE and int(pose[1]) < MergeCustomers.SCRATCH)
+	_assert(held and danced, "Cats must try out a guitar and dance")
+
+	# Merging, level 1 up to level 3, and the popup.
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items({Vector2i(0, 2): id, Vector2i(1, 2): id, Vector2i(4, 2): id + 1, Vector2i(3, 7): MergeBoard.BUSH}, true)
+	_assert(QuickPlayModal.is_unlocked(mode), "Cat Band must be open with a Guitar Shop")
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	var board: MergeBoard = home._board
+	board._merge(board._items[Vector2i(0, 2)], Vector2i(0, 2), board._items[Vector2i(1, 2)], Vector2i(1, 2))
+	var two: Array = board._items.keys().filter(func(c: Vector2i) -> bool: return int(board._items[c].get_meta("level")) == id + 1)
+	_assert(two.size() == 2 and board._can_merge(board._items[two[0]], board._items[two[1]]), "Two Busking Stages must make a Guitar Shop")
+	board._merge(board._items[two[0]], two[0], board._items[two[1]], two[1])
+	var shop: Variant = null
+	for c in board._items.keys():
+		if int(board._items[c].get_meta("level")) == id + 2:
+			shop = c
+	_assert(shop != null, "Two Guitar Shops must make a Grand Guitar Shop")
+	var cats := board.get_customers()
+	for seat in range(MergeCustomers.seats_for(id + 2).size()):
+		cats.send_cat(board._items[shop], seat)
+	var browsing := 0
+	for i in range(900):
+		cats.step(0.05)
+		browsing = maxi(browsing, cats._customers.filter(func(c: Dictionary) -> bool: return c["state"] == "drink" and c["item"] == board._items[shop]).size())
+	_assert(browsing >= 2, "Cats must get to the buskers")
+	home._on_item_tapped(id + 2, Vector2.ZERO, shop)
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("guitar.prompt"), "Tapping it must offer Cat Band")
+	home.queue_free()
+	await get_tree().process_frame
+
+	# Without it the game is closed, but not for whoever had it before.
+	SaveManager.set_merge_items({}, true)
+	_assert(not QuickPlayModal.is_unlocked(mode), "Cat Band needs a Guitar Shop")
+	SaveManager._kept_games.append(mode)
+	_assert(QuickPlayModal.is_unlocked(mode), "Whoever played Cat Band at the festival must keep it")
 	SaveManager._kept_games = kept
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	await get_tree().process_frame
