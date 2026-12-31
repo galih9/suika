@@ -119,7 +119,10 @@ class Cat:
             dv=np.stack([l[0]-ex[0],l[1]-ex[1],l[2]-ex[2]],-1)/s.er; lk=np.array((q['lx']*.62,q['ly']*.62,1.)); lk/=np.linalg.norm(lk); rx=np.array((lk[2],0,-lk[0])); rx/=np.linalg.norm(rx); ry=np.cross(lk,rx); a1,b1=dv@rx,dv@ry
             C[ey]=rgb('FFFAF0'); ir=ey&(np.hypot(a1,b1)<.76); C[ir]=rgb(c['eye'][1]); pp=ey&((a1/(.16+.40*q['pupil']))**2+(b1/.60)**2<1); C[pp]=rgb('140C18'); gl=ey&(np.hypot(a1+.24,b1+.32)<.20); C[gl]=rgb('FFFFFF')
             ed=(w==0)&near&(l[2]>ex[2]-3)&hd&(bd<s.er+3.2)&((np.abs(pu)<1.25)&(pl<2.2)|(np.abs(pl)<.8)&(pu<2.2)); C[ed]=ink
-        C[w==2]=rgb(c['nose']); fr=hd&(l[2]>3)&(w==0); yc=12.6-q_*1.4+3.4*np.sin(np.clip(X/7.6,0,1)*math.pi)-np.clip(X-7.6,0,9)*q['smile']*.95+np.clip(X-7.6,0,9)**2*.02; wd=7.8+5.2*q['mw']
+        C[w==2]=rgb(c['nose']); fr=hd&(l[2]>3)&(w==0)
+        # the mouth is drawn on a flat sheet in front of the face, so its lines stay smooth when the head turns
+        R_=s.R; z0=26.; u_=(P[0]-q['hx'])/HS-R_[0,2]*z0; v_=(P[1]-q['hy'])/HS-R_[1,2]*z0; dt=R_[0,0]*R_[1,1]-R_[0,1]*R_[1,0]; k_=1/math.sqrt(q['sq']); l=[(R_[1,1]*u_-R_[0,1]*v_)/dt/(c['w']*k_),(R_[0,0]*v_-R_[1,0]*u_)/dt/(c['h']*q['sq']),l[2]]; X=np.abs(l[0])
+        yc=12.6-q_*1.4+3.4*np.sin(np.clip(X/7.6,0,1)*math.pi)-np.clip(X-7.6,0,9)*q['smile']*.95+np.clip(X-7.6,0,9)**2*.02; wd=7.8+5.2*q['mw']
         if j>.05:                                           # an open mouth is painted on the face: the lip line above, a round bowl below
             lo=yc-3.4*np.sin(np.clip(X/7.6,0,1)*math.pi)+2+(5+j*15)*np.sqrt(np.clip(1-(X/wd)**2,0,1)); mo=fr&(X<wd)&(l[1]>yc)&(l[1]<lo); C[mo]=rgb('4A1428')
             ty=lo-3.5-j*3.5+X*X*.05; C[mo&(l[1]>ty)]=rgb('EE7C8C')
@@ -149,13 +152,13 @@ class Cat:
 MOOD=dict(
  bored=dict(hy=7.,hx=-3.,roll=-.13,yaw=.34,pitch=.10,by=5.,lu=.46,ll=.10,tilt=.05,lx=.9,ly=.15,pupil=.05,brow=-.2,smile=-.55,ear=.10,sq=.97),
  curious=dict(hy=0.,hx=2.,roll=.05,yaw=.46,pitch=.10,lu=.14,lx=.9,ly=.7,pupil=.5,brow=.5,smile=.1,sq=1.),
- eager=dict(hy=-8.,hx=9.,roll=.10,yaw=.56,pitch=.06,bx=4.,by=-5.,lu=0.,lx=.8,ly=.6,pupil=1.,brow=1.2,jaw=.62,mw=.75,tongue=.7,cheek=.3,smile=.4,sq=1.05),
+ eager=dict(hy=-8.,hx=9.,roll=.10,yaw=.40,pitch=.02,bx=4.,by=-5.,lu=0.,lx=.8,ly=.6,pupil=1.,brow=1.2,jaw=.70,mw=.95,tongue=0.,cheek=.5,smile=.9,sq=1.05),
  happy=dict(hy=-3.,hx=1.,roll=-.12,yaw=.16,pitch=-.16,by=-2.,lu=.40,ll=.60,brow=.7,cheek=1.,jaw=.85,mw=1.25,smile=1.,tongue=0.,sq=1.,arm=1.,ax=4.,ay=52.,point=0.),
- bliss=dict(by=-9.,hy=2.,yaw=.04,roll=.10,pitch=-.04,lu=.54,ll=.50,brow=.5,cheek=1.1,smile=1.,mw=.9,hold=1.,sq=.96,ear=.12,point=0.),
+ bliss=dict(by=-2.,hy=2.,yaw=.04,roll=.10,pitch=-.04,lu=.54,ll=.50,brow=.5,cheek=1.1,smile=1.,mw=.9,hold=0.,sq=.96,ear=.12,point=0.),
  cross=dict(hy=7.,hx=-4.,roll=.07,yaw=.44,pitch=.20,by=4.,lu=.40,ll=.16,tilt=-.45,lx=.7,ly=.2,pupil=.1,frown=1.,smile=-1.1,mw=.9,ear=.8,cheek=.35,sq=.93,arm=0.,point=0.),
  impatient=dict(hy=5.,hx=-1.,roll=.05,yaw=.18,pitch=.12,by=3.,lu=.34,ll=.12,tilt=-.40,lx=.25,ly=.1,pupil=.1,frown=.9,smile=-1.,mw=.9,ear=.5,cheek=.2,sq=.96),
  soaked=dict(hy=4.,yaw=.26,roll=-.05,lu=.54,ll=.48,tilt=.14,frown=.9,smile=-1.2,jaw=.0,cheek=.7,ear=1.,wet=1.,sq=.90,arm=.0,point=0.))
-def pose(mood,**k): return {**POSE,**MOOD[mood],**({'gone':1.} if mood in('bored','curious','eager','impatient') else {}),**k}
+def pose(mood,**k): return {**POSE,**MOOD[mood],'gone':1.,**k}
 TIP=16.                                                    # the row of the hand's picture that belongs on the line
 def hand(who): return Cat(who,{**POSE,'only':1.,'ay':TIP-HY+6.2}).draw()[0]
 def blend(a,b,t): return {k:a[k]+(b[k]-a[k])*t for k in a}

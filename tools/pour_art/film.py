@@ -120,5 +120,5 @@ if __name__=='__main__':
     p.stdin.close(); p.wait()
     subprocess.run(['ffmpeg','-v','error','-y','-i',OUT+'/pouring.mp4','-vf','fps=12,scale=360:-1:flags=area,split[a][b];[a]palettegen=200[p];[b][p]paletteuse=dither=none',OUT+'/pouring.gif'],check=True)
     im=Image.new('RGB',(4*W*Z+60,H*Z),'white')
-    for i,q in enumerate(('1_eager','3_end','4_wait','4_end')): im.paste(Image.frombytes('RGB',(W*Z,H*Z),S[q]),(i*(W*Z+20),0))
+    for i,q in enumerate(('1_eager','2_end','3_end','4_end')): im.paste(Image.frombytes('RGB',(W*Z,H*Z),S[q]),(i*(W*Z+20),0))
     im.save(OUT+'/pouring_screens.png'); print([len(f)/FPS for f,_ in got])
