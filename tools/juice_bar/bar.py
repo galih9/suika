@@ -1,7 +1,8 @@
 """Draws the Juice Bar, a merge line of three levels: python3 tools/juice_bar/bar.py [folder]
   bar_1.png  32x60 a frame, one tile;  bar_2.png  64x106, 2x2 tiles;  bar_3.png  96x156, 3x3 tiles.
 Each is a row of FRAMES frames: a drink slides down the counter, and bubbles rise in the big glass.
-The waiter behind the counter is in the picture. The guests are not: they are the game's own cats, at SPOTS.
+night/bar_1..3.png hold only what shines at night. The waiters behind the counter are in the picture. The guests are not:
+they are the game's own cats, at SPOTS (the same as the seats in scripts/data/game_shops.gd).
 The renderer is the Desert Cat Empire's (one tile is 8 x 8 units)."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,10 +19,15 @@ AQUA = P('#9CF0E2', '#4CCDC4', '#2A9DA6'); DEEP = P('#3BB4B4', '#249099', '#1A6E
 WHITE = P('#FFFFFF', '#FFF6E4', '#D6DCE0'); SUN = P('#FFE36A', '#FFCB3A', '#E59A24'); WOOD = P('#E8B070', '#C98A4B', '#9C6338')
 LIME = '#B8EC5A', '#7CC83A'; ORANGE = '#FFB648', '#F58A1E'; PINK = '#FF9AA8', '#F0526E'; LEMON = '#FFF07A', '#FFD02E'
 # guests: level -> (u, v, z, faces left)
-SPOTS = {1: [(6.0, .6, 0, 1)], 2: [(3.4, 7.0, 4.5, 0)], 3: [(-9.4, 10.4, 4.5, 0), (5.6, 10.4, 4.5, 0)]}
+SPOTS = {1: [(6.0, .6, 0, 1)], 2: [(3.4, 7.0, 4.5, 0), (9.0, -.4, 0, 1)], 3: [(-9.4, 10.4, 4.5, 0), (5.6, 10.4, 4.5, 0), (12.8, 3.4, 0, 1)]}
 
 def setup(n, h):
-    iso.W, iso.H, iso.CX, iso.CY = 32*n, h, 16*n, h-8*n; return iso.Scene()
+    iso.W, iso.H, iso.CX, iso.CY = 32*n, h, 16*n, h-8*n; sc = iso.Scene(); sc.shine = {}; return sc
+def shine(sc, but=()):
+    """What was drawn last is lit at night, except for these colours. Whatever is drawn in front of it later hides it."""
+    m = (sc.id == sc.n) & ~sc.line
+    for p in but: m &= np.abs(sc.rgb-p).sum(-1) > 3
+    sc.shine[sc.n] = m
 
 def citrus(a, b, r, cols, turn=.2):
     """The face of a cut fruit: peel, white pith, and segments."""
@@ -56,7 +62,7 @@ def big_glass(sc, u, v, z, h, r0, r1, k, umbrella=True):
             x = np.maximum(np.abs(c.u-u-a*r1), np.abs(c.v-v-b*r1)) < .22*r1; o[t & x] = C('#FFFFFF' if n % 2 else '#D9F6FA')
         return o
     sc.add([lathe(u, v, z, h, rad, paint)], RLINE)
-    n = sc.n
+    shine(sc, P('#F2FFFF', '#CFEFF2', '#9CCBD6', '#D8F6F6', '#A6D6DE')); n = sc.n
     for i, (a, s) in enumerate(((.95, 0), (1.3, 3), (.55, 5), (2.35, 6))):     # bubbles
         q = (.2+.55*((k+s) % FRAMES)/FRAMES); zz = z+q*h; e = rad(q*h); x, y = iso.scr(u+np.cos(a)*e, v+np.sin(a)*e, zz); x, y = int(x), int(y)
         if h > 16 and 0 <= y < iso.H and 0 <= x < iso.W and sc.id[y, x] == n and not sc.line[y, x]: sc.rgb[y, x] = C('#FFF3D6')
@@ -108,7 +114,7 @@ def waiter(sc, u, v, z, row, left=False):
     if left: big = big.transpose(Image.FLIP_LEFT_RIGHT)
     foot = max(q for _, q in pts)+6; mid = sum(x for x, _ in pts)/len(pts); mid = 23-mid if left else mid
     x0, y0 = iso.scr(u, v, z); x0, y0 = int(round(x0-mid)), int(round(y0))-foot
-    rows = np.arange(26)[:, None]+y0+.5-iso.CY; sc.flat(big, x0, y0, (u+v+1.-rows)/2)
+    rows = np.arange(26)[:, None]+y0+.5-iso.CY; t = sc.t.copy(); sc.flat(big, x0, y0, (u+v+1.-rows)/2); sc.id[sc.t != t] = -1
 
 def pave(sc, n):
     e = 4*n-.4
@@ -140,6 +146,7 @@ def window(sc, face, at, a0, a1, z0, z1, seed=None, door=False):
             o[b & (Z < 5)] = cols[(j+seed) % 5][b & (Z < 5)]; o[b & (Z >= 5) & (Z < 6) & (r > .7) & (r < 1.3)] = C('#FFFFFF')
         return o
     sc.add([box(a0, at-.1, z0, a1, at+.35, z1, paint) if face == 1 else box(at-.1, a0, z0, at+.35, a1, z1, paint)], LINE)
+    if not door: shine(sc, WHITE)
 
 def awning(sc, face, at, a0, a1, z, out, drop):
     def paint(c):
@@ -199,15 +206,21 @@ def level_3(k):
     crate(sc, 9.9, -7.6, 2, 2.6, 4.2, 5, ('#FF9F3C',)); crate(sc, 9.9, -2, 2, 2.6, 4.2, 5, ('#8FD13F', '#FFD02E'))
     return sc
 
-def picture(n, k):
-    sc = (level_1, level_2, level_3)[n-1](k); sc.shadows()
+def picture(n, k, night=False):
+    sc = (level_1, level_2, level_3)[n-1](k); day = sc.rgb.copy(); sc.shadows()
+    if night:
+        a = np.zeros_like(sc.a)
+        for i, m in sc.shine.items(): a |= m & (sc.id == i)
+        return Image.fromarray(np.dstack([(day*1.06+6).clip(0, 255)*a[..., None], a*255.]).astype('uint8'), 'RGBA').copy()
     return Image.fromarray(np.dstack([sc.rgb.clip(0, 255), sc.a*255.]).astype('uint8'), 'RGBA').copy()
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(out, exist_ok=True)
+    os.makedirs(os.path.join(out, 'night'), exist_ok=True)
     for n in (1, 2, 3):
-        fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h))
-        for k, f in enumerate(fr):
-            assert not np.asarray(f)[0, :, 3].any(), f'level {n} sticks out at the top'
-            sheet.paste(f, (w*k, 0))
-        sheet.save(os.path.join(out, f'bar_{n}.png'), optimize=True)
+        for night in (False, True):
+            fr = [picture(n, k, night) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h))
+            for k, f in enumerate(fr):
+                assert not np.asarray(f)[0, :, 3].any(), f'level {n} sticks out at the top'
+                sheet.paste(f, (w*k, 0))
+            sheet.save(os.path.join(out, 'night' if night else '', f'bar_{n}.png'), optimize=True)

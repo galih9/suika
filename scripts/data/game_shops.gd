@@ -68,6 +68,14 @@ const ALL := {
 			[[-10.4, 12.8, 0.0, false], [-3.4, 8.0, 1.0, false], [12.8, 7.4, 0.0, true], [12.8, -1.0, 0.0, true]],
 		],
 	},
+	125: {
+		"name": "bar", "mode": GameMode.Mode.SIP, "from": MergeBoard.HARVEST, "pay": [4.0, 4.25, 6.25],
+		"seats": [  # Beside the counter, and on its fruit cushions (SPOTS in tools/juice_bar/bar.py), so that the drinks stay in sight.
+			[[6.0, 0.6, 0.0, true]],
+			[[3.4, 7.0, 4.5, false], [9.0, -0.4, 0.0, true]],
+			[[-9.4, 10.4, 4.5, false], [5.6, 10.4, 4.5, false], [12.8, 3.4, 0.0, true]],
+		],
+	},
 }
 
 
