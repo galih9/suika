@@ -1,7 +1,7 @@
 """A moving mock-up of the pouring mini-game: python3 film.py OUT. Writes pouring.mp4, pouring.gif and four still screens."""
 import subprocess
 from pour import *
-from sculpt import Cat,pose,CW,CH,HX,HY
+from sculpt import Cat,pose,CW,CH,HX,HY,TIP,hand
 OUT=sys.argv[1]; os.makedirs(OUT,exist_ok=True); Z=4; FPS=20
 FT=lambda n:ImageFont.truetype(FONT,n)
 SCREEN=Image.open('/mnt/project-files/sliding-drinks/new_table_tablet.png').convert('RGB'); WALL_,BAR_=wall(),bar(); GX,GY,TX,TY=94,172,84,100
@@ -17,9 +17,11 @@ def put(S,im,x,y):
     if -im.width<x<W and -im.height<y<H: S.alpha_composite(im,(max(0,x),max(0,y)),(max(0,-x),max(0,-y)))
 from functools import lru_cache
 @lru_cache(None)
-def still(kind,mood,ay,z=1.): return Cat(kind,pose(mood,ay=ay)).draw(z)     # one drawing per mood; nothing in it moves
-def scene(kind,mood,line,level,foam,*,rise=1.,gx=0,pull=0.,flow=False,spill=0.,coins=0,left=60,t=0,mark=True,fly=()):
-    S=WALL_.copy(); c,over=still(kind,mood,GY+line-174.); x,y=44-HX,178-HY+round((1-rise)*140); put(S,c,x,y)
+def still(kind,mood,z=1.): return Cat(kind,pose(mood)).draw(z)               # one drawing per mood; nothing in it moves
+hand=lru_cache(None)(hand)                                 # the pointing hand is a picture of its own: it slides to the line
+def scene(kind,mood,line,level,foam,*,rise=1.,show=0.,gx=0,pull=0.,flow=False,spill=0.,coins=0,left=60,t=0,mark=True,fly=()):
+    S=WALL_.copy(); c,over=still(kind,mood); x,y=44-HX,178-HY+round((1-rise)*140); put(S,c,x,y)
+    if show>0: put(S,hand(kind),x,GY+line-TIP+(1-show)*100)         # drawn before the bar, so it comes up from behind it
     S.alpha_composite(BAR_,(0,BAR)); a_=np.array(c); a_[~over]=0; rise>.85 and put(S,Image.fromarray(a_),x,y); d=ImageDraw.Draw(S)
     if spill: w=14+spill*22; [d.ellipse((GX+32-w+a,270-spill*2+a/3,GX+32+w-a,276+spill*4-a/3),fill=hx(c)) for a,c in ((0,INK),(1.4,SODA[1]),(6,SODA[2]))]
     put(S,glass(round(level),round(level)-round(level-foam),round(line) if mark else None),GX+gx,GY)
@@ -46,7 +48,7 @@ def closeup(kind,f):
     """The perfect pour: the cat's face fills the screen for a moment."""
     im=Image.new('RGBA',(W,H),hx('F2B441')+(255,)); d=ImageDraw.Draw(im); cx,cy=90,176
     for i in range(16): a=i*math.pi/8+f*.012; d.polygon([(cx,cy),(cx+320*math.cos(a),cy+320*math.sin(a)),(cx+320*math.cos(a+math.pi/16),cy+320*math.sin(a+math.pi/16))],fill=hx('FFD877'))
-    c,_=still(kind,'bliss',0.,1.62); put(im,c,cx-HX*1.62,cy-HY*1.62+max(0,8-f)*9)
+    c,_=still(kind,'bliss',1.62); put(im,c,cx-HX*1.62,cy-HY*1.62+max(0,8-f)*9)
     for i,(x,y,s) in enumerate(((22,118,7),(158,104,9),(150,214,6),(18,226,8),(90,76,6))):
         q=s*(.6+.4*math.sin(f*.5+i*2)); d.polygon([(x,y-q),(x+q*.25,y-q*.25),(x+q,y),(x+q*.25,y+q*.25),(x,y+q),(x-q*.25,y+q*.25),(x-q,y),(x-q*.25,y-q*.25)],fill=(255,255,255,255))
     return im.convert('RGB').resize((W*Z,H*Z),0)
@@ -54,22 +56,22 @@ def play(n):
     kind,line,want,words,pay,coins,left,name=PLAYS[n]; clock=lambda:max(0,left-len(FR)//FPS); E=lambda q:q*q*(3-2*q)
     def add(im,b=True): buttons(im) if b else None; FR.append(im)
     k=dict(kind=kind,line=line,coins=coins)
-    for f in range(12): q=E((f+1)/12); add(scene(**k,mood='bored',level=FLOOR,foam=0,rise=q,gx=(1-q)*90,mark=f>8,left=clock()))
-    for f in range(30): add(scene(**k,mood='bored',level=FLOOR,foam=0,left=clock()))
+    for f in range(12): q=E((f+1)/12); add(scene(**k,mood='bored',level=FLOOR,foam=0,rise=q,show=E(max(0,(f-5)/6)),gx=(1-q)*90,mark=f>8,left=clock()))
+    for f in range(30): add(scene(**k,mood='bored',level=FLOOR,foam=0,left=clock(),show=.97 if f in(6,7,12,13) else 1))
     over=want<BRIM; lv,fo,sp,f=FLOOR,0.,0.,0
     while True:                                             # hold: the lever comes down and the drink runs
         if not sp: lv,fo=pour_step(lv,fo,f>2)                # once it runs over, the level stays
         top=lv-fo
         if over and (sp or top<=BRIM+.5): sp=min(1,sp+.09)
         near=(FLOOR-top)/max(1,FLOOR-line-5); mood='soaked' if sp>.25 else 'bored' if near<.3 else 'curious' if near<.68 else 'eager'
-        im=scene(**k,mood=mood,level=lv,foam=fo,pull=min(1,(f+1)/3),flow=f>2,spill=sp,t=f,left=clock())
+        im=scene(**k,mood=mood,show=1-E(min(1,sp*2)),level=lv,foam=fo,pull=min(1,(f+1)/3),flow=f>2,spill=sp,t=f,left=clock())
         if f<16: said(im,'Hold to pour',90,304,40,'#FFF3D8')
         add(im); f+=1
         if name+'_eager' not in STILL and top<line+5: STILL[name+'_eager']=im
         if sp>=1 or (not over and after(lv,fo)<=want): break
     for f in range(16):                                     # let go: the foam settles, and then it counts
         if not over: lv,fo=pour_step(lv,fo,False)
-        add(scene(**k,mood='soaked' if over else 'eager',level=lv,foam=fo,pull=max(0,1-(f+1)/3),spill=sp,t=f,left=clock()))
+        add(scene(**k,mood='soaked' if over else 'eager',show=0 if over else 1-E(max(0,(f-11)/4)),level=lv,foam=fo,pull=max(0,1-(f+1)/3),spill=sp,t=f,left=clock()))
     if not over: lv=after(lv,fo)
     if pay==10:
         for f in range(26): im=closeup(kind,f); said(im,words,90,62-4*math.sin(min(f,8)/8*math.pi),92,'#FFFFFF'); said(im,f'+{pay}',90,92,64,'#FFF3A8') if f>5 else None; add(im,False); 
@@ -85,7 +87,14 @@ def play(n):
     return [f.tobytes() for f in FR],{a:b.tobytes() for a,b in STILL.items()}
 # customer, the row of the line, the row the drink ends on, words, coins, coins and seconds before, name
 PLAYS=[('gus',50,53,'Close enough!',3,6,52,'1'),('countess',38,38,'Purrfect!',10,9,44,'2'),('pearl',44,0,'Too much!',0,19,34,'3'),('captain',34,52,'Too little!',0,19,25,'4')]
+def levels(kind='gus'):
+    """The same cat and the same hand with a low, a middle and a high line."""
+    im=Image.new('RGB',(3*W*Z+40,H*Z),'white')
+    for i,l in enumerate((74,50,30)): im.paste(scene(kind,'bored',l,FLOOR,0,show=1.),(i*(W*Z+20),0))
+    return im
 if __name__=='__main__':
+    levels().save(OUT+'/hand_levels.png')
+    if len(sys.argv)>2: sys.exit()
     from multiprocessing import Pool
     with Pool(4,maxtasksperchild=1) as p: got=p.map(play,range(4),chunksize=1)
     S={}; [S.update(q) for _,q in got]
