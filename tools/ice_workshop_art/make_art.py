@@ -2,6 +2,8 @@
   ice_shop_1.png   32x64 a frame, one tile: the Ice Stand
   ice_shop_2.png   64x100 a frame, 2x2 tiles: the Ice Hut
   ice_shop_3.png   96x140 a frame, 3x3 tiles: the Ice Workshop
+  night/ice_shop_1..3.png   what shines in the dark: the lit panes, and the ice sign on the roof of levels 1 and 2
+  ice_shop_props.png   24x20 a frame: ice lollies in a cat's paw, three flavours, each whole and after one and two bites
 Each is a row of FRAMES frames: the cats saw and stack ice, and the crane of level 3 lets a block down and up again.
 The walls are solid ice bricks with coloured pieces from Build the Igloo set in them; nothing is see-through.
 The renderer is the Desert Cat Empire's (one tile is 8 x 8 units, a point (u, v, z) is at x = CX + 2(u - v), y = CY + u + v - z)."""
@@ -231,11 +233,32 @@ def picture(n, k):
         u, v, pal = q; sc.add([cube(u+.55, v-.55, 1+18, 2.3, 5, pal)], LINE); sc.t[:] = sc.t
     return Image.fromarray(np.dstack([sc.rgb.clip(0, 255), sc.a*255.]).astype('uint8'), 'RGBA')
 
+def glow(im, sign):
+    """The lit panes (and the sign's ice), in a shadow or not."""
+    a = np.asarray(im).astype(float); out = np.zeros(a.shape)
+    for c, g in [(LAMP, '#FFE08A'), (C('#FFF0B0'), '#FFF6CF')]+([(ORANGE[0], '#FFC07A'), (ORANGE[1], '#FB8F3C'), (ORANGE[2], '#D06A26')] if sign else []):
+        for k in (1., np.array([.80, .72, .80])): out[(np.abs(a[..., :3]-c*k).max(-1) < 1.5) & (a[..., 3] > 0)] = [*C(g), 255]
+    return Image.fromarray(out.astype('uint8'))
+def props():
+    """In the same place as the Bakery's cake."""
+    art = (['.ooo.', 'ohcco', 'ohcco', 'occco', 'occdo', 'ooooo', '..w..', '..w..'],
+           ['.....', '..oo.', '.occo', 'ohcco', 'occdo', 'ooooo', '..w..', '..w..'],
+           ['.....', '.....', '.....', '..oo.', '.ocdo', 'ooooo', '..w..', '..w..'])
+    sheet = Image.new('RGBA', (24*9, 20)); px = sheet.load()
+    for i, pal in enumerate((PINK, BLUE, YELLOW)):
+        key = {'o': C('#2A1F1A'), 'h': C('#FFFFFF'), 'c': pal[1], 'd': pal[2], 'w': C('#E3A768')}
+        for f, rows in enumerate(art):
+            for y, row in enumerate(rows):
+                for x, ch in enumerate(row):
+                    if ch != '.': px[24*(3*i+f)+18+x, 5+y] = tuple(int(q) for q in key[ch])+(255,)
+    return sheet
+
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(out, exist_ok=True)
+    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(os.path.join(out, 'night'), exist_ok=True)
+    props().save(os.path.join(out, 'ice_shop_props.png'), optimize=True)
     for n in (1, 2, 3):
-        fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h))
+        fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h)); night = sheet.copy()
         for k, f in enumerate(fr):
             assert not np.asarray(f)[0, :, 3].any(), f'level {n} sticks out at the top'
-            sheet.paste(f, (w*k, 0))
-        sheet.save(os.path.join(out, f'ice_shop_{n}.png'), optimize=True)
+            sheet.paste(f, (w*k, 0)); night.paste(glow(f, n < 3), (w*k, 0))
+        sheet.save(os.path.join(out, f'ice_shop_{n}.png'), optimize=True); night.save(os.path.join(out, 'night', f'ice_shop_{n}.png'), optimize=True)
