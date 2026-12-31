@@ -112,6 +112,7 @@ const TESTS: Array[String] = [
 	"_test_ring_center",
 	"_test_grand_building",
 	"_test_grand_rush",
+	"_test_certificates",
 	"_test_harvest_market",
 	"_test_ski_resort",
 	"_test_summer_island",
@@ -155,6 +156,7 @@ func _run_all() -> void:
 	_set_level(Levels.MOST)
 
 	for test in _chosen_tests():
+		SaveManager._certificates.clear()  # Scenes with a finished grand building hand some out.
 		await call(test)
 	SaveManager.set_merge_tutorial_done(tutorial_was_done)
 
@@ -7646,6 +7648,109 @@ func _test_pier_and_boat_shop() -> void:
 
 
 ## Rubies finish a phase of a grand building at once, after a second tap.
+func _test_certificates() -> void:
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	SaveManager.reset_progress()
+	SaveManager.set_merge_tutorial_done(true)
+	_set_level(Levels.MOST)
+	var P := Certificates.Perk
+	var fest := MergeBoard.FESTIVAL
+	var market := MergeBoard.HARVEST
+	var table := MergeBoard.JUICE_STAND
+
+	# Every grand building has one, with a gift that can be merged at once.
+	_assert(Certificates.buildings().size() == MergeGrand.BUILDINGS.size() and MergeGrand.BUILDINGS.keys().all(func(id: int) -> bool: return not Certificates.of(id).is_empty()), "Every grand building must have a certificate")
+	for c in Certificates.ALL:
+		var gift: Array = c["gift"]
+		_assert(gift.size() % 2 == 0 and gift.all(func(id: int) -> bool: return id == gift[0] and not MergeBoard.is_max_tier(id)), "The gift must be pairs that merge")
+		_assert(not Certificates.describe(c["building"]).contains("cert.") and Certificates.medal(c["building"]).get_width() == 36, "A certificate must have a text and a medal")
+	# The shop shows each production item in exactly one group.
+	var grouped: Array = []
+	for g in Economy.STORE_TABS[0]["groups"]:
+		grouped.append_array(g["items"])
+	_assert(grouped == Economy.STORE_TABS[0]["items"], "The groups must hold the tab's items")
+
+	# Not before the building is finished, then once, also after it's gone.
+	var full_price := Economy.item_price(table)
+	SaveManager.set_merge_items({Vector2i.ZERO: fest}, true, null, null, {Vector2i.ZERO: {"phase": 1, "work": 5.0, "hired": 0}})
+	_assert(Certificates.take_next().is_empty(), "A building site earns no certificate")
+	SaveManager.set_grand_state(Vector2i.ZERO, {"phase": 2, "work": 0.0, "hired": 0})
+	var hash_before := SaveManager.progress_hash()
+	_assert(Certificates.take_next().get("building", -1) == fest and SaveManager.get_rubies() == 5 and SaveManager.get_stash() == [5, 5], "A finished building must earn its certificate, rubies and gift")
+	_assert(SaveManager.progress_hash() != hash_before, "A certificate must go to the cloud")
+	_assert(Certificates.take_next().is_empty() and SaveManager.get_rubies() == 5, "A certificate comes once")
+	SaveManager.set_merge_items({})
+	_assert(Certificates.has(fest), "It must outlast the building")
+	SaveManager._load()
+	_assert(SaveManager.get_certificates() == [fest], "It must be saved")
+	# One that was put away before there were certificates.
+	SaveManager._boxed_grand.assign([{"id": market, "phase": 2, "work": 0.0}])
+	_assert(Certificates.take_next().is_empty(), "An unfinished one in the box must wait")
+	SaveManager._boxed_grand.assign([{"id": market, "phase": 3, "work": 0.0}])
+	_assert(Certificates.take_next().get("building", -1) == market, "A finished one in the box must count")
+	SaveManager._boxed_grand.clear()
+
+	# What they do: only for what merges, or has been merged.
+	_assert(Economy.item_price(table) == roundi(full_price * 0.8) and Economy.item_price(MergeBoard.GRILL) == Economy.ITEM_PRICES[MergeBoard.GRILL] and Economy.item_price(fest) == Economy.ITEM_PRICES[fest], "Only what merges must get cheaper")
+	SaveManager._certificates.assign(Certificates.buildings())
+	_assert(is_equal_approx(Certificates.bonus(P.PAY), 0.75), "Two certificates for pay must add up")
+	SaveManager._stash.clear()
+	SaveManager.set_merge_plots([Vector2i.ZERO] as Array[Vector2i])
+	SaveManager.set_merge_items({Vector2i(0, 0): table, Vector2i(2, 0): table + 1, Vector2i(4, 4): table + 4, Vector2i(0, 4): table + 4})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)
+	_assert(is_equal_approx(board.juice_multiplier(Vector2i(0, 0)), 1.0) and is_equal_approx(board.serve_speed(Vector2i(0, 0)), 1.0), "A building that wasn't merged gets nothing")
+	_assert(is_equal_approx(board.juice_multiplier(Vector2i(2, 0)), 1.75) and is_equal_approx(board.serve_speed(Vector2i(2, 0)), 1.25), "A merged one must pay more and be faster")
+	board._merge(board._items[Vector2i(0, 4)], Vector2i(0, 4), board._items[Vector2i(4, 4)], Vector2i(4, 4))
+	_assert(board.rubies_on_island() == 2, "A merge into the top level must leave two rubies (got %d)" % board.rubies_on_island())
+
+	# On the island: the card comes by itself, waits for other popups, and there's one for each building.
+	SaveManager._certificates.clear()
+	SaveManager.set_merge_items({Vector2i.ZERO: fest}, true, null, null, {Vector2i.ZERO: {"phase": 1, "work": 0.0, "hired": 0}})
+	await get_tree().process_frame
+	scene._certificates_due = true
+	scene._check_level()
+	_assert(not scene._certificates_due and not scene._certificate_modal.is_open(), "With nothing earned nothing must open")
+	scene._grand_modal.open(Vector2i.ZERO)
+	board.finish_grand_buildings()
+	scene._check_level()
+	_assert(not scene._certificate_modal.is_open(), "The card must wait for the other popup")
+	scene._grand_modal.close()
+	scene._check_level()
+	_assert(scene._certificate_modal.is_open() and scene._certificate_modal._building == fest and Certificates.has(fest), "A finished building must bring up its certificate")
+	scene._certificate_modal.close()
+	scene._check_level()
+	_assert(not scene._certificate_modal.is_open(), "Only once")
+	_assert(scene._certificate_button.visible, "The certificates must have a button")
+	for lang in ["en", "ru", "ja"]:
+		Loc.set_language(lang)
+		scene._certificate_modal.open()
+		_assert(scene._certificate_modal._list.get_child_count() == Certificates.ALL.size() and scene._certificate_modal._list_card.get_combined_minimum_size().x <= 700.0, "The list must show all of them and fit (%s)" % lang)
+		scene._certificate_modal.close()
+	Loc.set_language("en")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# The showcase island has them all, and they stay there.
+	SaveManager.start_visit()
+	_assert(SaveManager.get_certificates().size() == Certificates.ALL.size() and Certificates.take_next().is_empty(), "The showcase must have every certificate")
+	SaveManager.end_visit()
+	_assert(SaveManager.get_certificates() == [fest], "The player's own must come back")
+	SaveManager.reset_progress()
+	_assert(SaveManager.get_certificates().is_empty(), "A reset must take them away")
+
+	var file := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+	file.store_buffer(backup)
+	file.close()
+	SaveManager._config = ConfigFile.new()
+	SaveManager._load()
+	SaveManager.set_merge_tutorial_done(true)
+	_set_level(Levels.MOST)
+
+
 func _test_grand_rush() -> void:
 	var prev_items := SaveManager.get_merge_items()
 	var prev_looks := SaveManager.get_bush_looks()
@@ -10427,6 +10532,8 @@ func _test_showcase_island() -> void:
 	var sfx := SaveManager.is_sfx_enabled()
 	SaveManager.set_night(false)
 	SaveManager.add_cash(77)
+	SaveManager.add_to_stash(MergeBoard.JUICE_STAND, 2)
+	SaveManager._box.append(MergeBoard.BUSH)
 	var own := SaveManager.export_save()
 	var cash := SaveManager.get_cash()
 	var file := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)

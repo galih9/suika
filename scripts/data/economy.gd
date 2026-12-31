@@ -219,9 +219,13 @@ enum Shop { BUILDINGS, POTIONS }
 ## Tabs are in the Building Shop unless they say otherwise. To add a tab or an item, add it here (and its
 ## strings); the shops build themselves from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [3, 16, 29, 30, 35, 36, 37, 87, 101, 102, 104, 105, 106, 9]},  # Juice Table, Dojo, Grill Stall, Fruit Crate, Apple Orchard, Bakery, Cat Café, Cat Music Festival, Cat Harvest Market, Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor, Bush (boxes are rewards only)
+	{"key": "store.tab_production", "items": [3, 9, 30, 16, 29, 35, 36, 37, 87, 101, 102, 104, 106, 105], "groups": [
+		{"key": "store.group_merge", "items": [3, 9, 30, 16]},  # Juice Table, Bush, Fruit Crate, Dojo (boxes are rewards only)
+		{"key": "store.group_shops", "items": [29, 35, 36, 37]},  # Grill Stall, Apple Orchard, Bakery, Cat Café
+		{"key": "store.group_grand", "items": [87, 101, 102, 104, 106, 105]},  # Cat Music Festival, Cat Harvest Market, Winter Skiing Resort, Summer Melon Island, Haunted Cat Manor, Desert Cat Empire
+	]},
 	{"key": "store.tab_support", "items": [11, 12, 13, 38, 39, 40, 41, 42]},  # Toilet, Cherry Blossom, Trash Can, Cat Tree, Lucky Cat, Speaker, Signpost, Tip Jar
-	# Decorations come in groups, chosen with a second row of chips under the tabs.
+	# These come in groups too, chosen with a second row of chips under the tabs.
 	{"key": "store.tab_decoration", "items": [15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50], "groups": [
 		{"key": "store.group_nature", "items": [15, 23, 22, 28]},  # Hedge, Flower Bed, Pine, Bamboo
 		{"key": "store.group_paths", "items": [14, 24]},  # Pathway, Fence
@@ -247,7 +251,7 @@ const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_ruby", "shop": Shop.POTIONS, "items": [98, 99, 100], "rubies": true},  # Fire Hazard, Teleportation and Purgatory Potions
 ]
 ## Everything the shops sell, in tab order.
-const STORE_ITEMS: Array[int] = [3, 16, 29, 30, 35, 36, 37, 87, 101, 102, 104, 105, 106, 9, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
+const STORE_ITEMS: Array[int] = [3, 9, 30, 16, 29, 35, 36, 37, 87, 101, 102, 104, 106, 105, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
 
 
 ## Indices in STORE_TABS of a shop's tabs.
@@ -298,7 +302,12 @@ static func box_tap_pay(level: int) -> int:
 
 
 ## Store price of any Merge Mode item id (boxes, or a Juice Stand tier). In rubies if it costs_rubies.
+## A certificate makes what merges cheaper.
 static func item_price(item_id: int) -> int:
+	return Certificates.price_of(item_id, _full_price(item_id))
+
+
+static func _full_price(item_id: int) -> int:
 	if RUBY_PRICES.has(item_id):
 		return RUBY_PRICES[item_id]
 	if ITEM_PRICES.has(item_id):

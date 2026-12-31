@@ -26,6 +26,9 @@ var _missions_badge: Label
 var _missions_modal: MissionsModal
 var _quick_button: Button
 var _leaderboard_button: Button
+var _certificate_button: Button
+var _certificate_modal: CertificateModal
+var _certificates_due := true  # Whether a certificate may be waiting to be handed out.
 var _quick_modal: QuickPlayModal
 ## Items bought in the shops, won from missions or taken out of the cardboard box wait here; tap one to put it on the island.
 var _stash_bar: PanelContainer
@@ -155,6 +158,8 @@ func _ready() -> void:
 	_level_modal = LevelModal.new()
 	_level_modal.show_pressed.connect(_on_new_item_pressed)
 	add_child(_level_modal)
+	_certificate_modal = CertificateModal.new()
+	add_child(_certificate_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -216,15 +221,38 @@ func _welcome_to_showcase() -> void:
 	_toasts.show_toast(Loc.t("redeem.welcome"), Loc.t("redeem.welcome_sub"), PixelIcons.get_icon("sparkle"), UITheme.GOLD, 5.0, true)
 
 
-## A new level gets its card as soon as nothing else is going on.
+## A new level or certificate gets its card as soon as nothing else is going on.
 func _check_level() -> void:
-	if Levels.current() <= SaveManager.get_level_seen() or MergeTutorial.should_run() or is_instance_valid(_tutorial) or _board.is_expand_mode() or _board.is_dragging():
+	var leveled := Levels.current() > SaveManager.get_level_seen()
+	if not (leveled or _certificates_due) or MergeTutorial.should_run() or is_instance_valid(_tutorial) or _board.is_expand_mode() or _board.is_dragging():
 		return
 	if is_popup_open():
+		return
+	if not leveled:
+		_hand_out_certificate()
 		return
 	_board.forget_undo()  # What the level was for will have been paid.
 	_note_income()
 	_level_modal.open(Levels.take_level_ups())
+
+
+## One at a time; the next one comes once the card is closed.
+func _hand_out_certificate() -> void:
+	var certificate := Certificates.take_next()
+	_certificates_due = not certificate.is_empty()
+	if not _certificates_due:
+		return
+	_board.forget_undo()
+	_refresh_certificate_button()
+	_certificate_modal.open(certificate["building"])
+
+
+## Certificates have a button from the level that opens the first grand building.
+func _refresh_certificate_button() -> void:
+	var on := Levels.is_open(MergeBoard.FESTIVAL) or not SaveManager.get_certificates().is_empty()
+	if _certificate_button.visible != on:
+		_certificate_button.visible = on
+		_layout.call_deferred()
 
 
 ## Whether any popup or shop is open.
@@ -291,6 +319,8 @@ func _exit_tree() -> void:
 		SaveManager.weather_changed.disconnect(_on_weather_changed)
 	if SaveManager.cash_changed.is_connected(_on_cash_changed):
 		SaveManager.cash_changed.disconnect(_on_cash_changed)
+	if SaveManager.xp_changed.is_connected(_refresh_certificate_button):
+		SaveManager.xp_changed.disconnect(_refresh_certificate_button)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
 	if SaveManager.missions_changed.is_connected(_refresh_missions_badge):
@@ -392,6 +422,13 @@ func _build_hud() -> void:
 	_leaderboard_button = UITheme.make_icon_button("podium", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.GOLD_SHADOW, 56.0, 28.0)
 	_leaderboard_button.pressed.connect(func() -> void: _leaderboard_modal.open())
 	simplify_row.add_child(_leaderboard_button)
+
+	_certificate_button = UITheme.make_icon_button("medal", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.PURPLE, 56.0, 28.0)
+	_certificate_button.pressed.connect(func() -> void: _certificate_modal.open())
+	simplify_row.add_child(_certificate_button)
+	_certificate_button.visible = false
+	_refresh_certificate_button()
+	SaveManager.xp_changed.connect(_refresh_certificate_button)
 
 	# Clear sky: weather lasts until the player has had enough of it.
 	_clear_button = Button.new()
@@ -678,6 +715,7 @@ func _refresh_texts() -> void:
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_quick_button.tooltip_text = Loc.t("quick.title")
 	_leaderboard_button.tooltip_text = Loc.t("lb.title")
+	_certificate_button.tooltip_text = Loc.t("cert.all")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_box_button.tooltip_text = Loc.t("box.title")
 	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")
@@ -690,8 +728,11 @@ func _refresh_texts() -> void:
 	UITheme.set_button_stack(_potion_button, "potion", Loc.t("store.nav_potions"), font_size, UITheme.PURPLE_SHADOW.darkened(0.2))
 
 
-## "Clear sky" in full, or only its sun where the row has no room for the words.
+## "Clear sky" in full, or only its sun where the row has no room for the words. If that isn't enough, the
+## Simplify switch goes without its name too.
 func _fit_clear_button() -> void:
+	_simplify_label.visible = true
+	_fit_simplify_button()
 	var row := _clear_button.get_parent() as Control
 	var margins := float(_top_margin.get_theme_constant("margin_left") + _top_margin.get_theme_constant("margin_right"))
 	for text: String in [Loc.t("sky.clear"), ""]:
@@ -700,6 +741,8 @@ func _fit_clear_button() -> void:
 		label.visible = not text.is_empty()
 		if row.get_combined_minimum_size().x <= get_viewport_rect().size.x - margins:
 			return
+	_simplify_label.visible = false
+	_fit_simplify_button()
 
 
 func _refresh_expand_texts() -> void:
@@ -1224,6 +1267,7 @@ func _on_wages_paid(amount: int, screen_pos: Vector2) -> void:
 
 func _on_grand_phase_done(item_id: int, phases_done: int, screen_pos: Vector2) -> void:
 	var opened := phases_done >= MergeGrand.phase_count(item_id)
+	_certificates_due = _certificates_due or opened
 	for i in range(3):
 		var burst := PixelBurst.new()
 		burst.color = [UITheme.GOLD, UITheme.PINK, UITheme.BLUE][i]
@@ -1555,6 +1599,10 @@ func _on_simplify_pressed() -> void:
 	_refresh_simplify_button(true)
 
 
+func _fit_simplify_button() -> void:
+	_simplify_button.custom_minimum_size.x = ceilf(_simplify_label.get_combined_minimum_size().x) + 126.0 if _simplify_label.visible else 116.0
+
+
 func _refresh_simplify_button(animate: bool = false) -> void:
 	if _simplify_button == null:
 		return
@@ -1583,7 +1631,7 @@ func _refresh_simplify_button(animate: bool = false) -> void:
 		_simplify_tween.tween_property(_simplify_knob, "position:x", target_x, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		_simplify_knob.position = Vector2(target_x, 3.0)
-	_simplify_button.custom_minimum_size.x = ceilf(_simplify_label.get_combined_minimum_size().x) + 126.0
+	_fit_simplify_button()
 
 
 func _on_store_pressed() -> void:
@@ -1640,6 +1688,8 @@ func _on_skin_changed(_skin_id: String) -> void:
 
 
 func _on_cloud_restored() -> void:
+	_certificates_due = true
+	_refresh_certificate_button()
 	_toasts.show_toast(Loc.t("cloud.restored"), Loc.t("cloud.restored_sub"), PixelIcons.get_icon("cloud"), UITheme.BLUE, 3.0, true)
 
 
@@ -1678,6 +1728,7 @@ func _on_language_changed(_code: String) -> void:
 	_goal_card.refresh()
 	_level_badge.refresh()
 	_level_modal.refresh_language()
+	_certificate_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()

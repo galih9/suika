@@ -274,6 +274,8 @@ func _refresh_rows() -> void:
 
 ## Second line of a row: what the item does, or its level for items that merge.
 static func _row_detail(level: int) -> String:
+	if MergeBoard.is_grand(level):
+		return Loc.t("store.desc_%d" % level) + "\n" + Loc.t("cert.prize", [Certificates.describe(level)])
 	if Economy.DECOR_BEAUTY.has(level):
 		return Loc.t("store.desc_%d" % level) + " · " + Loc.t("beauty.deco", [int(Economy.DECOR_BEAUTY[level])])
 	if Economy.ITEM_PRICES.has(level) or Economy.costs_rubies(level):

@@ -1303,13 +1303,14 @@ func stands_beautified(anchor: Vector2i) -> int:
 
 
 ## What a customer of the shop at `anchor` pays, as a multiple of the base price (support items and
-## garden beauty help every shop but the grand buildings).
+## garden beauty help every shop but the grand buildings, certificates the merged ones).
 func juice_multiplier(anchor: Vector2i) -> float:
 	if not _items.has(anchor) or not is_small_shop(int(_items[anchor].get_meta("level"))):
 		return 1.0
 	var s := supports_for(anchor)
 	var support := Economy.CHERRY_JUICE_BONUS * int(s.get(CHERRY, 0)) + Economy.TRASH_JUICE_BONUS * int(s.get(TRASH, 0))
-	return 1.0 + minf(support, Economy.SUPPORT_MAX_BONUS) + Economy.beauty_bonus(beauty_of(anchor))
+	var certified := 1.0 + Certificates.merged_bonus(Certificates.Perk.PAY, int(_items[anchor].get_meta("level")))
+	return (1.0 + minf(support, Economy.SUPPORT_MAX_BONUS) + Economy.beauty_bonus(beauty_of(anchor))) * certified
 
 
 ## How strongly the shop at `anchor` draws customers (1 = normal).
@@ -1327,9 +1328,10 @@ func double_pay_chance(anchor: Vector2i) -> float:
 	return minf(Economy.LUCKY_CAT_CHANCE * _supports_of(LUCKY_CAT, anchor), Economy.LUCKY_CAT_MAX_CHANCE)
 
 
-## How fast customers are served at the shop at `anchor` (1 = normal; Speakers).
+## How fast customers are served at the shop at `anchor` (1 = normal; Speakers, and a certificate for merged ones).
 func serve_speed(anchor: Vector2i) -> float:
-	return 1.0 + minf(Economy.SPEAKER_SPEED_BONUS * _supports_of(SPEAKER, anchor), Economy.SPEAKER_MAX_BONUS)
+	var certified := Certificates.merged_bonus(Certificates.Perk.SPEED, int(_items[anchor].get_meta("level"))) if _items.has(anchor) else 0.0
+	return 1.0 + minf(Economy.SPEAKER_SPEED_BONUS * _supports_of(SPEAKER, anchor), Economy.SPEAKER_MAX_BONUS) + certified
 
 
 ## How fast a cat at board-local `p` walks (1 = normal; Signposts).
@@ -3453,6 +3455,9 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 	merged.emit(new_level, get_global_transform_with_canvas() * (footprint_center(at, new_level) - Vector2(0.0, lift)))
 	if is_building(new_level):
 		drop_ruby(at)
+		if is_max_tier(new_level):
+			for i in range(roundi(Certificates.bonus(Certificates.Perk.TOP_RUBY))):
+				drop_ruby(at)
 
 
 # --- Rubies ------------------------------------------------------------------------------------
@@ -3502,7 +3507,8 @@ func rubies_on_island() -> int:
 ## A customer just paid at `anchor`. If that shop is as productive as it can be, a ruby may turn up
 ## next to it. None do while plenty of them lie around uncollected.
 func maybe_drop_ruby(anchor: Vector2i) -> void:
-	if randf() < Economy.RUBY_DROP_CHANCE and _customers.at_full_tilt(anchor) and rubies_on_island() < Economy.RUBY_DROP_LIMIT:
+	var chance := Economy.RUBY_DROP_CHANCE * (1.0 + Certificates.merged_bonus(Certificates.Perk.RUBY_CHANCE, int(_items[anchor].get_meta("level")))) if _items.has(anchor) else 0.0
+	if randf() < chance and _customers.at_full_tilt(anchor) and rubies_on_island() < Economy.RUBY_DROP_LIMIT:
 		drop_ruby(anchor)
 
 

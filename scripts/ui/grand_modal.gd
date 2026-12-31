@@ -27,6 +27,9 @@ var _workers_label: Label
 var _wage_label: Label
 var _status_label: Label
 var _hint_label: Label
+var _prize_row: HBoxContainer  # The certificate it's for, until the player has it.
+var _prize_medal: TextureRect
+var _prize_label: Label
 var _rush_button: Button
 var _rush_look := ""  # What the ruby button shows now.
 var _ask_phase := -1  # The phase it asks about, or -1.
@@ -125,6 +128,19 @@ func _ready() -> void:
 	_rush_button.pressed.connect(_on_rush_pressed)
 	col.add_child(_rush_button)
 
+	_prize_row = HBoxContainer.new()
+	_prize_row.add_theme_constant_override("separation", 12)
+	col.add_child(_prize_row)
+	_prize_medal = TextureRect.new()
+	_prize_medal.custom_minimum_size = Vector2(72.0, 92.0)
+	_prize_medal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_prize_medal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_prize_medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prize_row.add_child(_prize_medal)
+	_prize_label = _make_line(_prize_row, 21, UITheme.GOLD_SHADOW.darkened(0.25), true, 430.0)
+	_prize_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_prize_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
 	_hint_label = _make_line(col, 19, UITheme.TEXT_MUTED, false)
 
 	_close_button = Button.new()
@@ -216,6 +232,9 @@ func refresh_language() -> void:
 	if _ask_phase != phase:
 		_ask_phase = -1  # The cats finished that one themselves.
 	_refresh_rush(int(info["rush"]))
+	_prize_row.visible = not Certificates.has(id)
+	_prize_medal.texture = Certificates.medal(id)
+	_prize_label.text = Loc.t("cert.prize", [Certificates.describe(id)])
 	_hint_label.text = Loc.t("store.not_enough_rubies" if _note_left > 0.0 else "grand.move_hint")
 	_hint_label.add_theme_color_override("font_color", UITheme.DANGER_SHADOW if _note_left > 0.0 else UITheme.TEXT_MUTED)
 	_close_button.text = Loc.t("skin.done")

@@ -100,6 +100,7 @@ const KEY_XP := "xp"
 const KEY_LEVEL_SEEN := "level_seen"
 const KEY_BUILT := "built"
 const KEY_KEPT_OPEN := "kept_open"
+const KEY_CERTIFICATES := "certificates"
 const KEY_MERGE_STASH := "stash"
 const KEY_STASHED_GRAND := "stashed_grand"
 const KEY_MERGE_BOX := "storage_box"
@@ -181,6 +182,7 @@ var _xp := 0
 var _level_seen := 1
 var _built: Array[int] = []
 var _kept_open: Array[int] = []
+var _certificates: Array[int] = []  # The grand buildings whose certificate the player has (see Certificates).
 var _away_offline := 0.0
 
 
@@ -378,13 +380,15 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_LEVEL_SEEN, _level_seen)
 	_config.set_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array(_built))
 	_config.set_value(SECTION_MERGE, KEY_KEPT_OPEN, PackedInt32Array(_kept_open))
+	_config.set_value(SECTION_MERGE, KEY_CERTIFICATES, PackedInt32Array(_certificates))
 	if _goals != null:
 		_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(_goals))
 	elif _config.has_section_key(SECTION_MERGE, KEY_GOALS):
 		_config.erase_section_key(SECTION_MERGE, KEY_GOALS)
-	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash)
+	# (Copies: a visit empties these arrays while _home still holds what was saved.)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_STASH, _stash.duplicate())
 	_config.set_value(SECTION_MERGE, KEY_STASHED_GRAND, _pack_kept_grand(_stashed_grand))
-	_config.set_value(SECTION_MERGE, KEY_MERGE_BOX, _box)
+	_config.set_value(SECTION_MERGE, KEY_MERGE_BOX, _box.duplicate())
 	_config.set_value(SECTION_MERGE, KEY_BOXED_GRAND, _pack_kept_grand(_boxed_grand))
 	_config.set_value(SECTION_MISSIONS, KEY_MISSIONS, _missions)
 	_config.set_value(SECTION_CLOUD, KEY_SEEN_AT, int(Time.get_unix_time_from_system()))
@@ -514,10 +518,11 @@ func start_visit() -> bool:
 	_config.set_value(SECTION_MERGE, KEY_GRAND, _pack_grand(ShowcaseIsland.grand()))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(ShowcaseIsland.plots()))
 	_config.set_value(SECTION_MERGE, KEY_LAND_LOOKS, _pack_merge_items(ShowcaseIsland.looks()))
-	# Everything has been reached: no level or goal is left to pay for.
+	# Everything has been reached: no level, goal or certificate is left to pay for.
 	_config.set_value(SECTION_MERGE, KEY_XP, Levels.xp_for(Levels.MOST))
 	_config.set_value(SECTION_MERGE, KEY_LEVEL_SEEN, Levels.MOST)
 	_config.set_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array(Levels.BUILDINGS))
+	_config.set_value(SECTION_MERGE, KEY_CERTIFICATES, PackedInt32Array(Certificates.buildings()))
 	_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(IslandGoals.GOALS.map(func(g: Dictionary) -> String: return g["id"])))
 	_read_config(true)
 	_forget_away_time()
@@ -1461,11 +1466,13 @@ func _forget_levels() -> void:
 	_level_seen = 1
 	_built.clear()
 	_kept_open.clear()
+	_certificates.clear()
 
 
 ## Comes after the items: a save from before there were levels starts at the level its island is worth.
 func _load_levels() -> void:
 	_forget_levels()
+	_certificates.assign(Array(_config.get_value(SECTION_MERGE, KEY_CERTIFICATES, PackedInt32Array())))
 	if _config.has_section_key(SECTION_MERGE, KEY_XP):
 		_xp = clampi(int(_config.get_value(SECTION_MERGE, KEY_XP)), 0, Levels.xp_for(Levels.MOST))
 		_level_seen = clampi(int(_config.get_value(SECTION_MERGE, KEY_LEVEL_SEEN, 1)), 1, Levels.MOST)
@@ -1529,6 +1536,28 @@ func mark_built(first_item: int) -> bool:
 	_built.append(first_item)
 	_save()
 	return true
+
+
+func get_certificates() -> Array[int]:
+	return _certificates
+
+
+## The certificate of a grand building, with what comes with it, all in one write.
+func add_certificate(building: int, rubies: int, gift: Array) -> void:
+	if _certificates.has(building):
+		return
+	_certificates.append(building)
+	_rubies += rubies
+	for id in gift:
+		_stash.append(int(id))
+	_save()
+	rubies_changed.emit(_rubies)
+	stash_changed.emit()
+
+
+## How far the grand buildings in the stash and the cardboard box are: [{"id", "phase", ...}].
+func get_put_away_grand() -> Array[Dictionary]:
+	return _stashed_grand + _boxed_grand
 
 
 func has_goals() -> bool:
