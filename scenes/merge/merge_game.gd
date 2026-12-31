@@ -45,6 +45,7 @@ var _box_badge: Label
 var _box_tween: Tween
 const BOX_ICON := preload("res://assets/merge/storage_box.png")
 var _recenter_button: Button
+var _camera_button: Button
 var _expand_button: Button
 var _simplify_button: Button
 var _simplify_icon: TextureRect
@@ -271,10 +272,13 @@ func _on_new_item_pressed(item_id: int) -> void:
 func start_tutorial() -> void:
 	if is_instance_valid(_tutorial):
 		return
+	_set_camera_only(false)  # Its steps have the player drag things.
+	_camera_button.visible = false
 	_goal_card.held_back = true
 	_goal_card.check()
 	_tutorial = MergeTutorial.new()
 	_tutorial.finished.connect(func() -> void:
+		_camera_button.visible = true
 		_goal_card.held_back = false
 		_goal_card.check()
 	)
@@ -447,6 +451,12 @@ func _build_hud() -> void:
 	_recenter_button = UITheme.make_icon_button("focus", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 56.0, 28.0)
 	_recenter_button.pressed.connect(_on_recenter_pressed)
 	simplify_row.add_child(_recenter_button)
+
+	# Camera Only, for looking around without dragging a building by accident.
+	_camera_button = UITheme.make_icon_button("eye", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 56.0, 28.0)
+	_camera_button.pressed.connect(_on_camera_pressed)
+	simplify_row.add_child(_camera_button)
+	_refresh_camera_button()
 
 	_simplify_button = Button.new()
 	_simplify_button.custom_minimum_size = Vector2(0.0, 56.0)
@@ -642,6 +652,7 @@ func _on_goal_pressed() -> void:
 		IslandGoals.Next.UNBOX:
 			_box_modal.open()
 		IslandGoals.Next.MERGE:
+			_set_camera_only(false)
 			_toasts.show_toast(text, Loc.t("goal.drag"), PixelIcons.get_icon("star"), UITheme.BLUE, 2.4)
 		_:
 			_store_modal.open()
@@ -721,6 +732,7 @@ func _refresh_texts() -> void:
 	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")
 	_clear_button.tooltip_text = Loc.t("sky.clear")
 	_recenter_button.tooltip_text = Loc.t("merge.recenter")
+	_camera_button.tooltip_text = Loc.t("merge.camera")
 	_refresh_simplify_button(false)
 	_refresh_expand_texts()
 	var font_size := _nav_font_size()
@@ -1593,6 +1605,26 @@ func _on_recenter_pressed() -> void:
 	AudioManager.play_click()
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void: _board.set_view_lerp(t), 0.0, 1.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _on_camera_pressed() -> void:
+	AudioManager.play_click()
+	_set_camera_only(not _board.is_camera_only())
+	var on := _board.is_camera_only()
+	_toasts.clear()  # Only the newest matters when it's tapped again and again.
+	_toasts.show_toast(Loc.t("merge.camera"), Loc.t("merge.camera_on" if on else "merge.camera_off"), PixelIcons.get_icon("eye"), UITheme.BLUE, 2.0)
+
+
+func _set_camera_only(on: bool) -> void:
+	_board.set_camera_only(on)
+	_refresh_camera_button()
+
+
+func _refresh_camera_button() -> void:
+	var on := _board.is_camera_only()
+	var tint := Color.WHITE if on else UITheme.TEXT_DARK
+	UITheme.style_chunky_button(_camera_button, UITheme.BLUE if on else UITheme.CARD_WHITE, UITheme.BLUE_SHADOW if on else UITheme.CARD_SHADOW, tint, 20, 21, false)
+	UITheme.set_button_icon(_camera_button, "eye", 28.0, tint)
 
 
 func _on_simplify_pressed() -> void:

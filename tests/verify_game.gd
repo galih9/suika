@@ -134,6 +134,7 @@ const TESTS: Array[String] = [
 	"_test_desert_and_manor_shops",
 	"_test_ice_workshop",
 	"_test_simplify_mode",
+	"_test_camera_only",
 	"_test_away_earnings",
 	"_test_reward_balance",
 	"_test_levels",
@@ -9579,7 +9580,7 @@ func _test_next_goal() -> void:
 					_assert(root.get_visible_rect().encloses(rect) and card._title.get_line_count() == 1, "The goal card must be on the screen (%s)" % where)
 					_assert(met or (card._how.get_combined_minimum_size().x <= card._how.size.x and card._help.get_global_rect().end.x <= rect.end.x and card._help.get_combined_minimum_size().y <= card._help.size.y), "What to do next must fit its card (%s): %s" % [where, card._how.text])
 					_assert(card._row.get_combined_minimum_size().x <= rect.size.x and card._title.size.x >= card._title.get_theme_font("font").get_string_size(card._title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, "The goal must fit its card (%s)" % where)
-					for button: Control in [scene._settings_button, scene._missions_button, scene._quick_button, scene._cash_chip, scene._ruby_chip, scene._simplify_button, scene._recenter_button, scene._store_button]:
+					for button: Control in [scene._settings_button, scene._missions_button, scene._quick_button, scene._cash_chip, scene._ruby_chip, scene._simplify_button, scene._recenter_button, scene._camera_button, scene._store_button]:
 						_assert(not rect.intersects(button.get_global_rect()), "The goal card must not cover a button (%s)" % where)
 				if not [6, 87].has(int(goal.get("item", 0))):
 					continue
@@ -10116,6 +10117,88 @@ func _test_simplify_mode() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
 	await get_tree().process_frame
+
+## Camera Only: a drag that starts on a building moves the view and leaves the building alone; taps still work.
+func _test_camera_only() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_piers := SaveManager.get_piers()
+	var box := Vector2i(3, 3)
+	var stand := Vector2i(5, 5)
+	SaveManager.set_merge_items({box: MergeBoard.BOX, stand: MergeBoard.JUICE_STAND}, true)
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	board.get_customers().set_process(false)
+	var tapped: Array[Vector2i] = []
+	board.item_tapped.connect(func(_id: int, _at: Vector2, cell: Vector2i) -> void: tapped.append(cell))
+	var button := func(at: Vector2, pressed: bool) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = at
+		board._unhandled_input(e)
+	# Presses on the item at `from` and moves the finger by `by`; returns whether the item was picked up.
+	var drag := func(from: Vector2i, by: Vector2) -> bool:
+		var at: Vector2 = board.get_global_transform_with_canvas() * board.cell_to_local(from)
+		button.call(at, true)
+		for i in range(1, 5):
+			var e := InputEventMouseMotion.new()
+			e.position = at + by * i / 4.0
+			board._unhandled_input(e)
+		var lifted := board.is_dragging()
+		button.call(at + by, false)
+		return lifted
+
+	_assert(not board.is_camera_only() and scene._camera_button.is_visible_in_tree(), "Camera Only must be off at first, with its button on the island")
+	scene._camera_button.pressed.emit()
+	_assert(board.is_camera_only(), "The button must turn Camera Only on")
+	for cell: Vector2i in [box, stand]:
+		var pan := board._pan
+		var before := SaveManager.get_merge_items().duplicate()
+		_assert(not drag.call(cell, Vector2(-60.0, 40.0)), "Camera Only must never pick up a building")
+		_assert(board._pan.is_equal_approx(pan + Vector2(-60.0, 40.0)), "Camera Only must move the view by the drag, got %s" % (board._pan - pan))
+		_assert(board._items.has(cell) and SaveManager.get_merge_items() == before, "Camera Only must leave the buildings where they are")
+	_assert(tapped.is_empty(), "Looking around must not count as a tap")
+	drag.call(stand, Vector2.ZERO)
+	_assert(tapped.size() == 1 and tapped[0] == stand, "A tap must still open a building")
+
+	# Off for the tutorial, which has the player drag things.
+	scene.start_tutorial()
+	_assert(not board.is_camera_only() and not scene._camera_button.visible, "The tutorial must start without Camera Only")
+	scene._tutorial.finished.emit()
+	scene._tutorial.queue_free()
+	_assert(scene._camera_button.visible, "The button must come back after the tutorial")
+
+	_assert(drag.call(box, Vector2(80.0, 0.0)), "With Camera Only off a drag must pick up the building again")
+
+	# The row of buttons fits, in every language, with everything in it.
+	var root := get_tree().root
+	var size_before := root.size
+	var lang_before: String = Loc.language
+	for screen: Vector2i in [Vector2i(450, 800), Vector2i(450, 1000), Vector2i(1024, 768)]:
+		root.size = screen
+		for language in Loc.LANGUAGES:
+			Loc.set_language(language)
+			for all: bool in [false, true]:
+				scene._certificate_button.visible = all
+				scene._clear_button.visible = all
+				scene._layout()
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var end: float = scene._simplify_button.get_global_rect().end.x
+				_assert(end <= root.get_visible_rect().size.x and scene._level_badge.get_global_rect().position.x >= 0.0, "The buttons must fit the screen (%s, %s, all: %s): %s" % [language, screen, all, end])
+				_assert(all or scene._simplify_label.visible, "Simplify must keep its name when there's room (%s, %s)" % [language, screen])
+	Loc.set_language(lang_before)
+	root.size = size_before
+	board.set_camera_only(false)
+	scene.queue_free()
+	SaveManager.set_merge_tutorial_done(true)
+	SaveManager.set_merge_items(prev_items, true)
+	SaveManager.set_piers(prev_piers)
+	await get_tree().process_frame
+
 
 ## Popups in the fruit games must never cover the next fruit's bubble or the fruit waiting to fall,
 ## wherever it's held, not even while they come and go.

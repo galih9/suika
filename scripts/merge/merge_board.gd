@@ -583,6 +583,7 @@ var _avail_size := Vector2.ZERO
 # Expand mode: show the plots that can be bought.
 var _expand_mode := false
 var _simplify_mode := false
+static var _camera_only := false  # Kept while the game runs, so a mini-game in between doesn't end it.
 var _island_rect := Rect2()
 
 
@@ -2654,6 +2655,18 @@ func is_expand_mode() -> bool:
 	return _expand_mode
 
 
+## Camera Only: a finger on the island moves the view, whatever it lands on, so nothing gets dragged by accident.
+## Taps still work, and so does putting things down from the stash.
+func set_camera_only(on: bool) -> void:
+	_camera_only = on
+	_press_cell = NO_CELL
+	_cancel_drag()
+
+
+func is_camera_only() -> bool:
+	return _camera_only
+
+
 func set_simplify_mode(on: bool) -> void:
 	_simplify_mode = on
 	_cancel_drag()
@@ -3368,7 +3381,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_press_cell = NO_CELL
 			if not _expand_mode:
 				var cell := _pick_cell(p)
-				if _items.has(cell):
+				if _camera_only and (_items.has(cell) or _piers.has(cell)):
+					_press_fixed = cell  # Stays where it is; a tap on it still counts.
+				elif _items.has(cell):
 					if is_fixed(int(_items[cell].get_meta("level"))):
 						_press_fixed = cell
 					else:
@@ -3388,7 +3403,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_drop(p, is_tap)
 			elif is_tap and (_items.has(_press_cell) or _piers.has(_press_cell)):
 				_tap_item(_press_cell)
-			elif is_tap and _items.has(_press_fixed):
+			elif is_tap and (_items.has(_press_fixed) or _piers.has(_press_fixed)):
 				_tap_item(_press_fixed)
 			_press_fixed = NO_CELL
 			_press_cell = NO_CELL
