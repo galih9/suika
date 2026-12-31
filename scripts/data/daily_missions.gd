@@ -67,7 +67,7 @@ const BOAT_MINIGAME := 9
 ## The Cat Music Festival's three join them once it's open.
 const FESTIVAL_MINIGAMES: Array[int] = []
 ## The same for the Cat Harvest Market.
-const HARVEST_MINIGAMES: Array[int] = [13, 15]
+const HARVEST_MINIGAMES: Array[int] = [15]
 ## And for the Winter Skiing Resort.
 const RESORT_MINIGAMES: Array[int] = [16, 17, 18]
 ## And for the Summer Melon Island.

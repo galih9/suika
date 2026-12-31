@@ -95,6 +95,7 @@ const TESTS: Array[String] = [
 	"_test_protect_the_fruit",
 	"_test_whack_a_rat",
 	"_test_cheese_shop",
+	"_test_fruit_farm",
 	"_test_slide_and_sip",
 	"_test_patch_the_ice",
 	"_test_build_the_igloo",
@@ -1465,6 +1466,70 @@ func _test_cheese_shop() -> void:
 		_assert(board._items.has(a), "The shops must stand where they were put")
 	board._merge(board._items[Vector2i(0, 0)], Vector2i(0, 0), board._items[Vector2i(3, 0)], Vector2i(3, 0))
 	_assert(board._items.values().any(func(s: Sprite2D) -> bool: return int(s.get_meta("level")) == first + 2), "Two Cheese Huts must make a Cheese Shop")
+	home.queue_free()
+	await get_tree().process_frame
+	SaveManager._kept_games.assign(kept)
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items(items, true, null, null, grand)
+
+
+## The Fruit Farm (see GameShops): three levels that merge, cats that eat its fruit, and Protect the Fruit.
+func _test_fruit_farm() -> void:
+	var first := MergeBoard.FRUIT_FARM
+	var mode := GameMode.Mode.GUARD
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var kept := SaveManager._kept_games.duplicate()
+	SaveManager._kept_games.clear()
+	_assert(Economy.STORE_ITEMS.has(first) and not Economy.STORE_ITEMS.has(first + 1) and Economy.item_price(first) > 0, "The Store must sell the Fruit Stand only")
+	var worth := func(id: int) -> float: return MergeCustomers.pay_for(id) * MergeCustomers.seats_for(id).size()
+	for t in range(3):
+		var id := first + t
+		_assert(MergeBoard.item_size(id) == t + 1 and MergeBoard.tier_of(id) == t and MergeBoard.is_max_tier(id) == (t == 2), "Fruit Farm level %d must be %d tiles wide" % [t + 1, t + 1])
+		_assert(Loc.t(MergeBoard.item_name_key(id)) != MergeBoard.item_name_key(id), "Every level needs a name")
+		_assert(MergeBoard.item_texture(id, 0, 7).get_width() == 32 * (t + 1), "The guard cat must have all its frames")
+		_assert(t == 0 or worth.call(id) > 2.0 * worth.call(id - 1), "A merged Fruit Farm must bring in more than two apart")
+	_assert(MergeBoard.LOOKOUT.min() == 0 and MergeBoard.LOOKOUT.max() == 7, "The guard cat must look both ways")
+	# Protect the Fruit goes with the farm, not with the market any more, unless the player had it already.
+	_assert(not GameMode.HARVEST.has(mode) and GameShops.old_home(mode) == MergeBoard.HARVEST and FestivalModal.has_picture(mode), "Protect the Fruit must have left the market's menu, with its picture")
+	for case: Array in [[first, false], [first + 2, false], [MergeBoard.BOX, false], [MergeBoard.BOX, true]]:
+		SaveManager.set_merge_items({Vector2i(0, 0): case[0], Vector2i(4, 4): MergeBoard.BUSH}, true)
+		SaveManager._kept_games.assign([mode] if case[1] else [])
+		var open: bool = case[1] or case[0] != MergeBoard.BOX
+		_assert(QuickPlayModal.is_unlocked(mode) == open, "Quick Play must have Protect the Fruit with a Fruit Farm, or for those who had it")
+		var asked := false
+		for d in range(120):
+			for m in DailyMissions.generate("2027-06-%02d" % (d % 28 + 1) + str(d)):
+				asked = asked or int(m["mode"]) == mode
+		_assert(asked == open, "Its missions must come up for the same players")
+	SaveManager._kept_games.clear()
+
+	# On the island: tap to play, cats come for fruit and pay, two farms merge.
+	SaveManager.set_merge_items({Vector2i(0, 0): first + 1, Vector2i(3, 0): first + 1, Vector2i(6, 0): first, Vector2i(6, 6): MergeBoard.BUSH}, true)
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	home._on_item_tapped(first, Vector2.ZERO, Vector2i(6, 0))
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("farm.prompt") and not home._juice_modal._frenzy_button.visible, "Tapping it must offer Protect the Fruit")
+	home._juice_modal.close()
+	var board: MergeBoard = home._board
+	var crowd := board.get_customers()
+	crowd.set_process(false)
+	var guests := 0
+	while crowd.try_spawn():
+		guests += 1
+	_assert(guests == 5, "The three farms must take 5 cats at a time (got %d)" % guests)
+	var cash := SaveManager.get_cash()
+	var bites := {}
+	for i in range(300):
+		crowd.step(0.1)
+		for c in crowd._customers:
+			if c["state"] == "drink" and (c["prop"] as Sprite2D).visible:
+				_assert((c["prop"] as Sprite2D).texture == GameShops.info(first)["food"]["sheet"], "They must eat the farm's fruit")
+				bites[(c["prop"] as Sprite2D).frame % 3] = true
+	_assert(bites.size() == 3 and SaveManager.get_cash() >= cash + 10, "The fruit must go bite by bite, and be paid for")
+	board._merge(board._items[Vector2i(0, 0)], Vector2i(0, 0), board._items[Vector2i(3, 0)], Vector2i(3, 0))
+	_assert(board._items.values().any(func(s: Sprite2D) -> bool: return int(s.get_meta("level")) == first + 2), "Two Small Farms must make a Fruit Farm")
 	home.queue_free()
 	await get_tree().process_frame
 	SaveManager._kept_games.assign(kept)
@@ -5571,7 +5636,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 122, "Merge Mode must have 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 125, "Merge Mode must have 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -9749,12 +9814,7 @@ func _test_protect_the_fruit() -> void:
 	for done in [false, true]:
 		SaveManager.set_merge_items({}, true)
 		SaveManager.set_merge_items({Vector2i.ZERO: id}, true, null, null, {Vector2i.ZERO: {"phase": 3 if done else 1, "work": 0.0, "hired": 0}})
-		_assert(QuickPlayModal.is_unlocked(mode) == done, "Quick Play must have Protect the Fruit only once the market is finished")
-		var asked := false
-		for d in range(120):
-			for m in DailyMissions.generate("2027-05-%02d" % (d % 28 + 1) + str(d)):
-				asked = asked or int(m["mode"]) == mode
-		_assert(asked == done, "Missions for it must only come up once the market is finished")
+		_assert(not QuickPlayModal.is_unlocked(mode), "Protect the Fruit needs a Fruit Farm, not the market")
 		var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
 		get_tree().root.add_child(home)
 		await get_tree().process_frame
@@ -9764,9 +9824,8 @@ func _test_protect_the_fruit() -> void:
 			var played := []
 			home._harvest_modal.play_pressed.disconnect(home.launch_minigame)
 			home._harvest_modal.play_pressed.connect(func(m: int) -> void: played.append(m))
-			home._harvest_modal.get_play_button(mode).pressed.emit()
-			_assert(played == [mode], "Its Play must start Protect the Fruit")
-			_assert(home._harvest_modal.get_play_button(GameMode.Mode.SIP) != null, "Juice Slide must be in the market's menu too")
+			home._harvest_modal.get_play_button(GameMode.HARVEST[0]).pressed.emit()
+			_assert(played == [GameMode.HARVEST[0]], "A game's Play must start that game")
 		home.queue_free()
 		await get_tree().process_frame
 	SaveManager.set_merge_items({}, true)

@@ -59,6 +59,15 @@ const ALL := {
 			[[-1.6, 13.4, 0.0, false], [13.0, -6.4, 0.0, true], [13.0, 1.2, 0.0, true]],
 		],
 	},
+	122: {
+		"name": "farm", "mode": GameMode.Mode.GUARD, "from": MergeBoard.HARVEST, "pay": [3.75, 4.0, 4.75],
+		"food": {"sheet": preload("res://assets/merge/farm_props.png"), "kinds": 3, "pose": "fruit"},
+		"seats": [  # On the path and beside the beds.
+			[[-1.6, 6.0, 0.0, false]],
+			[[-2.4, 6.6, 1.0, false], [8.8, 4.6, 0.0, true]],
+			[[-10.4, 12.8, 0.0, false], [-3.4, 8.0, 1.0, false], [12.8, 7.4, 0.0, true], [12.8, -1.0, 0.0, true]],
+		],
+	},
 }
 
 

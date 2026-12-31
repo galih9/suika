@@ -2,7 +2,9 @@
   farm_1.png   32x64 a frame, one tile: the Fruit Stand
   farm_2.png   64x96 a frame, 2x2 tiles: the Small Farm
   farm_3.png   96x124 a frame, 3x3 tiles: the Fruit Farm
-Each is a row of FRAMES frames: the flag waves in four steps, and the guard cat looks right in 0-3 and left in 4-7.
+  night/farm_1..3.png   what shines in the dark
+  farm_props.png   24x20 a frame: a slice of melon, a strawberry and a pineapple in a cat's paw, whole and after one and two bites
+Each building is a row of FRAMES frames: the flag waves in four steps, and the guard cat looks right in 0-3 and left in 4-7.
 The renderer is the Desert Cat Empire's (one tile is 8 x 8 units, a point (u, v, z) is at x = CX + 2(u - v), y = CY + u + v - z)."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,6 +26,8 @@ SOIL = P('#9A6238', '#7E4C2C', '#613722')
 GRASS = P('#8EDB62', '#62B848', '#4A9A3E')
 PATH = P('#F0D9A4', '#D2B278', '#AC8A58')
 DARK = C('#4A2028')
+PANE = C('#FFD98A')
+SLIT, HATCH = C('#452433'), C('#522028')       # Their own colours, so that they can light up.
 STEEL = '#B9C6DA', '#8496B4', '#3A4460'
 
 def setup(n, h):
@@ -59,7 +63,7 @@ def barn(sc, u0, v0, u1, v1, z0, zw, zk, zr, door, loft, window):
         crossed(c, r, 1, um-loft[0], um+loft[0], zw+2.5, zw+2.5+loft[1], C('#A83036'))
         for a0 in window:
             m = (c.face == 2) & (c.v >= a0) & (c.v < a0+2.5); z = c.z-z0
-            r[m & (z >= 5) & (z < 12)] = WHITE[2]; g = m & (c.v >= a0+.5) & (c.v < a0+2) & (z >= 6) & (z < 11); r[g] = C('#FFD98A'); r[g & (z > 8) & (z < 9)] = WHITE[2]
+            r[m & (z >= 5) & (z < 12)] = WHITE[2]; g = m & (c.v >= a0+.5) & (c.v < a0+2) & (z >= 6) & (z < 11); r[g] = PANE; r[g & (z > 8) & (z < 9)] = WHITE[2]
         return r
     sc.add([Solid(pl, ((u0, v0, z0), (u1, v1, zr)), paint)], LINE)
     def tiles(c):
@@ -179,7 +183,7 @@ def tower(sc, u, v, r, z0, z1, R, left, row, cross):
         if cross:
             for lo, hi in cross:
                 m = (c.face > 0) & (c.z >= lo) & (c.z < lo+2); o[m] = pick(c.face, P('#F3C084', '#F3C084', '#B87A40'))[m]
-                m = (c.face > 0) & (np.abs(a) < 1) & (c.z >= hi-7) & (c.z < hi); o[m] = pick(c.face, P('#F3C084', '#F3C084', '#B87A40'))[m]; o[m & (np.abs(a) < .5) & (c.z >= hi-6) & (c.z < hi-1)] = DARK
+                m = (c.face > 0) & (np.abs(a) < 1) & (c.z >= hi-7) & (c.z < hi); o[m] = pick(c.face, P('#F3C084', '#F3C084', '#B87A40'))[m]; o[m & (np.abs(a) < .5) & (c.z >= hi-6) & (c.z < hi-1)] = SLIT
         d = (c.face == 1) & (np.abs(a) < 1.) & (c.z < z0+9); o[d] = DARK; o[d & (np.abs(a) < .55) & (c.z < z0+8)] = C('#D8503C')
         return o
     sc.add([box(u-r, v-r, z0, u+r, v+r, z1, paint)], LINE)
@@ -205,9 +209,9 @@ def level_1(k):
     def paint(c):
         r = planks(c, RED, 1.5); a = np.where(c.face == 1, c.u, c.v); lo = np.where(c.face == 1, -3.5, -3.5); hi = np.where(c.face == 1, 2.5, .5)
         for f in (1, 2): r[(c.face == f) & ((a < lo+.5) | (a >= hi-.5))] = WHITE[f]
-        m = (c.face == 1) & (c.u >= -2.5) & (c.u < 1.5) & (c.z >= 8); r[m] = DARK
+        m = (c.face == 1) & (c.u >= -2.5) & (c.u < 1.5) & (c.z >= 8); r[m] = HATCH
         for i, col in enumerate(('#FFB02E', '#F0483E', '#8E54D8')): r[m & (np.abs(c.u+2-i*1.5) < .55) & (c.z < 10)] = C(col)
-        m = (c.face == 2) & (c.v >= -2.5) & (c.v < -.5); r[m & (c.z >= 6) & (c.z < 13)] = WHITE[2]; r[m & (c.v >= -2) & (c.v < -1) & (c.z >= 7) & (c.z < 12)] = C('#FFD98A')
+        m = (c.face == 2) & (c.v >= -2.5) & (c.v < -.5); r[m & (c.z >= 6) & (c.z < 13)] = WHITE[2]; r[m & (c.v >= -2) & (c.v < -1) & (c.z >= 7) & (c.z < 12)] = PANE
         return r
     sc.add([box(-3.5, -3.5, 1, 2.5, .5, 16, paint)], LINE)
     crate(sc, -.5, 1.1, 1, 4.6, 1.4, 4.5, MIX)
@@ -249,11 +253,35 @@ def picture(n, k):
     sc, d = (level_1, level_2, level_3)[n-1](k); sc.shadows()
     im = Image.fromarray(np.dstack([sc.rgb.clip(0, 255), sc.a*255.]).astype('uint8'), 'RGBA').copy(); dots(im, d); return im
 
+def glow(im):
+    """The windows, the slits of the tower and the stand's hatch, lit from inside, in a shadow or not."""
+    a = np.asarray(im).astype(float); out = np.zeros(a.shape)
+    for c, g in ((PANE, '#FFE08A'), (SLIT, '#FFC95C'), (HATCH, '#E8923A')):
+        for k in (1., np.array([.80, .72, .80])):
+            m = np.abs(a[..., :3]-c*k).max(-1) < 1.5; out[m & (a[..., 3] > 0)] = [*C(g), 255]
+    return Image.fromarray(out.astype('uint8'), 'RGBA')
+
+FOOD = [
+    (['......o', '....ooo', '..oorgo', 'oorkrgo', '.orrgwo', '..oogoo', '....oo.'], {'o': '#2A1F1A', 'r': '#F2505A', 'k': '#5A1A28', 'g': '#4FB040', 'w': '#4FB040'}),
+    (['...g.g.', '..ogggo', '.orrrro', '.oryrro', '.orrryo', '..orro.', '...oo..'], {'o': '#2A1F1A', 'r': '#F0483E', 'y': '#FFD977', 'g': '#4FB040'}),
+    (['..g.g.g', '...ggg.', '..oooo.', '.oyhyyo', '.oyyhyo', '.ohyyyo', '..oooo.'], {'o': '#2A1F1A', 'y': '#FFC93A', 'h': '#D08420', 'g': '#4FB040'})]
+def props():
+    """In the same place as the Cheese Shop's cheese, pointed at the mouth."""
+    sheet = Image.new('RGBA', (24*9, 20)); px = sheet.load()
+    for n, (art, key) in enumerate(FOOD):
+        for f in range(3):
+            for r, row in enumerate(art):
+                line = row[2*f:]                          # Bitten off from the left, with a fresh edge.
+                for k, ch in enumerate(line):
+                    if f and k == 0 and ch not in '.g': ch = 'o'
+                    if ch != '.': px[24*(3*n+f)+17+2*f+k, 6+r] = tuple(int(q) for q in C(key[ch]))+(255,)
+    return sheet
+
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(out, exist_ok=True)
+    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(os.path.join(out, 'night'), exist_ok=True); props().save(os.path.join(out, 'farm_props.png'), optimize=True)
     for n in (1, 2, 3):
-        fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h))
+        fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h)); night = sheet.copy()
         for k, f in enumerate(fr):
             assert not np.asarray(f)[0, :, 3].any(), f'level {n} sticks out at the top'
-            sheet.paste(f, (w*k, 0))
-        sheet.save(os.path.join(out, f'farm_{n}.png'), optimize=True)
+            sheet.paste(f, (w*k, 0)); night.paste(glow(f), (w*k, 0))
+        sheet.save(os.path.join(out, f'farm_{n}.png'), optimize=True); night.save(os.path.join(out, 'night', f'farm_{n}.png'), optimize=True)

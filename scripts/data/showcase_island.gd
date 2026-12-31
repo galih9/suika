@@ -78,7 +78,8 @@ const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vecto
 	Vector3i(64, 1, 110), Vector3i(65, 1, 111), Vector3i(67, 1, 112),
 	Vector3i(63, 2, 113), Vector3i(60, 1, 114), Vector3i(73, 0, 115),
 	Vector3i(62, 32, 116), Vector3i(64, 30, 117), Vector3i(58, 30, 118),
-	Vector3i(78, 22, 119), Vector3i(77, 18, 120), Vector3i(77, 14, 121)]
+	Vector3i(78, 22, 119), Vector3i(77, 18, 120), Vector3i(77, 14, 121),
+	Vector3i(77, 8, 122), Vector3i(77, 10, 123), Vector3i(77, 5, 124)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],

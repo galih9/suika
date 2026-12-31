@@ -38,7 +38,7 @@ enum Mode {
 ## The mini-games of the Cat Music Festival.
 const FESTIVAL: Array[int] = []
 ## The mini-games of the Cat Harvest Market.
-const HARVEST: Array[int] = [Mode.GUARD, Mode.SIP]
+const HARVEST: Array[int] = [Mode.SIP]
 ## The mini-games of the Winter Skiing Resort.
 const RESORT: Array[int] = [Mode.IGLOO, Mode.SKI, Mode.ICE_HOLES]
 ## The mini-games of the Summer Melon Island.
