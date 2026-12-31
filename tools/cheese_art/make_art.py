@@ -2,7 +2,9 @@
   assets/merge/cheese_1.png   32x52 a frame, one tile: the Cheese Stand
   assets/merge/cheese_2.png   64x92 a frame, 2x2 tiles: the Cheese Hut
   assets/merge/cheese_3.png   64x112 a frame, 2x2 tiles: the Cheese Shop
-Each is a row of FRAMES frames that differ only in the rats: 0 hidden, 1 ears out, 2 looking out, 3 blinking.
+  assets/merge/night/cheese_1..3.png   what shines in the dark
+  assets/merge/cheese_props.png   24x20 a frame: a piece of cheese in a cat's paw, whole and after one and two bites
+Each building is a row of FRAMES frames that differ only in the rats: 0 hidden, 1 ears out, 2 looking out, 3 blinking.
 The renderer is the Desert Cat Empire's (one tile is 8 x 8 units, a point (u, v, z) is at x = CX + 2(u - v), y = CY + u + v - z)."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +27,7 @@ WAX = P('#FF8A6E', '#E2463A', '#B42C30', '#8A1F2A')
 SHINGLE = P('#F2A03C', '#DE7F2A', '#B55C20')
 GLASS = P('#DDF6FF', '#A6DDF2', '#6FB4D8')
 DARK = C('#4A2A1C')
+HATCH = C('#523024')                           # Its own colour, so that it can light up.
 EARTH = P('#C08A56', '#9C683C', '#754A2A')
 
 def setup(tiles, h):
@@ -127,18 +130,39 @@ def burrow(im, x, y, frame, small=False):
         for k, ch in enumerate(art[r]):
             if ch != ' ': put(x-4+k, y+2-up+r, RAT[ch])
 
+def glow(im):
+    """The panes and the open hatch, lit from inside, in a shadow or not."""
+    a = np.asarray(im).astype(float); out = np.zeros(a.shape)
+    for c, g in ((GLASS[0], '#FFF6CF'), (GLASS[1], '#FFE08A'), (GLASS[2], '#FFC95C'), (C('#FFE9A0'), '#FFE9A0'), (C('#F2C878'), '#FFD070'), (HATCH, '#E8923A')):
+        for k in (1., np.array([.80, .72, .80])):
+            m = np.abs(a[..., :3]-c*k).max(-1) < 1.5; out[m & (a[..., 3] > 0)] = [*C(g), 255]
+    return Image.fromarray(out.astype('uint8'))
+
+def props():
+    """In the same place as the Bakery's cake, pointed at the mouth."""
+    art = ['.....oo', '...ooyo', '.ooyyyo', 'opppppo', 'ophppho', 'opppppo', 'ooooooo']
+    key = {'o': '#2A1F1A', 'y': '#FFE27A', 'p': '#FFC93A', 'h': '#D9962A'}
+    sheet = Image.new('RGBA', (72, 20)); px = sheet.load()
+    for f in range(3):
+        for r, row in enumerate(art):
+            line = row[2*f:]                             # Bitten off from the left, with a fresh edge.
+            for k, ch in enumerate(line):
+                if k == 0 and ch != '.' : ch = 'o'
+                if ch != '.': px[24*f+17+2*f+k, 6+r] = tuple(int(q) for q in C(key[ch]))+(255,)
+    sheet.save(OUT+'cheese_props.png', optimize=True)
+
 def finish(sc, name, rats, shade=True):
     if shade: sc.shadows()
     base = Image.fromarray(np.dstack([sc.rgb.clip(0, 255), sc.a*255.]).astype('uint8'), 'RGBA')
-    sheet = Image.new('RGBA', (base.width*FRAMES, base.height))
+    sheet = Image.new('RGBA', (base.width*FRAMES, base.height)); night = sheet.copy()
     for k in range(FRAMES):
         im = base.copy()
         for i, (u, v, z, small) in enumerate(rats):
             x, y = scr(u, v, z); burrow(im, int(x), int(y), k, small)
-        sheet.paste(im, (base.width*k, 0))
+        sheet.paste(im, (base.width*k, 0)); night.paste(glow(im), (base.width*k, 0))
     a = np.asarray(base)[..., 3] > 0
     assert not a[0].any(), name+' sticks out at the top'
-    sheet.save(OUT+name, optimize=True)
+    sheet.save(OUT+name, optimize=True); night.save(OUT+'night/'+name, optimize=True)
 
 # --- the three levels ---------------------------------------------------------------------------
 def wedge(u, v, z, l, h):
@@ -157,7 +181,7 @@ def level_1():
     T, B = BEAM[1], BEAM[2]
     sc.add([box(-4.5, -4.5, 0, 2, 1, 18, wall([
         (1, -5, 3, 0, 6, WOOD[1]), (2, -5, 3, 0, 6, WOOD[2]), (1, -5, 3, 2, 3, T), (2, -5, 3, 2, 3, B), (1, -4.5, -4, 0, 18, T), (1, 1.5, 2, 0, 18, T), (2, .5, 1, 0, 18, B), (2, -4.5, -4, 0, 18, B),
-        (1, -3.5, 1, 7, 14, DARK), (1, -3, -1.5, 7, 10, RIND[1]), (1, -1, .5, 7, 9, WAX[1]), (2, -3, -.5, 8, 13, B), (2, -2.5, -1, 9, 12, GLASS[2])]))], LINE)
+        (1, -3.5, 1, 7, 14, HATCH), (1, -3, -1.5, 7, 10, RIND[1]), (1, -1, .5, 7, 9, WAX[1]), (2, -3, -.5, 8, 13, B), (2, -2.5, -1, 9, 12, GLASS[2])]))], LINE)
     sc.add([box(-4, 1, 6, 1.5, 2, 7.5, flat(*WOOD))], LINE)
     sc.add([box(-5, -5, 17, 2.6, 2, 19.5, flat(*SHINGLE))], LINE)
     sc.add([wedge(-3.7, .6, 19.5, 5, 5.5)], LINE)
@@ -202,4 +226,4 @@ def level_3():
     finish(sc, 'cheese_3.png', [(5.9, 5.9, 1.5, False), (-5.6, 6.1, 1.5, True)])
 
 if __name__ == '__main__':
-    level_1(); level_2(); level_3()
+    level_1(); level_2(); level_3(); props()
