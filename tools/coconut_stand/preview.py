@@ -27,7 +27,7 @@ def save(fr, name, z=4):
         big.append(b)
     big[1].save(f'{OUT}/{name}.png'); pal = big[1].quantize(255, dither=0); g = [b.quantize(palette=pal, dither=0) for b in big]
     g[0].save(f'{OUT}/{name}.gif', save_all=True, append_images=g[1:], duration=[260, 420, 260]+[130]*9, loop=0)
-S = [cut(sheet(n), FRAMES) for n in (1, 2, 3)]
+S = [cut(sheet(n)[0], FRAMES) for n in (1, 2, 3)]
 save(island(11, 7, [(S[0], 1, 4, 1), (S[1], 3, 2, 2), (S[2], 7, 1, 3)], [], 82, [('Level 1', 2.5, 6.0), ('Level 2', 5.1, 5.1), ('Level 3', 9.7, 5.2)]), 'three_levels')
 bar = cut(im('bar_3'), 8)[0]
 save(island(10, 10, [(S[2], 5, 1, 3), (S[1], 1, 5, 2), (S[0], 6, 7, 1), (bar, 1, 1, 3), (im('fruit_3'), 3, 9, 1), (im('cherry'), 9, 0, 1), (im('pine'), 0, 9, 1), (im('fruit_1'), 9, 5, 1), (im('bench'), 8, 8, 1), (im('lantern'), 4, 5, 1)],

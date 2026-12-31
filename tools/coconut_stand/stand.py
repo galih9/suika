@@ -1,6 +1,8 @@
 """Draws the Coconut Stand, a merge line of three levels: python3 tools/coconut_stand/stand.py [folder]
   coconut_1.png  32x62 a frame, one tile;  coconut_2.png  64x100, 2x2 tiles;  coconut_3.png  96x150, 3x3 tiles.
-Each is a row of FRAMES frames, one loop: the middle shell is lifted off a strawberry, then the cat swaps the shells
+  night/coconut_1..3.png   what shines in the dark: the windows and the torches
+  coconut_props.png   24x20 a frame: half a coconut in a cat's paw, whole and after one and two bites
+Each building is a row of FRAMES frames, one loop: the middle shell is lifted off a strawberry, then the cat swaps the shells
 three times, and the strawberry is back in the middle. The cats are in the picture.
 The renderer is the Desert Cat Empire's (one tile is 8 x 8 units)."""
 import os, sys
@@ -17,6 +19,7 @@ FRAMES = 12
 LINE = '#5A3012'; GLINE = '#17492E'; HLINE = '#3A1D10'; RLINE = '#7A1E3A'
 BAMBOO = P('#FFE9A0', '#F2C45C', '#C98F3A'); POST = P('#E0A552', '#B9772F', '#8A561E'); WOOD = P('#E8B070', '#C98A4B', '#9C6338')
 HUSK = P('#D6A066', '#B47A48', '#8E5A32', '#6B3F22', '#4A2A17'); CORAL = P('#FF9AA0', '#FF6F7D', '#CF4560')
+PANE = P('#FFE9A4', '#FFC95E'); FLAME = P('#FFF3A0', '#FFC23A', '#FF7A2E')       # Their own colours, so that they can light up.
 LEAF = P('#B6E85A', '#7FD04A', '#4DB046', '#2F8A42', '#1F6A3A')
 
 def sand(sc, n):
@@ -125,17 +128,17 @@ def cat(sc, u, v, z, row, col, left=False, hat=False, garland=False):
 
 def dealer(k): return (13, 13, 13, 11, 11, 1, 11, 11, 1, 11, 4, 1)[k]          # smiles, then looks down at the shells
 
-def opening(sc, face, at, a0, a1, z0, z1, door=False):
+def opening(sc, face, at, a0, a1, z0, z1, door=False, flowers=True):
     """A closed door of planks, or a window with warm light and a flower box."""
     def paint(c):
         a = (c.u if face == 1 else c.v)-a0; f = c.face == face; s = 1. if face == 1 else .82; o = pick(c.face, POST); w = a1-a0; i = f & (a > .5) & (a < w-.5) & (c.z < z1-1); Z = c.z-z0
         if door:
             o[i] = C('#2FA6A0')*s; o[i & (np.floor(a*2) % 3 == 0)] = C('#1F8088')*s; o[i & (a > w-1.5) & (a < w-.9) & (np.floor(Z) == np.floor((z1-z0)*.45))] = C('#FFE36A')
         else:
-            i &= Z > 1; o[i] = C('#FFE9A0')*s; o[i & (Z > z1-z0-4)] = C('#FFC95C')*s; o[i & (np.abs(a-w/2) < .25)] = C('#B9772F')*s
+            i &= Z > 1; o[i] = PANE[0]*s; o[i & (Z > z1-z0-4)] = PANE[1]*s; o[i & flowers & (np.abs(a-w/2) < .25)] = C('#B9772F')*s
         return o
     sc.add([box(a0, at-.1, z0, a1, at+.3, z1, paint) if face == 1 else box(at-.1, a0, z0, at+.3, a1, z1, paint)], LINE)
-    if not door:
+    if flowers and not door:
         def bloom(c):
             a = c.u if face == 1 else c.v; o = pick(c.face, P('#7FD04A', '#4DB046', '#2F8A42')); t = np.floor(a*2) % 3; h = c.z > z0+.6; o[h & (t == 0)] = C('#FF6FA8'); o[h & (t == 1)] = C('#FFB3D0'); return o
         sc.add([box(a0, at+.2, z0-1.4, a1, at+1., z0+2, bloom) if face == 1 else box(at+.2, a0, z0-1.4, at+1., a1, z0+2, bloom)], GLINE)
@@ -148,7 +151,7 @@ def pile(sc, u, v, z, r, n=3):
 def torch(sc, u, v, z, h, k):
     sc.add([rod((u, v, z), (u, v, z+h), .32, flat(*POST))], LINE); s = (1, 1.25, .9, 1.15)[k % 4]
     sc.add([lathe(u, v, z+h-1, 2.4, lambda q: .55+.12*q, flat('#6B3F22', '#8E5A32', '#6B3F22'))], LINE)
-    fire = lambda c: pick(((c.z-z-h-1.4)/(5*s)*3).astype(int), P('#FFF3A0', '#FFC23A', '#FF7A2E'))
+    fire = lambda c: pick(((c.z-z-h-1.4)/(5*s)*3).astype(int), FLAME)
     sc.add([lathe(u, v, z+h+1.4, 5*s, lambda q: .75*np.sin(np.clip(q/(5*s), 0, 1)*2.3+.8), fire)], '#B8401E', cast=False); sc.noshade[sc.id == sc.n] = True
 
 def palm(sc, u, v, z):
@@ -160,6 +163,7 @@ def palm(sc, u, v, z):
 def level_1(k):
     sc = setup(1, 62)
     walls(sc, -3., -3.4, 3., -.8, 0, 22)
+    opening(sc, 2, 3., -3., -.9, 7, 16, flowers=False)
     palm_roof(sc, -.1, -1.9, 22, 3.5, 2.1, 1.1, .7, 9, 3.4, 2, 2.4)
     coconut(sc, -.1, -1.8, 34.5, 2.)
     cat(sc, -.7, .9, 1, 0, dealer(k), hat=True)
@@ -202,13 +206,36 @@ def picture(n, k):
     sc = (level_1, level_2, level_3)[n-1](k); sc.shadows()
     return Image.fromarray(np.dstack([sc.rgb.clip(0, 255), sc.a*255.]).astype('uint8'), 'RGBA').copy()
 
+def glow(im):
+    """The windows and the flames, in a shadow or not."""
+    a = np.asarray(im).astype(float); out = np.zeros(a.shape); dim = np.array([.80, .72, .80])
+    for c, g, side in ((PANE[0], '#FFE08A', .82), (PANE[1], '#FFB84A', .82), (FLAME[0], '#FFF3A0', 1), (FLAME[1], '#FFC23A', 1), (FLAME[2], '#FF7A2E', 1)):
+        for k in (1., dim, side, side*dim):
+            m = (np.abs(a[..., :3]-c*k).max(-1) < 1.5) & (a[..., 3] > 0); out[m] = [*C(g), 255]
+    n = sum(np.roll(out[..., 3] > 0, d, (0, 1)).astype(int) for d in ((0, 1), (0, -1), (1, 0), (-1, 0))); out[n == 0] = 0       # no lone dots
+    return Image.fromarray(out.astype('uint8'), 'RGBA')
+
 def sheet(n):
-    fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; s = Image.new('RGBA', (w*FRAMES, h))
+    """The frames in a row, and the same for the night."""
+    fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; s = Image.new('RGBA', (w*FRAMES, h)); night = s.copy()
     for k, f in enumerate(fr):
-        a = np.asarray(f)[:, :, 3]; assert not a[0].any(), f'level {n} sticks out at the top'
-        s.paste(f, (w*k, 0))
-    return s
+        assert not np.asarray(f)[0, :, 3].any(), f'level {n} sticks out at the top'
+        s.paste(f, (w*k, 0)); night.paste(glow(f), (w*k, 0))
+    return s, night
+
+HALF = ['.oooooo', 'owwwwwo', 'owcccwo', 'ohwwwho', '.ohhho.', '..ooo..']
+def props():
+    """In the same place as the Fruit Farm's fruit, pointed at the mouth."""
+    im = Image.new('RGBA', (24*3, 20)); px = im.load(); key = {'o': '#2A1F1A', 'w': '#FFFFFF', 'c': '#E3CFAE', 'h': '#8E5A32'}
+    for f in range(3):
+        for r, row in enumerate(HALF):
+            for k, ch in enumerate(row[2*f:]):                                  # Bitten off from the left, with a fresh edge.
+                if f and k == 0 and ch != '.': ch = 'o'
+                if ch != '.': px[24*f+17+2*f+k, 7+r] = tuple(int(q) for q in C(key[ch]))+(255,)
+    return im
 
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(out, exist_ok=True)
-    for n in (1, 2, 3): sheet(n).save(os.path.join(out, f'coconut_{n}.png'), optimize=True)
+    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(os.path.join(out, 'night'), exist_ok=True)
+    props().save(os.path.join(out, 'coconut_props.png'), optimize=True)
+    for n in (1, 2, 3):
+        day, night = sheet(n); day.save(os.path.join(out, f'coconut_{n}.png'), optimize=True); night.save(os.path.join(out, 'night', f'coconut_{n}.png'), optimize=True)
