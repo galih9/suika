@@ -42,6 +42,9 @@ const ITEMS := {
 	"decor_obelisk": {"parts": [["blue", Rect2i(9, 14, 14, 36), "keep"]]},
 	"decor_crypt": {"parts": [["green", Rect2i(8, 0, 48, 62), "keep"]]},
 	"decor_igloo": {"parts": [["dark", Rect2i(12, 28, 16, 24), "warm"]]},
+	"dock_1": {"stamps": [[BULB, 17, 17]]},
+	"dock_2": {"parts": [["glass", Rect2i(42, 58, 7, 8), "warm"]], "stamps": [[BULB, 21, 58], [BULB, 31, 62]]},
+	"dock_3": {"parts": [["glass", Rect2i(31, 76, 24, 18), "warm"], ["glass", Rect2i(64, 80, 10, 14), "warm"], ["glass", Rect2i(68, 94, 9, 13), "warm"], ["glass", Rect2i(50, 102, 5, 7), "warm"], ["yellow", Rect2i(19, 84, 5, 5), "keep"]], "stamps": [[BULB, 31, 97], [BULB, 42, 102]]},
 	"festival_3": {"frames": Vector2i(3, 2), "parts": [
 		["yellow", Rect2i(116, 40, 92, 88), "keep"], ["bright", Rect2i(146, 66, 50, 58), "keep"], ["yellow", Rect2i(82, 82, 12, 14), "keep"],
 		["bright", Rect2i(38, 90, 50, 34), "keep"], ["bright", Rect2i(48, 134, 106, 54), "keep"], ["pale", Rect2i(148, 50, 22, 22), "keep"],

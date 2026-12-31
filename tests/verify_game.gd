@@ -110,6 +110,7 @@ const TESTS: Array[String] = [
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
+	"_test_fishing_dock",
 	"_test_ring_center",
 	"_test_grand_building",
 	"_test_grand_rush",
@@ -7710,6 +7711,120 @@ func _test_pier_and_boat_shop() -> void:
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_piers(prev_piers)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
+	await get_tree().process_frame
+
+
+## The Fishing Dock: stands on open water, merges twice, cats fish there, and it opens Hook a Fish, which used to be
+## on Summer Melon Island. Whoever had the game there keeps it.
+func _test_fishing_dock() -> void:
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	SaveManager.reset_progress()
+	SaveManager.set_merge_tutorial_done(true)
+	_set_level(Levels.MOST)
+	var dock := MergeBoard.FISHING_DOCK
+	var hook := GameMode.Mode.HOOK
+	for id in [dock, dock + 1, dock + 2]:
+		_assert(MergeBoard.item_size(id) == id - dock + 1 and GameShops.has(id) and GameShops.mode_of(id) == hook and MergeBoard.is_building(id), "Dock %d must be a building with a mini-game" % id)
+		for lang in Loc.LANGUAGES:
+			_assert((Loc.TABLES[lang].STRINGS as Dictionary).has(GameShops.name_key(id)), "Dock %d needs its name in %s" % [id, lang])
+	_assert(Economy.STORE_ITEMS.has(dock) and not Economy.STORE_ITEMS.has(dock + 1) and Economy.item_price(dock) > 0, "The Store must sell the first dock only")
+	_assert(not (FestivalModal.GAMES[MergeBoard.SUMMER_ISLAND] as Array).has(hook), "Hook a Fish must not be in the island's menu any more")
+	for item in GameShops.ALL:
+		var shop: Dictionary = GameShops.ALL[item]
+		_assert((shop["pay"] as Array).size() == 3 and (shop["seats"] as Array).size() == 3, "Building %d needs pay and seats for each level" % item)
+		_assert(int(QuickPlayModal.game_info(shop["mode"])["item"]) == item, "Quick Play must send the player to building %d" % item)
+		_assert(not (FestivalModal.GAMES[shop["from"]] as Array).has(shop["mode"]), "The game of building %d must be in one place only" % item)
+
+	# Land on the left, water to its east.
+	var plots: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0)]
+	SaveManager.set_merge_plots(plots)
+	SaveManager.set_land_look(Vector2i(1, 0), MergeBoard.Land.WATER)
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.BUSH}, true)
+	SaveManager.set_piers({})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().create_timer(0.2).timeout
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	_assert(not board._fits(Vector2i(5, 2), dock, []) and not board._fits(Vector2i(7, 2), dock + 1, []) and board._fits(Vector2i(8, 2), dock, []), "A dock must stand on water only")
+	SaveManager.add_to_stash(dock)
+	_assert(scene.place_from_stash(dock) and MergeBoard.last_added_cell.x == 8, "Tapping a dock must put it on the water by the shore")
+
+	# Four small ones make two huts, two huts a shop.
+	SaveManager.set_merge_items({Vector2i(8, 1): dock, Vector2i(8, 3): dock, Vector2i(12, 1): dock, Vector2i(12, 4): dock}, true)
+	await get_tree().process_frame
+	var find := func(id: int) -> Array: return board._items.keys().filter(func(c: Vector2i) -> bool: return int(board._items[c].get_meta("level")) == id)
+	var merge := func(a: Vector2i, b: Vector2i) -> void:
+		_assert(board._can_merge(board._items[a], board._items[b]), "Docks at %s and %s must merge" % [a, b])
+		board._merge(board._items[a], a, board._items[b], b)
+		board._save_board()
+	merge.call(Vector2i(8, 1), Vector2i(8, 3))
+	merge.call(Vector2i(12, 1), Vector2i(12, 4))
+	var huts: Array = find.call(dock + 1)
+	_assert(huts.size() == 2, "Four small docks must make two huts")
+	merge.call(huts[0], huts[1])
+	var shops: Array = find.call(dock + 2)
+	_assert(shops.size() == 1 and MergeBoard.footprint(shops[0], dock + 2).all(func(c: Vector2i) -> bool: return board.is_water(c) and board.is_on_deck(c)), "Two huts must make a fish shop that stands on water")
+
+	# A tap opens the popup, for Hook a Fish.
+	var at := board.footprint_center(shops[0], dock + 2)
+	board._try_pick(at)
+	board._drop(at, true)
+	_assert(scene._juice_modal.is_open() and scene._play_item == dock + 2 and GameShops.mode_of(scene._play_item) == hook and QuickPlayModal.scene_for(hook) == SceneManager.HOOK_SCENE, "Tapping the dock must offer Hook a Fish")
+	scene._juice_modal.close()
+
+	# Cats walk over the docks to their places, fish, and pay.
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.BUSH, Vector2i(8, 1): dock + 2, Vector2i(8, 5): dock + 1}, true)
+	await get_tree().process_frame
+	var cash := SaveManager.get_cash()
+	for id in [dock + 2, dock + 1]:
+		var item: Sprite2D = board._items[find.call(id)[0]]
+		for seat in range(GameShops.seats_for(id).size()):
+			cats.send_cat(item, seat)
+	_assert(cats._customers.size() == 5, "Three cats must fit on the shop's deck and two on the hut's")
+	var fishing := {}
+	var frames := {}
+	var wet := false
+	for i in range(1600):
+		cats._spawn_timer = INF
+		cats.step(0.05)
+		for c in cats._customers:
+			var cell := board.local_to_cell((c["sprite"] as Sprite2D).position)
+			wet = wet or (c["state"] == "walk_in" and board.is_water(cell) and not board.is_on_deck(cell))
+			if c["state"] == "drink":
+				fishing[c["sprite"]] = (c["sprite"] as Sprite2D).flip_h
+				if (c["prop"] as Sprite2D).visible:
+					frames[(c["prop"] as Sprite2D).frame] = true
+	_assert(fishing.size() == 5 and fishing.values().count(false) == 2, "All five cats must fish, looking out over the water (got %s)" % [fishing.values()])
+	_assert(frames.size() == MergeCustomers.DOCK_ROD_FRAMES, "Their floats must bob, go under and come up with a fish (got %s)" % [frames.keys()])
+	_assert(not wet, "Cats must not walk on the water on their way to a dock")
+	_assert(SaveManager.get_cash() > cash, "The fishing cats must pay")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# Who may play it: a new player with the dock, an old one as before.
+	SaveManager.reset_progress()
+	_assert(not SaveManager.is_game_kept(hook), "A new player must need the dock for Hook a Fish")
+	SaveManager.set_merge_items({Vector2i(1, 1): MergeBoard.BUSH}, true)
+	_assert(not QuickPlayModal.is_unlocked(hook), "Hook a Fish must be locked without a dock")
+	for played in [0, 120]:
+		SaveManager.reset_progress()
+		SaveManager.try_update_high_score(played, hook)
+		SaveManager._config.erase_section_key(SaveManager.SECTION_MERGE, SaveManager.KEY_MOVED_GAMES)  # A save from before the move.
+		SaveManager._config.erase_section_key(SaveManager.SECTION_MERGE, SaveManager.KEY_KEPT_GAMES)
+		SaveManager._load_moved_games()
+		_assert(SaveManager.is_game_kept(hook) == (played > 0) and QuickPlayModal.is_unlocked(hook) == (played > 0), "Only who played Hook a Fish before must keep it without a dock (best score %d)" % played)
+		SaveManager._save()
+		SaveManager._load()
+		_assert(SaveManager.is_game_kept(hook) == (played > 0), "That must be saved")
+
+	if not backup.is_empty():
+		var f := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(backup)
+		f.close()
+		SaveManager._config = ConfigFile.new()
+		SaveManager._load()
 	await get_tree().process_frame
 
 

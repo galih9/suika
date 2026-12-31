@@ -8,8 +8,8 @@ extends RefCounted
 ##
 ## To add one: an entry here, its mode out of the grand building's list in GameMode and in DailyMissions, its
 ## item in QuickPlayModal.GAMES, its pictures, line and sizes in MergeBoard, its price and shop tab in Economy, its
-## level in Levels (OPENS and BUILDINGS), its lights in MergeNight, and these texts in every language: merge.<name>_1 to _3, <name>.prompt
-## and store.desc_<first item>.
+## level in Levels (OPENS and BUILDINGS), its lights in MergeNight (LIGHTS and GLOW_FILES), a place for each level on
+## ShowcaseIsland, and these texts in every language: merge.<name>_1 to _3, <name>.prompt and store.desc_<first item>.
 
 ## "from": the grand building the game comes from. "pay": what a customer pays, for each level. "seats": where
 ## customers go, for each level, like MergeCustomers.SEATS; true as the fourth value makes the cat face left, false right.
