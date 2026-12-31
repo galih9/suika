@@ -34,6 +34,12 @@ const MAZE_SCENE := "res://scenes/manor/labyrinth_game.tscn"
 ## games are mini-games opened from production items on it. "Home" always means the island.
 const HOME_SCENE := MERGE_SCENE
 
+## Android only: remembers whether the game got going, and changes the graphics driver after a crash
+## while starting (see StartGuardPlugin.java).
+const START_GUARD := "StartGuardPlugin"
+## Seconds on the island after which the start counts as good.
+const GOOD_START_SECONDS := 5
+
 const FADE_OUT_TIME := 0.16
 const FADE_IN_TIME := 0.24
 const FADE_COLOR := Color("#BFEFFF")
@@ -71,6 +77,22 @@ func _ready() -> void:
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade_layer.add_child(_fade_rect)
+	if OS.get_name() == "Android" and Engine.has_singleton(START_GUARD):
+		watch_start(Engine.get_singleton(START_GUARD))
+
+
+## Tells `guard` once that the game started well: when the island has been open for a while.
+func watch_start(guard: Object) -> void:
+	var seconds := 0
+	while seconds < GOOD_START_SECONDS:
+		await get_tree().create_timer(1.0).timeout
+		var scene := get_tree().current_scene
+		seconds = seconds + 1 if is_island(scene) else 0
+	guard.startedWell()
+
+
+static func is_island(scene: Node) -> bool:
+	return scene != null and scene.scene_file_path == HOME_SCENE
 
 
 func goto_scene_with_loading(target_path: String, hint: String = "Loading...") -> void:
