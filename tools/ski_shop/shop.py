@@ -1,6 +1,7 @@
 """The Ski Shop, three merge levels: python3 shop.py [OUT]. Writes ski_shop_1..3.png (FRAMES pictures side by side:
-the cats move, the chimney smokes, the lights blink). Drawn with the solid renderer of the Desert Cat Empire. The cats
-are the game's own: skiers from ski_cats.png and sitting cats in jumpers from cat_outfits.png."""
+the chimney smokes, the lights blink) and night/ski_shop_1..3.png with only what shines at night. Drawn with the solid
+renderer of the Desert Cat Empire. The cats are the game's own (ski_cats.png, and sitting cats in jumpers from
+cat_outfits.png) and only in the previews: in the game they are customers, on the seats in game_shops.gd."""
 import os,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0,os.path.join(HERE,'..','desert_empire'))
@@ -17,7 +18,7 @@ SKIS=(('#F0483E','#FFD9A0'),('#3C8FE0','#D8F0FF'),('#FFC93C','#FFF6D0'),('#48B86
 def tint(h,k): return np.clip(C(h)*k,0,255)
 def start(n,h):
     """n tiles wide, h pixels high; the middle of its tiles is u = v = 0."""
-    iso.W,iso.H=32*n,h; iso.CX,iso.CY=16*n,h-8*n; return iso.Scene()
+    iso.W,iso.H=32*n,h; iso.CX,iso.CY=16*n,h-8*n; s=iso.Scene(); s.shine={}; return s
 
 # --- skis ---
 def ski(face,at,m,z,L,w,tilt,col,th=.45):
@@ -90,6 +91,7 @@ def window(s,face,at,a0,a1,z0,z1,show=0,door=False,frame=CREAM):
         elif W>3: o[i&(X==W//2)]=tint(fr[1],k); 
         return o
     s.add([box(a0,at-.1,z0,a1,at+d,z1,paint) if face==1 else box(at-.1,a0,z0,at+d,a1,z1,paint)],LINE)
+    m=s.id==s.n; s.shine[s.n]=m&~s.line&np.any([np.abs(s.rgb-tint(q,k)).sum(-1)<3 for q in ('#FFE9A8','#FFCF74',*(g[0] for g in SKIS))],0)
     if not door: s.add([box(a0-.1,at,z0,a1+.1,at+.8,z0+1.6,flat(*SNOW)) if face==1 else box(at,a0-.1,z0,at+.8,a1+.1,z0+1.6,flat(*SNOW))],SLINE,cast=False,outline=False)
 def posts(s,U0,U1,V1,V0,z,h):
     s.add([box(a-.45,b-.45,z,a+.45,b+.45,h,flat(*POST)) for a,b in ((U0,V1),(U1,V1),(U1,V0))],LINE,outline=False)
@@ -124,8 +126,14 @@ def skier(row,k): c=(0,0,1,1,2,2,1,1)[k%8]; return SKIER.crop((c*40,row*36,c*40+
 def sitter(row,k,look=0,flip=False):
     """A sitting cat in a jumper (the ACTIONS sheet of wardrobe look): its tail swings and it blinks."""
     c=(0,2,3,3,2,0,1,4)[k%8]; y=((look*6+1)*5+row)*20; p=WARM.crop((c*24,y,c*24+24,y+20)); return (p.transpose(0) if flip else p),(12,18)
+CATS=False; NIGHT=False
 def done(s,k,cats,smoke=None,lamps=()):
-    s.shadows(); n=sum(np.roll(s.a,(y,x),(0,1)).astype(int) for y in (-1,0,1) for x in (-1,0,1)); s.a&=n>2   # no lonely pixels
+    if NIGHT:
+        a=np.zeros_like(s.a)
+        for n,m in s.shine.items(): a|=m&(s.id==n)
+        s.rgb*=a[...,None]; s.a=a; cats=(); smoke=None; s.shadows=lambda:0
+    if not CATS: cats=()
+    s.shadows(); n=9 if NIGHT else sum(np.roll(s.a,(y,x),(0,1)).astype(int) for y in (-1,0,1) for x in (-1,0,1)); s.a&=n>2   # no lonely pixels
     im=Image.fromarray(np.dstack([np.clip(s.rgb,0,255),s.a*255]).astype('uint8'))
     def put(p,x,y): o=Image.new('RGBA',im.size); o.paste(p,(int(x),int(y))); im.alpha_composite(o)
     for i,(u,v,z) in enumerate(lamps):
@@ -148,7 +156,12 @@ def level1(k):
     s.add([box(-3.3,-2.0,3,3.3,-.2,6,flat(*POST))],LINE)
     for i,a in enumerate((-2.4,-1.2,0,1.2,2.4)): s.add([ski(1,-1.4,a,5,22+(i%2)*2,.46,0,SKIS[(0,2,1,3,4)[i]])],LINE)
     roof(s,-4.1,-3.7,4.1,-.2,30,9,1,.3)
-    return done(s,k,[(sitter(4,k),(1.2,2.6,3))])
+    im=done(s,k,[(sitter(4,k),(1.2,2.6,3))])
+    if NIGHT:                                      # a bulb that hangs there after dark
+        for y,r in enumerate(('.YY.','YWWY','YWWY','.YY.')):
+            for x,q in enumerate(r):
+                if q!='.': im.putpixel((11+x,25+y),(*C('#FFC95C' if q=='Y' else '#FFF6CF').astype(int),255))
+    return im
 def level2(k):
     """Four tiles: a small log chalet; crossed skis over its gable."""
     s=start(2,104); ground(s,2,(-.6,2.8,2.4)); U0,U1,V0,V1,Z=-6.4,4.0,-6.6,2.4,27
@@ -187,8 +200,12 @@ def level3(k):
     n=9; lamps=[(U0+(U1-U0)*(i+.5)/n,V1+2.7,F-1-(i%2)) for i in range(n)]
     return done(s,k,[(sitter(0,k+3,0),(9.6,-3.6,3)),(skier(3,k),(4.4,9.2,3))],(3.2,-7.2,Z+30),lamps)
 LEVELS=(level1,level2,level3)
-def picture(i,k=0): return LEVELS[i](k)
+def picture(i,k=0,cats=False,night=False):
+    global CATS,NIGHT
+    CATS,NIGHT=cats,night; return LEVELS[i](k)
 if __name__=='__main__':
     out=sys.argv[1] if len(sys.argv)>1 else A
+    os.makedirs(out+'/night',exist_ok=True)
     for i in range(3):
-        f=[picture(i,k) for k in range(FRAMES)]; w,h=f[0].size; S=Image.new('RGBA',(w*FRAMES,h)); [S.paste(p,(w*k,0)) for k,p in enumerate(f)]; S.save(f'{out}/ski_shop_{i+1}.png')
+        for sub,night in (('',False),('night/',True)):
+            f=[picture(i,k,night=night) for k in range(FRAMES)]; w,h=f[0].size; S=Image.new('RGBA',(w*FRAMES,h)); [S.paste(p,(w*k,0)) for k,p in enumerate(f)]; S.save(f'{out}/{sub}ski_shop_{i+1}.png')

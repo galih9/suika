@@ -22,7 +22,7 @@ def island(nx,ny,things,cats,top,snowy=lambda x,y:False,sky='#7CCBEA'):
 def save(fr,name,z=4):
     big=[f.resize((f.width*z,f.height*z),0).convert('RGB') for f in fr]; big[0].save(f'{O}/{name}.png')
     pal=big[0].quantize(255,dither=0); g=[b.quantize(palette=pal,dither=0) for b in big]; g[0].save(f'{O}/{name}.gif',save_all=True,append_images=g[1:],duration=150,loop=0)
-R=[[picture(i,k) for k in range(FRAMES)] for i in range(3)]
+R=[[picture(i,k,True) for k in range(FRAMES)] for i in range(3)]
 save(island(10,7,[(R[0],0,5,1),(R[1],2,3,2),(R[2],6,1,3)],[],74),'three_levels')
 W=(0,1,2,3)
 B=[(R[2],5,1,3),(R[1],1,5,2),(R[0],7,8,1),([im('decor_snowy_pine')],1,1,1),([im('decor_snowy_pine')],0,8,1),([im('snowman')],8,6,1),([im('lantern')],4,4,1),([im('bench')],3,8,1)]
