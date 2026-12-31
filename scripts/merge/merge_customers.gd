@@ -48,6 +48,8 @@ const COSTUME_CATS := preload("res://assets/merge/cat_costumes.png")
 const COSTUMES := 3
 const FUN_PROPS := preload("res://assets/merge/cat_fun_props.png")
 const FUN_PROP_COLUMNS := 3  # A marshmallow: white, toasted, half eaten.
+const RECORD_PROPS := preload("res://assets/merge/record_props.png")
+const RECORD_KINDS := 4  # A record in a sleeve of each colour, a frame each.
 const ORCHARD_CATS := preload("res://assets/merge/cat_orchard.png")
 const ORCHARD_PROPS := preload("res://assets/merge/orchard_props.png")
 const ORCHARD_PROP_COLUMNS := 4
@@ -210,6 +212,8 @@ const BITE_TIME := 0.3
 const SERVE_TIME := 1.4  # When a Grill Stall cat gets its skewer.
 const SNIFF_TIME := 1.2  # A Fruit Shop cat sniffs the display, then reaches up until PICK_TIME.
 const PICK_TIME := 2.0
+const FLIP_TIME := 2.6  # A Record Shop cat flips through a crate, looks at the record it picked until LISTEN_TIME, then dances to it.
+const LISTEN_TIME := 4.0
 const CATCH_ROUND := 0.95  # An Orchard cat has 3 goes at catching an apple, this long each.
 const CATCH_DROP := 0.2  # In each: when the apple lets go, and when it lands in the basket.
 const CATCH_LAND := 0.65
@@ -1063,6 +1067,11 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		prop.texture = menu["sheet"]
 		prop.hframes = int(menu["kinds"]) * 3
 		prop.offset.x += float(maxi(int(pose[2]), 0)) * (1.0 if s.flip_h else -1.0)  # Up to the mouth.
+	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.RECORD_SHOP):
+		pose = record_pose(t, idle, groom)
+		first = food % RECORD_KINDS
+		prop.texture = RECORD_PROPS
+		prop.hframes = RECORD_KINDS
 	elif MergeBoard.is_cafe(id) and food % 3 == 2:
 		# A slice of the Bakery's cake.
 		pose = bakery_pose(t, idle, groom)
@@ -1157,6 +1166,20 @@ static func fruit_pose(t: float, idle: int, groom: bool) -> Array:
 	if int(pose[2]) >= FRUIT_FRAMES:
 		pose[2] = -1  # Nothing is left after the last bite.
 	return pose
+
+
+## The same for a Record Shop cat: it flips through a crate, takes out a record to look at, then dances to it.
+static func record_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SIT_TIME:
+		return [ACTIONS, CROUCH, -1]
+	if t < FLIP_TIME:
+		return [FUN, SCRATCH + (0 if fmod(t - SIT_TIME, 0.5) < 0.25 else 1), -1]
+	if t < LISTEN_TIME:
+		var hold: Array = HOLD_POSES[idle % HOLD_POSES.size()]
+		return [MEALS, hold[int((t - FLIP_TIME) / IDLE_STEP) % hold.size()], 0]
+	if t < CUP_TIME:
+		return [FUN, DANCE + int((t - LISTEN_TIME) / 0.2) % 4, -1]
+	return [ACTIONS, _finish_pose(t, groom), -1]
 
 
 ## The same for an Apple Orchard cat, plus how far it has stepped aside and where its apple is

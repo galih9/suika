@@ -35,6 +35,14 @@ const ALL := {
 			[[1.0, 8.0, 1.0], [8.0, 1.0, 1.0], [8.5, -4.5, 1.0]],
 		],
 	},
+	113: {
+		"name": "record", "mode": GameMode.Mode.DJ, "from": MergeBoard.FESTIVAL, "pay": [3.5, 3.75, 4.5],
+		"seats": [  # In front of the crates.
+			[[0.2, 6.0, 0.0, false]],
+			[[-5.3, 8.8, 0.0, false], [8.8, -4.8, 0.0, true]],
+			[[-9.4, 12.6, 0.0, false], [12.6, -6.6, 0.0, true], [2.2, 12.6, 0.0, false], [12.6, 0.4, 0.0, true]],
+		],
+	},
 }
 
 
