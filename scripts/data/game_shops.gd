@@ -86,6 +86,14 @@ const ALL := {
 			[[13.4, 9.0, 0.0, true], [13.4, 2.6, 0.0, true], [13.4, -3.8, 0.0, true]],
 		],
 	},
+	131: {
+		"name": "ski_shop", "mode": GameMode.Mode.SKI, "from": MergeBoard.SKI_RESORT, "pay": [4.25, 4.5, 7.25],
+		"seats": [  # At the rack, or where there's room to try skis on (see MergeCustomers.SKI_SEATS).
+			[[1.2, 2.9, 3.0, false]],
+			[[1.5, 6.3, 3.0, false], [6.4, -1.6, 3.0, true]],
+			[[4.4, 9.2, 3.0, false], [9.4, -1.6, 3.0, true], [-2.6, 9.6, 3.0, true]],
+		],
+	},
 }
 
 

@@ -219,6 +219,10 @@ const LISTEN_TIME := 4.0
 const TUNE_TIME := 1.8  # A Guitar Shop cat listens to the busker, tries out a guitar until JAM_TIME, then dances.
 const JAM_TIME := 4.4
 const STUDIO_BREAK := [3.0, 3.9]  # A Dance Studio cat dances, stops to look at its feet from here to here, then dances on.
+const SKIS_ON := 1.7  # A Ski Shop cat reaches for a pair of skis until now, then tries them on.
+## The seats where there's room for that, for each level. The other cats only look round.
+const SKI_SEATS := [[], [0, 1], [0, 1]]
+const SKI_BOB := [0, 0, 1, 1, 2, 2, 1, 1]  # Columns of ski_cats.png.
 const CATCH_ROUND := 0.95  # An Orchard cat has 3 goes at catching an apple, this long each.
 const CATCH_DROP := 0.2  # In each: when the apple lets go, and when it lands in the basket.
 const CATCH_LAND := 0.65
@@ -397,6 +401,7 @@ func step(delta: float) -> void:
 	for c in _customers.duplicate():
 		_rings.undress(c)
 		_hat_off(c)
+		_skis_off(c)
 		_update(c, delta)
 		_dress_up(c)
 		_rings.dress(c)
@@ -438,6 +443,33 @@ static func _hat_off(c: Dictionary) -> void:
 		(sprite as Sprite2D).texture = c["hatless"]
 		(sprite as Sprite2D).offset.y += HAT_ROOM
 	c.erase("hatless")
+
+
+## A Ski Shop cat on a pair of skis, in the clothes of the Skiing Resort. Those pictures are bigger than its own, so
+## they come off again before it moves on (see _skis_off).
+static func _skis_on(c: Dictionary, s: Sprite2D, t: float) -> void:
+	s.frame = 0
+	s.texture = MergeSki.SKIERS
+	s.hframes = MergeSki.SKI_COLUMNS
+	s.vframes = MergeSki.CATS
+	s.frame = int(c["variant"]) * MergeSki.SKI_COLUMNS + int(SKI_BOB[int(t / 0.13) % SKI_BOB.size()])
+	var feet := MergeSki.SKI_FEET
+	s.offset = -Vector2(MergeSki.SKI_WIDE - feet.x if s.flip_h else feet.x, feet.y)
+	c["skis"] = true
+
+
+static func _skis_off(c: Dictionary) -> void:
+	if not c.has("skis"):
+		return
+	c.erase("skis")
+	var sprite: Variant = c["sprite"]
+	if is_instance_valid(sprite):
+		var s := sprite as Sprite2D
+		s.frame = 0
+		s.texture = ACTIONS
+		s.hframes = COLUMNS
+		s.vframes = VARIANTS
+		s.offset = -FRAME_ANCHOR
 
 
 ## A cat that comes near the Skiing Resort may put on a jumper, a Santa hat or both, and wears it until it's
@@ -1085,6 +1117,14 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		prop.offset.y -= float(pose[3])
 	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.DANCE_STUDIO):
 		pose = studio_pose(t, idle, groom)
+	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.SKI_SHOP):
+		if int(c.get("look", -1)) < 0:
+			c["look"] = randi() % LOOKS  # It finds something warm to wear as well (see _dress_up).
+		if t >= SKIS_ON and t < CUP_TIME and (SKI_SEATS[MergeBoard.tier_of(id)] as Array).has(int(c["seat"])):
+			prop.visible = false
+			_skis_on(c, s, t)
+			return
+		pose = ski_shop_pose(t, idle, groom)
 	elif MergeBoard.is_cafe(id) and food % 3 == 2:
 		# A slice of the Bakery's cake.
 		pose = bakery_pose(t, idle, groom)
@@ -1221,6 +1261,19 @@ static func guitar_pose(t: float, idle: int, groom: bool) -> Array:
 	if t < CUP_TIME:
 		return [FUN, DANCE + int((t - JAM_TIME) / 0.2) % 4, -1, 0]
 	return [ACTIONS, _finish_pose(t, groom), -1, 0]
+
+
+## The same for a Ski Shop cat while it has no skis on: it reaches for a pair, looks round, and reaches again.
+static func ski_shop_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SIT_TIME:
+		return [ACTIONS, CROUCH, -1]
+	if t >= CUP_TIME:
+		return [ACTIONS, _finish_pose(t, groom), -1]
+	var into := fmod(t, SKIS_ON)
+	if int(t / SKIS_ON) % 2 == 0:
+		return [FUN, SCRATCH + (0 if fmod(into, 0.5) < 0.25 else 1), -1]
+	var poses: Array = IDLE_POSES[idle % IDLE_POSES.size()]
+	return [ACTIONS, poses[int(into / IDLE_STEP) % poses.size()], -1]
 
 
 ## The same for an Apple Orchard cat, plus how far it has stepped aside and where its apple is
