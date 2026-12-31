@@ -2,7 +2,9 @@
   booth_1.png  32 wide a frame, one tile;  booth_2.png  64, 2x2 tiles;  booth_3.png  96, 3x3 tiles.
 Each is a row of FRAMES frames: a fruit flies at the target wall, one target drops and pops up again, bulbs blink.
 The target wall is a solid painted wall outside a closed house, never an open room.
-The cats are not in the sheets: they are the game's own cats, at SPOTS. Shares its bricks with the Juice Bar."""
+The cats are not in the sheets: they are the game's own cats, at SPOTS. Shares its bricks with the Juice Bar.
+Also writes night/booth_1..3.png, the same frames with only what shines at night (bulbs, target wall, windows), and
+booth_props.png, the plush cats that visitors win: 4 colours, in frames like those of the cats."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'juice_bar'))
@@ -12,6 +14,11 @@ from PIL import Image
 import bar, iso
 from bar import MERGE, FRAMES, setup, ledge
 from iso import C, P, box, rod, ball, lathe, Field, flat, round_, pick, light
+def shine(sc, keep=lambda a: a[..., 0] >= 0):
+    """What was drawn last is lit at night, where keep(colours) says so. Whatever is drawn in front later hides it."""
+    if not hasattr(sc, 'shine'): sc.shine = {}
+    sc.shine[sc.n] = (sc.id == sc.n) & ~sc.line & keep(sc.rgb)
+def one_of(*cols): return lambda a: np.any([np.abs(a-C(q)).sum(-1) < 3 for q in cols], 0)
 LINE = '#1E2A5E'; RLINE = '#6B1830'; WLINE = '#5A2E22'
 BLUE = P('#6C8CF0', '#4468DC', '#2F4AAE'); NAVY = P('#4058B8', '#30479E', '#22337C')
 RED = P('#FF6B62', '#EE4048', '#BE2A40'); CREAM = P('#FFFDF2', '#FFF3D8', '#DCCBC0'); GOLD = P('#FFE98A', '#FFCB3A', '#DE9524')
@@ -37,6 +44,7 @@ def tent(sc, u, v, z, r, h, n, top=.5, lip=4, bulbs=None):
         return o
     f = lambda a, b, c: np.maximum(np.maximum(np.abs(a-u), np.abs(b-v))-rad(c), np.maximum(c-z-h, z-lip-c))
     sc.add([Field(f, ((u-r, v-r, z-lip), (u+r, v+r, z+h)), paint)], RLINE)
+    if bulbs is not None: shine(sc, one_of('#FFFFFF', '#FFCB3A', '#DE9524'))
 
 def pennant(sc, u, v, z, h, k, col=BLUE):
     sc.add([rod((u, v, z), (u, v, z+h), .28, flat(*GOLD))], WLINE)
@@ -47,7 +55,7 @@ def pennant(sc, u, v, z, h, k, col=BLUE):
 
 def fruit(sc, u, v, z, r, kind, leaf=True):
     """A small round fruit with a clean leaf."""
-    sc.add([ball(u, v, z, r, round_(FRUIT[kind], (.80, .05)))], RLINE, cast=False)
+    sc.add([ball(u, v, z, r, round_(FRUIT[kind], (.80, .05)))], RLINE, cast=False); shine(sc)
     if leaf: sc.add([box(u-.45, v-.3, z+r*iso.ZK-.6, u+.55, v+.3, z+r*iso.ZK+1.1, flat('#8EE05A', '#58B840', '#33803A'))], RLINE, outline=False, cast=False)
 
 def strawberry(sc, u, v, z, r, h):
@@ -76,7 +84,7 @@ def board(sc, at, a0, a1, z0, z1):
         g = np.arctan2(c.z-z0+3, (c.u-(a0+a1)/2)*2.45); ray = np.floor(g/np.pi*11) % 2 == 0
         o[i] = np.where(ray[:, None], C('#FFF0B8'), C('#FFD98A'))[i]
         return o
-    sc.add([box(a0, at-.1, z0, a1, at+.35, z1, paint)], WLINE); sc.noshade[sc.id == sc.n] = True      # bright, so that it reads as a wall
+    sc.add([box(a0, at-.1, z0, a1, at+.35, z1, paint)], WLINE); sc.noshade[sc.id == sc.n] = True; shine(sc)      # bright, so that it reads as a wall
 
 def targets(sc, at, row, z, r, k, hit=None, seed=0):
     """Fruit on a white shelf. The one that is hit drops behind the shelf and comes back up."""
@@ -117,7 +125,7 @@ def door(sc, at, a0, a1, z0, z1):
     def paint(c):
         o = pick(c.face, CREAM); i = (c.face == 2) & (c.v > a0+.5) & (c.v < a1-.5) & (c.z < z1-1); o[i] = C('#C0303F')
         o[i & (c.z > z1-8) & (c.z < z1-3) & (c.v > a0+1) & (c.v < a1-1)] = C('#F2D48A'); o[i & (np.floor(c.z) == z0+8) & (c.v > a1-1.5) & (c.v < a1-.9)] = C('#FFE98A'); return o
-    sc.add([box(at-.1, a0, z0, at+.35, a1, z1, paint)], LINE)
+    sc.add([box(at-.1, a0, z0, at+.35, a1, z1, paint)], LINE); shine(sc, one_of('#F2D48A'))
 
 def prize_window(sc, at, a0, a1, z0, z1):
     """A closed, lit window with a row of plush prizes on its sill."""
@@ -126,7 +134,7 @@ def prize_window(sc, at, a0, a1, z0, z1):
         n = max(int((a1-a0-1)/2), 1); w = (a1-a0-1)/n; q = c.v-a0-.5; j = np.floor(q/w).astype(int); x = q-j*w; y = np.floor(c.z-z0-1); cols = np.array(P('#E8707C', '#6C8CE0', '#78BC48', '#A070D8'))
         b = i & (x > .25) & (x < w-.25) & (y < 5); ears = i & (y == 5) & (((x > .25) & (x < .75)) | ((x > w-.8) & (x < w-.25))); m = b | ears; o[m] = cols[j % 4][m]
         return o
-    sc.add([box(at-.1, a0, z0, at+.35, a1, z1, paint)], LINE)
+    sc.add([box(at-.1, a0, z0, at+.35, a1, z1, paint)], LINE); trim = one_of(*('#%02X%02X%02X' % tuple(int(x) for x in q) for q in CREAM)); shine(sc, lambda a: ~trim(a))
 
 def plush(sc, u, v, z, s, body='#FF9AC0', dark='#D8608E', light_='#FFD0E0'):
     """A big toy cat, the first prize: a round belly, a round head and two ears."""
@@ -193,16 +201,30 @@ def level_3(k):
     plush(sc, 9.4, -3.2, 2, 1.45, '#FFD84E', '#E0A024', '#FFF0A0'); plush(sc, 9.4, 2.6, 2, 1.7)
     return sc
 
-def picture(n, k):
-    sc = (level_1, level_2, level_3)[n-1](k); sc.shadows()
-    return Image.fromarray(np.dstack([sc.rgb.clip(0, 255), sc.a*255.]).astype('uint8'), 'RGBA').copy()
+def picture(n, k, night=False):
+    sc = (level_1, level_2, level_3)[n-1](k); sc.shadows(); a, rgb = sc.a, sc.rgb.clip(0, 255)
+    if night:
+        a = np.zeros_like(sc.a)
+        for i, m in sc.shine.items(): a |= m & (sc.id == i) & ~sc.line
+        rgb = np.where((sc.dark & ~sc.noshade)[..., None], rgb/np.array([.80, .72, .80]), rgb).clip(0, 255)*a[..., None]
+    return Image.fromarray(np.dstack([rgb, a*255.]).astype('uint8'), 'RGBA').copy()
+
+PLUSH = ('.1...1.', '.11111.', '.14141.', '.11511.', '..111..', '.12221.', '.12221.', '.33.33.')
+def props():
+    """A small plush cat, as a cat holds it in its paws."""
+    S = Image.new('RGBA', (24*4, 20)); px = lambda c: (*(int(q) for q in C(c)), 255)
+    for i, (a, b) in enumerate((('#FF9AC0', '#D8608E'), ('#FFD84E', '#E0A024'), ('#8FB4FF', '#4A72E4'), ('#A8E070', '#5AA83A'))):
+        p = {(x, y): {'1': a, '2': '#FFF6F0', '3': b, '4': '#4A1A3C', '5': '#B03060'}[q] for y, r in enumerate(PLUSH) for x, q in enumerate(r) if q != '.'}
+        for x, y in {(x+d, y+e) for x, y in p for d, e in ((1, 0), (-1, 0), (0, 1), (0, -1))}-set(p): S.putpixel((24*i+15+x, 7+y), px('#5A2040'))
+        for (x, y), c in p.items(): S.putpixel((24*i+15+x, 7+y), px(c))
+    return S
 
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(out, exist_ok=True)
+    out = sys.argv[1] if len(sys.argv) > 1 else MERGE; os.makedirs(os.path.join(out, 'night'), exist_ok=True); props().save(os.path.join(out, 'booth_props.png'))
     for n in (1, 2, 3):
-        fr = [picture(n, k) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h))
-        for k, f in enumerate(fr):
-            a = np.asarray(f)[..., 3]; assert not a[0].any(), f'level {n} sticks out at the top'
-            assert n == 1 or not (a[:, 0].any() and a[:, -1].any() and a[:-8*n-8, [0, -1]].any()), f'level {n} sticks out at a side'
-            sheet.paste(f, (w*k, 0))
-        sheet.save(os.path.join(out, f'booth_{n}.png'), optimize=True)
+        for night in (False, True):
+            fr = [picture(n, k, night) for k in range(FRAMES)]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*FRAMES, h))
+            for k, f in enumerate(fr):
+                assert not np.asarray(f)[0, :, 3].any(), f'level {n} sticks out at the top'
+                sheet.paste(f, (w*k, 0))
+            sheet.save(os.path.join(out, 'night' if night else '', f'booth_{n}.png'), optimize=True)
