@@ -190,11 +190,26 @@ var _certificates: Array[int] = []  # The grand buildings whose certificate the 
 var _moved_games: Array[int] = []
 var _kept_games: Array[int] = []
 var _away_offline := 0.0
+## Seconds until what customers paid is written down, or -1 if nothing waits (see _save_soon).
+var _save_in := -1.0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load()
 	_load_away_time(int(Time.get_unix_time_from_system()))
+
+
+func _process(delta: float) -> void:
+	if _save_in >= 0.0:
+		_save_in -= delta
+		if _save_in < 0.0:
+			_save()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_EXIT_TREE]:
+		save_waiting()
 
 
 func _load() -> void:
@@ -336,7 +351,24 @@ func _load_unlocked_skins(raw_value: Variant) -> void:
 				_unlocked_skins.append(sid)
 
 
+## A big island's customers pay several times a second, and each time everything would be written down. So the small things that go on by themselves (what customers pay, tips, wages) are written
+## together every SAVE_GAP seconds, or along with the next real save, or when the game is left.
+const SAVE_GAP := 3.0
+
+
+func _save_soon() -> void:
+	if _save_in < 0.0:
+		_save_in = SAVE_GAP
+
+
+## Writes down what _save_soon put off, if there is anything.
+func save_waiting() -> void:
+	if _save_in >= 0.0:
+		_save()
+
+
 func _save() -> void:
+	_save_in = -1.0
 	if _home != null:
 		_save_phone_settings()  # Nothing else of a visit is kept.
 		return
@@ -1135,20 +1167,27 @@ func get_cash() -> int:
 	return _cash
 
 
-func add_cash(amount: int) -> void:
+## With `soon` it's written a little later (see _save_soon), for what the island earns by itself.
+func add_cash(amount: int, soon: bool = false) -> void:
 	if amount <= 0:
 		return
 	_cash += amount
-	_save()
+	if soon:
+		_save_soon()
+	else:
+		_save()
 	cash_changed.emit(_cash)
 
 
 ## Takes amount from the wallet. Returns false (and changes nothing) if there isn't enough.
-func spend_cash(amount: int) -> bool:
+func spend_cash(amount: int, soon: bool = false) -> bool:
 	if amount < 0 or amount > _cash:
 		return false
 	_cash -= amount
-	_save()
+	if soon:
+		_save_soon()
+	else:
+		_save()
 	cash_changed.emit(_cash)
 	return true
 
@@ -1203,9 +1242,10 @@ func get_tip_jars() -> Dictionary:
 func set_tip_jar(cell: Vector2i, coins: int) -> void:
 	if coins > 0:
 		_tip_jars[cell] = coins
+		_save_soon()
 	else:
 		_tip_jars.erase(cell)
-	_save()
+		_save()
 
 
 ## How far each grand building is: Vector2i anchor -> {"phase", "work", "hired"} (see MergeGrand). One
@@ -1451,9 +1491,12 @@ func get_daily_missions() -> Dictionary:
 	return _missions.duplicate(true)
 
 
-func set_daily_missions(data: Dictionary) -> void:
+func set_daily_missions(data: Dictionary, soon: bool = false) -> void:
 	_missions = data.duplicate(true)
-	_save()
+	if soon:
+		_save_soon()
+	else:
+		_save()
 	missions_changed.emit()
 
 

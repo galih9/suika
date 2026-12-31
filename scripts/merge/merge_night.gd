@@ -144,7 +144,8 @@ const GHOST_ROUND := 14.0  # Seconds for a round.
 const CORNER_OUT := 0.35  # How far in front of the front corner a "front" light sits, in tiles.
 const MARGIN := 48.0  # Map pixels round the land.
 const MAX_MAP := 2048.0
-const CHECK_EVERY := 0.1
+const CHECK_EVERY := 0.1  # While something is dragged.
+const CHECK_SLOWLY := 0.5
 const CAT_FLOOR := 0.45  # How much of the night is taken off cats anywhere, so they're easy to see.
 
 var amount := 0.0:
@@ -251,10 +252,15 @@ func update(delta: float) -> void:
 	_was_dragging = dragged != null
 	_next_check -= delta
 	if _next_check <= 0.0:
-		_next_check = CHECK_EVERY
+		_next_check = CHECK_EVERY if dragged != null else CHECK_SLOWLY
 		refresh()
 	_float_ghosts(delta)
 	_light_cats()
+
+
+## Something was put down, moved or taken away.
+func look_again() -> void:
+	_next_check = 0.0
 
 
 ## Looks at what's on the island, and draws the light map again if any of it changed.
@@ -379,10 +385,11 @@ func _measure_land() -> void:
 ## The ghost cats of the Lantern Shops go slowly round them, and are only there at night.
 func _float_ghosts(delta: float) -> void:
 	_ghost_time += delta
-	for item in _board.get_item_sprites():
-		var many := int(SHOP_GHOSTS.get(int(item.get_meta("level")), 0))
-		if many == 0:
-			continue
+	var shops: Array = []
+	for id in SHOP_GHOSTS:
+		shops.append_array(_board.items_of(id))
+	for item: Sprite2D in shops:
+		var many := int(SHOP_GHOSTS[int(item.get_meta("level"))])
 		if not item.has_meta("ghosts"):
 			if amount <= 0.0:
 				continue

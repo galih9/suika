@@ -239,6 +239,7 @@ const SPAWN_EVERY := 8.0  # Seconds between customers for one level-1 bush; more
 ## Jumping out of / into a bush.
 const HOP_TIME := 0.45
 const HOP_HEIGHT := 14.0
+const BUSH_LOOK := 0.5
 const HOP_LAND := 9.0  # How far in front of the bush a customer lands (board px, towards the viewer).
 const LEAF_COLORS := [Color("#5CBF4A"), Color("#8DDB69"), Color("#3E9A3A")]
 
@@ -392,27 +393,69 @@ func count() -> int:
 
 
 func _process(delta: float) -> void:
-	step(delta)
+	step(delta, true)
 
 
-## Advances every customer and the spawn timer (called each frame; tests call it directly).
-func step(delta: float) -> void:
+const UNSEEN_EVERY := 0.1  # Seconds between two steps of a cat that isn't on screen,
+const POSED_EVERY := 0.045  # and of one that only changes its pose now and then.
+const SEEN_MARGIN := 48.0  # Board pixels round the screen that still count.
+var _seen_rect := Rect2()
+
+
+## The part of the board that's on screen, in board pixels.
+func seen_rect() -> Rect2:
+	return _seen_rect
+
+
+## How much time may add up before this cat is moved on. Walking cats go on every frame.
+func _patience(c: Dictionary) -> float:
+	var sprite: Variant = c["sprite"]
+	if not is_instance_valid(sprite):
+		return 0.0
+	var s := sprite as Sprite2D
+	var at := s.position
+	var parent := s.get_parent()
+	if parent is Sprite2D:
+		at += (parent as Sprite2D).position
+	if not _seen_rect.has_point(at):
+		return UNSEEN_EVERY
+	var t := float(c["t"])
+	if c["state"] == "drink" and t > SIT_TIME * 2.0 and t < DRINK_TIME - SIT_TIME * 2.0 and is_instance_valid(c["item"]) and not MergeBoard.is_orchard(int((c["item"] as Sprite2D).get_meta("level"))):
+		return POSED_EVERY
+	return 0.0
+
+
+## Advances every customer and the spawn timer (tests call it directly). With `save_work`, as the game does
+## each frame, cats that look the same for a while or that nobody sees wait until enough time has added up.
+func step(delta: float, save_work: bool = false) -> void:
 	if _board == null:
 		return
+	if save_work:
+		_seen_rect = (_board.get_global_transform_with_canvas().affine_inverse() * _board.get_viewport_rect()).grow(SEEN_MARGIN)
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		_spawn_timer = spawn_every() * randf_range(0.8, 1.2)
 		try_spawn()
-	for c in _customers.duplicate():
-		_rings.undress(c)
-		_hat_off(c)
-		_skis_off(c)
-		_update(c, delta)
+	for c: Dictionary in _customers.duplicate():
+		var since := delta + float(c.get("wait", 0.0))
+		if save_work:
+			if since < _patience(c):
+				c["wait"] = since
+				continue
+			c["wait"] = 0.0
+		if c.has("bare"):
+			_rings.undress(c)
+		if c.has("hatless"):
+			_hat_off(c)
+		if c.has("skis"):
+			_skis_off(c)
+		_update(c, since)
 		_dress_up(c)
-		_rings.dress(c)
+		if c.has("ring"):
+			_rings.dress(c)
 	_boats.update_boats(delta)
 	_rings.update(delta)
-	_grand.update_sites(delta)
+	_grand.update_sites(delta, save_work)
 	_sand.update(delta)
 
 
@@ -538,23 +581,28 @@ func try_spawn() -> bool:
 	if bushes.is_empty():
 		return false
 	var spots: Array = []
-	for item in _board.get_item_sprites():
-		if MergeBoard.is_grand(int(item.get_meta("level"))):
+	var taken := _taken_seats()
+	var known := _board.items_by_level()
+	for id: int in known:
+		if MergeBoard.is_grand(id):
 			continue  # They call their own cats.
-		var seats := seats_for(int(item.get_meta("level")))
-		for i in range(seats.size()):
-			if not _is_taken(item, i):
-				spots.append([item, i])
+		var seats := seats_for(id)
+		for item: Sprite2D in known[id] if not seats.is_empty() else []:
+			var weight := _board.customer_weight(_board.anchor_of(item))
+			var full: Dictionary = taken.get(item, {})
+			for i in range(seats.size()):
+				if not full.has(i):
+					spots.append([item, i, weight])
 	if spots.is_empty():
 		return false
 	# Toilets and Cat Trees in range make a shop more likely to be picked.
 	var total := 0.0
 	for s in spots:
-		total += _board.customer_weight(_board.anchor_of(s[0]))
+		total += float(s[2])
 	var roll := randf() * total
 	var spot: Array = spots[spots.size() - 1]
 	for s in spots:
-		roll -= _board.customer_weight(_board.anchor_of(s[0]))
+		roll -= float(s[2])
 		if roll <= 0.0:
 			spot = s
 			break
@@ -610,10 +658,12 @@ func new_cat(info: Dictionary, goal: Vector2) -> Dictionary:
 func _toilet_boost() -> float:
 	var sum := 0.0
 	var n := 0
-	for item in _board.get_item_sprites():
-		if MergeBoard.is_small_shop(int(item.get_meta("level"))):
-			sum += _board.stand_draw(_board.anchor_of(item))
-			n += 1
+	var known := _board.items_by_level()
+	for id: int in known:
+		if MergeBoard.is_small_shop(id):
+			for item: Sprite2D in known[id]:
+				sum += _board.stand_draw(_board.anchor_of(item))
+				n += 1
 	return sum / float(n) if n > 0 else 1.0
 
 
@@ -621,10 +671,12 @@ func _toilet_boost() -> float:
 func _cat_tree_boost() -> float:
 	var sum := 0.0
 	var n := 0
-	for item in _board.get_item_sprites():
-		if MergeBoard.is_shop(int(item.get_meta("level"))) and not MergeBoard.is_grand(int(item.get_meta("level"))):
-			sum += 1.0 + _board.cat_tree_bonus(_board.anchor_of(item))
-			n += 1
+	var known := _board.items_by_level()
+	for id: int in known:
+		if MergeBoard.is_shop(id) and not MergeBoard.is_grand(id):
+			for item: Sprite2D in known[id]:
+				sum += 1.0 + _board.cat_tree_bonus(_board.anchor_of(item))
+				n += 1
 	return sum / float(n) if n > 0 else 1.0
 
 
@@ -638,6 +690,17 @@ func bush_power() -> float:
 	for bush in _bushes():
 		sum += Economy.BUSH_CUSTOMERS[MergeBoard.tier_of(int(bush.get_meta("level")))]
 	return sum
+
+
+## The bush a cat on its way home goes to, or null. It looks for a nearer one every BUSH_LOOK seconds.
+func _bush_home(c: Dictionary, s: Sprite2D) -> Sprite2D:
+	var known: Variant = c.get("bush_home")
+	if is_instance_valid(known) and not (known as Node).is_queued_for_deletion() and float(c["t"]) < float(c["bush_look"]) and float(c["t"]) >= float(c["bush_look"]) - BUSH_LOOK:
+		return known
+	var bushes := _bushes()
+	c["bush_home"] = _nearest(bushes, s.position) if not bushes.is_empty() else null
+	c["bush_look"] = float(c["t"]) + BUSH_LOOK
+	return c["bush_home"]
 
 
 func _nearest(bushes: Array[Sprite2D], to: Vector2) -> Sprite2D:
@@ -708,9 +771,12 @@ func _rest_taken(item: Sprite2D, spot: int) -> bool:
 func _free_rest_spot(from: Vector2) -> Array:
 	var best := {}  # Item id -> [distance, item, spot].
 	var nearest := INF
-	for item in _board.get_item_sprites():
+	var stops: Array = []
+	for id in REST_SPOTS:
+		stops.append_array(_board.items_of(id))
+	for item: Sprite2D in stops:
 		var id := int(item.get_meta("level"))
-		if not REST_SPOTS.has(id) or item.z_index > 0:
+		if item.z_index > 0:
 			continue
 		if id == MergeBoard.RING_CENTER and not _rings.can_swim(item):
 			continue
@@ -757,9 +823,22 @@ func resting_count() -> int:
 
 func _is_taken(item: Sprite2D, seat: int) -> bool:
 	for c in _customers:
-		if c["item"] == item and int(c["seat"]) == seat and (["hop_out", "walk_in", "drink", "inside"].has(c["state"]) or (c["state"] == "grand" and not ["back", "out"].has(c["step"]))):
+		if c["item"] == item and int(c["seat"]) == seat and _holds_seat(c):
 			return true
 	return false
+
+
+static func _holds_seat(c: Dictionary) -> bool:
+	return ["hop_out", "walk_in", "drink", "inside"].has(c["state"]) or (c["state"] == "grand" and not ["back", "out"].has(c["step"]))
+
+
+## Every seat that's taken: item -> {seat: true}.
+func _taken_seats() -> Dictionary:
+	var out := {}
+	for c in _customers:
+		if is_instance_valid(c["item"]) and _holds_seat(c):
+			out.get_or_add(c["item"], {})[int(c["seat"])] = true
+	return out
 
 
 ## Whether the shop at `anchor` is as productive as it can be: the top level of its line, with a customer
@@ -912,8 +991,7 @@ func _update(c: Dictionary, delta: float) -> void:
 			_animate_rest(c, s, t)
 		"leave":
 			# Walk to just in front of the nearest bush, then jump into it.
-			var bushes := _bushes()
-			var bush: Sprite2D = _nearest(bushes, s.position) if not bushes.is_empty() else null
+			var bush := _bush_home(c, s)
 			var home: Vector2 = bush.position if bush != null else c["home"]
 			if _follow(c, s, home + Vector2(0.0, HOP_LAND), delta):
 				c["state"] = "hop_in"
@@ -940,7 +1018,7 @@ func _pay(shop: Sprite2D, amount: int, at: Vector2) -> void:
 	if amount > 0 and randf() < _board.double_pay_chance(anchor):
 		amount *= 2
 		lucky.emit(at)
-	SaveManager.add_cash(amount)
+	SaveManager.add_cash(amount, true)
 	paid.emit(amount, at)
 	_board.maybe_drop_ruby(anchor)
 	var tip := _tips + float(amount) * Economy.TIP_SHARE
@@ -973,9 +1051,15 @@ func _follow(c: Dictionary, s: Sprite2D, target: Vector2, delta: float) -> bool:
 	var route: Array = c["route"]
 	if route.is_empty():
 		return true
-	if _walk(s, route[0], delta, float(c["t"])):
+	# What's left of the time after a tile goes into the next one, so cats that are moved less often are as fast.
+	while delta > 0.0:
+		var needs := s.position.distance_to(route[0]) / WALK_SPEED
+		if not _walk(s, route[0], delta, float(c["t"])):
+			return false
 		route.pop_front()
-		return route.is_empty()
+		if route.is_empty():
+			return true
+		delta -= needs
 	return false
 
 

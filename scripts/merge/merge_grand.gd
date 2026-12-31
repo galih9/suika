@@ -303,6 +303,11 @@ var _cats: MergeCustomers
 var _sites := {}  # Building Sprite2D -> what belongs to it right now (see _site).
 
 
+const SEEN_EVERY := 0.03  # Seconds between two steps of an open building's own cats.
+const UNSEEN_EVERY := 0.25
+var _winter_places: Array[Rect2i] = []  # On and round the buildings whose cats dress up for winter.
+
+
 func _init(board: MergeBoard, cats: MergeCustomers) -> void:
 	_board = board
 	_cats = cats
@@ -436,14 +441,15 @@ func _save(item: Sprite2D, write: bool = true) -> void:
 
 ## Whether a place on the island is at an open building whose cats like to dress up for winter, or close to it.
 func is_wintry(at: Vector2) -> bool:
+	if _winter_places.is_empty():
+		return false
 	var cell := _board.local_to_cell(at)
-	for item in _sites:
-		if not is_instance_valid(item) or (item as Node).is_queued_for_deletion() or not is_open(item) or not BUILDINGS[_id(item)].has("ski"):
-			continue
-		var near := Rect2i(_board.anchor_of(item), MergeBoard.item_dims(_id(item))).grow(WINTER_REACH)
-		if near.has_point(cell):
-			return true
-	return false
+	return _winter_places.any(func(near: Rect2i) -> bool: return near.has_point(cell))
+
+
+## Whether any of a building's picture is on screen.
+func _is_seen(item: Sprite2D) -> bool:
+	return _cats.seen_rect().intersects(Rect2(item.position + item.offset, item.texture.get_size()))
 
 
 ## Cats working here or on their way, first come first.
@@ -459,18 +465,27 @@ static func _at_post(c: Dictionary) -> bool:
 
 # --- Buildings ---------------------------------------------------------------------------------
 
-func update_sites(delta: float) -> void:
+## With `save_work` an open building isn't gone through every frame (see MergeCustomers.step).
+func update_sites(delta: float, save_work: bool = false) -> void:
 	for item in _sites.keys():
 		if not is_instance_valid(item) or (item as Node).is_queued_for_deletion():
 			if is_instance_valid(_sites[item]["bar"]):
 				(_sites[item]["bar"] as Node).queue_free()
 			_sites.erase(item)
-	for item in _board.get_item_sprites():
-		if not BUILDINGS.has(_id(item)):
-			continue
+	_winter_places.clear()
+	for item: Sprite2D in _board.grand_items():
+		if BUILDINGS[_id(item)].has("ski") and is_open(item):
+			_winter_places.append(Rect2i(_board.anchor_of(item), MergeBoard.item_dims(_id(item))).grow(WINTER_REACH))
 		_check_reach(item, _site(item), delta)
 		if is_open(item):
-			_update_open(item, _site(item), delta)
+			# Its cats move by whole pixels, slowly: half of the frames are plenty, and fewer if nobody sees it.
+			var site := _site(item)
+			site["wait"] = float(site.get("wait", 0.0)) + delta
+			if save_work and float(site["wait"]) < (SEEN_EVERY if _is_seen(item) else UNSEEN_EVERY):
+				continue
+			var since := float(site["wait"])
+			site["wait"] = 0.0
+			_update_open(item, site, since)
 		else:
 			_update_building(item, _site(item), delta)
 		_sort(item)
@@ -545,7 +560,7 @@ func _pay_wages(item: Sprite2D, site: Dictionary, workers: Array[Dictionary]) ->
 	var count := mini(due.size(), SaveManager.get_cash() / Economy.WORKER_WAGE)
 	if count > 0:
 		_save(item, false)  # Written along with the cash.
-		SaveManager.spend_cash(count * Economy.WORKER_WAGE)
+		SaveManager.spend_cash(count * Economy.WORKER_WAGE, true)
 		for i in range(count):
 			due[i]["paid"] = Economy.WAGE_TIME
 		_board.report_wages(item, count * Economy.WORKER_WAGE)
@@ -810,7 +825,8 @@ func _send_worker(item: Sprite2D) -> void:
 func _send_visitor(item: Sprite2D) -> bool:
 	if _cats._bushes().is_empty():
 		return false
-	var free := spots_now(_id(item)).filter(func(i: int) -> bool: return not _cats._is_taken(item, i))
+	var full: Dictionary = _cats._taken_seats().get(item, {})
+	var free := spots_now(_id(item)).filter(func(i: int) -> bool: return not full.has(i))
 	if free.is_empty():
 		return false
 	_cats.send_cat(item, free.pick_random())

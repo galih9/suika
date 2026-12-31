@@ -86,8 +86,7 @@ func plan(c: Dictionary, from: Vector2, to: Vector2) -> Array[Vector2]:
 
 ## The center worth going past on the way from `from` to `to`, or null.
 func _center_for(from: Vector2, to: Vector2) -> Sprite2D:
-	var centers: Array = _board.get_item_sprites().filter(func(item: Sprite2D) -> bool:
-		return int(item.get_meta("level")) == MergeBoard.RING_CENTER and _center_ok(item))
+	var centers: Array = _board.items_of(MergeBoard.RING_CENTER).filter(_center_ok)
 	if centers.is_empty() or not _board.has_open_water():
 		return null
 	centers.sort_custom(func(a: Sprite2D, b: Sprite2D) -> bool:

@@ -144,6 +144,7 @@ const TESTS: Array[String] = [
 	"_test_reset_progress",
 	"_test_cloud_save",
 	"_test_showcase_island",
+	"_test_big_island_saves_work",
 ]
 
 
@@ -11502,3 +11503,87 @@ func _test_desert_and_manor_shops() -> void:
 	SaveManager.set_merge_items({}, true)
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	await get_tree().process_frame
+
+
+## What keeps a big island smooth: it must do less work without anything turning out differently.
+func _test_big_island_saves_work() -> void:
+	# What customers pay is written down a little later, but never lost when the game is left.
+	var cash := SaveManager.get_cash()
+	var on_disk := func() -> int:
+		var config := ConfigFile.new()
+		config.load(SaveManager.SAVE_PATH)
+		return int(config.get_value(SaveManager.SECTION_WALLET, SaveManager.KEY_CASH, -1))
+	SaveManager.add_cash(1)
+	_assert(on_disk.call() == cash + 1, "Cash must be written down at once")
+	SaveManager.add_cash(5, true)
+	_assert(SaveManager.get_cash() == cash + 6 and on_disk.call() == cash + 1, "What a customer pays must count at once and be written later")
+	SaveManager._process(SaveManager.SAVE_GAP + 0.1)
+	_assert(on_disk.call() == cash + 6, "What customers pay must be written down after a while")
+	SaveManager.add_cash(5, true)
+	SaveManager.notification(NOTIFICATION_APPLICATION_PAUSED)
+	_assert(on_disk.call() == cash + 11, "Leaving the game must write down what customers paid")
+
+	# How far apart two footprints are, against counting tile by tile.
+	for x in range(-6, 7):
+		for y in range(-6, 7):
+			var least := 99
+			for a in [Vector2i(0, 0), Vector2i(1, 0)]:
+				for b in MergeBoard.footprint(Vector2i(x, y), MergeBoard.CAFE):
+					least = mini(least, maxi(absi(a.x - b.x), absi(a.y - b.y)))
+			_assert(MergeBoard._tiles_between(Vector2i.ZERO, Vector2i(2, 1), Vector2i(x, y), Vector2i(3, 3)) == least, "Footprints at (%d, %d) must be %d tiles apart" % [x, y, least])
+
+	SaveManager.start_visit()
+	var scene: Node = load(SceneManager.HOME_SCENE).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+
+	# A closed shop catches up when it opens, and an open one follows the wallet.
+	SaveManager.spend_cash(SaveManager.get_cash())
+	scene._store_modal.open()
+	var buy: Button = scene._store_modal.get_buy_button(MergeBoard.CAFE)
+	_assert(buy.disabled, "Without cash nothing may be for sale")
+	SaveManager.add_cash(1000000)
+	_assert(not buy.disabled, "An open shop must follow the wallet")
+	scene._store_modal.close()
+
+	# Cats that nobody sees are moved on less often, but get just as far.
+	var lists := board.items_by_level()
+	var count := 0
+	for id in lists:
+		count += (lists[id] as Array).size()
+	_assert(count == board.get_item_sprites().size(), "Every item must be in the lists by kind")
+	var from := board.cell_to_local(board.get_cells()[0])
+	var far: Array[float] = []
+	for looked_at in [true, false]:
+		var c := cats.new_cat({"item": null, "seat": 0, "grand": false}, from)
+		var s: Sprite2D = c["sprite"]
+		s.position = from
+		c.merge({"state": "leave", "home": from + Vector2(0.0, 300.0), "route": [from + Vector2(0.0, 20.0), from + Vector2(0.0, 300.0)], "route_to": Vector2.ZERO}, true)
+		cats._customers = [c] as Array[Dictionary]
+		var goal := cats._bush_home(c, s).position + Vector2(0.0, MergeCustomers.HOP_LAND)
+		c["route_to"] = goal
+		board._pan = Vector2.ZERO if looked_at else Vector2(1e6, 1e6)
+		for i in range(120):
+			c["bush_look"] = float(c["t"]) + 0.1
+			cats._spawn_timer = 9.0
+			cats._seen_rect = Rect2(-1e6, -1e6, 2e6, 2e6) if looked_at else Rect2()
+			var since := 1.0 / 60.0 + float(c.get("wait", 0.0))
+			if since < cats._patience(c):
+				c["wait"] = since
+			else:
+				c["wait"] = 0.0
+				cats._update(c, since)
+		far.append(s.position.y - from.y)
+	_assert(far[0] > 20.0 and absf(far[0] - far[1]) < 4.0, "Cats off the screen must walk as fast as the others (%s)" % [far])
+
+	# The land is only drawn again where it changed.
+	var plot := MergeBoard.plot_of(board.get_cells()[0])
+	var looks := board.shown_looks(plot)
+	_assert(board._land._plots.size() == SaveManager.get_merge_plots().size() and board._land._plots[plot]["looks"] == looks, "Every plot must have its picture")
+	SaveManager.set_land_look(plot, (board.land_of(plot) + 1) % MergeBoard.Land.WATER)
+	_assert(board._land._plots[plot]["looks"] != looks, "A new look must show on the land")
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.end_visit()

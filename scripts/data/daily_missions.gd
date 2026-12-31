@@ -271,7 +271,7 @@ static func add(kind: String, amount: int, mode: int = -1, best: bool = false) -
 				_completed.append(describe(m))
 	if changed:
 		data["list"] = list
-		SaveManager.set_daily_missions(data)
+		SaveManager.set_daily_missions(data, kind == CUSTOMER_CASH and done.is_empty())
 	return done
 
 

@@ -492,6 +492,8 @@ var _cell_set := {}
 var _items := {}  # Anchor cell (Vector2i) -> Sprite2D
 var _occ := {}  # Every covered cell -> its item's anchor cell
 var _piers := {}  # Water cell (Vector2i) -> the Sprite2D of the Pier on it
+var _land: MergeLand
+var _marks: Node2D  # What lights up on the tiles: under the items, over the land.
 var _items_layer: Node2D
 var _night: MergeNight
 var _land_version := 0  # Goes up whenever the tiles change.
@@ -557,6 +559,8 @@ var _swim_grid: AStarGrid2D  # The same for cats with a life ring (see MergeRing
 var _bushes_known: Array[Sprite2D] = []  # Empty: look again.
 var _supports_known := {}
 var _beauty_known := {}
+var _by_level := {}  # Item id -> its sprites on the island; empty: look again.
+var _anchors := {}  # Sprite (its instance id) -> its anchor when it was last looked up.
 var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
 var _loop_steps := {}  # Item id -> the step of its loop that is showing (see ITEM_LOOPS).
 var _time := 0.0
@@ -584,6 +588,11 @@ var _island_rect := Rect2()
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_land = MergeLand.new(self)
+	add_child(_land)
+	_marks = Node2D.new()
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
 	_pier_layer = Node2D.new()
 	_pier_layer.y_sort_enabled = true
 	add_child(_pier_layer)
@@ -632,12 +641,12 @@ func _process(delta: float) -> void:
 		_update_night(delta)
 	if _area_time > 0.0:
 		_area_time -= delta
-		queue_redraw()
+		_redraw()
 	if _drag_item != null:
 		_update_match_glow()
-		queue_redraw()  # Pulse the tile highlights and light beams.
+		_redraw()  # Pulse the tile highlights and light beams.
 	elif _expand_mode:
-		queue_redraw()  # Pulse the plots for sale.
+		_redraw()  # Pulse the plots for sale.
 
 
 ## Anchors of the items the dragged one could merge with right now.
@@ -1457,10 +1466,14 @@ static func is_support(item_id: int) -> bool:
 ## item within the support's radius (counted in tiles, diagonals included).
 static func support_reaches(support: Vector2i, support_id: int, anchor: Vector2i, item_id: int) -> bool:
 	var r := int(Economy.SUPPORT_RADIUS.get(support_id, -1))
-	for c in footprint(anchor, item_id):
-		if maxi(absi(c.x - support.x), absi(c.y - support.y)) <= r:
-			return true
-	return false
+	return _tiles_between(support, Vector2i.ONE, anchor, item_dims(item_id)) <= r
+
+
+## How many tiles apart two footprints are, diagonals included (0: they overlap).
+static func _tiles_between(a: Vector2i, a_dims: Vector2i, b: Vector2i, b_dims: Vector2i) -> int:
+	var across := maxi(b.x - a.x - a_dims.x, a.x - b.x - b_dims.x)
+	var down := maxi(b.y - a.y - a_dims.y, a.y - b.y - b_dims.y)
+	return maxi(maxi(across, down) + 1, 0)
 
 
 ## True for buildings that serve customers.
@@ -1492,10 +1505,11 @@ func supports_for(anchor: Vector2i) -> Dictionary:
 	if not _items.has(anchor):
 		return out
 	var id := int(_items[anchor].get_meta("level"))
-	for a in _items.keys():
-		var sid := int(_items[a].get_meta("level"))
-		if is_support(sid) and support_reaches(a, sid, anchor, id):
-			out[sid] = int(out.get(sid, 0)) + 1
+	var known := items_by_level()
+	for sid: int in Economy.SUPPORT_RADIUS:
+		for item: Sprite2D in known.get(sid, []):
+			if support_reaches(_anchor_of(item), sid, anchor, id):
+				out[sid] = int(out.get(sid, 0)) + 1
 	_supports_known[anchor] = out
 	return out
 
@@ -1508,22 +1522,14 @@ func beauty_of(anchor: Vector2i) -> int:
 	if not _items.has(anchor) or not is_small_shop(int(_items[anchor].get_meta("level"))):
 		return 0
 	var id := int(_items[anchor].get_meta("level"))
-	var stand := footprint(anchor, id)
+	var stand := item_dims(id)
 	var points := 0
-	for a in _items.keys():
-		var did := int(_items[a].get_meta("level"))
-		if not Economy.DECOR_BEAUTY.has(did):
-			continue
-		var near := false
-		for c in footprint(a, did):
-			for t in stand:
-				if maxi(absi(c.x - t.x), absi(c.y - t.y)) <= Economy.BEAUTY_RADIUS:
-					near = true
-					break
-			if near:
-				break
-		if near:
-			points += int(Economy.DECOR_BEAUTY[did])
+	var known := items_by_level()
+	for did: int in Economy.DECOR_BEAUTY:
+		var dims := item_dims(did)
+		for item: Sprite2D in known.get(did, []):
+			if _tiles_between(_anchor_of(item), dims, anchor, stand) <= Economy.BEAUTY_RADIUS:
+				points += int(Economy.DECOR_BEAUTY[did])
 	_beauty_known[anchor] = points
 	return points
 
@@ -1606,6 +1612,15 @@ func _supports_of(support_id: int, anchor: Vector2i) -> int:
 
 # --- Grand buildings ----------------------------------------------------------------------------
 
+## Every grand building on the island.
+func grand_items() -> Array:
+	var out := []
+	var known := items_by_level()
+	for id in MergeGrand.BUILDINGS:
+		out.append_array(known.get(id, []))
+	return out
+
+
 func _is_grand_at(anchor: Vector2i) -> bool:
 	return _items.has(anchor) and is_grand(int(_items[anchor].get_meta("level")))
 
@@ -1657,8 +1672,9 @@ func add_tips(shop: Vector2i, coins: int) -> Vector2i:
 		return NO_CELL
 	var shop_id := int(_items[shop].get_meta("level"))
 	var jars: Array[Vector2i] = []
-	for a in _items.keys():
-		if int(_items[a].get_meta("level")) == TIP_JAR and tips_in(a) < Economy.TIP_JAR_CAPACITY and support_reaches(a, TIP_JAR, shop, shop_id):
+	for item in items_of(TIP_JAR):
+		var a := _anchor_of(item)
+		if tips_in(a) < Economy.TIP_JAR_CAPACITY and support_reaches(a, TIP_JAR, shop, shop_id):
 			jars.append(a)
 	if jars.is_empty():
 		return NO_CELL
@@ -1714,9 +1730,8 @@ func _animate_items() -> void:
 		if int(_loop_steps.get(id, -1)) == step:
 			continue
 		_loop_steps[id] = step
-		for item in _items.values():
-			if int((item as Sprite2D).get_meta("level")) == id:
-				set_item_frame(item, int(steps[step]))
+		for item: Sprite2D in items_of(id):
+			set_item_frame(item, int(steps[step]))
 
 
 ## How strongly a Juice Stand draws customers thanks to Toilets and garden beauty (1 = normal).
@@ -1819,7 +1834,7 @@ func anchor_of(item: Sprite2D) -> Vector2i:
 func show_support_area(anchor: Vector2i) -> void:
 	_area_anchor = anchor
 	_area_time = AREA_SHOW_TIME
-	queue_redraw()
+	_redraw()
 
 
 ## Items that stay where they are (they can still be tapped).
@@ -2148,14 +2163,12 @@ func _build_island() -> void:
 	for c in _cells:
 		_cell_set[c] = true
 	_island_rect = _compute_island_rect()
+	_land.rebuild(SaveManager.get_merge_plots())
 	_land_version += 1
 	_walk_grid = null
 	_swim_grid = null
-	_signpost_cells = null
-	_bushes_known = []
-	_supports_known.clear()
-	_beauty_known.clear()
-	queue_redraw()
+	_forget_known()
+	_redraw()
 
 ## Bounding box of the island (tile tops plus dirt sides) in board-local source pixels.
 func get_island_rect() -> Rect2:
@@ -2229,6 +2242,7 @@ func _sync_from_save(animate: bool) -> void:
 		if not saved.has(cell) or int(saved[cell]) != int(item.get_meta("level")):
 			item.queue_free()
 			_items.erase(cell)
+			_by_level = {}
 	_rebuild_occ()
 	for cell in saved.keys():
 		var c: Vector2i = cell
@@ -2241,7 +2255,7 @@ func _sync_from_save(animate: bool) -> void:
 	_refresh_autotiles()
 	if _customers != null:
 		_customers.forget_routes()
-	queue_redraw()
+	_redraw()
 
 
 func _pop_in(item: Sprite2D) -> void:
@@ -2311,10 +2325,8 @@ func autotile_mask(cell: Vector2i, item_id: int) -> int:
 func _refresh_autotiles() -> void:
 	_walk_grid = null  # Items moved: customers' walking costs change.
 	_swim_grid = null
-	_signpost_cells = null
-	_bushes_known = []
-	_supports_known.clear()
-	_beauty_known.clear()
+	_forget_known()
+	_night.look_again()
 	if _simplify_mode:
 		return
 	for cell in _items.keys():
@@ -2346,6 +2358,32 @@ func has_cell(cell: Vector2i) -> bool:
 ## Sprites of every item on the board (customers use them to find stands and bushes).
 func get_item_sprites() -> Array:
 	return _items.values()
+
+
+## The sprites of every item with this id. (Most of the game asks for a few kinds, over and over, and a big
+## island has a thousand items.)
+func items_of(item_id: int) -> Array:
+	return items_by_level().get(item_id, [])
+
+
+func items_by_level() -> Dictionary:
+	if _by_level.is_empty():
+		for item: Sprite2D in _items.values():
+			var id := int(item.get_meta("level"))
+			if not _by_level.has(id):
+				_by_level[id] = []
+			(_by_level[id] as Array).append(item)
+	return _by_level
+
+
+## Forgets what was worked out from the items and the land.
+func _forget_known() -> void:
+	_signpost_cells = null
+	_bushes_known = []
+	_supports_known.clear()
+	_beauty_known.clear()
+	_by_level = {}
+	_anchors = {}
 
 
 ## Every bush on the board. Each cat on its way home looks for the nearest one all the time.
@@ -2455,6 +2493,7 @@ func _make_item(level: int, cell: Vector2i, look: int = -1) -> Sprite2D:
 	_apply_item_visual(item, cell)
 	(_ground_layer if GROUND_ITEMS.has(level) else _items_layer).add_child(item)
 	_items[cell] = item
+	_by_level = {}
 	for c in footprint(cell, level):
 		_occ[c] = cell
 	return item
@@ -2540,7 +2579,6 @@ func _apply_view() -> void:
 	_pan = _pan.clamp(-limit, limit)
 	scale = Vector2(s, s)
 	position = (_view_center + _pan - get_island_center() * s).round()
-	queue_redraw()
 	view_changed.emit()
 
 
@@ -2609,7 +2647,7 @@ func set_expand_mode(on: bool) -> void:
 	_expand_mode = on
 	if on:
 		_cancel_drag()
-	queue_redraw()
+	_redraw()
 
 
 func is_expand_mode() -> bool:
@@ -2628,7 +2666,7 @@ func set_simplify_mode(on: bool) -> void:
 	if _customers != null:
 		_customers.set_simplified(on)
 	_apply_night()
-	queue_redraw()
+	_redraw()
 
 
 func is_simplify_mode() -> bool:
@@ -2702,7 +2740,7 @@ func _on_land_looks_changed() -> void:
 	_refresh_autotiles()
 	if _customers != null:
 		_customers.forget_routes()
-	queue_redraw()
+	_redraw()
 
 
 ## Why a potion can't be poured on a plot (a translation key), or "" if it can.
@@ -2857,7 +2895,7 @@ func end_spell_drag(screen_pos: Vector2) -> Vector2i:
 func mark_doomed(plot: Vector2i) -> void:
 	_doomed_plot = plot
 	_mark_targets(PURGATORY_POTION, plot)
-	queue_redraw()
+	_redraw()
 
 
 ## Takes everything but forests off the land around `at`, into the cardboard box. A grand building keeps how far it
@@ -3006,27 +3044,43 @@ func _animate_land(delta: float) -> void:
 		_pour["t"] = float(_pour["t"]) + delta
 		if float(_pour["t"]) * POUR_SPEED > GRID_SIZE * 1.5:
 			_pour = {}
-		queue_redraw()
+		_redraw()
 	var step := int(_time / WATER_STEP_TIME) % WATER_STEPS
 	if step != _water_step:
 		_water_step = step
-		if _lands.values().has(Land.WATER):
-			queue_redraw()
+		_land.show_wave(step)
 
 
-func _draw_tile(c: Vector2i, look: int, preview_plot: Vector2i) -> void:
+## What a plot's tiles are drawn from: its look, the one a potion is spreading over, how far that has got, and
+## (for the foam on water) the same of the plots around it.
+func shown_looks(plot: Vector2i) -> Array:
+	var preview_plot := _preview_plot()
+	var out := []
+	for p in [plot] + PLOT_DIRS.map(func(d: Vector2i) -> Vector2i: return plot + d):
+		var pours: bool = p != preview_plot and not _pour.is_empty() and _pour["plot"] == p
+		var look := potion_land(int(_ext_drag.get_meta("level"))) if p == preview_plot else land_of(p)
+		out.append_array([look, int(_pour["from"]) if pours else look, float(_pour["t"]) if pours else 0.0])
+		if p == plot and not out.has(Land.WATER):
+			break
+	return out
+
+
+## Draws a tile of the land on `node`, with the water at this step of its waves.
+func draw_tile(node: Node2D, c: Vector2i, step: int) -> void:
+	var preview_plot := _preview_plot()
+	var look := _shown_land(c, preview_plot)
 	var at := cell_to_local(c) - TILE_ANCHOR
 	var odd := posmod(c.x + c.y, 2)
 	if look == Land.SPRING:
-		draw_texture(TILE_TEXTURES[odd], at)
+		node.draw_texture_rect_region(MergeLand.grass(), Rect2(at, TILE_SIZE), Rect2(Vector2(odd * TILE_SIZE.x, 0.0), TILE_SIZE))
 		return
 	var sheet: Texture2D = LAND_SHEETS[look]
 	var frame := odd
 	if look == Land.WATER:
-		frame = odd * WATER_STEPS + _water_step
+		frame = odd * WATER_STEPS + step
 	elif sheet.get_width() > TILE_SIZE.x * 2.0 and posmod(hash(c), LAND_DETAIL_EVERY) == 0:
 		frame += 2
-	draw_texture_rect_region(sheet, Rect2(at, TILE_SIZE), Rect2(Vector2(frame * TILE_SIZE.x, 0.0), TILE_SIZE))
+	node.draw_texture_rect_region(sheet, Rect2(at, TILE_SIZE), Rect2(Vector2(frame * TILE_SIZE.x, 0.0), TILE_SIZE))
 	if look != Land.WATER:
 		return
 	# Foam where the water meets dry land.
@@ -3034,7 +3088,7 @@ func _draw_tile(c: Vector2i, look: int, preview_plot: Vector2i) -> void:
 	for i in range(sides.size()):
 		var n := c + sides[i]
 		if _cell_set.has(n) and _shown_land(n, preview_plot) != Land.WATER:
-			draw_texture_rect_region(WATER_FOAM, Rect2(at, TILE_SIZE), Rect2(Vector2(i * TILE_SIZE.x, 0.0), TILE_SIZE))
+			node.draw_texture_rect_region(WATER_FOAM, Rect2(at, TILE_SIZE), Rect2(Vector2(i * TILE_SIZE.x, 0.0), TILE_SIZE))
 
 
 ## Outlines the plot under the dragged potion: white if it can be poured there, red if not.
@@ -3042,9 +3096,9 @@ func _draw_pour_target(plot: Vector2i, ok: bool) -> void:
 	var col := Color(1.0, 1.0, 1.0, 0.95) if ok else Color(1.0, 0.3, 0.3, 0.95)
 	var pts := _plot_corners(plot)
 	if not ok:
-		draw_colored_polygon(pts, Color(1.0, 0.35, 0.35, 0.3))
+		_marks.draw_colored_polygon(pts, Color(1.0, 0.35, 0.35, 0.3))
 	pts.append(pts[0])
-	draw_polyline(pts, col, 1.5)
+	_marks.draw_polyline(pts, col, 1.5)
 
 
 ## The four corners of a plot: back, right, front, left.
@@ -3086,6 +3140,8 @@ func _apply_night() -> void:
 	_moon_tint = Color.WHITE.lerp(MergeNight.MOONLIGHT, _darkness())
 	_apply_tint()
 	self_modulate = untinted(1.0)
+	_land.modulate = self_modulate
+	_marks.modulate = self_modulate
 	_pier_layer.modulate = self_modulate
 	_ground_layer.modulate = self_modulate
 	_night.amount = _darkness()
@@ -3111,9 +3167,7 @@ func _light_grand_parts() -> void:
 	var cats := {}
 	for s in get_cat_sprites():
 		cats[s] = true
-	for item in _items.values():
-		if not is_grand(int(item.get_meta("level"))):
-			continue
+	for item: Sprite2D in grand_items():
 		var lit := _night.band_light(item)
 		for part in item.get_children():
 			if cats.has(part):
@@ -3175,6 +3229,13 @@ func get_cat_sprites() -> Array[Sprite2D]:
 
 # --- Drawing -----------------------------------------------------------------------------------
 
+## Draws again what changes with a drag, a potion or the land. (The land itself only where it looks different.)
+func _redraw() -> void:
+	queue_redraw()
+	_marks.queue_redraw()
+	_land.refresh()
+
+
 func _draw() -> void:
 	# Soft shadow under the island so it floats above the sky.
 	var rect := get_island_rect()
@@ -3187,10 +3248,10 @@ func _draw() -> void:
 		for plot in candidate_plots():
 			_draw_plot_for_sale(plot, sale_pulse)
 
-	var preview_plot := _preview_plot()
-	for c in _cells:
-		_draw_tile(c, _shown_land(c, preview_plot), preview_plot)
 
+## Tiles that light up while something is dragged or looked at.
+func _draw_marks() -> void:
+	var preview_plot := _preview_plot()
 	# A support item's area: while it's dragged (where it would land), or for a moment after a tap.
 	if _drag_item != null and is_support(int(_drag_item.get_meta("level"))):
 		var sid := int(_drag_item.get_meta("level"))
@@ -3264,7 +3325,7 @@ func _draw_match_light(at: Vector2, pulse: float, hovered: bool, n: float = 1.0)
 	var w := TILE_HALF.x * 0.8 * n
 	var bottom := Color(1.0, 0.95, 0.6, 0.7 * strength)
 	var top := Color(GLOW_COLOR, 0.0)
-	draw_polygon(
+	_marks.draw_polygon(
 		PackedVector2Array([at + Vector2(-w, 0.0), at + Vector2(w, 0.0), at + Vector2(w * 0.7, -h), at + Vector2(-w * 0.7, -h)]),
 		PackedColorArray([bottom, bottom, top, top])
 	)
@@ -3273,7 +3334,7 @@ func _draw_match_light(at: Vector2, pulse: float, hovered: bool, n: float = 1.0)
 		var phase := fposmod(_time * 0.9 + float(i) / 3.0 + at.x * 0.013, 1.0)
 		var sx := floorf(at.x + (float(i) - 1.0) * 6.0)
 		var sy := floorf(at.y - 4.0 - phase * h)
-		draw_rect(Rect2(sx, sy, 1.0, 1.0), Color(1.0, 1.0, 0.9, (1.0 - phase) * strength))
+		_marks.draw_rect(Rect2(sx, sy, 1.0, 1.0), Color(1.0, 1.0, 0.9, (1.0 - phase) * strength))
 
 
 func _draw_diamond(at: Vector2, col: Color, size: float = 1.0) -> void:
@@ -3285,7 +3346,7 @@ func _draw_diamond(at: Vector2, col: Color, size: float = 1.0) -> void:
 		at + Vector2(0.0, hy),
 		at + Vector2(-hx, 0.0),
 	])
-	draw_colored_polygon(pts, col)
+	_marks.draw_colored_polygon(pts, col)
 
 
 # --- Input -------------------------------------------------------------------------------------
@@ -3361,7 +3422,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hover_cell = cell
 			_hover_target = target
 			_face_water(_drag_item, cell, [_drag_from])
-			queue_redraw()
+			_redraw()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _panning:
 		var pos := (event as InputEventMouse).position
@@ -3398,7 +3459,7 @@ func _try_pick(p: Vector2) -> void:
 	tw.tween_property(_drag_item, "scale", Vector2(1.15, 1.15), 0.1)
 	AudioManager.play_pop(1.1)
 	_update_match_glow()
-	queue_redraw()
+	_redraw()
 
 
 ## Picks the item under the pointer (its anchor): an item's body extends up from its tiles, so
@@ -3431,6 +3492,7 @@ func consume_item(cell: Vector2i) -> bool:
 		return false
 	var spr: Sprite2D = _items[cell]
 	_items.erase(cell)
+	_by_level = {}
 	_rebuild_occ()
 	_save_board()
 	var tw := spr.create_tween()
@@ -3481,7 +3543,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 		_save_piers()
 		if not moved.is_empty():
 			_offer_undo(before, moved)
-		queue_redraw()
+		_redraw()
 		return
 	var merges := false
 	if is_tap:
@@ -3517,7 +3579,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 	_save_board()
 	if merges or not moved.is_empty():
 		_offer_undo(before, moved)
-	queue_redraw()
+	_redraw()
 
 
 # --- Undo --------------------------------------------------------------------------------------
@@ -3625,7 +3687,7 @@ func undo() -> bool:
 			DailyMissions.take_back(u["counted"])
 			SaveManager.take_back_xp(int(u["xp"]))
 	AudioManager.play_drop()
-	queue_redraw()
+	_redraw()
 	return true
 
 
@@ -3668,8 +3730,14 @@ func _can_merge(a: Sprite2D, b: Sprite2D) -> bool:
 
 
 func _anchor_of(item: Sprite2D) -> Vector2i:
-	var at: Variant = _items.find_key(item)
-	return at if at != null else NO_CELL
+	var key := item.get_instance_id()
+	var known: Vector2i = _anchors.get(key, NO_CELL)
+	if known != NO_CELL and is_same(_items.get(known), item):
+		return known
+	for at: Vector2i in _items:
+		_anchors[(_items[at] as Sprite2D).get_instance_id()] = at
+	known = _anchors.get(key, NO_CELL)
+	return known if known != NO_CELL and is_same(_items.get(known), item) else NO_CELL
 
 
 ## Where the merged item goes: the target's anchor if it's the same size, otherwise the first
@@ -3694,6 +3762,7 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 		at = to
 	_items.erase(from)
 	_items.erase(to)
+	_by_level = {}
 	item.queue_free()
 	target.queue_free()
 	_rebuild_occ()
@@ -3747,7 +3816,7 @@ func throw_ruby(from: Vector2, height: float, skip: Array = []) -> Vector2i:
 		ruby.offset = (rest + way * (1.0 - t) - Vector2(0.0, 26.0 * sin(PI * t))).round() if t < 1.0 else -item_anchor(ruby.texture)
 	fly.call(0.0)
 	ruby.create_tween().tween_method(fly, 0.0, 1.0, 0.5)
-	queue_redraw()
+	_redraw()
 	ruby_dropped.emit(get_global_transform_with_canvas() * ruby.position, true)
 	return best
 
@@ -3801,7 +3870,7 @@ func move_stash_drag(screen_pos: Vector2) -> void:
 	_face_water(_ext_drag, _ext_cell, [])
 	if is_land_spell(int(_ext_drag.get_meta("level"))):
 		_mark_targets(int(_ext_drag.get_meta("level")), plot_of(_ext_cell))
-	queue_redraw()
+	_redraw()
 
 
 ## Turns a Boat Shop being dragged to face the water where it would land.
@@ -3874,7 +3943,7 @@ func end_stash_drag() -> void:
 		_ext_drag.queue_free()
 	_ext_drag = null
 	_ext_cell = NO_CELL
-	queue_redraw()
+	_redraw()
 
 
 func _cancel_drag() -> void:

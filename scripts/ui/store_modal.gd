@@ -54,8 +54,8 @@ func _ready() -> void:
 	_build()
 	SaveManager.cash_changed.connect(_on_wallet_changed)
 	SaveManager.rubies_changed.connect(_on_wallet_changed)
-	SaveManager.merge_items_changed.connect(_refresh_rows)
-	SaveManager.xp_changed.connect(_refresh_rows)
+	SaveManager.merge_items_changed.connect(_on_island_changed)
+	SaveManager.xp_changed.connect(_on_island_changed)
 
 
 func _exit_tree() -> void:
@@ -63,10 +63,10 @@ func _exit_tree() -> void:
 		SaveManager.cash_changed.disconnect(_on_wallet_changed)
 	if SaveManager.rubies_changed.is_connected(_on_wallet_changed):
 		SaveManager.rubies_changed.disconnect(_on_wallet_changed)
-	if SaveManager.merge_items_changed.is_connected(_refresh_rows):
-		SaveManager.merge_items_changed.disconnect(_refresh_rows)
-	if SaveManager.xp_changed.is_connected(_refresh_rows):
-		SaveManager.xp_changed.disconnect(_refresh_rows)
+	if SaveManager.merge_items_changed.is_connected(_on_island_changed):
+		SaveManager.merge_items_changed.disconnect(_on_island_changed)
+	if SaveManager.xp_changed.is_connected(_on_island_changed):
+		SaveManager.xp_changed.disconnect(_on_island_changed)
 
 
 func _build() -> void:
@@ -283,8 +283,20 @@ static func _row_detail(level: int) -> String:
 	return Loc.t("store.level", [MergeBoard.tier_of(level) + 1])
 
 
+## Every customer that pays comes by here, so this only looks at what can be bought now. The rest of the rows
+## doesn't depend on the wallet.
 func _on_wallet_changed(_amount: int) -> void:
-	_refresh_rows()
+	for r in _rows:
+		if r["locked"]:
+			continue
+		var level: int = r["lvl"]
+		(r["buy"] as Button).disabled = (SaveManager.get_rubies() if Economy.costs_rubies(level) else SaveManager.get_cash()) < Economy.item_price(level)
+
+
+## A closed shop brings its rows up to date when it opens.
+func _on_island_changed() -> void:
+	if _is_open:
+		_refresh_rows()
 
 
 func _on_buy_pressed(level: int) -> void:
