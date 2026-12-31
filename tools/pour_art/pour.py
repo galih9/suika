@@ -14,7 +14,6 @@ INK='1C1220'; WALL=('38222E','44293A','553446'); BRASS=['8A5420','C98A2E','F2BE4
 SODA=['1F5FB8','2E86E0','55B4F6']; FOAM=['B9D8EE','E4F3FB','FFFFFF']
 def pic(w,h,line=INK): D.size(w,h); return D.Pic(line)
 hx=lambda c:tuple(int(v) for v in rgb(c))
-from cats import cat,paw,WHO,HX,HY                         # the customers are drawn in cats.py
 # --- one big glass: 64 x 106, its foot's middle at (32, 100)
 KS=[(8,19.5),(26,21.5),(50,18.6),(100,13.6)]; BRIM,FLOOR=12.5,94.; prof=D.spline(KS)
 def width(y): return prof(np.asarray(y,float))
