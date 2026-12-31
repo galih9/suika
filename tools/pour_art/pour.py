@@ -14,73 +14,7 @@ INK='1C1220'; WALL=('38222E','44293A','553446'); BRASS=['8A5420','C98A2E','F2BE4
 SODA=['1F5FB8','2E86E0','55B4F6']; FOAM=['B9D8EE','E4F3FB','FFFFFF']
 def pic(w,h,line=INK): D.size(w,h); return D.Pic(line)
 hx=lambda c:tuple(int(v) for v in rgb(c))
-def two(p,m,base,dark,cx,cy,rx,ry):
-    """A flat colour with one soft-edged shadow on the lower right."""
-    p.put(m,base); p.on(m&~ell(cx-rx*.16,cy-ry*.18,rx,ry),dark)
-# --- the customers: 124 x 150, the head round (HX, HY)
-HX,HY=52,56
-FUR={'orange':('F0963C','CC6F28','FFE2BC','B85A20'),'black':('4C495E','353246','8A86A0','2A2838'),'white':('F4EEE6','CFC4C4','FFFFFF','B8AAAC'),'grey':('98A2B8','737D96','D8DEEA','5E6880')}
-@functools.lru_cache(None)
-def cat(kind,face,scale=1.):
-    """bored: waiting; eager: the drink is close to the line; wink: close enough; bliss: perfect; cross: too little; soaked."""
-    F,K,B,S=FUR[kind]; p=pic(124,150); X,Y=D.XX,D.YY; x,y=HX,HY; I=INK; eager=face=='eager'; T=lambda pts,r,c=I:p.on(tube([(x+a,y+b) for a,b in pts],r),c)
-    lean={'eager':5,'bored':0}.get(face,0); body=((np.abs(X-x+3)<30+.10*(Y-y))&(Y>y+16)); two(p,body,F,K,x-6,y+70,35,90); p.on(ell(x+4,y+74,20,38),B)
-    x+=lean; flat=face in('soaked','cross')
-    for s in(-1,1):
-        tip=(x+s*(33 if not flat else 43),y-(44 if not flat else 21)); e=poly([(x+s*7,y-22),tip,(x+s*36,y-4)]); p.edge(e,w=1.3); p.put(e,F if s<0 else K); p.on(poly([(x+s*15,y-22),(tip[0]-s*3,tip[1]+7),(x+s*31,y-10)]),'E88A9A')
-    h=(np.abs((X-x)/37)**2.4+np.abs((Y-y)/27)**2.4)<1; p.edge(h,w=1.3); p.put(h,F); p.on(h&~((np.abs((X-x+5)/37)**2.4+np.abs((Y-y+4)/27)**2.4)<1),K)
-    if kind in('orange','grey'):
-        for a in(-9,0,9): p.on(tube([(x+a,y-29),(x+a*.8,y-(17 if a else 13))],2.1)&h,S)
-    if kind=='white': p.on(ell(x+22,y-20,18,15)&h,'E8A050')
-    # muzzle
-    big=face in('wink','bliss'); mw,mh=(20,11) if not eager else (18,12); my=y+13
-    m=ell(x-7,my,mw*.62,mh)|ell(x+7,my,mw*.62,mh); p.on(m,B)
-    ex=15; ey=y-4
-    def eye(s,rx,ry,px,py,lid=0,pr=2.9):
-        c=x+s*ex; o=ell(c,ey,rx,ry); p.edge(o,w=1.1); p.put(o,'FFFFFF'); p.on(o&ell(c+px,ey+py,pr,pr),I)
-        if lid: l=o&(Y<ey-ry+lid*2*ry); p.on(l,F); q=ey-ry+lid*2*ry; p.on(D.grow(o,1)&(np.abs(Y-q)<.95),I)
-    for s in(-1,1): p.on(ell(x+s*28,y+8,5,3),'F08C8C',.55 if kind!='black' else .4)
-    if face=='bored':
-        for s in(-1,1): eye(s,8,7.4,2.2,1.6,.52)
-        T([(-5+0,20),(0,17.4),(5,20)],1.1); 
-    elif eager:
-        for s in(-1,1): eye(s,9.4,10.4,4.2,2.4,0,2.6)
-        for s in(-1,1): T([(s*20,-20),(s*11,-22.5)],1.2)
-        o=((np.abs(X-x)/11.5)**2+(np.maximum(Y-(y+15),0)/13)**2<1)&(Y>y+15); p.edge(o,w=1.1); p.put(o,'6E1E34'); p.on(o&(Y>y+22),'F07C90'); d=tube([(x+9,y+20),(x+9.4,y+31)],1.7); p.edge(d,w=.8); p.put(d,'9ADCF8')
-    elif face=='wink':
-        T([(-22,-2),(-15,-6),(-8,-2)],1.4); eye(1,8.4,7.4,1.6,.6,.36); T([(8,-17),(22,-14)],1.4)
-        o=((np.abs(X-x)/16)**2+(np.maximum(Y-(y+12),0)/12)**2<1)&(Y>y+12+((X-x)/16)**2*-3); p.edge(o,w=1.1); p.put(o,'6E1E34'); p.on(o&(Y<y+17),'FFFFFF'); p.on(o&(Y>y+20),'F07C90')
-    elif face=='bliss':
-        for s in(-1,1): T([(s*ex-8*math.cos(q),-6+6*math.sin(q)) for q in np.linspace(0,math.pi,12)],1.4); p.on(tube([(x+s*(ex+4),y+2),(x+s*(ex+5),y+9)],1.7),'9ADCF8')
-        [T([(g*6-6*math.cos(q),12.5+6*math.sin(q)) for q in np.linspace(0,math.pi,12)],1.2) for g in(-1,1)]
-    elif face=='cross':
-        for s in(-1,1): eye(s,7.6,6.4,1.6,1.4,.30); T([(s*23,-15),(s*7,-8.6)],1.7)
-        T([(-8,22),(-4,18.4),(0,20),(4,18.4),(8,22)],1.2)
-    else:
-        for s in(-1,1): T([(s*8,-5+0),(s*20,-9)],1.5); T([(s*8,-5),(s*20,-.5)],1.5)
-        T([(-9,20),(-5,17.6),(0,20.4),(5,17.6),(9,20)],1.2)
-    p.on(poly([(x-3.4,y+4.6),(x+3.4,y+4.6),(x,y+8.6)]),'D8566E')
-    for s in(-1,1):
-        for b in(9,14): p.on(tube([(x+s*24,y+b),(x+s*35,y+b+(b-11)*.6)],.6),S if kind!='white' else 'A89A9E')
-    if face=='wink':                                       # one short paw on the heart
-        m=tube([(x-15,y+55),(x-6,y+51)],8.2); p.edge(m,w=1.2); p.put(m,F); p.put(ell(x-3,y+49,8,7.4),B)
-        for a in(-3,1.6): p.on(tube([(x+a,y+45.5),(x+a+1,y+49.5)],.8),S)
-    if face=='bliss':
-        for s in(-1,1):
-            m=tube([(x+s*28,y+35),(x+s*24,y+27)],8.8); p.edge(m,w=1.2); p.put(m,F if s<0 else K); m=ell(x+s*23,y+25,8.6,8); p.put(m,B)
-            for a in(-3,3): p.on(tube([(x+s*23+a,y+18),(x+s*23+a*.8,y+22)],.8),S)
-    if face=='soaked':
-        for a,b,l in((-27,-14,9),(-8,-24,8),(13,-22,10),(31,-4,9),(-20,24,8),(20,26,9)): m=tube([(x+a,y+b),(x+a,y+b+l)],2.3)|ell(x+a,y+b+l,3,3); p.edge(m,'1A3E78',.8); p.put(m,SODA[2]); p.on(ell(x+a-1,y+b+l-1,.9,.9),'FFFFFF')
-    return p.done(scale)
-@functools.lru_cache(None)
-def paw(kind,up):
-    """The paw that shows the line: it comes up from behind the bar, short and thick. 44 x 80; its toe points at row 20."""
-    F,K,B,S=FUR[kind]; p=pic(44,80); X,Y=D.XX,D.YY; m=(np.abs(X-16)<8.6)&(Y>20)&(Y<80); p.put(m,F); p.on(m&(X>20.5),K)
-    m=ell(17,20,12,10.4); p.edge(m,w=1.2); p.on((np.abs(X-16)<7.6)&(Y>26)&(Y<31.5),F); p.put(m,F); p.on(m&~ell(15.4,18.6,12,10.4),K)
-    t=tube([(26,20),(35,20)],3.7); p.edge(t,w=1.1); p.put(t,F); p.on(ell(36.4,20,2.4,2.6),B)
-    for a in(24.5,): 
-        for b in(12.6,27.4): p.on(tube([(a-4,b+(1 if b<20 else -1)),(a+1,b+(3 if b<20 else -3))],.8),S)
-    return p.done()
+from cats import cat,paw,WHO,HX,HY                         # the customers are drawn in cats.py
 # --- one big glass: 64 x 106, its foot's middle at (32, 100)
 KS=[(8,19.5),(26,21.5),(50,18.6),(100,13.6)]; BRIM,FLOOR=12.5,94.; prof=D.spline(KS)
 def width(y): return prof(np.asarray(y,float))

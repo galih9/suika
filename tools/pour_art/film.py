@@ -14,10 +14,10 @@ def said(im,t,x,y,size,col): ImageDraw.Draw(im).text((x*Z,y*Z),t,font=FT(int(siz
 def put(S,im,x,y):
     x,y=int(round(x)),int(round(y))
     if -im.width<x<W and -im.height<y<H: S.alpha_composite(im,(max(0,x),max(0,y)),(max(0,-x),max(0,-y)))
-def scene(kind,face,line,level,foam,*,rise=1.,show=1.,gx=0,pull=0.,flow=False,spill=0.,coins=0,left=60,t=0,mark=True,fly=(),dy=0):
-    S=WALL_.copy()
-    if rise>0: put(S,cat(kind,face),44-HX,178-HY+(1-rise)*130+dy)
-    if show>0: put(S,paw(kind,0),61,GY+line-20+(1-show)*66)
+def scene(kind,face,line,level,foam,*,rise=1.,show=1.,gx=0,pull=0.,flow=False,spill=0.,coins=0,left=60,t=0,mark=True,fly=(),dy=0,tap_=0):
+    S=WALL_.copy(); n=len(FR); tw=face=='bored' and n%46 in(20,21,22,26,27); face='blink' if face=='bored' and n%38 in(30,31,32) else face     # small habits: a blink, a twitching ear
+    if rise>0: put(S,cat(kind,face,1.,int(tw)),44-HX,178-HY+(1-rise)*130+dy)
+    if show>0: put(S,paw(kind),57,GY+line-20+(1-show)*66+tap_)
     S.alpha_composite(BAR_,(0,BAR)); d=ImageDraw.Draw(S)
     if spill: w=14+spill*22; [d.ellipse((GX+32-w+a,270-spill*2+a/3,GX+32+w-a,276+spill*4-a/3),fill=hx(c)) for a,c in ((0,INK),(1.4,SODA[1]),(6,SODA[2]))]
     put(S,glass(round(level),round(level)-round(level-foam),round(line) if mark else None),GX+gx,GY)
@@ -53,7 +53,7 @@ def play(n):
     def add(im,b=True): buttons(im) if b else None; FR.append(im)
     k=dict(kind=kind,line=line,coins=coins)
     for f in range(12): q=E((f+1)/12); add(scene(**k,face='bored',level=FLOOR,foam=0,rise=q,show=E(max(0,(f-4)/7)),gx=(1-q)*90,mark=f>8,left=clock()))
-    for f in range(9): add(scene(**k,face='bored',level=FLOOR,foam=0,left=clock()))
+    for f in range(18): add(scene(**k,face='bored',level=FLOOR,foam=0,left=clock(),tap_=2 if f in(4,5,9,10,14,15) else 0))      # it taps: up to here!
     over=want<BRIM; lv,fo,sp,f=FLOOR,0.,0.,0
     while True:                                             # hold: the lever comes down and the drink runs
         if not sp: lv,fo=pour_step(lv,fo,f>2)                # once it runs over, the level stays
@@ -83,7 +83,7 @@ def play(n):
     for f in range(12): q=E((f+1)/12); add(scene(**k,face=end,level=lv,foam=fo if over else 0,rise=1-q,show=0,gx=-q*165 if pay else q*90,mark=False,spill=sp*(f<3),left=clock()))
     return [f.tobytes() for f in FR],{a:b.tobytes() for a,b in STILL.items()}
 # customer, the row of the line, the row the drink ends on, words, coins, coins and seconds before, name
-PLAYS=[('orange',50,53,'Close enough!',3,6,52,'1'),('black',38,38,'Purrfect!',10,9,45,'2'),('white',44,0,'Too much!',0,19,37,'3'),('grey',34,52,'Too little!',0,19,29,'4')]
+PLAYS=[('gus',50,53,'Close enough!',3,6,52,'1'),('countess',38,38,'Purrfect!',10,9,45,'2'),('pearl',44,0,'Too much!',0,19,37,'3'),('captain',34,52,'Too little!',0,19,29,'4')]
 if __name__=='__main__':
     from multiprocessing import Pool
     with Pool(4,maxtasksperchild=1) as p: got=p.map(play,range(4),chunksize=1)
@@ -93,5 +93,5 @@ if __name__=='__main__':
     p.stdin.close(); p.wait()
     subprocess.run(['ffmpeg','-v','error','-y','-i',OUT+'/pouring.mp4','-vf','fps=12,scale=360:-1:flags=area,split[a][b];[a]palettegen=200[p];[b][p]paletteuse=dither=none',OUT+'/pouring.gif'],check=True)
     im=Image.new('RGB',(4*W*Z+60,H*Z),'white')
-    for i,q in enumerate(('1_eager','1_end','2_end','3_end')): im.paste(Image.frombytes('RGB',(W*Z,H*Z),S[q]),(i*(W*Z+20),0))
+    for i,q in enumerate(('1_eager','2_end','3_end','4_end')): im.paste(Image.frombytes('RGB',(W*Z,H*Z),S[q]),(i*(W*Z+20),0))
     im.save(OUT+'/pouring_screens.png'); print([len(f)/FPS for f,_ in got])
