@@ -153,8 +153,9 @@ MOOD=dict(
  happy=dict(hy=-3.,hx=1.,roll=-.12,yaw=.16,pitch=-.16,by=-2.,lu=.40,ll=.60,brow=.7,cheek=1.,jaw=.85,mw=1.25,smile=1.,tongue=0.,sq=1.,arm=1.,ax=4.,ay=52.,point=0.),
  bliss=dict(by=-9.,hy=2.,yaw=.04,roll=.10,pitch=-.04,lu=.54,ll=.50,brow=.5,cheek=1.1,smile=1.,mw=.9,hold=1.,sq=.96,ear=.12,point=0.),
  cross=dict(hy=7.,hx=-4.,roll=.07,yaw=.44,pitch=.20,by=4.,lu=.40,ll=.16,tilt=-.45,lx=.7,ly=.2,pupil=.1,frown=1.,smile=-1.1,mw=.9,ear=.8,cheek=.35,sq=.93,arm=0.,point=0.),
+ impatient=dict(hy=5.,hx=-1.,roll=.05,yaw=.18,pitch=.12,by=3.,lu=.34,ll=.12,tilt=-.40,lx=.25,ly=.1,pupil=.1,frown=.9,smile=-1.,mw=.9,ear=.5,cheek=.2,sq=.96),
  soaked=dict(hy=4.,yaw=.26,roll=-.05,lu=.54,ll=.48,tilt=.14,frown=.9,smile=-1.2,jaw=.0,cheek=.7,ear=1.,wet=1.,sq=.90,arm=.0,point=0.))
-def pose(mood,**k): return {**POSE,**MOOD[mood],**({'gone':1.} if mood in('bored','curious','eager') else {}),**k}
+def pose(mood,**k): return {**POSE,**MOOD[mood],**({'gone':1.} if mood in('bored','curious','eager','impatient') else {}),**k}
 TIP=16.                                                    # the row of the hand's picture that belongs on the line
 def hand(who): return Cat(who,{**POSE,'only':1.,'ay':TIP-HY+6.2}).draw()[0]
 def blend(a,b,t): return {k:a[k]+(b[k]-a[k])*t for k in a}
