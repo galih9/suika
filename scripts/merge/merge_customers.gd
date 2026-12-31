@@ -214,6 +214,7 @@ const SNIFF_TIME := 1.2  # A Fruit Shop cat sniffs the display, then reaches up 
 const PICK_TIME := 2.0
 const FLIP_TIME := 2.6  # A Record Shop cat flips through a crate, looks at the record it picked until LISTEN_TIME, then dances to it.
 const LISTEN_TIME := 4.0
+const STUDIO_BREAK := [3.0, 3.9]  # A Dance Studio cat dances, stops to look at its feet from here to here, then dances on.
 const CATCH_ROUND := 0.95  # An Orchard cat has 3 goes at catching an apple, this long each.
 const CATCH_DROP := 0.2  # In each: when the apple lets go, and when it lands in the basket.
 const CATCH_LAND := 0.65
@@ -1072,6 +1073,8 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		first = food % RECORD_KINDS
 		prop.texture = RECORD_PROPS
 		prop.hframes = RECORD_KINDS
+	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.DANCE_STUDIO):
+		pose = studio_pose(t, idle, groom)
 	elif MergeBoard.is_cafe(id) and food % 3 == 2:
 		# A slice of the Bakery's cake.
 		pose = bakery_pose(t, idle, groom)
@@ -1180,6 +1183,18 @@ static func record_pose(t: float, idle: int, groom: bool) -> Array:
 	if t < CUP_TIME:
 		return [FUN, DANCE + int((t - LISTEN_TIME) / 0.2) % 4, -1]
 	return [ACTIONS, _finish_pose(t, groom), -1]
+
+
+## The same for a Dance Studio cat: it practises its steps on the light floor, with a short break in the middle.
+static func studio_pose(t: float, idle: int, groom: bool) -> Array:
+	if t < SIT_TIME:
+		return [ACTIONS, CROUCH, -1]
+	if t >= CUP_TIME:
+		return [ACTIONS, _finish_pose(t, groom), -1]
+	if t >= STUDIO_BREAK[0] and t < STUDIO_BREAK[1]:
+		var poses: Array = IDLE_POSES[idle % IDLE_POSES.size()]
+		return [ACTIONS, poses[mini(int((t - STUDIO_BREAK[0]) / IDLE_STEP), poses.size() - 1)], -1]
+	return [FUN, DANCE + (idle + int(t / 0.2)) % 4, -1]
 
 
 ## The same for an Apple Orchard cat, plus how far it has stepped aside and where its apple is

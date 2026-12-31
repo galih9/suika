@@ -1,5 +1,5 @@
 """The Dance Studio, three merge levels: python3 studio.py [OUT]. Writes studio_1..3.png, FRAMES pictures side by
-side: the floor lights change, the star sign pulses, the mirror ball turns. The cats that practise on the light
+side, and night/studio_1..3.png with only what shines at night (see tools/generate_night_assets.gd): the floor lights change, the star sign pulses, the mirror ball turns. The cats that practise on the light
 floor are the game's own (cat_fun.png, DANCE); SPOTS says where they stand. Uses the solid renderer of the
 Desert Cat Empire, so nothing faces the camera."""
 import os,sys,math
@@ -151,7 +151,14 @@ def level3(k):
 LEVELS=(level1,level2,level3)
 def picture(i,k=0):
     s=LEVELS[i](k); return Image.fromarray(np.dstack([np.clip(s.rgb,0,255),s.a*255]).astype('uint8'))
+def night(i,k):
+    """What shines in a picture: the light floor, windows and signs (all that takes no shade), and a glint here and there on the mirror ball."""
+    s=LEVELS[i](k); a=s.a&s.noshade&~s.line; c=s.rgb.copy(); y,x=np.nonzero(s.a&~s.line); m=c[y,x].min(1)>=250; q=m&(y<iso.H*.36); a[y[q],x[q]]=True   # white mirrors
+    return Image.fromarray(np.dstack([np.clip(c,0,255),a*255]).astype('uint8'))
+def sheet(fr):
+    w,h=fr[0].size; S=Image.new('RGBA',(w*len(fr),h)); [S.paste(p,(w*k,0)) for k,p in enumerate(fr)]; return S
 if __name__=='__main__':
     out=sys.argv[1] if len(sys.argv)>1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../assets/merge')
+    os.makedirs(f'{out}/night',exist_ok=True)
     for i in range(3):
-        f=[picture(i,k) for k in range(FRAMES)]; w,h=f[0].size; S=Image.new('RGBA',(w*FRAMES,h)); [S.paste(p,(w*k,0)) for k,p in enumerate(f)]; S.save(f'{out}/studio_{i+1}.png')
+        sheet([picture(i,k) for k in range(FRAMES)]).save(f'{out}/studio_{i+1}.png'); sheet([night(i,k) for k in range(FRAMES)]).save(f'{out}/night/studio_{i+1}.png')

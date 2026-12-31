@@ -65,7 +65,7 @@ const CAFE_MINIGAME := 8
 ## Banana Boat Dash joins them once the island has a Boat Shop.
 const BOAT_MINIGAME := 9
 ## The Cat Music Festival's three join them once it's open.
-const FESTIVAL_MINIGAMES: Array[int] = [10, 12]
+const FESTIVAL_MINIGAMES: Array[int] = [12]
 ## The same for the Cat Harvest Market.
 const HARVEST_MINIGAMES: Array[int] = [13, 15]
 ## And for the Winter Skiing Resort.

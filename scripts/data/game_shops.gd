@@ -43,6 +43,14 @@ const ALL := {
 			[[-9.4, 12.6, 0.0, false], [12.6, -6.6, 0.0, true], [2.2, 12.6, 0.0, false], [12.6, 0.4, 0.0, true]],
 		],
 	},
+	116: {
+		"name": "studio", "mode": GameMode.Mode.DANCE, "from": MergeBoard.FESTIVAL, "pay": [3.75, 4.0, 5.5],
+		"seats": [  # On the light floor (SPOTS in tools/dance_studio/studio.py).
+			[[0.4, 0.9, 5.0, false]],
+			[[-5.2, 5.6, 5.0, false], [1.2, 4.6, 5.0, true]],
+			[[-8.6, 8.4, 5.0, false], [-2.6, 7.6, 5.0, true], [3.8, 6.8, 5.0, false]],
+		],
+	},
 }
 
 
