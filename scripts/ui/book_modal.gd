@@ -26,6 +26,8 @@ const FOOTER := 92.0  # Kept free at the foot of a page, for the arrows.
 const COLUMNS := 3
 const ROWS := 5  # Of buildings on a page.
 const CELL := Vector2(168.0, 146.0)
+const NAME_HEIGHT := 42.0  # For a name of up to three lines.
+const NAME_SPACING := -3
 const NOT_BUILT := Color(0.0, 0.0, 0.0, 0.26)
 const BLANKS := 4  # Empty places for achievements still to come.
 
@@ -452,9 +454,9 @@ func _make_building_row(ids: Array) -> Control:
 		var label := _add_text(col, Loc.t(MergeBoard.item_name_key(id)), _name_size(Loc.t(MergeBoard.item_name_key(id))), INK if built else INK_SOFT)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.custom_minimum_size = Vector2(0.0, 42.0)
+		label.custom_minimum_size = Vector2(0.0, NAME_HEIGHT)
 		label.clip_text = true
-		label.add_theme_constant_override("line_spacing", -3)
+		label.add_theme_constant_override("line_spacing", NAME_SPACING)
 	return row
 
 
@@ -463,7 +465,10 @@ static func _name_size(text: String) -> int:
 	var font := UITheme.get_font(true)
 	var font_size := 16
 	while font_size > 10:
-		if font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, CELL.x - 20.0, font_size).y <= 46.0:
+		var height := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, CELL.x - 20.0, font_size).y
+		var lines := maxi(roundi(height / font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).y), 1)
+		# A label makes its lines as tall as the tallest fallback font, and every system has other ones.
+		if lines * font.get_height(font_size) + NAME_SPACING * (lines - 1) <= NAME_HEIGHT:
 			break
 		font_size -= 1
 	return font_size
