@@ -45,26 +45,24 @@ def glass(level,foam,line,kind='pint'):
         for q in np.arange(-.9,.9,gap): m=(u>q)&(u<q+dash)&(np.abs(Y-line)<1.05); p.on(D.grow(m,1),INK); 
         for q in np.arange(-.9,.9,gap): p.on((u>q)&(u<q+dash)&(np.abs(Y-line)<1.05),'FFE27A')
     D.CX=28; return p.done()
-# --- the dispenser, 96 x 186: a wide, plain machine whose head hangs over the glass. Its head's left side is at x 2.
-CREAM='FFF1CC'; NAVY=['18244E','263A78','34509C']
-def dispenser():
-    p=pic(96,186,'1A1020'); X,Y=D.XX,D.YY
-    box=lambda x0,y0,x1,y1,r: (X>x0)&(X<x1)&(Y>y0)&(Y<y1)&~((X<x0+r)&(Y<y0+r)&~ell(x0+r,y0+r,r,r))&~((X>x1-r)&(Y<y0+r)&~ell(x1-r,y0+r,r,r))
-    p.put(box(50,30,94,184,1),NAVY[1]); p.on((X<54)&(Y>58),NAVY[0]); p.on((Y>58)&(Y<62),NAVY[0]); p.on(Y>178,NAVY[0])
-    m=box(2,2,94,58,7)&~((X<6)&(Y>54)&~ell(6,54,4,4)); p.edge(m); p.put(m,NAVY[1]); p.on(m&(Y<6),NAVY[2]); p.on(m&(Y>52),NAVY[0])
-    s=p.done(); pixtext(s,'SODA',41,29,20,'FFE9B0'); return s
-def tray():
-    """A plain drip tray under the glass, 76 x 18."""
-    p=pic(76,18,'1A1020'); X,Y=D.XX,D.YY; p.put(ell(38,8.6,35,6.6)|ell(38,10.4,35,6.6),NAVY[0]); p.on(ell(38,8.6,35,6.5),NAVY[1]); p.on(ell(38,9,31.5,5.1),'141B38'); return p.done()
-# --- the tap: 48 x 48, hangs from the head; the spout's end at (16, 46)
-@functools.lru_cache(None)
-def tap(pull):
-    """pull 0..1: the handle comes down."""
-    p=pic(48,48,'1A1020'); X,Y=D.XX,D.YY; x=16
-    a=math.radians(38-62*pull); c,s=math.cos(a),math.sin(a); d=(X-x)*c-(Y-20)*s; e=(X-x)*s+(Y-20)*c            # the handle, to the right
-    m=(d>0)&(d<18)&(np.abs(e)<1.5); p.put(m,BRASS[1]); m=ell(x+18*c,20-18*s,3.3,3.3); p.edge(m); p.put(m,CREAM); p.on(m&((X-x-18*c)+(Y-20+18*s)>2.2),'E3C48E')
-    m=(np.abs(X-x)<3)&(Y>1)&(Y<46); p.edge(m); p.put(m,BRASS[2]); p.on(m&(X>x+1),BRASS[1]); p.on(m&(X<x-1.8),BRASS[3])
-    m=(np.abs(X-x)<4.6)&(Y>16)&(Y<24); p.edge(m); p.put(m,BRASS[2]); p.on(m&(X>x+2),BRASS[1]); p.on(m&(X<x-3),BRASS[3])
+# --- the dispenser, after kiki's drawing: a tall panel from above the screen down to the bar, seen from the side. 48 x 64: the
+# upper 40 rows repeat all the way up, the lower 24 are its foot on the bar. Taps are pictures of their own, so there can be more.
+CREAM='FFF1CC'; NAVY=['141D42','1F2F66','2D4690','4A6BBE','7C9ADB']
+def panel():
+    p=pic(48,64,'1A1020'); X,Y=D.XX,D.YY; k=(X.astype(int)%2*.5+Y.astype(int)%2*.75)%1-.4
+    u=(X-1)/46; v=.47-.22*u                                        # a flat front, a little darker to the right
+    m=(X>1)&(X<47)&(Y<62); p.put(m,ramp(NAVY,v+.05*k)); p.on((X>1)&(X<4),BRASS[2]); p.on((X>1)&(X<2),BRASS[3]); p.on((X>=4)&(X<5),NAVY[0]); p.on(X>43,NAVY[0]); p.on((X>=5)&(X<7),NAVY[3]); p.on((X>=11)&(X<12),NAVY[0]); p.on((X>=12)&(X<13),NAVY[3]); p.on((X>=38)&(X<39),NAVY[0]); p.on((X>=39)&(X<40),NAVY[3])
+    m=(X>0)&(X<48)&(Y>50)&(Y<63); p.edge(m); p.put(m,ramp(NAVY,v-.12)); p.on(m&(Y<52),BRASS[2]); p.on(m&(Y>60),NAVY[0])
+    a=np.array(p.done()); a[:49]=np.where((np.arange(49)%2==0)[:,None,None],a[20].copy(),a[21].copy()); return Image.fromarray(a)
+# --- the tap: 48 x 40; the spout's end at (14, 34), the panel's side at x 45
+def tap():
+    """A short, round body and a bent pipe, nothing else."""
+    p=pic(48,40,'1A1020'); X,Y=D.XX,D.YY
+    pts=[(26,17.5),(21,17.5)]+[(21-7*math.sin(a),24.5-7*math.cos(a)) for a in np.linspace(0,math.pi/2,9)]+[(14,40)]
+    m=tube(pts,4.1)&(Y<34); q=np.hypot(X-21,Y-24.5); t=np.where(Y>24.5,(X-14)/4.1,np.where(X>21,(Y-17.5)/4.1,(7-q)/4.1))     # across the pipe, from its outer side
+    lit=lambda t: .66-.36*t-.22*t*t+.30*np.exp(-((t+.42)/.2)**2)
+    p.put(m,ramp(BRASS,lit(t))); p.on(m&(Y>32.4),BRASS[0])
+    b=(np.abs((X-32.6)/13.4)**3.6+np.abs((Y-16.4)/10.6)**3.2)<1; p.edge(b); w=(Y-16.4)/10.6; p.put(b,ramp(BRASS,lit(w)-.006*(X-33)))
     return p.done()
 SPOUT=(42,72)
 FONT=REPO+'assets/fonts/Fredoka-Bold.ttf'

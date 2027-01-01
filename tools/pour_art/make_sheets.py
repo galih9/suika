@@ -2,12 +2,12 @@
 pour_cats.png    148x176  a column for each mood (sculpt.MOOD), a row for each cat (sculpt.CATS)
 pour_hands.png   148x176  the pointing hands, a column for each cat; row 16 goes on the line
 pour_faces.png   240x286  the faces after a perfect pour, a column for each cat
-pour_tap.png      48x48   5 frames, the handle coming down
+pour_tap.png      48x40   the tap; its spout ends at (14, 34)
 pour_glass.png    64x106  0 empty, 1 full of soda, 2 full of foam; the game puts rows of them together. A row for each glass (pour.SHAPES)
 pour_edges.png    64x6    a row for each level (12 and down): the bubbly top of the foam, where foam meets soda, the cat's line; three columns for each glass
 pour_foam_<glass>.png 132x170 the overflow in front of the glass, 10 in a row, 20 a second
 pour_puddle.png  132x66   the same behind the glass, on the bar
-pour_wall.png    240x320, pour_bar.png 240x66, pour_dispenser.png 96x186, pour_tray.png 76x18
+pour_wall.png    240x320, pour_bar.png 240x66, pour_dispenser.png 48x64 (the upper 40 rows repeat up to the top of the screen)
 pour_menu.png    140x56   the picture in Quick Play"""
 import pour as P
 from pour import *
@@ -45,10 +45,10 @@ if __name__=='__main__':
     with Pool(4) as p: got=dict(zip(jobs,p.map(one,jobs,chunksize=2)))
     of=lambda k:[got[j] for j in jobs if j[0]==k]
     cats=of('cat'); sheet('pour_cats',cats,8); sheet('pour_hands',of('hand'),4); sheet('pour_faces',of('face'),4); [sheet('pour_foam_'+k,of('foam')[n*SPILL:n*SPILL+SPILL],10) for n,k in enumerate(KINDS)]; sheet('pour_puddle',of('puddle'),10)
-    sheet('pour_tap',[tap(i/4) for i in range(5)],5); sheet('pour_glass',[glass(*a,None,k) for k in KINDS for r in(SHAPES[k][0][0][0],) for a in((94,0),(r+4,0),(94,90-r))],3); strips()
+    sheet('pour_glass',[glass(*a,None,k) for k in KINDS for r in(SHAPES[k][0][0][0],) for a in((94,0),(r+4,0),(94,90-r))],3); strips()
     yy,xx=np.mgrid[0:320,-30:210]; k=np.clip(1-np.hypot((xx-84)/118,(yy-168)/132),0,1)*2.3; bay=(xx%2*.5+(yy%2)*.75)%1; i=np.clip(np.floor(k+bay*.55-.2),0,2).astype(int)
     Image.fromarray(np.array([rgb(c) for c in WALL])[i].astype('uint8')).save(OUT+'pour_wall.png',optimize=True)
-    dispenser().save(OUT+'pour_dispenser.png',optimize=True); tray().save(OUT+'pour_tray.png',optimize=True); P.W=240; b=bar(); P.W=180; b.save(OUT+'pour_bar.png',optimize=True)
+    panel().save(OUT+'pour_dispenser.png',optimize=True); tap().save(OUT+'pour_tap.png',optimize=True); P.W=240; b=bar(); P.W=180; b.save(OUT+'pour_bar.png',optimize=True)
     # Quick Play shows the middle 56 columns.
     m=Image.open(OUT+'pour_wall.png').convert('RGBA').crop((40,120,180,176)); c=Cat('gus',pose('happy')).draw(.4)[0]; c=c.crop(c.getbbox()); m.alpha_composite(c,(39,56-min(56,c.height-4)),(0,0,c.width,min(56,c.height-4)))
     g=Image.new('RGBA',(64,106)); g.alpha_composite(glass(34,10,30)); g=g.crop(g.getbbox()); g=g.resize((round(g.width*.42),round(g.height*.42)),Image.NEAREST); m.alpha_composite(g,(97-g.width,56-g.height)); m.save(OUT+'pour_menu.png')

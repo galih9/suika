@@ -17,7 +17,6 @@ const FOAMS: Array[Texture2D] = [  # One for each of PurrfectPour.GLASSES.
 const PUDDLE := preload("res://assets/manor/pour_puddle.png")
 const WALL := preload("res://assets/manor/pour_wall.png")
 const DISPENSER := preload("res://assets/manor/pour_dispenser.png")
-const TRAY := preload("res://assets/manor/pour_tray.png")
 const BAR := preload("res://assets/manor/pour_bar.png")
 const HEARTS := preload("res://assets/summer/coco_hearts.png")
 
@@ -27,14 +26,14 @@ enum {BORED, CURIOUS, EAGER, HAPPY, BLISS, CROSS, IMPATIENT, SOAKED}
 const ROWS := 320  # Of the picture. What has to be on the screen: from the patience bar
 const FIRST_ROW := 100  # to the bottom.
 const BAR_ROW := 254
-const CAT_AT := Vector2(-18, 104)
-const GLASS_AT := Vector2(94, 172)
-const TAP_AT := Vector2(110, 125)
-const DISPENSER_AT := Vector2(102, 76)
-const TRAY_AT := Vector2(88, 261)
-const SPOUT := 126  # The column under the spout,
-const SPOUT_ROW := 171  # and the row where the soda comes out.
-const SPILL_AT := Vector2(60, 158)
+const CAT_AT := Vector2(-23, 104)
+const GLASS_AT := Vector2(89, 172)
+const TAP_AT := Vector2(107, 116)  # A second tap could go on the same panel.
+const PANEL_AT := Vector2(151, 198)  # Its lowest piece; the rest goes up from there to the top of the screen.
+const PANEL_ROWS := 40
+const SPOUT := 121  # The column under the spout,
+const SPOUT_ROW := 150  # and the row where the soda comes out.
+const SPILL_AT := Vector2(55, 158)
 const SPILL_FPS := 20.0
 const SPILL_FRAMES := 80
 const EDGE_FIRST := 12
@@ -59,7 +58,7 @@ var run := PurrfectPour.new()
 var _finger := -1
 var _zoom := PX
 var _up := 0  # The row of the picture at the top of the screen; less than 0 when there's more wall above it.
-var _pull := 0.0  # How far the lever is down.
+var _pull := 0.0  # How far the tap is open.
 var _hand := 0.0  # How far the pointing hand is up.
 var _lost_at := -9.0
 var _gurgle := 0.0
@@ -299,8 +298,7 @@ func _paint() -> void:
 		var tapping := 2.0 if run.state == PurrfectPour.WAITING and fmod(_time, 0.35 if impatient else 0.7) < 0.06 else 0.0
 		_art(HANDS, 148, 176, run.cat, 0, CAT_AT.x + roundf(PurrfectPour.half_width(PurrfectPour.PINT, run.line) - PurrfectPour.half_width(run.glass, run.line)), GLASS_AT.y + run.line - HAND_ROW + (1.0 - up) * 120.0 + tapping)
 	_paint_bar(span)
-	_art(DISPENSER, 96, 186, 0, 0, DISPENSER_AT.x, DISPENSER_AT.y)
-	_art(TRAY, 76, 18, 0, 0, TRAY_AT.x, TRAY_AT.y)
+	_paint_panel()
 
 	# Served glasses go to the left, the others back to where they came from.
 	var away := (span.y - GLASS_AT.x + 8.0) * (1.0 - here)
@@ -310,14 +308,23 @@ func _paint() -> void:
 	if spilled >= 0:
 		_canvas.draw_texture_rect_region(PUDDLE, Rect2(SPILL_AT.x * PX, (SPILL_AT.y + 104) * PX, 132 * PX, 66 * PX), Rect2(spilled % 10 * 132, spilled / 10 * 66, 132, 66), Color(1, 1, 1, here))
 	_paint_glass(roundf(GLASS_AT.x + away))
-	if _pull > 0.5 and spilled < 0:
+	if _pull > 0.5:
 		_paint_stream()
 	if spilled >= 0:
 		_art(FOAMS[run.glass], 132, 170, spilled % 10, spilled / 10, SPILL_AT.x + away, SPILL_AT.y)
-	_art(TAP, 48, 48, roundi(_pull * 4.0), 0, TAP_AT.x, TAP_AT.y)
+	_art(TAP, 48, 40, 0, 0, TAP_AT.x, TAP_AT.y)
 	if run.state == PurrfectPour.WAITING or run.state == PurrfectPour.POURING:
 		_paint_patience()
 	_paint_hearts()
+
+
+## The dispenser: a panel from above the screen down to the bar.
+func _paint_panel() -> void:
+	_art(DISPENSER, 48, 64, 0, 0, PANEL_AT.x, PANEL_AT.y)
+	var row := PANEL_AT.y
+	while row > _up:
+		row -= PANEL_ROWS
+		_canvas.draw_texture_rect_region(DISPENSER, Rect2(PANEL_AT.x * PX, row * PX, 48 * PX, PANEL_ROWS * PX), Rect2(0, 0, 48, PANEL_ROWS))
 
 
 func _paint_bar(span: Vector2) -> void:
