@@ -77,7 +77,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	24: [150, 25, 400],  # Treasure Dig (a whole level is about 200: 1 a square, 110 for the treasures, 50 for the level)
 	25: [150, 25, 450],  # Ghost Light (rooms 1 to 3 are worth about 90, 220 and 390 together)
 	26: [150, 25, 450],  # Haunted Labyrinth (a maze is worth about 250: 1 a candy, 30 for the last one, 10 to 80 a ghost)
-	27: [2000, 400, 6000],  # Purrfect Pour (about 2,300 for slow hands, 5,000 for usual ones, 14,000 for quick ones; 75 to 300 a glass)
+	27: [2000, 400, 6000],  # Purrfect Pour (about 2,300 for slow hands, 5,000 for usual ones, 12,000 for quick ones; 75 to 300 a glass)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops

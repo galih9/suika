@@ -19,7 +19,6 @@ hx=lambda c:tuple(int(v) for v in rgb(c))
 SHAPES=dict(pint=([(8,19.5),(26,21.5),(50,18.6),(100,13.6)],((18,62),(66,72))),
  tumbler=([(44,20.5),(72,20.0),(100,17.6)],((53,74),(78,84))),
  thin=([(8,11.6),(50,10.6),(100,8.6)],((16,64),(68,75))),
- flask=([(8,11.5),(24,10.0),(44,10.4),(64,17.5),(80,20.5),(100,13.5)],((15,40),(66,82))),
  tiny=([(48,12.6),(74,11.6),(100,9.4)],((56,76),(79,84))))
 BRIM,FLOOR=12.5,94.; PROF={k:D.spline(v[0]) for k,v in SHAPES.items()}
 def width(y,kind='pint'): return PROF[kind](np.asarray(y,float))
@@ -46,42 +45,26 @@ def glass(level,foam,line,kind='pint'):
         for q in np.arange(-.9,.9,gap): m=(u>q)&(u<q+dash)&(np.abs(Y-line)<1.05); p.on(D.grow(m,1),INK); 
         for q in np.arange(-.9,.9,gap): p.on((u>q)&(u<q+dash)&(np.abs(Y-line)<1.05),'FFE27A')
     D.CX=28; return p.done()
-# --- the soda tower, 40 x 212, its middle at x 19, with the moon badge; the tap comes out of it at row 84
-NAVY=['101A3C','1D2F66','2F4A94','5C7FCB']; CREAM='FFF1CC'
-def moon(p,cx,cy,r,col): p.on(ell(cx,cy,r,r)&~ell(cx+r*.5,cy-r*.28,r*.86,r*.86),col)
-def round_(X,cx,w): u=(X-cx)/w; return .60-.30*u-.34*u*u+.34*np.exp(-((u+.48)/.17)**2)     # light on a standing cylinder
-def tower():
-    p=pic(40,212,'1A1020'); X,Y=D.XX,D.YY; cx=19
-    def part(m,cols,w,v=0): p.edge(m); p.put(m,ramp(cols,round_(X,cx,w)+v))
-    part((np.abs(X-cx)<11.4)&(Y>24)&(Y<200),NAVY,11.4)                                    # the column
-    m=ell(cx,21,12.6,11.5)&(Y<23); p.edge(m); p.put(m,ramp(BRASS,round_(X,cx,12.6)+.1-.02*(Y-14))); part((np.abs(X-cx)<2.6)&(Y>6)&(Y<11),BRASS,2.6); p.ball(cx,5.6,3.7,BRASS)
-    for a,b,w in((21,26,13.6),(28,30.4,12.4),(108,110.4,12.4),(186,188.4,12.4)): part((np.abs(X-cx)<w)&(Y>a)&(Y<b),BRASS,w)
-    k=np.clip((Y-190)/12,0,1); w=12.2+4.6*k*k; part((np.abs(X-cx)<w)&(Y>190)&(Y<202),BRASS,w); part((np.abs(X-cx)<17.6)&(Y>=202)&(Y<206)|ell(cx,206,17.6,3.2)&(Y>=205),BRASS,17.6,-.06)
-    m=ell(cx,49,9.6,11.6); p.edge(m); p.put(m,ramp(BRASS,.86-.03*(Y-38)-.02*(X-cx))); p.on(ell(cx,49,7.8,9.8),'8A5420'); p.on(ell(cx,49.4,7.2,9.2),CREAM); p.on(ell(cx,49.4,7.2,9.2)&(Y>54.5),'EBCF97'); moon(p,cx-.8,49.2,4.9,'2E5FC0')
-    s=p.done()
-    for j,ch in enumerate('SODA'): pixtext(s,ch,cx+1,122+j*15+1,13,'0E1634'); pixtext(s,ch,cx,122+j*15,13,'FFE9B0')
-    return s
+# --- the dispenser, 96 x 186: a wide, plain machine whose head hangs over the glass. Its head's left side is at x 2.
+CREAM='FFF1CC'; NAVY=['18244E','263A78','34509C']
+def dispenser():
+    p=pic(96,186,'1A1020'); X,Y=D.XX,D.YY
+    box=lambda x0,y0,x1,y1,r: (X>x0)&(X<x1)&(Y>y0)&(Y<y1)&~((X<x0+r)&(Y<y0+r)&~ell(x0+r,y0+r,r,r))&~((X>x1-r)&(Y<y0+r)&~ell(x1-r,y0+r,r,r))
+    p.put(box(50,30,94,184,1),NAVY[1]); p.on((X<54)&(Y>58),NAVY[0]); p.on((Y>58)&(Y<62),NAVY[0]); p.on(Y>178,NAVY[0])
+    m=box(2,2,94,58,7)&~((X<6)&(Y>54)&~ell(6,54,4,4)); p.edge(m); p.put(m,NAVY[1]); p.on(m&(Y<6),NAVY[2]); p.on(m&(Y>52),NAVY[0])
+    s=p.done(); pixtext(s,'SODA',41,29,20,'FFE9B0'); return s
 def tray():
-    """The brass drip tray under the glass, 76 x 18."""
-    p=pic(76,18,'1A1020'); X,Y=D.XX,D.YY; m=ell(38,8.6,35,6.6)|(np.abs(X-38)<35)&(Y>8.6)&(Y<10.6)|ell(38,10.6,35,6.6); p.put(m,ramp(BRASS,.50-.011*(X-38)-.03*(Y-12))); p.on(ell(38,8.4,35,6.5),'FFE7A0'); p.on(ell(38,8.8,34,6.1),'F2BE4C'); p.on(ell(38,9,31.6,5.1),'3A2A34')
-    for i in range(-6,7): p.on((np.abs(X-38-i*4.8-(Y-9)*i*.10)<1.1)&ell(38,9,30,4.3),'0F0A14')
-    p.on(ell(38,9,31.6,5.1)&~ell(38,9.9,31.6,5.1),'1A1020'); return p.done()
-# --- the tap: 96 x 96; the spout's end at (42, 92), the tower's side at x 68
+    """A plain drip tray under the glass, 76 x 18."""
+    p=pic(76,18,'1A1020'); X,Y=D.XX,D.YY; p.put(ell(38,8.6,35,6.6)|ell(38,10.4,35,6.6),NAVY[0]); p.on(ell(38,8.6,35,6.5),NAVY[1]); p.on(ell(38,9,31.5,5.1),'141B38'); return p.done()
+# --- the tap: 48 x 48, hangs from the head; the spout's end at (16, 46)
 @functools.lru_cache(None)
 def tap(pull):
     """pull 0..1: the handle comes down."""
-    p=pic(96,96,'1A1020'); X,Y=D.XX,D.YY
-    def part(m,v): p.edge(m); p.put(m,ramp(BRASS,v))
-    bar_=lambda y,h: .62-.52*(Y-y)/h-.35*((Y-y)/h)**2+.34*np.exp(-(((Y-y)/h+.45)/.18)**2)          # light on a lying cylinder
-    part((X>50)&(X<74)&(np.abs(Y-62)<4.2),bar_(62,4.2)); part((X>67.5)&(X<72)&(np.abs(Y-62)<9.2),bar_(62,9.2)); part((X>57)&(X<63)&(np.abs(Y-62)<6.4),bar_(62,6.4)+.10*(np.abs(Y-62)<2.6))
-    m=tube([(46,62),(43.4,66),(42.2,71),(42,77),(42,88)],4.6)&(Y<87); p.edge(m); p.put(m,ramp(BRASS,round_(X,42+np.clip(68-Y,0,8)*.45,4.6)))      # the spout
-    part((np.abs(X-42)<5.9)&(Y>84)&(Y<88),round_(X,42,5.9)); part((np.abs(X-42)<4.9)&(Y>=88)&(Y<92),round_(X,42,4.9)-.16); p.on((np.abs(X-42)<3.3)&(Y>90.6)&(Y<92),'2A1614')
-    m=(np.abs((X-45)/10)**2.8+np.abs((Y-61)/7.8)**2.8)<1; part(m,bar_(61,7.8)-.012*(X-45)); m=ell(36.6,61.4,3.0,5.0); part(m,bar_(61.4,5)+.05)                # the valve and its cap
-    a=math.radians(3+50*pull); c,s=math.sin(a),math.cos(a); ox,oy=44,56; d=-(X-ox)*c-(Y-oy)*s; e=(X-ox)*s-(Y-oy)*c        # the handle: d along it, e across
-    part((d>-3)&(d<5)&(np.abs(e)<3.0),.66-.15*e); part((d>3.4)&(d<7)&(np.abs(e)<4.3),.68-.11*e)
-    g=np.clip((d-7)/33,0,1); w=3.1+3.7*np.sin(g*1.9)**1.2; m=(d>7)&(d<37)&(np.abs(e)<w)|(d>=37)&(((d-37)/5)**2+(e/np.maximum(w,.1))**2<1); p.edge(m); u=e/w
-    p.put(m,ramp(WOOD,.60-.34*u-.25*u*u+.36*np.exp(-((u+.5)/.18)**2))); p.on(m&(np.abs(d-37.4)<1.1),'F2BE4C'); p.on(m&(d>38.5),'F2BE4C'); p.on(m&(d>38.5)&(u>.2),'C98A2E'); p.on(m&(d>39)&(np.abs(u+.45)<.2),'FFE7A0')
-    q=((d-26)/6.2)**2+(e/3.9)**2; p.on(q<1,'5A3024'); p.on(q<.74,CREAM); mx,my=ox-26*c,oy-26*s; moon(p,mx-.3,my,2.9,'2E5FC0')
+    p=pic(48,48,'1A1020'); X,Y=D.XX,D.YY; x=16
+    a=math.radians(38-62*pull); c,s=math.cos(a),math.sin(a); d=(X-x)*c-(Y-20)*s; e=(X-x)*s+(Y-20)*c            # the handle, to the right
+    m=(d>0)&(d<18)&(np.abs(e)<1.5); p.put(m,BRASS[1]); m=ell(x+18*c,20-18*s,3.3,3.3); p.edge(m); p.put(m,CREAM); p.on(m&((X-x-18*c)+(Y-20+18*s)>2.2),'E3C48E')
+    m=(np.abs(X-x)<3)&(Y>1)&(Y<46); p.edge(m); p.put(m,BRASS[2]); p.on(m&(X>x+1),BRASS[1]); p.on(m&(X<x-1.8),BRASS[3])
+    m=(np.abs(X-x)<4.6)&(Y>16)&(Y<24); p.edge(m); p.put(m,BRASS[2]); p.on(m&(X>x+2),BRASS[1]); p.on(m&(X<x-3),BRASS[3])
     return p.done()
 SPOUT=(42,72)
 FONT=REPO+'assets/fonts/Fredoka-Bold.ttf'

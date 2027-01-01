@@ -12,11 +12,11 @@ const GLASS := preload("res://assets/manor/pour_glass.png")
 const EDGES := preload("res://assets/manor/pour_edges.png")
 const FOAMS: Array[Texture2D] = [  # One for each of PurrfectPour.GLASSES.
 	preload("res://assets/manor/pour_foam_pint.png"), preload("res://assets/manor/pour_foam_tumbler.png"), preload("res://assets/manor/pour_foam_thin.png"),
-	preload("res://assets/manor/pour_foam_flask.png"), preload("res://assets/manor/pour_foam_tiny.png"),
+	preload("res://assets/manor/pour_foam_tiny.png"),
 ]
 const PUDDLE := preload("res://assets/manor/pour_puddle.png")
 const WALL := preload("res://assets/manor/pour_wall.png")
-const TOWER := preload("res://assets/manor/pour_tower.png")
+const DISPENSER := preload("res://assets/manor/pour_dispenser.png")
 const TRAY := preload("res://assets/manor/pour_tray.png")
 const BAR := preload("res://assets/manor/pour_bar.png")
 const HEARTS := preload("res://assets/summer/coco_hearts.png")
@@ -29,8 +29,8 @@ const FIRST_ROW := 100  # to the bottom.
 const BAR_ROW := 254
 const CAT_AT := Vector2(-18, 104)
 const GLASS_AT := Vector2(94, 172)
-const TAP_AT := Vector2(84, 79)
-const TOWER_AT := Vector2(145, 52)
+const TAP_AT := Vector2(110, 125)
+const DISPENSER_AT := Vector2(102, 76)
 const TRAY_AT := Vector2(88, 261)
 const SPOUT := 126  # The column under the spout,
 const SPOUT_ROW := 171  # and the row where the soda comes out.
@@ -138,7 +138,7 @@ func _happened(e: Dictionary) -> void:
 			else:
 				AudioManager.play_squeak(1.2)
 				_say(UITheme.GOLD)
-				_float_text("+%d" % e["points"], Vector2(78, _row(94)), 56, Color.WHITE, 1.2)
+				_float_text("+%d" % e["points"], Vector2(58, _row(94)), 56, Color.WHITE, 1.2)
 		"left":
 			AudioManager.play_whoosh()
 		"over":
@@ -152,7 +152,7 @@ func _fail() -> void:
 
 
 func _say(color: Color) -> void:
-	_float_text(Loc.t(WORDS[run.result]), Vector2(78, _row(74)), 60, color, 1.2)
+	_float_text(Loc.t(WORDS[run.result]), Vector2(58, _row(74)), 60, color, 1.2)
 
 
 # --- Touch -------------------------------------------------------------------------------------------
@@ -299,7 +299,7 @@ func _paint() -> void:
 		var tapping := 2.0 if run.state == PurrfectPour.WAITING and fmod(_time, 0.35 if impatient else 0.7) < 0.06 else 0.0
 		_art(HANDS, 148, 176, run.cat, 0, CAT_AT.x + roundf(PurrfectPour.half_width(PurrfectPour.PINT, run.line) - PurrfectPour.half_width(run.glass, run.line)), GLASS_AT.y + run.line - HAND_ROW + (1.0 - up) * 120.0 + tapping)
 	_paint_bar(span)
-	_art(TOWER, 40, 212, 0, 0, TOWER_AT.x, TOWER_AT.y)
+	_art(DISPENSER, 96, 186, 0, 0, DISPENSER_AT.x, DISPENSER_AT.y)
 	_art(TRAY, 76, 18, 0, 0, TRAY_AT.x, TRAY_AT.y)
 
 	# Served glasses go to the left, the others back to where they came from.
@@ -314,7 +314,7 @@ func _paint() -> void:
 		_paint_stream()
 	if spilled >= 0:
 		_art(FOAMS[run.glass], 132, 170, spilled % 10, spilled / 10, SPILL_AT.x + away, SPILL_AT.y)
-	_art(TAP, 96, 96, roundi(_pull * 4.0), 0, TAP_AT.x, TAP_AT.y)
+	_art(TAP, 48, 48, roundi(_pull * 4.0), 0, TAP_AT.x, TAP_AT.y)
 	if run.state == PurrfectPour.WAITING or run.state == PurrfectPour.POURING:
 		_paint_patience()
 	_paint_hearts()

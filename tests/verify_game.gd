@@ -11014,8 +11014,8 @@ func _test_purrfect_pour() -> void:
 			t += 0.02
 		return t
 	var big: float = full.call(P.PINT)
-	_assert(full.call(P.TUMBLER) < big * 0.7 and full.call(P.THIN) < big * 0.65 and full.call(P.FLASK) < big * 0.9 and full.call(P.TINY) < big * 0.45, "Short and thin glasses must run over sooner than the big one")
-	_assert(P.speed(P.FLASK, 30.0) > P.speed(P.FLASK, 80.0) * 1.5, "The flask must fill faster in its neck")
+	_assert(full.call(P.TUMBLER) < big * 0.7 and full.call(P.THIN) < big * 0.65 and full.call(P.TINY) < big * 0.45, "Short and thin glasses must run over sooner than the big one")
+	_assert(P.speed(P.THIN, 60.0) > 1.5, "The thin glass must fill faster")
 	# Too little and too much cost no heart, a tap by accident isn't a pour.
 	var run := PurrfectPour.new(4)
 	while run.state == P.COMING:

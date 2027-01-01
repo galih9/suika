@@ -19,16 +19,15 @@ const FLOOR := 94.0
 ## The glasses, in the order of the rows of pour_glass.png. "shape": half the width at some rows, from the rim down
 ## (SHAPES in tools/pour_art/pour.py). "lines": the highest and lowest the line can be; any higher and the foam
 ## would always run over, any lower and the bar would hide the pointing hand. "from": how many cats were served when it first turns up.
-enum {PINT, TUMBLER, THIN, FLASK, TINY}
+enum {PINT, TUMBLER, THIN, TINY}
 const GLASSES: Array[Dictionary] = [
 	{"shape": [[8, 19.5], [26, 21.5], [50, 18.6], [100, 13.6]], "lines": [40, 76], "from": 0},
 	{"shape": [[44, 20.5], [72, 20.0], [100, 17.6]], "lines": [64, 76], "from": 3},
 	{"shape": [[8, 11.6], [50, 10.6], [100, 8.6]], "lines": [40, 76], "from": 6},
-	{"shape": [[8, 11.5], [24, 10.0], [44, 10.4], [64, 17.5], [80, 20.5], [100, 13.5]], "lines": [40, 72], "from": 10},
-	{"shape": [[48, 12.6], [74, 11.6], [100, 9.4]], "lines": [67, 76], "from": 14},
+	{"shape": [[48, 12.6], [74, 11.6], [100, 9.4]], "lines": [67, 76], "from": 10},
 ]
 const USUAL_WIDTH := 17.5  # Half the width of a glass that fills at FLOW.
-const NEW_GLASS := 0.5  # How often a cat has another glass than the big one, once there are others,
+const NEW_GLASS := 0.6  # How often a cat has another glass than the big one, once there are others,
 const NEW_GLASS_MORE := 0.02  # more for each cat served,
 const NEW_GLASS_MOST := 0.85  # up to this.
 const FLOW := 12.4  # Rows a second of soda, and as many of foam.
@@ -38,7 +37,7 @@ const SETTLE := 24.0  # and when it's closed.
 const OFF_BY: Array[float] = [1.5, 4.5, 9.0]  # Rows from the line: Purrfect, great, close enough.
 const POINTS := {PURRFECT: 300, GREAT: 150, CLOSE: 75}  # A usual run ends at about 5,000.
 const FIRST_PATIENCE := 12.0  # Seconds,
-const IMPATIENT := 0.92  # times this for each cat served,
+const IMPATIENT := 0.91  # times this for each cat served,
 const LEAST_PATIENCE := 3.4  # down to this. The big glass to the highest line takes 3.3.
 const TOUCH := 4.0  # A tap that poured fewer rows than this doesn't count as the pour: the cat waits on.
 
