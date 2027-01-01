@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnmlgfr4bqmgx"
-path="res://.godot/imported/pour_foam.png-b5abae617f33cc4dc7b23989dd325b3c.ctex"
+uid="uid://dwsaruhcgv85x"
+path="res://.godot/imported/pour_tray.png-eb73da73ef56fa33ce1a8fcfce8a0202.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/manor/pour_foam.png"
-dest_files=["res://.godot/imported/pour_foam.png-b5abae617f33cc4dc7b23989dd325b3c.ctex"]
+source_file="res://assets/manor/pour_tray.png"
+dest_files=["res://.godot/imported/pour_tray.png-eb73da73ef56fa33ce1a8fcfce8a0202.ctex"]
 
 [params]
 

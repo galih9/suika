@@ -10986,9 +10986,12 @@ func _test_purrfect_pour() -> void:
 			run.step(0.01)
 		run.release()
 	var good := PurrfectPour.new(3)
+	var glasses := {}
 	_assert(not good.press(), "The tap must stay closed until the cat is there")
 	for n in range(60):
-		_assert(good.line >= P.HIGHEST and good.line <= P.LOWEST, "The line must be on the glass")
+		_assert(good.line >= P.GLASSES[good.glass]["lines"][0] and good.line <= P.GLASSES[good.glass]["lines"][1], "The line must be on the glass")
+		_assert(n >= P.GLASSES[good.glass]["from"] and (n >= 3 or good.glass == P.PINT), "Harder glasses must come later")
+		glasses[good.glass] = int(glasses.get(good.glass, 0)) + 1
 		var was := good.cat
 		pour.call(good, 0.0)
 		_assert(good.state == P.SETTLING, "A glass to the line must never run over or take too long (cat %d, line %d)" % [n, good.line])
@@ -10998,6 +11001,21 @@ func _test_purrfect_pour() -> void:
 			good.step(0.05)
 		_assert(good.cat != was and good.hearts == P.HEARTS, "Then another cat comes")
 	_assert(good.score == 60 * P.POINTS[P.PURRFECT] and good.purrfects == 60, "Every Purrfect pour must count")
+	_assert(glasses.size() == P.GLASSES.size() and glasses.values().min() >= 2, "Every glass must turn up, again and again (%s)" % glasses)
+	# Short and thin glasses run over sooner.
+	var full := func(kind: int) -> float:
+		var g := PurrfectPour.new(1)
+		g.glass = kind
+		g.state = P.POURING
+		g.patience = 99.0
+		var t := 0.0
+		while g.state == P.POURING:
+			g.step(0.02)
+			t += 0.02
+		return t
+	var big: float = full.call(P.PINT)
+	_assert(full.call(P.TUMBLER) < big * 0.7 and full.call(P.THIN) < big * 0.65 and full.call(P.FLASK) < big * 0.9 and full.call(P.TINY) < big * 0.45, "Short and thin glasses must run over sooner than the big one")
+	_assert(P.speed(P.FLASK, 30.0) > P.speed(P.FLASK, 80.0) * 1.5, "The flask must fill faster in its neck")
 	# Too little and too much cost no heart, a tap by accident isn't a pour.
 	var run := PurrfectPour.new(4)
 	while run.state == P.COMING:
@@ -11090,6 +11108,17 @@ func _test_purrfect_pour() -> void:
 	_assert(scene.mood() == scene.IMPATIENT, "Near the end a cat must look impatient")
 	await go.call(left * 0.2 + 0.2)
 	_assert(scene.run.hearts == 1 and scene.mood() == scene.CROSS, "Then it must be cross")
+	for kind in range(P.GLASSES.size()):  # Every glass is painted, filling up and running over.
+		_assert((scene.FOAMS[kind] as Texture2D).get_size() == Vector2(1320, 1360), "Glass %d needs its overflow" % kind)
+		scene.run._next_cat()
+		scene.run.glass = kind
+		scene.run.line = P.GLASSES[kind]["lines"][0]
+		scene.run.hearts = 3
+		scene.run._go(P.WAITING)
+		scene.run.press()
+		await go.call(5.0)
+		_assert(scene.run.result == P.SPILL, "Glass %d must run over" % kind)
+	_assert(scene.GLASS.get_size() == Vector2(192, 106 * P.GLASSES.size()) and scene.EDGES.get_size() == Vector2(192 * P.GLASSES.size(), 498), "Every glass needs its pictures")
 	for i in range(2000):
 		if scene.is_over():
 			break

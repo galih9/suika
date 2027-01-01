@@ -10,10 +10,14 @@ const FACES := preload("res://assets/manor/pour_faces.png")
 const TAP := preload("res://assets/manor/pour_tap.png")
 const GLASS := preload("res://assets/manor/pour_glass.png")
 const EDGES := preload("res://assets/manor/pour_edges.png")
-const FOAM := preload("res://assets/manor/pour_foam.png")
+const FOAMS: Array[Texture2D] = [  # One for each of PurrfectPour.GLASSES.
+	preload("res://assets/manor/pour_foam_pint.png"), preload("res://assets/manor/pour_foam_tumbler.png"), preload("res://assets/manor/pour_foam_thin.png"),
+	preload("res://assets/manor/pour_foam_flask.png"), preload("res://assets/manor/pour_foam_tiny.png"),
+]
 const PUDDLE := preload("res://assets/manor/pour_puddle.png")
 const WALL := preload("res://assets/manor/pour_wall.png")
-const SIGN := preload("res://assets/manor/pour_sign.png")
+const TOWER := preload("res://assets/manor/pour_tower.png")
+const TRAY := preload("res://assets/manor/pour_tray.png")
 const BAR := preload("res://assets/manor/pour_bar.png")
 const HEARTS := preload("res://assets/summer/coco_hearts.png")
 
@@ -25,7 +29,9 @@ const FIRST_ROW := 100  # to the bottom.
 const BAR_ROW := 254
 const CAT_AT := Vector2(-18, 104)
 const GLASS_AT := Vector2(94, 172)
-const TAP_AT := Vector2(84, 100)
+const TAP_AT := Vector2(84, 79)
+const TOWER_AT := Vector2(145, 52)
+const TRAY_AT := Vector2(88, 261)
 const SPOUT := 126  # The column under the spout,
 const SPOUT_ROW := 171  # and the row where the soda comes out.
 const SPILL_AT := Vector2(60, 158)
@@ -105,7 +111,7 @@ func _play(delta: float) -> void:
 		_gurgle -= delta
 		if _gurgle <= 0.0:  # The fuller the glass, the higher it sounds.
 			_gurgle = 0.11
-			AudioManager.play_pop(0.55 + 0.75 * (PurrfectPour.FLOOR - run.top()) / (PurrfectPour.FLOOR - PurrfectPour.BRIM))
+			AudioManager.play_pop(0.55 + 0.75 * (PurrfectPour.FLOOR - run.top()) / (PurrfectPour.FLOOR - run.brim()))
 
 
 func _happened(e: Dictionary) -> void:
@@ -279,7 +285,6 @@ func _paint() -> void:
 	var span := _columns()
 	_box(span.x, _up - 1, span.y - span.x, BAR_ROW - _up + 2, WALL_COLOR)
 	_canvas.draw_texture_rect_region(WALL, Rect2(-30 * PX, 0, 240 * PX, BAR_ROW * PX), Rect2(0, 0, 240, BAR_ROW))
-	_art(SIGN, 32, 122, 0, 0, 156, 66)
 
 	# 0 when the cat and the glass aren't there, 1 when they are.
 	var here := 1.0
@@ -292,8 +297,10 @@ func _paint() -> void:
 		var up := smoothstep(0.0, 1.0, _hand)
 		var impatient := run.patience < run.patience_all * 0.3
 		var tapping := 2.0 if run.state == PurrfectPour.WAITING and fmod(_time, 0.35 if impatient else 0.7) < 0.06 else 0.0
-		_art(HANDS, 148, 176, run.cat, 0, CAT_AT.x, GLASS_AT.y + run.line - HAND_ROW + (1.0 - up) * 120.0 + tapping)
+		_art(HANDS, 148, 176, run.cat, 0, CAT_AT.x + roundf(PurrfectPour.half_width(PurrfectPour.PINT, run.line) - PurrfectPour.half_width(run.glass, run.line)), GLASS_AT.y + run.line - HAND_ROW + (1.0 - up) * 120.0 + tapping)
 	_paint_bar(span)
+	_art(TOWER, 40, 212, 0, 0, TOWER_AT.x, TOWER_AT.y)
+	_art(TRAY, 76, 18, 0, 0, TRAY_AT.x, TRAY_AT.y)
 
 	# Served glasses go to the left, the others back to where they came from.
 	var away := (span.y - GLASS_AT.x + 8.0) * (1.0 - here)
@@ -306,8 +313,8 @@ func _paint() -> void:
 	if _pull > 0.5 and spilled < 0:
 		_paint_stream()
 	if spilled >= 0:
-		_art(FOAM, 132, 170, spilled % 10, spilled / 10, SPILL_AT.x + away, SPILL_AT.y)
-	_art(TAP, 96, 76, roundi(_pull * 4.0), 0, TAP_AT.x, TAP_AT.y)
+		_art(FOAMS[run.glass], 132, 170, spilled % 10, spilled / 10, SPILL_AT.x + away, SPILL_AT.y)
+	_art(TAP, 96, 96, roundi(_pull * 4.0), 0, TAP_AT.x, TAP_AT.y)
 	if run.state == PurrfectPour.WAITING or run.state == PurrfectPour.POURING:
 		_paint_patience()
 	_paint_hearts()
@@ -330,17 +337,18 @@ func _paint_glass(x: float) -> void:
 	var y := GLASS_AT.y
 	var soda := clampi(roundi(run.level), EDGE_FIRST, int(PurrfectPour.FLOOR))
 	var froth := clampi(roundi(run.level) - roundi(run.foam), EDGE_FIRST, soda)
-	_art(GLASS, 64, 106, 0, 0, x, y)
+	var kind := run.glass
+	_art(GLASS, 64, 106, 0, kind, x, y)
 	if soda > froth:
-		_rows(GLASS, 2, froth, soda - froth, x, y + froth)
+		_rows(GLASS, 2, kind * 106 + froth, soda - froth, x, y + froth)
 	if soda < int(PurrfectPour.FLOOR):
-		_rows(GLASS, 1, soda, int(PurrfectPour.FLOOR) - soda, x, y + soda)
+		_rows(GLASS, 1, kind * 106 + soda, int(PurrfectPour.FLOOR) - soda, x, y + soda)
 	if soda > froth:
-		if soda > 20:
-			_rows(EDGES, 1, (soda - EDGE_FIRST) * 6, 6, x, y + soda - 2)
-		_rows(EDGES, 0, (froth - EDGE_FIRST) * 6, 6, x, y + froth - 3)
+		if soda > int(run.brim()) + 8:
+			_rows(EDGES, kind * 3 + 1, (soda - EDGE_FIRST) * 6, 6, x, y + soda - 2)
+		_rows(EDGES, kind * 3, (froth - EDGE_FIRST) * 6, 6, x, y + froth - 3)
 	if run.state != PurrfectPour.LEAVING:
-		_rows(EDGES, 2, (run.line - EDGE_FIRST) * 6, 6, x, y + run.line - 3)
+		_rows(EDGES, kind * 3 + 2, (run.line - EDGE_FIRST) * 6, 6, x, y + run.line - 3)
 
 
 func _rows(sheet: Texture2D, column: int, from: int, rows: int, x: float, y: float) -> void:

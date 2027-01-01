@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c88wma836qdyj"
-path="res://.godot/imported/pour_sign.png-08d320c04b8987691616381382560656.ctex"
+uid="uid://db5lsepcp2t8s"
+path="res://.godot/imported/pour_foam_tiny.png-0f550aad9a2af66d98920a7f4df5c8c6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/manor/pour_sign.png"
-dest_files=["res://.godot/imported/pour_sign.png-08d320c04b8987691616381382560656.ctex"]
+source_file="res://assets/manor/pour_foam_tiny.png"
+dest_files=["res://.godot/imported/pour_foam_tiny.png-0f550aad9a2af66d98920a7f4df5c8c6.ctex"]
 
 [params]
 
