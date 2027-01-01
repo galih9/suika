@@ -91,6 +91,22 @@ SIGNS = [
         ".XwXwwXwwXX..",
         "..X.XX.XX....",
     ]),
+    # A tower with blue fire on top: Ancient Castle
+    (("1B3A80", "2C62BE", "6C9EEC"), "E6F1FF", {"X": "2B3557", "o": "B9B3B6", "w": "E9E4DE", "d": "868292", "b": "2585DC", "c": "9DF2FF"}, [
+        "......b......",
+        ".....bb......",
+        ".....bcb.....",
+        "....bccb.....",
+        ".XX.XbbX.XX..",
+        ".XwXXwoXXdX..",
+        ".XwooooodddX.",
+        ".XXXXXXXXXX..",
+        "..XwoooodX...",
+        "..XwoXXodX...",
+        "..XwoXXodX...",
+        "..XwoXXodX...",
+        ".XXXXXXXXXX..",
+    ]),
     # Pyramids: Desert Cat Empire
     (("8E2A2A", "C4443A", "EC7A5C"), "BFE9F5", {"X": "7A4A1E", "o": "F2C46A", "d": "C98F3C", "s": "FFF0B0", "y": "FFB72E"}, [
         "..........yy.",

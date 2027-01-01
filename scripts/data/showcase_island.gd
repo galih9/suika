@@ -2,7 +2,7 @@ class_name ShowcaseIsland
 extends RefCounted
 
 ## The finished island the magic word opens (see RedeemModal): every building and decoration, every kind of
-## land, all six grand buildings open, and a full wallet. It's only a visit: SaveManager keeps the player's own
+## land, all seven grand buildings open, and a full wallet. It's only a visit: SaveManager keeps the player's own
 ## progress aside and never writes this one down (see SaveManager.start_visit).
 
 const MAGIC_WORD := "YESSIR99"
@@ -61,14 +61,30 @@ const MAP: Array[String] = [
 	".--------------------.....:::::.                ..--------------------pp",
 	".--------------------.....:::::.                g.--------------------pp",
 	"................................                ..--------------------pp",
-	"                                                ..--------------------pp",
-	"                                                ..--------------------pp",
-	"                                                ..--------------------pp",
-	"                                                .d--------------------pp",
-	"                                                ..--------------------pp",
-	"                                                ..--------------------pp",
-	"                                                pppppppppppppppppppppppp",
-	"                                                b...B.....g....B....b.pp",
+	"                        K..O...K.....O....K..Opp..--------------------pp",
+	"                        ......................pp..--------------------pp",
+	"                        ..--------------------pp..--------------------pp",
+	"                        ..--------------------pp.d--------------------pp",
+	"                        ..--------------------pp..--------------------pp",
+	"                        ..--------------------pp..--------------------pp",
+	"                        O.--------------------pppppppppppppppppppppppppp",
+	"                        ..--------------------ppb...B.....g....B....b.pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        K.--------------------pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        O.--------------------pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        K.--------------------pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        ..--------------------pp",
+	"                        pppppppppppppppppppppppp",
+	"                        O...K....O...pp..K...Opp",
 ]
 const PIER := ":"
 ## Letter -> item id (see MergeBoard.ITEM_TEXTURES).
@@ -92,7 +108,8 @@ const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vecto
 	Vector3i(54, 55, 152), Vector3i(48, 42, 153), Vector3i(55, 31, 154),
 	Vector3i(55, 55, 155), Vector3i(48, 39, 156), Vector3i(47, 4, 157),
 	Vector3i(56, 55, 158), Vector3i(48, 37, 159), Vector3i(41, 1, 160),
-	Vector3i(48, 14, 161), Vector3i(48, 22, 162), Vector3i(53, 28, 163)]
+	Vector3i(48, 14, 161), Vector3i(48, 22, 162), Vector3i(53, 28, 163),
+	Vector3i(26, 50, 164)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],
@@ -101,7 +118,9 @@ const LOOKS: Array = [
 	[9, 9, 9, 0, 6, 5, 4, 4, 4, 4],
 	[9, 9, 9, 3, 6, 6, 7, 7, 7],
 	[9, 9, 9, 9, -1, -1, 7, 7, 7],
-	[-1, -1, -1, -1, -1, -1, 7, 7, 7],
+	[-1, -1, -1, 8, 8, 8, 7, 7, 7],
+	[-1, -1, -1, 8, 8, 8],
+	[-1, -1, -1, 8, 8, 8],
 ]
 
 

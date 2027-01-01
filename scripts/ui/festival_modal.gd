@@ -8,7 +8,7 @@ signal play_pressed(mode: int)
 signal closed
 
 ## The mini-games of each grand building, and the sheets with pictures of the first ones.
-const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER, MergeBoard.DESERT_EMPIRE: GameMode.DESERT, MergeBoard.HAUNTED_MANOR: GameMode.MANOR}
+const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER, MergeBoard.DESERT_EMPIRE: GameMode.DESERT, MergeBoard.HAUNTED_MANOR: GameMode.MANOR, MergeBoard.ANCIENT_CASTLE: GameMode.CASTLE}
 const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
 ## The rows of those sheets. A game that moves to a building of its own (see GameShops) keeps its row.
 const ROWS := {MergeBoard.FESTIVAL: [GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND], MergeBoard.HARVEST: [GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP]}
@@ -176,6 +176,7 @@ func _make_game(mode: int) -> Control:
 func refresh_language() -> void:
 	_title_label.text = Loc.t(MergeBoard.item_name_key(_building))
 	_subtitle_label.text = Loc.t("festival.subtitle") if not (GAMES[_building] as Array).is_empty() else Loc.t("festival.games_at", [", ".join(GameShops.names_from(_building))])
+	_subtitle_label.visible = not (GAMES[_building] as Array).is_empty() or not GameShops.names_from(_building).is_empty()
 	_info_label.text = Loc.t("grand.now_playing", [Loc.t(_show_key)]) + "  ·  " + Loc.t("grand.pays", [int(MergeCustomers.pay_for(_building))]) + "\n" + Loc.t("grand.move_hint")
 	for mode: int in GAMES[_building]:
 		_names[mode].text = GameMode.get_minigame_name(mode)

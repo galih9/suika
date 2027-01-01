@@ -48,6 +48,8 @@ const SUMMER: Array[int] = []
 const DESERT: Array[int] = []
 ## The mini-games of the Haunted Cat Manor.
 const MANOR: Array[int] = []
+## The mini-games of the Ancient Castle.
+const CASTLE: Array[int] = []
 
 
 static func get_display_name(mode: Mode) -> String:

@@ -22,6 +22,7 @@ const ALL: Array[Dictionary] = [
 	{"building": MergeBoard.SKI_RESORT, "perk": Perk.SPEED, "amount": 0.25, "rubies": 10, "gift": [16, 16]},  # 2 Dojos
 	{"building": MergeBoard.SUMMER_ISLAND, "perk": Perk.TOP_RUBY, "amount": 1.0, "rubies": 12, "gift": [6, 6]},  # 2 Juice Corners
 	{"building": MergeBoard.HAUNTED_MANOR, "perk": Perk.RUBY_CHANCE, "amount": 1.0, "rubies": 15, "gift": [31, 31, 31, 31]},  # 4 Fruit Counters
+	{"building": MergeBoard.ANCIENT_CASTLE, "perk": Perk.SPEED, "amount": 0.5, "rubies": 18, "gift": [16, 16, 16, 16]},  # 4 Dojos
 	{"building": MergeBoard.DESERT_EMPIRE, "perk": Perk.PAY, "amount": 0.5, "rubies": 20, "gift": [7, 7]},  # 2 Juice Bars
 ]
 
