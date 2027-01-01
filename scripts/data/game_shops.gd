@@ -161,6 +161,14 @@ const ALL := {
 			[[-3.4, 10.4, 2.0, false], [6.4, 10.2, 2.0, true], [13.2, 2.0, 0.0, true]],
 		],
 	},
+	158: {
+		"name": "pub", "mode": GameMode.Mode.POUR, "from": MergeBoard.HAUNTED_MANOR, "pay": [4.75, 5.0, 7.25], "gift": 15,
+		"seats": [  # SPOTS in tools/midnight_pub/pub.py. They get a mug of soda.
+			[[3.4, -1.0, 2.0, false]],
+			[[-1.6, 7.0, 2.0, false], [6.8, 2.6, 2.0, true]],
+			[[-4.4, 10.2, 2.0, false], [4.2, 9.8, 2.0, true], [10.2, 4.4, 2.0, false]],
+		],
+	},
 }
 
 

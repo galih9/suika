@@ -39,15 +39,16 @@ def night(mod, n, k):
         if halo and m.sum() > 5: y, x = np.nonzero(m); halos.append([int(x.mean()), int(y.mean()), int(min(20, 8+max(np.ptp(x), np.ptp(y))/3))])
     return Image.fromarray(np.dstack([(sc.rgb*1.04+4).clip(0, 255)*a[..., None], a*255.]).astype('uint8')), halos
 
-# What the cats hold (at the paws of a 24x20 frame): 3 tiles, 3 toy camels, 3 finds, 3 lanterns, 3 roses.
+# What the cats hold (at the paws of a 24x20 frame): 3 tiles, 3 toy camels, 3 finds, 3 lanterns, 3 roses, 3 mugs of soda (Midnight Pub, whose night pictures come from its own script).
 INK = dict(zip('.#wrgbypotnk', (None, '#4A2036', '#FFF6E4', '#E8384E', '#3FA84A', '#3C6EE0', '#FFD23E', '#FF8FB4', '#F58A1E', '#3CCFBE', '#D9964E', '#8A5A2C')))
 TILE = ('#######', '#wwwww#', '#wXwXw#', '#wwYww#', '#wXwXw#', '#wwwww#', '#######')
 CAMEL = ('.....##', '..#.#n#', '.#X##n#', '#nXXnn#', '#nnnnn#', '#n#.#n#', '##...##')
 FINDS = (('.......', '.#####.', '#rprrr#', '#prrrr#', '.#rrr#.', '..#r#..', '...#...'), ('.##.##.', '..#t#..', '.#ttt#.', '#tytyt#', '#ttytt#', '.#ttt#.', '..###..'), ('..###..', '..#o#..', '.#ooo#.', '#ttttt#', '#ooooo#', '.#ooo#.', '..###..'))
 LAMP = ('...#...', '..#y#..', '.#####.', '.#XwX#.', '.#XwX#.', '.#XXX#.', '.#####.')
 ROSE = ('..###..', '.#pXp#.', '.#XpX#.', '..#X#..', '...g...', '..gg...', '...g...')
+MUG = ('.###...', '#www#..', '#www###', '#XXX#.#', '#XwX###', '#XXX#..', '#####..')
 def props():
-    F = [[r.replace('X', x).replace('Y', y) for r in TILE] for x, y in ('ry', 'bo', 'pg')]+[[r.replace('X', x) for r in CAMEL] for x in 'rbt']+list(FINDS)+[[r.replace('X', x) for r in LAMP] for x in 'otp']+[[r.replace('X', x) for r in ROSE] for x in 'rwo']
+    F = [[r.replace('X', x).replace('Y', y) for r in TILE] for x, y in ('ry', 'bo', 'pg')]+[[r.replace('X', x) for r in CAMEL] for x in 'rbt']+list(FINDS)+[[r.replace('X', x) for r in LAMP] for x in 'otp']+[[r.replace('X', x) for r in ROSE] for x in 'rwo']+[[r.replace('X', x) for r in MUG] for x in 'bpo']
     im = Image.new('RGBA', (24*len(F), 20))
     for i, rows in enumerate(F):
         for y, r in enumerate(rows):

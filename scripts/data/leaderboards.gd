@@ -35,6 +35,7 @@ const IDS := {
 	GameMode.Mode.DIG: "",
 	GameMode.Mode.GHOST: "",
 	GameMode.Mode.MAZE: "",
+	GameMode.Mode.POUR: "",
 }
 
 ## The icons of the boards, small. The full-size ones for Play Console come from
@@ -66,4 +67,5 @@ const ICONS := {
 	GameMode.Mode.DIG: preload("res://assets/leaderboards/treasure_dig.png"),
 	GameMode.Mode.GHOST: preload("res://assets/leaderboards/ghost_light.png"),
 	GameMode.Mode.MAZE: preload("res://assets/leaderboards/haunted_labyrinth.png"),
+	GameMode.Mode.POUR: preload("res://assets/leaderboards/purrfect_pour.png"),
 }

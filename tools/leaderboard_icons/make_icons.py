@@ -358,3 +358,14 @@ i.put(cell('manor/labyrinth_ghosts', 24, 26, 0, 3), 11, 24); i.put(cell('manor/l
 i.put(cell('manor/labyrinth_cat', 22, 24, 1, 0), 38, 32)
 i.put(cell('manor/labyrinth_small', 14, 16, 1, 0), 55, 28, 'top'); i.put(cell('manor/labyrinth_small', 14, 16, 4, 0), 56, 42, 'top'); i.spark(50, 21, 2)
 i.save('haunted-labyrinth')
+
+# 27. Purrfect Pour: a happy cat behind its glass, poured right up to the dashed line.
+i = Icon(128, '#f2b441', '#ffd877', mid=(56, 56))
+c = cell('manor/pour_cats', 148, 176, 3, 0); i.put(c, 42, 10+c.height//2)
+g = cell('manor/pour_glass', 64, 106, 0, 0, False); line = 40
+g.alpha_composite(sheet('manor/pour_glass').crop((128, 30, 192, line)), (0, 30)); g.alpha_composite(sheet('manor/pour_glass').crop((64, line, 128, 94)), (0, line))
+g.alpha_composite(sheet('manor/pour_edges').crop((0, 18*6, 64, 19*6)), (0, 27)); g.alpha_composite(sheet('manor/pour_edges').crop((64, 28*6, 128, 29*6)), (0, line-2))
+g.alpha_composite(sheet('manor/pour_edges').crop((128, 28*6, 192, 29*6)), (0, line-3))
+i.put(g, 98, 77, 'top')
+for x, y in ((10, 12), (100, 12), (118, 26)): i.spark(x, y, 4)
+i.save('purrfect-pour')

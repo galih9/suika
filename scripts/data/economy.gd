@@ -47,7 +47,7 @@ const FOREST_BASE_PRICE := 60
 const FOREST_PRICE_STEP := 20
 ## The challenge is one of these mini-games (GameMode.Mode), picked at random per forest. Each has
 ## its own target: [base, + this per forest cleared, at most] (the games score on different scales).
-const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 22, 23, 24, 25, 26]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Pyramid Tiles, Cat Caravan, Treasure Dig
+const FOREST_CHALLENGE_MODES: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 20, 22, 23, 24, 25, 26, 27]  # Fruit Drop, Frenzy, Slash, Skewer Sizzle, Juice Jumble, Fruit Basket, Cake Stack, Café Rush, Banana Boat Dash, Dance Floor, DJ Cats, Cat Band, Protect the Fruit, Whack-a-Rat, Juice Slide, Build the Igloo, Ski Race, Patch the Ice, Hook a Fish, Lucky Coco, Fruit Shooter, Pyramid Tiles, Cat Caravan, Treasure Dig
 const FOREST_CHALLENGE_TARGETS := {
 	0: [600, 150, 2500],  # Normal falling-fruit run
 	1: [300, 75, 1200],  # Frenzy
@@ -75,6 +75,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	24: [150, 25, 400],  # Treasure Dig (a whole level is about 200: 1 a square, 110 for the treasures, 50 for the level)
 	25: [150, 25, 450],  # Ghost Light (rooms 1 to 3 are worth about 90, 220 and 390 together)
 	26: [150, 25, 450],  # Haunted Labyrinth (a maze is worth about 250: 1 a candy, 30 for the last one, 10 to 80 a ghost)
+	27: [80, 15, 220],  # Purrfect Pour (about 110 for slow hands, 180 for usual ones, 290 for quick ones; 3 to 10 a glass)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops
@@ -120,7 +121,7 @@ static func beauty_bonus(points: int) -> float:
 
 
 ## Flat Store prices of the items that don't merge.
-const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 350, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 600, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320, 87: 2500, 101: 4000, 102: 9000, 104: 15000, 105: 25000, 106: 20000, 107: 160, 110: 130, 88: 60, 89: 60, 90: 60, 91: 90, 92: 90, 93: 60, 94: 60, 103: 180, 113: 160, 116: 170, 119: 180, 122: 180, 125: 190, 128: 210, 131: 210, 134: 190, 137: 185, 140: 190, 143: 195, 146: 200, 149: 205, 152: 215, 155: 220}
+const ITEM_PRICES := {9: 40, 11: 120, 12: 150, 13: 60, 14: 10, 15: 15, 16: 350, 18: 300, 19: 90, 20: 90, 21: 90, 22: 25, 23: 15, 24: 12, 25: 40, 26: 220, 27: 45, 28: 30, 29: 200, 30: 90, 35: 240, 36: 280, 37: 600, 38: 160, 39: 180, 40: 140, 41: 60, 42: 90, 43: 300, 44: 35, 45: 25, 46: 80, 47: 90, 48: 90, 49: 45, 50: 15, 51: 60, 52: 120, 53: 120, 54: 120, 55: 120, 56: 150, 57: 150, 58: 180, 59: 180, 60: 300, 61: 220, 62: 45, 63: 45, 64: 220, 65: 45, 66: 45, 67: 220, 68: 45, 69: 45, 70: 220, 71: 45, 72: 45, 73: 90, 74: 45, 75: 45, 76: 90, 77: 45, 78: 45, 79: 220, 80: 45, 81: 45, 82: 90, 83: 45, 84: 45, 85: 10, 86: 320, 87: 2500, 101: 4000, 102: 9000, 104: 15000, 105: 25000, 106: 20000, 107: 160, 110: 130, 88: 60, 89: 60, 90: 60, 91: 90, 92: 90, 93: 60, 94: 60, 103: 180, 113: 160, 116: 170, 119: 180, 122: 180, 125: 190, 128: 210, 131: 210, 134: 190, 137: 185, 140: 190, 143: 195, 146: 200, 149: 205, 152: 215, 155: 220, 158: 225}
 ## Cash a customer pays after training inside each Dojo tier.
 const DOJO_PAY: Array[float] = [3.0, 6.75]
 ## Cash a customer pays for a skewer at the Grill Stall.
@@ -219,8 +220,8 @@ enum Shop { BUILDINGS, POTIONS }
 ## Tabs are in the Building Shop unless they say otherwise. To add a tab or an item, add it here (and its
 ## strings); the shops build themselves from it.
 const STORE_TABS: Array[Dictionary] = [
-	{"key": "store.tab_production", "items": [3, 9, 30, 16, 110, 107, 113, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 29, 35, 36, 37, 87, 101, 102, 104, 106, 105], "groups": [
-		{"key": "store.group_merge", "items": [3, 9, 30, 16, 110, 107, 113, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155]},  # Juice Table, Bush, Fruit Crate, Dojo, Cheese Stand, Fishing Dock, Record Stand, Little Dance Floor, Busking Stage, Fruit Stand, Smoothie Counter, Ice Stand, Ski Stand, Fishing Hut, Coconut Stand, Carnival Stall, Little Tile Workshop, Little Camel Stable, Little Museum, Lantern Stall, Little Hedge Maze (boxes are rewards only)
+	{"key": "store.tab_production", "items": [3, 9, 30, 16, 110, 107, 113, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 29, 35, 36, 37, 87, 101, 102, 104, 106, 105], "groups": [
+		{"key": "store.group_merge", "items": [3, 9, 30, 16, 110, 107, 113, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158]},  # Juice Table, Bush, Fruit Crate, Dojo, Cheese Stand, Fishing Dock, Record Stand, Little Dance Floor, Busking Stage, Fruit Stand, Smoothie Counter, Ice Stand, Ski Stand, Fishing Hut, Coconut Stand, Carnival Stall, Little Tile Workshop, Little Camel Stable, Little Museum, Lantern Stall, Little Hedge Maze, Little Midnight Pub (boxes are rewards only)
 		{"key": "store.group_shops", "items": [29, 35, 36, 37]},  # Grill Stall, Apple Orchard, Bakery, Cat Café
 		{"key": "store.group_grand", "items": [87, 101, 102, 104, 106, 105]},  # Cat Music Festival, Cat Harvest Market, Winter Skiing Resort, Summer Melon Island, Haunted Cat Manor, Desert Cat Empire
 	]},
@@ -251,7 +252,7 @@ const STORE_TABS: Array[Dictionary] = [
 	{"key": "store.tab_ruby", "shop": Shop.POTIONS, "items": [98, 99, 100], "rubies": true},  # Fire Hazard, Teleportation and Purgatory Potions
 ]
 ## Everything the shops sell, in tab order.
-const STORE_ITEMS: Array[int] = [3, 9, 30, 16, 110, 107, 113, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 29, 35, 36, 37, 87, 101, 102, 104, 106, 105, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
+const STORE_ITEMS: Array[int] = [3, 9, 30, 16, 110, 107, 113, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 29, 35, 36, 37, 87, 101, 102, 104, 106, 105, 11, 12, 13, 38, 39, 40, 41, 42, 15, 23, 22, 28, 14, 24, 25, 27, 19, 20, 21, 26, 18, 85, 86, 103, 43, 44, 45, 46, 47, 48, 49, 50, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 88, 89, 90, 91, 92, 93, 94, 98, 99, 100]
 
 
 ## Indices in STORE_TABS of a shop's tabs.

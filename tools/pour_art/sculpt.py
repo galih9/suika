@@ -148,7 +148,6 @@ class Cat:
             ex=s.E[i]; bd,_,_,pu,pl=s.lids(l,i); near=np.hypot(l[0]-ex[0],l[1]-ex[1])<13; ey=(w==1)&(np.sign(l[0])==(-1,1)[i])
             dv=np.stack([l[0]-ex[0],l[1]-ex[1],l[2]-ex[2]],-1)/s.er; lk=np.array((q['lx']*.62,q['ly']*.62,1.)); lk/=np.linalg.norm(lk); rx=np.array((lk[2],0,-lk[0])); rx/=np.linalg.norm(rx); ry=np.cross(lk,rx); a1,b1=dv@rx,dv@ry
             C[ey]=rgb('FFFAF0'); ir=ey&(np.hypot(a1,b1)<q['iris']); C[ir]=rgb(c['eye'][1]); pp=ey&((a1/(.16+.40*q['pupil']))**2+(b1/max(.60,.16+.40*q['pupil']))**2<1); C[pp]=rgb('140C18'); gl=ey&(np.hypot(a1+.24,b1+.32)<.20); C[gl]=rgb('FFFFFF')
-            if q['lips']==7: C[ir&~pp]=rgb('5A3A2C'); C[ey&~ir]=rgb('5A3A2C')
             if q['lips']==4:                                # empty eyes: no shine, only a dull grey reflection, and a tired fold below
                 C[gl]=rgb('140C18'); C[ey&(np.hypot(a1,b1)<.98)&(np.hypot(a1,b1)>.70)]=rgb(c['eye'][0])*.45+rgb('201820')*.55; C[ey&(np.abs(a1)<.34)&(np.abs(b1+.30)<.085)]=rgb('6E6878'); fo=(w==0)&hd&(l[2]>3)&(np.sign(l[0])==(-1,1)[i])&(np.abs(np.hypot((l[0]-ex[0])*.92,l[1]-ex[1])-s.er-3.2)<.55)&(l[1]>ex[1]+5.5); C[fo]=rgb(c['fur'][2])
             ed=(w==0)&near&(l[2]>ex[2]-3)&hd&(bd<s.er+3.2)&((np.abs(pu)<1.25)&(pl<2.2)|(np.abs(pl)<.8)&(pu<2.2)); C[ed]=ink
@@ -182,7 +181,7 @@ class Cat:
             g=fm&(X<.7)&(y_>pb+19)&(y_<pb+24); C[g]=(C*.55+ink*.45)[g]; g=fm&(X<6.5-.5*(y_-ym-6))&(np.abs(y_-ym-7.)<.9); C[g]=(C*.78+ink*.22)[g]
             for e_ in s.E: g=fm&(np.abs(l[1]-(e_[1]-4.9)+.24*(X-14))<1.05)&(np.abs(l[0]-e_[0])<8.4); C[g]=rgb(c['light'][1])                               # pale lids
         elif lp==7:                                         # excuse me?: a heavy brow, a big nose and a small open mouth
-            y_=l[1]; top=pb+2.6+.62*X; lo=pb+12.4-.055*X**2; mo=fr&(X<9)&(y_>top)&(y_<lo); C[mo]=rgb('4A1A26'); C[mo&(y_>lo-4.8+.02*X**2)]=rgb('E8909A'); C[fr&(X<9.4)&(np.abs(y_-top)<ln*1.2)]=ink; g=fr&(X<9)&(np.abs(y_-lo)<ln*.8)&(y_>top); C[g]=ink; C[fr&(X<.8)&(y_>pb-.5)&(y_<pb+2.8)]=ink
+            y_=l[1]; top=pb+2.4+.42*X; lo=pb+7.4-.06*X**2; mo=fr&(X<5.6)&(y_>top)&(y_<lo); C[mo]=rgb('4A1A26'); C[mo&(y_>lo-2.)]=rgb('E8909A'); C[fr&(X<6.2)&(np.abs(y_-top)<ln)]=ink; g=fr&(X<5.8)&(np.abs(y_-lo)<ln*.8)&(y_>top); C[g]=ink; C[fr&(X<.8)&(y_>pb-.5)&(y_<pb+2.8)]=ink
             hh=hd&(w==0)&(l[2]>0)
             for a_,b_,w_ in(((4.5,-13.),(8.5,-24),1.5),((9.,-14),(13.5,-22.5),1.2)): g=hh&(cap([X,y_,y_*0],(*a_,0),(*b_,0),w_,.6)<0); C[g]=rgb(c['mark'][2] if s.who!='pearl' else 'A89CB4')          # a worried forehead
             for e_ in s.E: g=hh&(np.abs(y_-(e_[1]-6.6)+.05*(X-9)-.012*np.clip(X-15,0,20)**2)<1.3)&(X>7)&(X<25); C[g]=(C*.52+ink*.48)[g]; g=hh&(np.abs(y_-(e_[1]+6.6)+.030*(X-15)**2)<.7)&(X>8)&(X<23); C[g]=(C*.70+ink*.30)[g]
@@ -224,7 +223,7 @@ MOOD=dict(
  eager=dict(hy=-8.,hx=9.,roll=.10,yaw=.40,pitch=.02,bx=4.,by=-5.,lu=0.,lx=.8,ly=.6,pupil=1.,brow=1.2,jaw=.70,mw=.95,tongue=0.,cheek=.5,smile=.9,sq=1.05),
  happy=dict(hy=1.,hx=1.,roll=.10,yaw=.06,pitch=-.16,by=-1.,lu=.02,ll=.02,lu2=.34,ll2=.22,lx=.05,ly=-.08,pupil=1.75,iris=.96,es=.78,ex=1.16,ey=-3.,ns=1.15,rim=1.,brow=.2,cheek=.2,jowl=.8,neck=1.6,eh=.3,ehl=.3,ear=0.,wide=.02,sq=1.1,lips=1,shaka=1.,arm=0.,point=0.),
  bliss=dict(hy=-9.,hx=0.,roll=0.,yaw=0.,pitch=0.,by=0.,lu=0.42,ll=.22,tilt=-0.16,lx=0.,ly=.02,pupil=.10,iris=1.02,es=0.64,ex=1.03,ey=-1.,ns=1.1,nd=6.5,neck=2.6,chad=1.,lips=6,eh=1.05,ehl=1.05,eol=8.,eor=8.,arm=0.,point=0.),
- cross=dict(sq=1.06,hy=-3.,hx=0.,roll=.02,yaw=0.,pitch=0.,by=0.,lu=0.42,ll=.24,tilt=-0.04,lx=0.,ly=.05,pupil=1.9,iris=1.,es=.78,ex=1.10,ey=-2.,ns=1.6,nd=6.,jaw=.45,cheek=0.,jowl=0.7,neck=1.4,wide=0.08,lips=7,eh=0.92,ehl=0.92,eol=11.0,eor=11.0,arm=0.,point=0.),
+ cross=dict(sq=1.06,hy=-3.,hx=0.,roll=.02,yaw=0.,pitch=0.,by=0.,lu=.30,ll=.10,tilt=-0.04,lx=0.,ly=.05,pupil=.62,iris=.95,es=.84,ex=1.10,ey=-2.,ns=1.6,nd=6.,jaw=.45,cheek=0.,jowl=0.7,neck=1.4,wide=0.08,lips=7,eh=0.92,ehl=0.92,eol=11.0,eor=11.0,arm=0.,point=0.),
  impatient=dict(hy=0.,hx=-2.,roll=-.17,yaw=.40,pitch=-.06,by=0.,lu=.42,ll=.16,tilt=-0.42,lx=-0.22,ly=0.,pupil=.42,iris=1.02,es=.84,ex=1.06,ey=-1.5,ns=1.25,nd=3.0,neck=2.,lips=8,ehl=0.8,eh=0.92,eol=15.0,eor=15.0,sq=.98),
  soaked=dict(cheek=0.0,hy=1.,yaw=0.,roll=0.,pitch=.02,tilt=.05,lu=.27,ll=.17,lx=0.,ly=0.,pupil=1.5,iris=.97,es=.72,ex=1.10,ey=-2.0,ns=1.1,rim=1.,jowl=-0.2,neck=1.2,wide=-0.07,lips=4,wet=0.0,sq=1.02,arm=0.,point=0.))
 def pose(mood,**k): return {**POSE,**MOOD[mood],'gone':1.,**k}

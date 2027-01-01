@@ -113,6 +113,7 @@ const TESTS: Array[String] = [
 	"_test_treasure_dig",
 	"_test_ghost_light",
 	"_test_haunted_labyrinth",
+	"_test_purrfect_pour",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -5799,7 +5800,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 158, "Merge Mode must have 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops and Hedge Mazes, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 161, "Merge Mode must have 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops, Hedge Mazes and Midnight Pubs, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -8704,7 +8705,7 @@ func _test_haunted_manor() -> void:
 	board.set_simplify_mode(false)
 	_assert(shown.call("walkers"), "And show them again")
 	scene._on_item_tapped(id, Vector2(300, 400), at)
-	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).is_empty() and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.lantern_shop_2")) and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.hedge_maze_2")), "A tap on the open manor must say which buildings have its mini-games")
+	_assert(scene._manor_modal._is_open and (scene._manor_modal._buttons as Dictionary).is_empty() and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.lantern_shop_2")) and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.hedge_maze_2")) and scene._manor_modal._subtitle_label.text.contains(Loc.t("merge.pub_2")), "A tap on the open manor must say which buildings have its mini-games")
 
 	items.erase(at)
 	SaveManager.set_merge_items(items, true)
@@ -10965,6 +10966,145 @@ func _test_haunted_labyrinth() -> void:
 	SaveManager.set_music_enabled(music)
 
 
+func _test_purrfect_pour() -> void:
+	var P := PurrfectPour
+	# Cats get less patient, but there's always time for a glass up to the highest line.
+	for n in range(80):
+		_assert(P.patience_for(n + 1) <= P.patience_for(n), "No cat may be more patient than the one before")
+	_assert(P.patience_for(0) == P.FIRST_PATIENCE and P.patience_for(200) == P.LEAST_PATIENCE, "Patience must start long and have an end")
+	_assert(P.rate(0.0) == P.PURRFECT and P.rate(-1.4) == P.PURRFECT and P.rate(3.0) == P.GREAT and P.rate(-8.0) == P.CLOSE and P.rate(12.0) == P.LITTLE and P.rate(-12.0) == P.HIGH, "The closer to the line, the better")
+	_assert(P.POINTS[P.PURRFECT] > P.POINTS[P.GREAT] and P.POINTS[P.GREAT] > P.POINTS[P.CLOSE], "And the more points")
+	var types := func(events: Array[Dictionary]) -> Array: return events.map(func(e: Dictionary) -> String: return e["type"])
+	# Somebody who always lets go at the right moment, in time.
+	var pour := func(run: PurrfectPour, off: float) -> void:
+		while run.state == P.COMING:
+			run.step(0.02)
+		_assert(run.press() and not run.press(), "A waiting cat's tap must open, once")
+		for i in range(1000):
+			if run.state != P.POURING or run.settled() <= run.line + off:
+				break
+			run.step(0.01)
+		run.release()
+	var good := PurrfectPour.new(3)
+	_assert(not good.press(), "The tap must stay closed until the cat is there")
+	for n in range(60):
+		_assert(good.line >= P.HIGHEST and good.line <= P.LOWEST, "The line must be on the glass")
+		var was := good.cat
+		pour.call(good, 0.0)
+		_assert(good.state == P.SETTLING, "A glass to the line must never run over or take too long (cat %d, line %d)" % [n, good.line])
+		good.step(1.6)
+		_assert(good.result == P.PURRFECT, "Letting go at the line must be Purrfect")
+		while good.served == n:
+			good.step(0.05)
+		_assert(good.cat != was and good.hearts == P.HEARTS, "Then another cat comes")
+	_assert(good.score == 600 and good.purrfects == 60, "Sixty Purrfect pours must be 600 points")
+	# Too little and too much cost no heart, a tap by accident isn't a pour.
+	var run := PurrfectPour.new(4)
+	while run.state == P.COMING:
+		run.step(0.02)
+	run.press()
+	run.step(0.05)
+	run.release()
+	_assert(run.state == P.WAITING, "The cat must wait on after a tap by accident")
+	pour.call(run, 14.0)
+	run.step(1.5)
+	_assert(run.result == P.LITTLE and run.hearts == 3 and run.score == 0, "Too little must give nothing, but cost no heart")
+	while run.served == 0:
+		run.step(0.05)
+	# Running over, waiting too long, and the end.
+	while run.state == P.COMING:
+		run.step(0.02)
+	run.press()
+	_assert(types.call(run.step(5.0)).has("spill") and run.hearts == 2 and run.result == P.SPILL, "A glass that runs over must cost a heart")
+	while run.served == 1:
+		run.step(0.05)
+	_assert(types.call(run.step(run.patience_all + 1.0)).has("late") and run.hearts == 1 and run.result == P.LATE, "So must a cat that waited too long")
+	while run.served == 2:
+		run.step(0.05)
+	_assert(types.call(run.step(60.0)) == ["ready", "late", "over"] and run.is_over() and run.hearts == 0, "The last heart must end the game")
+
+	# The scene.
+	var mode := GameMode.Mode.POUR
+	var music := SaveManager.is_music_enabled()
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Purrfect Pour must open its how-to card the first time")
+	scene.close_tutorial()
+	scene.start_run(7)
+	scene.set_process(false)
+	var go := func(seconds: float) -> void:  # Painted all the way.
+		for i in range(ceili(seconds / 0.05)):
+			scene._process(0.05)
+			if i % 3 == 0:
+				await get_tree().process_frame
+	await go.call(0.8)
+	_assert(scene.mood() == scene.BORED, "A cat that waits must look bored")
+	scene._on_pad_input(_touch_event(Vector2(300, 600), true, 0))
+	_assert(scene.run.state == P.POURING, "A finger anywhere must open the tap")
+	scene._on_pad_input(_touch_event(Vector2(500, 600), true, 1))
+	scene._on_pad_input(_touch_event(Vector2(500, 600), false, 1))
+	_assert(scene.run.state == P.POURING, "A second finger must not close it")
+	var seen := {}
+	for i in range(1000):
+		if scene.run.settled() <= scene.run.line:
+			break
+		scene._process(0.01)
+		seen[scene.mood()] = true
+	_assert(seen.has(scene.CURIOUS) and seen.has(scene.EAGER), "The cat must get excited while the glass fills")
+	scene._on_pad_input(_touch_event(Vector2(300, 600), false, 0))
+	await go.call(1.6)
+	_assert(scene.run.is_face() and scene.current_score() == 10, "Purrfect must fill the screen with the cat's face")
+	for i in range(200):
+		if scene.run.served > 0:
+			break
+		_assert(scene.mood() == scene.BLISS, "The cat must keep that face until it's gone")
+		await go.call(0.05)
+	_assert(scene.run.served == 1, "And then it must go")
+	await go.call(0.8)
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	scene._unhandled_key_input(key)
+	_assert(scene.run.state == P.POURING, "Space must pour, too")
+	await go.call(5.2)
+	_assert(scene.run.hearts == 2 and scene.mood() == scene.SOAKED, "Holding on must make the glass run over")
+	while scene.run.served == 1:
+		await go.call(0.05)
+	await go.call(0.8)
+	scene.open_tutorial()
+	var left: float = scene.run.patience
+	scene._process(1.0)
+	_assert(scene.run.patience == left, "Cats must wait while the how-to card is open")
+	scene.close_tutorial()
+	await go.call(left * 0.8)
+	_assert(scene.mood() == scene.IMPATIENT, "Near the end a cat must look impatient")
+	await go.call(left * 0.2 + 0.2)
+	_assert(scene.run.hearts == 1 and scene.mood() == scene.CROSS, "Then it must be cross")
+	for i in range(2000):
+		if scene.is_over():
+			break
+		scene._process(0.05)
+	_assert(scene.is_over() and scene._over_layer.visible and scene.run.hearts == 0, "Nobody pouring must end the run")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.run.hearts == 3, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.set_merge_items({}, true)
+	SaveManager.set_merge_items({Vector2i(2, 2): MergeBoard.MIDNIGHT_PUB}, true)
+	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "A Midnight Pub must bring it to the missions")
+	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.POUR_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.POUR_SCENE, "Quick Play must open Purrfect Pour")
+	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.pour"), "It needs its picture and name")
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for it")
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
 ## The magic word opens a finished island to visit. The player's own progress isn't touched by it.
 func _test_showcase_island() -> void:
 	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
@@ -11547,14 +11687,14 @@ func _test_carnival_booth() -> void:
 	await get_tree().process_frame
 
 
-## The Tile Workshop, Camel Stable, Treasure Museum, Lantern Shop and Hedge Maze (see GameShops): three levels that merge,
+## The Tile Workshop, Camel Stable, Treasure Museum, Lantern Shop, Hedge Maze and Midnight Pub (see GameShops): three levels that merge,
 ## cats that get something to hold and pay, their mini-games, and the ghost cats round a Lantern Shop at night.
 func _test_desert_and_manor_shops() -> void:
 	var items := SaveManager.get_merge_items().duplicate()
 	var grand := SaveManager.get_grand().duplicate(true)
 	var kept := SaveManager._kept_games.duplicate()
 	var night := SaveManager.is_night()
-	for id: int in [MergeBoard.TILE_WORKSHOP, MergeBoard.CAMEL_STABLE, MergeBoard.TREASURE_MUSEUM, MergeBoard.LANTERN_SHOP, MergeBoard.HEDGE_MAZE]:
+	for id: int in [MergeBoard.TILE_WORKSHOP, MergeBoard.CAMEL_STABLE, MergeBoard.TREASURE_MUSEUM, MergeBoard.LANTERN_SHOP, MergeBoard.HEDGE_MAZE, MergeBoard.MIDNIGHT_PUB]:
 		var mode := GameShops.mode_of(id)
 		var title := Loc.t(GameShops.name_key(id + 1))
 		SaveManager._kept_games.erase(mode)

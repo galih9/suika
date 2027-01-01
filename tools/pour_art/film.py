@@ -88,7 +88,7 @@ def play(n):
     if pay==10:
         for f in range(26): im=closeup(kind,f); said(im,words,90,62-4*math.sin(min(f,8)/8*math.pi),92,'#FFFFFF'); said(im,f'+{pay}',90,92,64,'#FFF3A8') if f>5 else None; add(im,False)
         STILL[name+'_end']=FR[-10]
-    end='happy' if pay else 'soaked' if over else 'cross'
+    end='bliss' if pay==10 else 'happy' if pay else 'soaked' if over else 'cross'
     if not pay: k['hearts']=hearts-1
     for f in range(48 if over else 34):
         u=min(1,f/6)

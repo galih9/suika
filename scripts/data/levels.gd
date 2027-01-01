@@ -41,13 +41,13 @@ const OPENS := {
 	16: [143, 131, 125, 39, 42],  # Little Tile Workshop, Ski Stand, Smoothie Counter, Lucky Cat, Tip Jar
 	18: [146, 149, 128, 87],  # Little Camel Stable, Little Museum, Ice Stand, Cat Music Festival
 	19: [152, 155, 101],  # Lantern Stall, Little Hedge Maze, Cat Harvest Market
-	20: [102, 104, 105, 106],  # Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor
+	20: [158, 102, 104, 105, 106],  # Little Midnight Pub, Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor
 }
 ## Frenzy is played at a Juice Stand like Fruit Drop, but opens later.
 const FRENZY_LEVEL := 3
 ## The buildings that give FIRST_BUILDING_XP, by the first item of their line. An island from before there were
 ## levels starts at the level of the furthest one it has.
-const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 110, 36, 113, 37, 122, 116, 119, 134, 137, 140, 86, 107, 125, 128, 131, 143, 146, 149, 152, 155, 87, 101, 102, 104, 105, 106]
+const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 110, 36, 113, 37, 122, 116, 119, 134, 137, 140, 86, 107, 125, 128, 131, 143, 146, 149, 152, 155, 158, 87, 101, 102, 104, 105, 106]
 
 ## The reward for reaching a level: this much cash for every level (on a new island, see Economy.reward_scale),
 ## BIG_REWARD times as much on the levels that open nothing, and rubies on some.
