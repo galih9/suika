@@ -21,7 +21,7 @@ RED=P('#D9564E','#B53A40','#842A3A','#5C1F30'); IRON=P('#666C7C','#484D5E','#323
 MOSS=P('#8FA560','#6C8A4C','#4D6C42','#375240'); PLAST=P('#E2D6BE','#CCBEA4','#988A7E','#6C6068')
 CY_=P('#F0FFFF','#9DF2FF','#45CDF6','#2585DC','#1D4BA6')           # the blue of the flames
 FLAMES=[]; GLOWS=[]
-PORTAL=(27.,13.,18.,13.5)                                         # middle u, its plane v, foot z, inner radius
+PORTAL=(26.,13.,18.,8.)                                         # middle u, its plane v, foot z, inner radius
 YZ=14                                                              # how high the courtyard lies
 def side3(c): return np.where(c.face==0,0,np.where(c.face==1,1,2))
 RUNES=[["#...#","##..#","#.#.#","#..##","#...#","#...#","#...#"],["..#..",".###.","#.#.#","..#..","..#..","..#..","..#.."],["#....","##...","#.#..","##...","#.#..","#..#.","#...#"],["#...#",".#.#.","..#..",".#.#.","#...#",".#.#.","..#.."],["..#..",".#.#.","#...#",".#.#.","..#..","..#..","..#.."],["#..#.","#.#..","##...","#.#..","#..#.","#....","#...."]]
@@ -145,15 +145,16 @@ def land(sc):
             j=s-i
             if 0<=j<24: f=(i+j)%2+(2 if r.rand()<.05 else 0); im.alpha_composite(t.crop((f*32,0,f*32+32,28)),(CX+16*(i-j)-16,CY-192+8*(i+j)))
     a=np.asarray(im).astype(float); sc.rgb[:]=a[...,:3]; sc.a[:]=a[...,3]>128; sc.t[sc.a]=0; u,v,_=sc.o; m=(abs(u)<=96)&(abs(v)<=96); sc.noshade[sc.a&~m]=True; sc.t[sc.a&~m]=-60
-def ground(sc):
+def ground(sc,dry=False):
     u,v,_=sc.o; m=(abs(u)<80)&(abs(v)<80)&(sc.t==0); U,V=u[m],v[m]; row=np.floor(V/4); a=U+3*(row%2); q=noise(np.floor(a/6),row,11); g=pick(np.digitize(q,[.22,.84]),[PAVE[2],PAVE[1],PAVE[0]]); g[((a%6)<.5)|((V%4)<.5)]=PAVE[3]
     n=smooth(U/6,V/6,4); k=(n>.66)&(noise(U*1.2,V*1.2,5)<.9); g[k]=pick(np.digitize(noise(U,V,6),[.3,.8]),[MOSS[2],MOSS[1],MOSS[0]])[k]*.8+g[k]*.2
     e=np.maximum(abs(U),abs(V)); g[e>78.6]=PALE[2]; g[(e>77.9)&(e<=78.6)]=PAVE[3]
     # the moat: you look down on the wall of its far bank, then on the water
     ins=(U>N0)&(U<N1)&(V>N0)&(V<N1); lip=(U>N0-1.6)&(U<N1+1.6)&(V>N0-1.6)&(V<N1+1.6)&~ins; g[lip]=PALE[1]; g[lip&((((U+V)%5)<.6))]=PALE[2]
     w=pick(np.digitize(smooth(U/7+V/9,V/5,2),[.35,.66]),P('#234A78','#2A5A8C','#33709E')); rip=(np.abs((V+U*.3+1.4*np.sin(U*.35))%7-3.5)<.38)&(noise(U/3,V/3,8)>.5); w[rip]=C('#7CD3EA')
-    d=np.minimum(U-N0,V-N0); w[d<2.6]=STONE[3]; w[(d>=2.6)&(d<3.6)]=C('#1B3A60'); w[(np.maximum(U-M1,V-M1)<2.2)&(U<M1+2.2)&(V<M1+2.2)]=C('#1E4068'); g[ins]=w[ins]
-    for a_,b_,r_ in ((64,20,2.4),(63,-30,2.),(20,64,2.2),(-44,65,2.5),(65,44,1.8),(40,63,1.7)):       # lily pads
+    if dry: w=pick(np.digitize(smooth(U/3,V/3,2)*.6+noise(U,V,3)*.4,[.35,.66]),P('#54453F','#64534A','#746156'))
+    d=np.minimum(U-N0,V-N0); w[d<2.6]=STONE[3]; w[(d>=2.6)&(d<3.6)]=C('#3A302C' if dry else '#1B3A60'); w[(np.maximum(U-M1,V-M1)<2.2)&(U<M1+2.2)&(V<M1+2.2)]=C('#3F3530' if dry else '#1E4068'); g[ins]=w[ins]
+    for a_,b_,r_ in () if dry else ((64,20,2.4),(63,-30,2.),(20,64,2.2),(-44,65,2.5),(65,44,1.8),(40,63,1.7)):       # lily pads
         k=(np.hypot(U-a_,V-b_)<r_)&~((np.abs(U-a_-(V-b_))<.6)&(U>a_)); g[k&ins]=MOSS[1]; k=np.hypot(U-a_+.5,V-b_+.5)<r_*.55; g[k&ins]=MOSS[0]
     sc.rgb[m]=g
 def yard_paint(c):
@@ -202,23 +203,23 @@ def keep(sc):
     sc.add([box(-16-i*1.2,-2,YZ,-4+i*1.2,0+2.2*i,YZ+5-i*1.6,st) for i in range(3)],OUTL)
     for u in (-18.6,-1.4): torch(sc,u,-2,YZ+17,1)
     for u in (14,): torch(sc,20,-10,YZ+20,1)
-def portal(sc):
+def portal(sc,lit=True,upto=999):
     """A ring of old stones on a round dais. Solid: what shines in it is a wall of light."""
-    u,v,z,r=PORTAL; R=r+4.2; zc=z+r*ZK*.94
+    u,v,z,r=PORTAL; R=r+3.2; zc=z+r*ZK*.94
     def dais(c):
-        o=pick(np.clip(tone5(c),0,3),STONE); t=c.n[:,2]>.8; d=np.hypot(c.u-u,c.v-v); an=np.arctan2(c.v-v,c.u-u); g=tiles(c,YARD,5,8); m=(d>12.6)&(d<17.2); g[m]=STONE[3]; x=-an*15; m=m&rune(x,-(d-14.9)*1.7,5,4.7,6,1.6); g[m]=CY_[1]; o[t]=g[t]; return o
-    sc.add([lathe(u,v,YZ,2,lambda k:20.5+0*k,dais),lathe(u,v,YZ+2,2,lambda k:18.2+0*k,dais)],OUTL)
-    def ring(a,b,c): q=np.hypot(a-u,(c-zc)/ZK); an=np.arctan2((c-zc)/ZK,a-u)*9/math.pi; bump=np.where((an%1)<.10,-.5,0)+np.where((np.floor(an)%3)==1,.7,0); return np.maximum(np.maximum(q-R-bump,r-q),np.maximum(np.abs(b-v)-2.6,z-c))
+        o=pick(np.clip(tone5(c),0,3),STONE); t=c.n[:,2]>.8; d=np.hypot(c.u-u,c.v-v); an=np.arctan2(c.v-v,c.u-u); g=tiles(c,YARD,5,8); m=(d>7.6)&(d<12); g[m]=STONE[3]; x=-an*10.; m=m&rune(x,-(d-9.8)*1.7,5,4.5,6,1.6)&lit; g[m]=CY_[1]; o[t]=g[t]; return o
+    sc.add([lathe(u,v,YZ,2,lambda k:14.8+0*k,dais),lathe(u,v,YZ+2,2,lambda k:12.8+0*k,dais)],OUTL)
+    def ring(a,b,c): q=np.hypot(a-u,(c-zc)/ZK); an=np.arctan2((c-zc)/ZK,a-u)*7/math.pi; bump=np.where((an%1)<.10,-.5,0)+np.where((np.floor(an)%3)==1,.7,0); return np.maximum(np.maximum(q-R-bump,r-q),np.maximum(np.abs(b-v)-2.1,np.maximum(z-c,c-upto)))
     def pt(c):
-        i=np.where(c.n[:,1]>.6,1,np.where(c.n[:,2]>.35,0,np.where(c.n[:,0]>.2,2,3))); x=c.u-u; y=(c.z-zc)/ZK; q=np.hypot(x,y); an=np.arctan2(y,x)*9/math.pi; n=np.floor(an); o=pick(i,STONE)*np.where((noise(n,n*0,3)>.5)[:,None],1,.93); F=c.n[:,1]>.6; m=(an%1)<.10; o[m]=STONE[3]
-        m=F&rune(an*5.8,(q-(r+2.1))*2.,3,5.8); o[m]=CY_[1]
+        i=np.where(c.n[:,1]>.6,1,np.where(c.n[:,2]>.35,0,np.where(c.n[:,0]>.2,2,3))); x=c.u-u; y=(c.z-zc)/ZK; q=np.hypot(x,y); an=np.arctan2(y,x)*7/math.pi; n=np.floor(an); o=pick(i,STONE)*np.where((noise(n,n*0,3)>.5)[:,None],1,.93); F=c.n[:,1]>.6; m=(an%1)<.10; o[m]=STONE[3]
+        m=F&rune(an*4.4,(q-(r+1.6))*2.4,3,4.4)&lit; o[m]=CY_[1]
         m=(smooth(c.u/3,c.z/5,77)>.70)&~m; o[m]=o[m]*.5+MOSS[1]*.5; return o
     disc=lambda a,b,c:np.maximum(np.maximum(np.hypot(a-u,(c-zc)/ZK)-r-.2,np.abs(b-v)-.5),z-c)
     bx=((u-R-1,v-2.7,z),(u+R+1,v+2.7,zc+(R+1)*ZK))
-    st=lambda c:pick(c.face,[PALE[0],PALE[1],PALE[2]])
-    sc.add([Field(ring,bx,pt),Field(disc,((u-r-.3,v-.6,z),(u+r+.3,v+.6,zc+(r+.3)*ZK)),lambda c:np.tile(CY_[3],(len(c.u),1))),box(u-10,v-4,YZ+4,u+10,v+5,z,st),box(u-8,v+5,YZ+4,u+8,v+7.5,z-.1-0,lambda c:st(c)*.97)][:3],OUTL)
+    if upto<900: bx=(bx[0],(*bx[1][:2],upto))
+    sc.add([Field(ring,bx,pt)]+([] if not lit else [Field(disc,((u-r-.3,v-.6,z),(u+r+.3,v+.6,zc+(r+.3)*ZK)),lambda c:np.tile(CY_[3],(len(c.u),1)))]),OUTL)
     for s in (-1,1):                                                # two rune stones beside it
-        a=u+s*(R+6.5); sc.add([slab(a,v+4,YZ,6,6,4,flat(*PALE[:3])),frustum(a,v+4,YZ+4,2.3,2.3,1.7,1.7,24,lambda c:np.where(((c.face>0)&rune(np.where(c.face==1,c.u-a,-c.v+v+4)+2.5+5*np.floor((c.z-YZ-6)/9)+20,(c.z-YZ-6)%9-4.5,int(a)+1))[:,None],CY_[1],pick(side3(c),STONE))),frustum(a,v+4,YZ+28,1.9,1.9,.1,.1,5,flat(*PALE[:3]))],OUTL)
+        a=u+s*(R+5.5); sc.add([slab(a,v+4,YZ,5.4,5.4,3,flat(*PALE[:3])),frustum(a,v+4,YZ+3,2.1,2.1,1.7,1.7,20,lambda c:np.where((lit&(c.face>0)&rune(np.where(c.face==1,c.u-a,-c.v+v+4)+2.5+5*np.floor((c.z-YZ-6)/9)+20,(c.z-YZ-6)%9-4.5,int(a)+1))[:,None],CY_[1],pick(side3(c),STONE))),frustum(a,v+4,YZ+23,1.8,1.8,.1,.1,4,flat(*PALE[:3]))],OUTL)
 def yard(sc):
     st=flat(*STONE[:3])
     # the armoury, a closed timbered house with a slate roof

@@ -35,7 +35,7 @@ GUARDS=[(0,0,0,[(-58,76),(-30,76)],.1),(3,1,0,[(12,76),(50,76)],.55),(4,2,0,[(76
  (0,1,62,[(-45,-15.5),(-26,-15.5)],.4),(2,2,62,[(29,-20),(29,-44)],.0),(3,0,106,[(-38,-27.5),(14,-27.5)],.35),(0,2,106,[(13,-30),(13,-50)],.8),(4,0,172,[(-24,-33),(0,-33)],.6),
  (1,1,YZ,[(-19,36),(-19,16)],.25),(3,2,YZ,[(-10,12),(-2,30)],.5)]
 # sheet, row, frames, place, flipped, helmet: sentries that sit at the bridge, the door and the portal
-POSTS=[('cat_actions',2,(0,1),-19,73,0,0,0),('cat_actions',1,(1,0),3.5,73,0,1,0),('cat_actions',4,(0,1),-19.5,8.5,YZ,0,1),('cat_actions',0,(1,0),12,26,YZ,0,0),('cat_actions',2,(0,1),-10,-6,74,0,1),('cat_fun',0,(8,9),-45.5,29,YZ,0,2)]
+POSTS=[('cat_actions',2,(0,1),-19,73,0,0,0),('cat_actions',1,(1,0),3.5,73,0,1,0),('cat_actions',4,(0,1),-19.5,8.5,YZ,0,1),('cat_actions',0,(1,0),12.5,20,YZ,0,0),('cat_actions',2,(0,1),-10,-6,74,0,1),('cat_fun',0,(8,9),-45.5,29,YZ,0,2)]
 def flame(w,h,t,seed):
     """A tongue of blue fire in hard pixel tones; it comes round again after T seconds."""
     a=np.zeros((h+6,w*2+7,4)); cx=w+3; ph=seed*2.4; n1,n2=10+seed%3,14+seed%2
@@ -58,8 +58,8 @@ def swirl(X,Y,r,t):
 def motes(R,t):
     """Small lights that drift out of the portal and up past the keep."""
     u,v,z,r=PORTAL; rs=np.random.RandomState(5)
-    for i in range(22):
-        p,a,b,c=rs.rand(4); f=(t/T*(1+i%2)+p)%1; U=u+(a-.5)*2*r*.8+math.sin(f*6+i)*2; V=v+2+b*9*f; Z=z+6+c*26+f*46; x,y=scr(U,V,Z); x,y=int(x),int(y); s=math.sin(f*math.pi)
+    for i in range(16):
+        p,a,b,c=rs.rand(4); f=(t/T*(1+i%2)+p)%1; U=u+(a-.5)*2*r*.8+math.sin(f*6+i)*2; V=v+2+b*6*f; Z=z+6+c*18+f*40; x,y=scr(U,V,Z); x,y=int(x),int(y); s=math.sin(f*math.pi)
         if s<.25 or not(0<=x<W-1 and 0<=y<H-1): continue
         if Z/2+V-v+2>R[1][y,x]:
             R[0][y,x]=CY_[0 if s>.7 else 1]; R[2][y,x]=True
@@ -72,7 +72,7 @@ def scenes():
     water=(n.t==0); magic&=~water
     B=np.zeros((H,W)); A=np.zeros((H,W)); add=lambda G,u,v,z,r,k:np.maximum(G,k*np.clip(1-np.hypot(xx-scr(u,v,z)[0],(yy-scr(u,v,z)[1])*1.35)/r,0,1)**.8)
     for u,v,z,s in fl: B=add(B,u,v,z+6*s,22+22*s,.95); B=add(B,u,v,max(z-16*s,0),46+18*s,.6)
-    u,v,z,r=PORTAL; B=add(B,u,v+6,z+20,74,1.); B=add(B,u-2,v+12,YZ,92,.62); B=add(B,-10,0,YZ+38,34,.5); B=add(B,-12,-22,84,46,.6)
+    u,v,z,r=PORTAL; B=add(B,u,v+6,z+12,54,1.); B=add(B,u-2,v+9,YZ,64,.6); B=add(B,-10,0,YZ+38,34,.5); B=add(B,-12,-22,84,46,.6)
     for u,v,z,r_,k in ((-44,-8,38,26,.55),(36,-30,34,40,.5),(-38,-22,84,26,.5),(5,-22,84,28,.5),(24,-35,84,26,.5),(-18,-28,128,24,.5),(6,-40,128,24,.5),(-46,22,YZ+8,30,.6),(-34,13,YZ+6,26,.5),(-12,-32,190,20,.4)): A=add(A,u,v,z,r_,k)
     st=lambda G:np.clip(np.floor(G*6+DIT)/6,0,1)[...,None]; sb,sa=st(B),st(A)
     L=MOON*(1-np.maximum(sb,sa))+np.maximum(np.array([.66,1.0,1.26])*sb,np.array([1.14,.94,.68])*sa)
