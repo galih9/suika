@@ -41,8 +41,8 @@ const MAP: Array[String] = [
 	"........................h.4fpfq---------.]-.p.[-y.pp-------------------------...",
 	"........................h.9npf----------m--LpL--..pp-------------------------...",
 	".W-------------------....r-fpn..--------.lj.p..m..pp-------------------------.v.",
-	".--------------------...h..Bpf4c--------mI--pjjm..ppppppppppppppppppppppppppp...",
-	".--------------------...h.e-pb..--------.---p.Pm.xppppppppppppppppppppppppppp...",
+	".--------------------...h..Bpf4c--------mI--pjjm..ppp...ppppppppppppppppppppp...",
+	".--------------------...h.e-pb..--------.---p.Pm.xppp...ppppppppppppppppppppp...",
 	".--------------------...hb.lpl90--------m---pLjm......................pp........",
 	".--------------------...h0.9p7B.--------P.jjp.lm..............v.......ppy.......",
 	".--------------------...yanLpppppppppppppppppppp...d..............g...pp",
@@ -91,7 +91,8 @@ const DECK: Array[Vector3i] = [Vector3i(26, 44, 50), Vector3i(30, 44, 50), Vecto
 	Vector3i(53, 55, 149), Vector3i(48, 44, 150), Vector3i(38, 35, 151),
 	Vector3i(54, 55, 152), Vector3i(48, 42, 153), Vector3i(55, 31, 154),
 	Vector3i(55, 55, 155), Vector3i(48, 39, 156), Vector3i(47, 4, 157),
-	Vector3i(56, 55, 158), Vector3i(48, 37, 159), Vector3i(41, 1, 160)]
+	Vector3i(56, 55, 158), Vector3i(48, 37, 159), Vector3i(41, 1, 160),
+	Vector3i(48, 14, 161), Vector3i(48, 22, 162), Vector3i(53, 28, 163)]
 ## The look of each plot, by row. -1 isn't land.
 const LOOKS: Array = [
 	[2, 2, 0, 1, 1, 7, 4, 4, 4, 4],

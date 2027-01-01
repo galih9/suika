@@ -84,6 +84,7 @@ const TESTS: Array[String] = [
 	"_test_sky_potions",
 	"_test_weather_potions",
 	"_test_rubies",
+	"_test_ruby_mines",
 	"_test_sand_cats",
 	"_test_land_spells",
 	"_test_night_lights",
@@ -5800,7 +5801,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 161, "Merge Mode must have 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops, Hedge Mazes and Midnight Pubs, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 164, "Merge Mode must have 3 ruby mines, 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops, Hedge Mazes and Midnight Pubs, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -7344,6 +7345,131 @@ func _test_rubies() -> void:
 	SaveManager.set_merge_items(prev_items, true, prev_looks, {})
 	DailyMissions.take_completed()
 	await get_tree().process_frame
+
+
+## Ruby levels 4 to 6: mines that dig up rubies until they are full, here and away, and that cats visit.
+func _test_ruby_mines() -> void:
+	var mine := MergeBoard.RUBY_MINE
+	var items := SaveManager.get_merge_items()
+	var had := SaveManager.get_rubies()
+	var was_counting := AwayClock.enabled
+	AwayClock.enabled = false
+	_assert(MergeBoard.next_tier(MergeBoard.RUBY + 2) == mine and MergeBoard.is_max_tier(mine + 2), "Two Royal Rubies must merge into a mine, and there are six levels")
+	for i in range(3):
+		var id := mine + i
+		_assert(MergeBoard.tier_of(id) == 3 + i and MergeBoard.item_size(id) == [2, 2, 3][i], "Mine %d must be level %d and have its size" % [i, 4 + i])
+		_assert(RubyMine.per_round(id) == [1, 2, 5][i] and RubyMine.capacity(id) == [50, 65, 100][i], "Mine %d must dig and hold what it should" % i)
+		_assert(MergeBoard.is_mine(id) and not MergeBoard.is_ruby(id) and MergeBoard.is_small_shop(id) and not Economy.STORE_ITEMS.has(id), "Mine %d must be a building, not sold" % i)
+		_assert(MergeCustomers.seats_for(id).size() == i + 1 and MergeCustomers.pay_for(id) > 0.0, "Cats must have a place at mine %d" % i)
+		_assert(MergeBoard.item_texture(id).get_width() == [64, 64, 96][i], "Mine %d must have a picture for its size" % i)
+		var loop: Array = MergeBoard.ITEM_LOOPS[id][1]
+		_assert(loop.min() == 0 and loop.max() == int(MergeBoard.ITEM_FRAMES[id]) - 1, "Mine %d must show every frame" % i)
+		var glow: Texture2D = load("res://assets/merge/night/%s.png" % MergeNight.GLOW_FILES[id])
+		_assert(glow.get_size() == (MergeBoard.ITEM_TEXTURES[id] as Texture2D).get_size(), "The night picture of mine %d must fit" % i)
+		for lang: String in Loc.TABLES:
+			for key: String in [MergeBoard.item_name_key(id), "mine.rate", "mine.holds", "mine.inside", "away.rubies"]:
+				_assert((Loc.TABLES[lang].STRINGS as Dictionary).has(key), "%s is missing in %s" % [key, lang])
+
+	# Two Royal Rubies become a cave. It digs, stops when it's full, and a tap empties it.
+	var royal := MergeBoard.RUBY + 2
+	SaveManager.set_merge_items({Vector2i(1, 1): royal, Vector2i(2, 1): royal}, true)
+	var home: Control = (load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	var board: MergeBoard = home._board
+	board.set_process(false)
+	var find := func(level: int) -> Array: return board._items.keys().filter(func(c: Vector2i) -> bool: return int(board._items[c].get_meta("level")) == level)
+	board._merge(board._items[Vector2i(1, 1)], Vector2i(1, 1), board._items[Vector2i(2, 1)], Vector2i(2, 1))
+	board._save_board()
+	_assert(find.call(mine).size() == 1, "Two Royal Rubies must make a Ruby Mining Cave")
+	var at: Vector2i = find.call(mine)[0]
+	_assert(board.rubies_in(at) == 0 and board.work_mines(599.0) == 0 and board.work_mines(1.0) == 1, "A cave must dig up its first ruby in 10 minutes")
+	_assert(int(SaveManager.get_mines()[at]) == 600, "What a mine holds must be saved")
+	_assert(board._items[at].get_node_or_null("Ready") == null, "One ruby isn't worth a bubble yet")
+	board.work_mines(1e6)
+	_assert(board.rubies_in(at) == 50 and (board._items[at].get_node("Ready") as Sprite2D).visible, "A cave must stop at 50 rubies and show its bubble")
+	var bubble := board._items[at].get_node("Ready") as Sprite2D
+	_assert(board._pick_cell(board._items[at].position + bubble.position) == at, "Its bubble must be a place to tap")
+	var purse := SaveManager.get_rubies()
+	home._on_item_tapped(mine, Vector2.ZERO, at)
+	_assert(SaveManager.get_rubies() == purse + 50 and board.rubies_in(at) == 0 and find.call(mine).size() == 1 and not bubble.visible, "A tap must collect the rubies and leave the cave")
+	home._on_item_tapped(mine, Vector2.ZERO, at)
+	_assert(SaveManager.get_rubies() == purse + 50, "An empty cave gives nothing")
+
+	# Away: at full speed and past the limit of the shops. Paid once.
+	SaveManager._forget_away_time()
+	SaveManager.add_away_time(60.0, 5.0 * 3600.0 - 60.0)
+	var info := MergeAway.settle(board)
+	_assert(int(info["rubies"]) == 30 and board.rubies_in(at) == 30, "5 hours away must dig up 30 rubies (got %s)" % info["rubies"])
+	_assert(MergeAway.settle(board).is_empty() and board.rubies_in(at) == 30, "Only once")
+	SaveManager.save_waiting()
+	SaveManager._load()
+	_assert(int(SaveManager.get_mines().get(at, 0)) == 30 * 600, "A mine must keep its rubies when the game is closed")
+	SaveManager._forget_away_time()
+
+	# Merging: what is in both comes along; what there is no room for is paid. Undo gives nothing twice.
+	SaveManager.set_merge_items({Vector2i(0, 0): mine, Vector2i(3, 0): mine}, true, {}, {}, {}, {Vector2i(0, 0): 20 * 600, Vector2i(3, 0): 10 * 600 + 300})
+	await get_tree().process_frame
+	_assert(board.rubies_in(Vector2i(0, 0)) == 20, "Saved rubies must be in the mine")
+	purse = SaveManager.get_rubies()
+	var drag := func(from: Vector2i, to: Vector2i) -> void:
+		board._try_pick(board.footprint_center(from, int(board._items[from].get_meta("level"))))
+		board._drop(board.footprint_center(to, int(board._items[to].get_meta("level"))))
+	drag.call(Vector2i(0, 0), Vector2i(3, 0))
+	_assert(find.call(mine + 1).size() == 1, "Two caves must make a Deep Ruby Mine")
+	at = find.call(mine + 1)[0]
+	_assert(board.rubies_in(at) == 30 and SaveManager.get_rubies() == purse, "Its rubies must come along (got %d)" % board.rubies_in(at))
+	_assert(board.undo() and board.rubies_in(Vector2i(0, 0)) == 20 and board.rubies_in(Vector2i(3, 0)) == 10, "Undo must put them back where they were")
+	drag.call(Vector2i(0, 0), Vector2i(3, 0))
+	at = find.call(mine + 1)[0]
+	_assert(board.take_rubies(at) == 30 and not board.can_undo(), "Once they are collected there is no undo")
+	board.work_mines(600.0)
+	_assert(board.rubies_in(at) == 2, "A Deep Ruby Mine must dig up 2 rubies in 10 minutes")
+	SaveManager.set_merge_items({Vector2i(0, 0): mine + 1, Vector2i(3, 0): mine + 1}, true, {}, {}, {}, {Vector2i(0, 0): 65 * 600, Vector2i(3, 0): 65 * 600})
+	await get_tree().process_frame
+	purse = SaveManager.get_rubies()
+	drag.call(Vector2i(0, 0), Vector2i(3, 0))
+	_assert(find.call(mine + 2).size() == 1, "Two Deep Ruby Mines must make a Ruby Mining Facility")
+	at = find.call(mine + 2)[0]
+	_assert(board.rubies_in(at) == 100 and SaveManager.get_rubies() == purse + 30, "What doesn't fit must be paid (got %d and %d)" % [board.rubies_in(at), SaveManager.get_rubies() - purse])
+	board.take_rubies(at)
+	board.work_mines(600.0)
+	_assert(board.rubies_in(at) == 5, "A Ruby Mining Facility must dig up 5 rubies in 10 minutes")
+
+	# Into the cardboard box and back: its rubies are paid once. And to purgatory.
+	purse = SaveManager.get_rubies()
+	board.box_zone = func(_p: Vector2) -> bool: return true
+	board._try_pick(board.footprint_center(at, mine + 2))
+	board._drop(board.footprint_center(at, mine + 2))
+	board.box_zone = Callable()
+	_assert(SaveManager.get_rubies() == purse + 5 and SaveManager.get_mines().is_empty() and SaveManager.get_box().has(mine + 2), "Putting a mine away must pay its rubies")
+	_assert(board.undo() and board.rubies_in(at) == 0 and find.call(mine + 2).size() == 1, "Taken back, it must be empty")
+	board.work_mines(1200.0)
+	board.purge_land(at)
+	_assert(SaveManager.get_rubies() == purse + 16, "Purgatory must pay what is in a mine, and 1 for the building (got %d)" % (SaveManager.get_rubies() - purse))
+
+	# Cats come, pay a little, and take a gem home.
+	SaveManager.set_merge_items({Vector2i(1, 1): mine + 2, Vector2i(2, 6): MergeBoard.BUSH}, true)
+	await get_tree().process_frame
+	var cats := board.get_customers()
+	for seat in range(3):
+		cats.send_cat(board._items[Vector2i(1, 1)], seat)
+	var cash := SaveManager.get_cash()
+	var gems := false
+	for i in range(900):
+		cats.step(0.05)
+		for c: Dictionary in cats._customers:
+			gems = gems or (c["state"] == "drink" and (c["prop"] as Sprite2D).visible and (c["prop"] as Sprite2D).texture == RubyMine.PROPS)
+	_assert(gems and SaveManager.get_cash() > cash, "Cats must come to a mine, get a gem and pay")
+	home.queue_free()
+	await get_tree().process_frame
+	for id in SaveManager.get_box():
+		if MergeBoard.is_mine(id):
+			SaveManager._box.erase(id)
+	SaveManager.spend_rubies(SaveManager.get_rubies())
+	SaveManager.add_rubies(had)
+	SaveManager.set_merge_items(items, true)
+	AwayClock.enabled = was_counting
 
 
 ## The Ruby Shop's other potions: teleportation stashes a land (a festival keeps its progress), purgatory

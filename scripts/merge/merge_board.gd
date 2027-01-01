@@ -17,9 +17,11 @@ extends Node2D
 ## new_level is the merged item's id (see ITEM_TEXTURES); tier_of() gives its level in its line.
 signal merged(new_level: int, screen_pos: Vector2)
 ## A merge was refused because the bigger result has no free space around the target.
-signal merge_blocked(screen_pos: Vector2)
+signal merge_blocked(screen_pos: Vector2, size: int)
 ## A ruby turned up. If `landed` is false there was no free tile for it, and it went into the wallet.
 signal ruby_dropped(screen_pos: Vector2, landed: bool)
+## Rubies from a mine went straight into the wallet: it was put away, or two full ones merged.
+signal mine_emptied(amount: int, screen_pos: Vector2)
 ## A Juice Stand customer paid (see MergeCustomers); screen_pos is where to show the cash.
 signal customer_paid(amount: int, screen_pos: Vector2)
 ## The cats working on a grand building got their wages.
@@ -236,6 +238,9 @@ const ITEM_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/merge/pub_1.png"),
 	preload("res://assets/merge/pub_2.png"),
 	preload("res://assets/merge/pub_3.png"),
+	preload("res://assets/merge/mine_1.png"),  # What Royal Rubies merge into: see RubyMine.
+	preload("res://assets/merge/mine_2.png"),
+	preload("res://assets/merge/mine_3.png"),
 ]
 
 ## Source-pixel geometry (see tools/generate_merge_assets.gd).
@@ -272,7 +277,7 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Festival (8x8).
 ## Last, the sky potions: used up at once, they turn the sky over the whole island to day or night, or
 ## bring rain, a thunderstorm, a desert storm, snow or falling leaves (see MergeWeather).
-## And rubies (3 levels), never sold: they drop when a building levels up, or now and then by a shop
+## And rubies (3 levels, then three mines that dig up more of them: see RubyMine), never sold: they drop when a building levels up, or now and then by a shop
 ## that is as busy as it gets (see drop_ruby). Tap one to collect it. The Fire Hazard Potion, bought
 ## with rubies, burns down every Forest on the land it is dragged to. The Teleportation Potion puts everything else
 ## there in the cardboard box, and the Purgatory Potion destroys it all and leaves rubies.
@@ -280,7 +285,7 @@ const PLOT_DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1,
 ## Then the buildings with a mini-game of their own (see GameShops): the Fishing Dock (1x1, 2x2, 3x3), on open water,
 ## and the Cheese Shop (1x1, then 2x2 twice), with rats that look out of their burrows.
 ## And the Lifebuoy Ring Center (2x1), where cats take a life ring to swim over water (see MergeRings).
-const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109], [110, 111, 112], [113, 114, 115], [116, 117, 118], [119, 120, 121], [122, 123, 124], [125, 126, 127], [128, 129, 130], [131, 132, 133], [134, 135, 136], [137, 138, 139], [140, 141, 142], [143, 144, 145], [146, 147, 148], [149, 150, 151], [152, 153, 154], [155, 156, 157], [158, 159, 160]]
+const LINES: Array = [[0, 1, 2], [3, 4, 5, 6, 7, 8], [9, 33, 34], [10], [11], [12], [13], [14], [15], [16, 17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30, 31, 32], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50], [51], [52], [53], [54], [55], [56], [57], [58], [59], [60], [61], [62], [63], [64], [65], [66], [67], [68], [69], [70], [71], [72], [73], [74], [75], [76], [77], [78], [79], [80], [81], [82], [83], [84], [85], [86], [87], [88], [89], [90], [91], [92], [93], [94], [95, 96, 97, 161, 162, 163], [98], [99], [100], [101], [102], [103], [104], [105], [106], [107, 108, 109], [110, 111, 112], [113, 114, 115], [116, 117, 118], [119, 120, 121], [122, 123, 124], [125, 126, 127], [128, 129, 130], [131, 132, 133], [134, 135, 136], [137, 138, 139], [140, 141, 142], [143, 144, 145], [146, 147, 148], [149, 150, 151], [152, 153, 154], [155, 156, 157], [158, 159, 160]]
 const MAX_LEVEL := 2  # Last tier of the box line (zero-based).
 const BOX := 0
 const JUICE_STAND := 3
@@ -363,9 +368,10 @@ const TREASURE_MUSEUM := 149  # 149, 150, 151: Little Museum, Treasure Museum, G
 const LANTERN_SHOP := 152  # 152, 153, 154: Lantern Stall, Lantern Shop, Grand Lantern Shop (1x1, 2x2, 3x3; see GameShops)
 const HEDGE_MAZE := 155  # 155, 156, 157: Little Hedge Maze, Hedge Maze, Grand Hedge Maze (1x1, 2x2, 3x3; see GameShops)
 const MIDNIGHT_PUB := 158  # 158, 159, 160: Little Midnight Pub, Midnight Pub, Grand Midnight Pub (1x1, 2x2, 3x3; see GameShops)
+const RUBY_MINE := 161  # 161, 162, 163: Ruby Mining Cave, Deep Ruby Mine (2x2), Ruby Mining Facility (3x3), ruby levels 4 to 6 (see RubyMine)
 const PIER_DROP := 8  # How far a pier's picture goes on below its tile, down to the water.
 ## Frames in the image of each item that moves.
-const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4, 110: 4, 111: 4, 112: 4, 113: 8, 114: 8, 115: 8, 116: 8, 117: 8, 118: 8, 119: 8, 120: 8, 121: 8, 122: 8, 123: 8, 124: 8, 125: 8, 126: 8, 127: 8, 128: 8, 129: 8, 130: 8, 131: 8, 132: 8, 133: 8, 134: 8, 135: 8, 136: 8, 137: 12, 138: 12, 139: 12, 140: 8, 141: 8, 142: 8, 143: 12, 144: 12, 145: 12, 146: 12, 147: 12, 148: 12, 149: 12, 150: 12, 151: 12, 152: 8, 153: 8, 154: 8, 155: 12, 156: 12, 157: 12, 158: 8, 159: 8, 160: 8}
+const ITEM_FRAMES := {LUCKY_CAT: 3, SPEAKER: 3, TIP_JAR: 4, CAMPFIRE: 4, YARN: 4, HAMMOCK: 3, SWING: 5, FAIRY_LIGHTS: 2, PORTAL: 4, BOAT_SHOP: 2, 95: 4, 96: 4, 97: 4, 110: 4, 111: 4, 112: 4, 113: 8, 114: 8, 115: 8, 116: 8, 117: 8, 118: 8, 119: 8, 120: 8, 121: 8, 122: 8, 123: 8, 124: 8, 125: 8, 126: 8, 127: 8, 128: 8, 129: 8, 130: 8, 131: 8, 132: 8, 133: 8, 134: 8, 135: 8, 136: 8, 137: 12, 138: 12, 139: 12, 140: 8, 141: 8, 142: 8, 143: 12, 144: 12, 145: 12, 146: 12, 147: 12, 148: 12, 149: 12, 150: 12, 151: 12, 152: 8, 153: 8, 154: 8, 155: 12, 156: 12, 157: 12, 158: 8, 159: 8, 160: 8, 161: 8, 162: 8, 163: 8}
 ## A ruby lies still for a while, then a glint runs over it.
 const RUBY_GLINT := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3]
 const RECORD_TURN := [0, 1, 2, 3, 4, 5, 6, 7]
@@ -395,6 +401,10 @@ const LANTERN_SWING := [0, 1, 2, 3, 4, 5, 6, 7]
 const MAZE_PEEK := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 10, 11]
 ## Bubbles rise in the Midnight Pub's giant mug, its sign swings and the chimney smokes.
 const PUB_BUBBLES := [0, 1, 2, 3, 4, 5, 6, 7]
+## The cart of the Ruby Mining Cave stands in front for a while, goes in, and comes out again.
+const MINE_CART := [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 6, 7, 6, 7, 5, 4]
+## The winding wheels of the bigger mines turn.
+const MINE_WORK := [0, 1, 2, 3, 4, 5, 6, 7]
 ## Those that keep moving by themselves: seconds a step, then the frame of each step. (The others
 ## move when a cat plays with them, or as a Tip Jar fills up.)
 const ITEM_LOOPS := {
@@ -441,6 +451,9 @@ const ITEM_LOOPS := {
 	158: [0.16, PUB_BUBBLES],
 	159: [0.16, PUB_BUBBLES],
 	160: [0.16, PUB_BUBBLES],
+	161: [0.15, MINE_CART],
+	162: [0.13, MINE_WORK],
+	163: [0.13, MINE_WORK],
 	140: [0.14, BOOTH_THROW],
 	141: [0.14, BOOTH_THROW],
 	142: [0.14, BOOTH_THROW],
@@ -470,7 +483,7 @@ const NEW_PLOT_CLEARINGS := 2
 ## Forests on the first plot a player buys. It's mostly open, so a new player can build on it right away.
 const FIRST_PLOT_FORESTS := 5
 ## Tiles per side for square items bigger than one tile (id -> size).
-const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3, 111: 2, 112: 2, 114: 2, 115: 3, 117: 2, 118: 3, 120: 2, 121: 3, 123: 2, 124: 3, 126: 2, 127: 3, 129: 2, 130: 3, 132: 2, 133: 3, 135: 2, 136: 3, 138: 2, 139: 3, 141: 2, 142: 3, 144: 2, 145: 3, 147: 2, 148: 3, 150: 2, 151: 3, 153: 2, 154: 3, 156: 2, 157: 3, 159: 2, 160: 3}
+const ITEM_SIZES := {6: 2, 7: 2, 8: 2, 10: 2, 16: 2, 17: 2, 18: 3, 26: 2, 29: 2, 32: 2, 35: 2, 36: 2, 37: 3, 43: 2, 47: 2, 61: 2, 64: 2, 67: 2, 70: 2, 79: 2, 86: 2, 87: 8, 101: 9, 104: 20, 105: 25, 106: 20, 108: 2, 109: 3, 111: 2, 112: 2, 114: 2, 115: 3, 117: 2, 118: 3, 120: 2, 121: 3, 123: 2, 124: 3, 126: 2, 127: 3, 129: 2, 130: 3, 132: 2, 133: 3, 135: 2, 136: 3, 138: 2, 139: 3, 141: 2, 142: 3, 144: 2, 145: 3, 147: 2, 148: 3, 150: 2, 151: 3, 153: 2, 154: 3, 156: 2, 157: 3, 159: 2, 160: 3, 161: 2, 162: 2, 163: 3}
 ## Items that aren't square: id -> tiles along x (u, down-right on screen) and y (v, down-left).
 const ITEM_DIMS := {31: Vector2i(2, 1), 46: Vector2i(2, 1), 48: Vector2i(2, 1), 73: Vector2i(2, 1), 76: Vector2i(2, 1), 82: Vector2i(2, 1), 102: Vector2i(10, 15), 103: Vector2i(2, 1)}
 const NO_CELL := Vector2i(-1048576, -1048576)
@@ -573,6 +586,7 @@ var _anchors := {}  # Sprite (its instance id) -> its anchor when it was last lo
 var _signpost_cells: Variant = null  # Cells near a Signpost (a Dictionary, once worked out).
 var _loop_steps := {}  # Item id -> the step of its loop that is showing (see ITEM_LOOPS).
 var _time := 0.0
+var _mine_wait := 0.0  # Seconds the mines have worked since that was last added up.
 
 # View (zoom + pan), in viewport pixels.
 var _view_center := Vector2.ZERO
@@ -646,6 +660,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_undo(delta)
 	_animate_items()
+	_mine_wait += delta
+	if _mine_wait >= 1.0:
+		work_mines(_mine_wait)
+		_mine_wait = 0.0
 	_animate_land(delta)
 	if night > 0.0:
 		_update_night(delta)
@@ -771,6 +789,8 @@ static func item_name_key(item_id: int) -> String:
 		return "merge.fruit_%d" % (tier_of(item_id) + 1)
 	if GameShops.has(item_id):
 		return GameShops.name_key(item_id)
+	if is_mine(item_id):
+		return "merge.mine_%d" % (RubyMine.step_of(item_id) + 1)
 	if is_juice_stand(item_id):
 		return "merge.juice_%d" % (tier_of(item_id) + 1)
 	return "merge.box_%d" % (tier_of(item_id) + 1)
@@ -1250,6 +1270,9 @@ static func _simple_style(item_id: int) -> Dictionary:
 		95: return {"fill": Color("#F9506C"), "border": Color("#7A1030"), "glyph": "gem", "tier": "1"}
 		96: return {"fill": Color("#E8304F"), "border": Color("#6A0C28"), "glyph": "gem", "tier": "2"}
 		97: return {"fill": Color("#C81E42"), "border": Color("#5A0A22"), "glyph": "gem", "tier": "3"}
+		161: return {"fill": Color("#B0324E"), "border": Color("#4A0A20"), "glyph": "gem", "tier": "4"}
+		162: return {"fill": Color("#982848"), "border": Color("#40081C"), "glyph": "gem", "tier": "5"}
+		163: return {"fill": Color("#7C2044"), "border": Color("#340618"), "glyph": "gem", "tier": "6"}
 		98: return {"fill": Color("#FFA52E"), "border": Color("#6A2E08"), "glyph": "fire"}
 		99: return {"fill": Color("#3FB9EC"), "border": Color("#1C3F78"), "glyph": "flask"}
 		100: return {"fill": Color("#8E1230"), "border": Color("#2C0614"), "glyph": "fire"}
@@ -1434,13 +1457,18 @@ static func potion_land(item_id: int) -> int:
 	return item_id - POTION
 
 
+## A ruby to pick up, not one of the mines they merge into.
 static func is_ruby(item_id: int) -> bool:
-	return line_of(item_id) == line_of(RUBY)
+	return line_of(item_id) == line_of(RUBY) and not is_mine(item_id)
+
+
+static func is_mine(item_id: int) -> bool:
+	return item_id >= RUBY_MINE and item_id < RUBY_MINE + RubyMine.RUBIES.size()
 
 
 ## Buildings with levels: merging two of them drops a ruby.
 static func is_building(item_id: int) -> bool:
-	return is_juice_stand(item_id) or is_dojo(item_id) or is_fruit_shop(item_id) or GameShops.has(item_id)
+	return is_juice_stand(item_id) or is_dojo(item_id) or is_fruit_shop(item_id) or GameShops.has(item_id) or is_mine(item_id)
 
 
 static func is_grill(item_id: int) -> bool:
@@ -1720,6 +1748,83 @@ static func tip_frame(coins: int) -> int:
 	if coins >= Economy.TIP_JAR_CAPACITY:
 		return 3
 	return 1 if coins * 2 < Economy.TIP_JAR_CAPACITY else 2
+
+
+# --- Ruby mines --------------------------------------------------------------------------------
+# A mine's "ore" is what it has dug up: RubyMine.ROUND of it is one ruby, so a level 4 mine digs 1 a second.
+
+## Rubies waiting in the mine at `anchor`.
+func rubies_in(anchor: Vector2i) -> int:
+	return floori(_ore_at(anchor) / RubyMine.ROUND)
+
+
+func _ore_at(anchor: Vector2i) -> float:
+	return float((_items[anchor] as Sprite2D).get_meta("ore", 0.0)) if _items.has(anchor) else 0.0
+
+
+## Lets every mine dig for this many seconds. Returns how many rubies they found.
+func work_mines(seconds: float) -> int:
+	var found := 0
+	for id in range(RUBY_MINE, RUBY_MINE + RubyMine.RUBIES.size()):
+		for item: Sprite2D in items_of(id):
+			var at := _anchor_of(item)
+			var had := rubies_in(at)
+			_set_ore(at, minf(_ore_at(at) + seconds * RubyMine.per_round(id), RubyMine.capacity(id) * RubyMine.ROUND))
+			found += rubies_in(at) - had
+	return found
+
+
+func _set_ore(anchor: Vector2i, ore: float) -> void:
+	var mine: Sprite2D = _items[anchor]
+	var news := floori(ore / RubyMine.ROUND) != rubies_in(anchor)
+	mine.set_meta("ore", ore)
+	# A mine being dragged is saved where it lands.
+	if mine != _drag_item:
+		SaveManager.set_mine(anchor, int(ore), news)
+	_show_ready(mine)
+
+
+## Empties the mine at `anchor` and returns the rubies that were in it. What it's digging at goes on.
+func take_rubies(anchor: Vector2i) -> int:
+	var rubies := rubies_in(anchor)
+	if rubies > 0:
+		forget_undo()  # Undoing the merge would bring them back.
+		_set_ore(anchor, fmod(_ore_at(anchor), RubyMine.ROUND))
+	return rubies
+
+
+## A bubble with a ruby over a mine that is worth a tap.
+func _show_ready(mine: Sprite2D) -> void:
+	var id := int(mine.get_meta("level"))
+	var ready := float(mine.get_meta("ore", 0.0)) >= RubyMine.capacity(id) * RubyMine.ROUND * RubyMine.READY_SHARE
+	var bubble := mine.get_node_or_null("Ready") as Sprite2D
+	if bubble == null:
+		if not ready:
+			return
+		bubble = Sprite2D.new()
+		bubble.name = "Ready"
+		bubble.texture = RubyMine.READY
+		bubble.z_index = 6
+		mine.add_child(bubble)
+		var bob := bubble.create_tween().set_loops()
+		bob.tween_property(bubble, "offset:y", -2.0, 0.5).set_trans(Tween.TRANS_SINE)
+		bob.tween_property(bubble, "offset:y", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
+	bubble.visible = ready
+	bubble.position = Vector2(0.0, roundf(mine.offset.y * 0.62))
+
+
+## Anchor of the mine whose bubble is at p, or NO_CELL.
+func _bubble_at(p: Vector2) -> Vector2i:
+	for id in range(RUBY_MINE, RUBY_MINE + RubyMine.RUBIES.size()):
+		for item: Sprite2D in items_of(id):
+			var bubble := item.get_node_or_null("Ready") as Sprite2D
+			if bubble != null and bubble.visible and bubble.get_rect().has_point(p - item.position - bubble.position):
+				return _anchor_of(item)
+	return NO_CELL
+
+
+func _rubies_at(cells: Array[Vector2i]) -> int:
+	return cells.reduce(func(sum: int, cell: Vector2i) -> int: return sum + rubies_in(cell), 0)
 
 
 # --- Moving items ------------------------------------------------------------------------------
@@ -2261,6 +2366,10 @@ func _sync_from_save(animate: bool) -> void:
 			item.queue_free()
 			_items.erase(cell)
 			_by_level = {}
+		elif is_mine(int(saved[cell])) and int(_ore_at(cell)) != int(SaveManager.get_mines().get(cell, 0)):
+			# Another save can have the same mine in the same place.
+			item.set_meta("ore", float(SaveManager.get_mines().get(cell, 0)))
+			_show_ready(item)
 	_rebuild_occ()
 	for cell in saved.keys():
 		var c: Vector2i = cell
@@ -2303,6 +2412,7 @@ func _save_board() -> void:
 	var looks := {}
 	var tips := {}
 	var grand := {}
+	var mines := {}
 	for cell in _items.keys():
 		var id := int(_items[cell].get_meta("level"))
 		out[cell] = id
@@ -2312,7 +2422,9 @@ func _save_board() -> void:
 			tips[cell] = tips_in(cell)
 		elif is_grand(id):
 			grand[cell] = MergeGrand.state_of(_items[cell])
-	SaveManager.set_merge_items(out, false, looks, tips, grand)
+		elif is_mine(id):
+			mines[cell] = int(_ore_at(cell))
+	SaveManager.set_merge_items(out, false, looks, tips, grand, mines)
 	_refresh_autotiles()
 
 
@@ -2506,12 +2618,16 @@ func _make_item(level: int, cell: Vector2i, look: int = -1) -> Sprite2D:
 		var tips := int(SaveManager.get_tip_jars().get(cell, 0))
 		item.set_meta("tips", tips)
 		item.set_meta("frame", tip_frame(tips))
+	if is_mine(level):
+		item.set_meta("ore", float(SaveManager.get_mines().get(cell, 0)))
 	if is_grand(level):
 		item.set_meta("grand", SaveManager.get_grand().get(cell, MergeGrand.new_state()))
 	_apply_item_visual(item, cell)
 	(_ground_layer if GROUND_ITEMS.has(level) else _items_layer).add_child(item)
 	_items[cell] = item
 	_by_level = {}
+	if is_mine(level):
+		_show_ready(item)
 	for c in footprint(cell, level):
 		_occ[c] = cell
 	return item
@@ -2929,7 +3045,7 @@ func mark_doomed(plot: Vector2i) -> void:
 
 
 ## Takes everything but forests off the land around `at`, into the cardboard box. A grand building keeps how far it
-## is, and the coins in Tip Jars are paid out.
+## is, and the coins in Tip Jars and rubies in mines are paid out.
 func teleport_land(at: Vector2i) -> void:
 	var plot := plot_of(at)
 	_save_board()  # How far a grand building is isn't written all the time.
@@ -2948,6 +3064,7 @@ func teleport_land(at: Vector2i) -> void:
 		gone.append(cell)
 	_show_vanishing(gone, plot, at, false)
 	var tips := _tips_at(gone)
+	var rubies := _rubies_at(gone)
 	for cell in gone:
 		items.erase(cell)
 	for cell in piers.keys():
@@ -2956,6 +3073,7 @@ func teleport_land(at: Vector2i) -> void:
 			ids.append(PIER)
 	SaveManager.move_to_box(ids, grand, items, piers)
 	SaveManager.add_cash(tips)
+	_pay_rubies(rubies, footprint_center(at, BOX))
 
 
 ## Destroys everything on the land around `at`, forests too, and scatters rubies over it: some for each
@@ -2971,7 +3089,7 @@ func purge_land(at: Vector2i) -> int:
 	var gone := saved_items_on(plot)
 	_show_vanishing(gone, plot, at, true)
 	var tips := _tips_at(gone)
-	var wallet := 0
+	var wallet := _rubies_at(gone)
 	for cell in gone:
 		var id := int(items[cell])
 		if is_ruby(id):
@@ -3502,6 +3620,9 @@ func _pick_cell(p: Vector2) -> Vector2i:
 	if _simplify_mode:
 		var under_simple := local_to_cell(p)
 		return _occ.get(under_simple, under_simple)
+	var bubble := _bubble_at(p)
+	if bubble != NO_CELL:
+		return bubble
 	var cells := _items.keys()
 	var depth := func(a: Vector2i) -> int:
 		var d := item_dims(int(_items[a].get_meta("level")))
@@ -3563,6 +3684,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 	var moved := {}  # Where things were: cell now -> cell before.
 	if into_box:
 		_put_in_box(from, id)
+		before["rubies"] = SaveManager.get_rubies()  # What was in a mine is paid, and stays paid.
 		_offer_undo(before, moved, id)
 		return
 	if id == PIER:
@@ -3600,7 +3722,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 		else:
 			_settle(item, from)
 			if int(target.get_meta("level")) == id and not is_max_tier(id):
-				merge_blocked.emit(get_global_transform_with_canvas() * footprint_center(target_at, id))
+				merge_blocked.emit(get_global_transform_with_canvas() * footprint_center(target_at, id), item_size(next_tier(id)))
 	elif to != from and _fits(to, id, [from]):
 		_items.erase(from)
 		_items[to] = item
@@ -3624,7 +3746,7 @@ func _drop(p: Vector2, is_tap: bool = false) -> void:
 func _island_now() -> Dictionary:
 	return {
 		"items": SaveManager.get_merge_items(), "piers": SaveManager.get_piers(), "looks": SaveManager.get_bush_looks(),
-		"grand": SaveManager.get_grand(), "missions": SaveManager.get_daily_missions(), "rubies": SaveManager.get_rubies(),
+		"grand": SaveManager.get_grand(), "mines": SaveManager.get_mines(), "missions": SaveManager.get_daily_missions(), "rubies": SaveManager.get_rubies(),
 		"xp": SaveManager.get_xp(),
 	}
 
@@ -3708,16 +3830,21 @@ func undo() -> bool:
 		# Coins and building work as they are now, and as they were for what comes back.
 		var tips := {}
 		var grand := {}
+		var mines := {}
 		for cell in u["items"].keys():
 			var here := _items.has(cell) and int(_items[cell].get_meta("level")) == int(u["items"][cell])
 			if here and tips_in(cell) > 0:
 				tips[cell] = tips_in(cell)
 			if is_grand(int(u["items"][cell])):
 				grand[cell] = MergeGrand.state_of(_items[cell]) if here else u["grand"].get(cell, MergeGrand.new_state())
+			if is_mine(int(u["items"][cell])):
+				# One that comes out of the box has paid its rubies already.
+				var ore := int(u["mines"].get(cell, 0))
+				mines[cell] = int(_ore_at(cell)) if here else ore % int(RubyMine.ROUND) if int(u["boxed"]) >= 0 else ore
 		if int(u["boxed"]) >= 0:
-			SaveManager.take_back_from_box(int(u["boxed"]), u["kept"], u["items"], u["piers"], u["looks"], tips, grand)
+			SaveManager.take_back_from_box(int(u["boxed"]), u["kept"], u["items"], u["piers"], u["looks"], tips, grand, mines)
 		else:
-			SaveManager.set_merge_items(u["items"], true, u["looks"], tips, grand)
+			SaveManager.set_merge_items(u["items"], true, u["looks"], tips, grand, mines)
 			DailyMissions.take_back(u["counted"])
 			SaveManager.take_back_xp(int(u["xp"]))
 	AudioManager.play_drop()
@@ -3730,23 +3857,32 @@ func is_over_box(screen_pos: Vector2) -> bool:
 
 
 ## Puts the item at `cell` away in the cardboard box. A grand building keeps how far it is, and the coins
-## in a Tip Jar are paid out.
+## in a Tip Jar or rubies in a mine are paid out.
 func _put_in_box(cell: Vector2i, id: int) -> void:
 	_save_board()  # How far a grand building is isn't written all the time.
 	var items := SaveManager.get_merge_items()
 	var piers := SaveManager.get_piers()
 	var grand: Array[Dictionary] = []
 	var tips := 0
+	var rubies := 0
 	if id == PIER:
 		piers.erase(cell)
 	else:
 		if is_grand(id):
 			grand.append(_kept_state(id, cell))
 		tips = tips_in(cell)
+		rubies = rubies_in(cell)
 		items.erase(cell)
 	SaveManager.move_to_box([id] as Array[int], grand, items, piers)
 	SaveManager.add_cash(tips)
+	_pay_rubies(rubies, footprint_center(cell, id))
 	boxed.emit(id)
+
+
+func _pay_rubies(amount: int, at: Vector2) -> void:
+	if amount > 0:
+		SaveManager.add_rubies(amount)
+		mine_emptied.emit(amount, get_global_transform_with_canvas() * at)
 
 
 ## How far the saved grand building at `cell` is, to keep while it's off the island.
@@ -3794,6 +3930,7 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 	var at := _merge_anchor(from, to, new_level)
 	if at == NO_CELL:
 		at = to
+	var ore := _ore_at(from) + _ore_at(to)
 	_items.erase(from)
 	_items.erase(to)
 	_by_level = {}
@@ -3802,6 +3939,11 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 	_rebuild_occ()
 	# A merged bush keeps the look of the one it was dropped on.
 	var merged_item := _make_item(new_level, at, int(target.get_meta("look", -1)))
+	if is_mine(new_level):
+		# The rubies in both come along. What the new one has no room for is paid out.
+		var room := RubyMine.capacity(new_level) * RubyMine.ROUND
+		_set_ore(at, minf(ore, room))
+		_pay_rubies(floori(maxf(ore - room, 0.0) / RubyMine.ROUND), footprint_center(at, new_level))
 	merged_item.scale = Vector2(1.4, 0.7)
 	var tw := merged_item.create_tween()
 	tw.tween_property(merged_item, "scale", Vector2(0.85, 1.2), 0.08)

@@ -129,6 +129,8 @@ func refresh_language() -> void:
 	var lines := site_lines(_info)
 	if _info["broke"]:
 		lines.append(Loc.t("grand.no_cash"))
+	if int(_info["rubies"]) > 0:
+		lines.append(Loc.t("away.rubies", [int(_info["rubies"])]))
 	_sites_label.text = "\n".join(lines)
 	_sites_label.visible = not lines.is_empty()
 	_wages_label.text = Loc.t("away.wages", [UITheme.format_number(int(_info["wages"]))])

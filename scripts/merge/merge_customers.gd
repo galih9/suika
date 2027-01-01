@@ -348,6 +348,8 @@ static func pay_for(item_id: int) -> float:
 		return Economy.DOJO_PAY[clampi(MergeBoard.tier_of(item_id), 0, Economy.DOJO_PAY.size() - 1)]
 	if GameShops.has(item_id):
 		return GameShops.pay_for(item_id)
+	if MergeBoard.is_mine(item_id):
+		return RubyMine.PAY[RubyMine.step_of(item_id)]
 	return Economy.customer_pay(MergeBoard.tier_of(item_id))
 
 
@@ -368,6 +370,8 @@ static func seats_for(item_id: int) -> Array:
 		return FRUIT_SPOTS[clampi(MergeBoard.tier_of(item_id), 0, FRUIT_SPOTS.size() - 1)]
 	if GameShops.has(item_id):
 		return GameShops.seats_for(item_id)
+	if MergeBoard.is_mine(item_id):
+		return RubyMine.SEATS[RubyMine.step_of(item_id)]
 	if not MergeBoard.is_juice_stand(item_id):
 		return []
 	return SEATS[clampi(MergeBoard.tier_of(item_id), 0, SEATS.size() - 1)]
@@ -1215,6 +1219,12 @@ func _animate_seated(c: Dictionary, s: Sprite2D, t: float) -> void:
 		first = int(GameShops.info(id)["gift"]) + food % GIFT_KINDS
 		prop.texture = SHOP_PROPS
 		prop.hframes = SHOP_PROP_COLUMNS
+		prop.offset.y -= float(pose[3])
+	elif MergeBoard.is_mine(id):
+		pose = guitar_pose(t, idle, groom)  # The same, with a gem.
+		first = food % RubyMine.PROP_KINDS
+		prop.texture = RubyMine.PROPS
+		prop.hframes = RubyMine.PROP_KINDS
 		prop.offset.y -= float(pose[3])
 	elif MergeBoard.line_of(id) == MergeBoard.line_of(MergeBoard.DANCE_STUDIO):
 		pose = studio_pose(t, idle, groom)

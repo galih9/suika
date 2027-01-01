@@ -77,6 +77,7 @@ const KEY_MISSIONS := "daily"
 const KEY_MERGE_ITEMS := "items"
 const KEY_BUSH_LOOKS := "bush_looks"
 const KEY_TIP_JARS := "tip_jars"
+const KEY_MINES := "mines"
 const KEY_PIERS := "piers"
 const KEY_GRAND := "grand"
 const KEY_MERGE_STARTED := "started"
@@ -121,6 +122,7 @@ const KEY_PLAYED_SECONDS := "played_seconds"
 const KEY_SEEN_AT := "seen_at"
 const KEY_AWAY_PLAYED := "away_played"
 const KEY_AWAY_OFFLINE := "away_offline"
+const KEY_AWAY_MINING := "away_mining"
 ## Copies of the saves that another one took the place of, newest last.
 const REPLACED_DIR := "user://replaced_saves"
 const REPLACED_KEPT := 5
@@ -163,6 +165,7 @@ var _rubies: int = 0
 var _merge_items := {}  # Vector2i -> level
 var _bush_looks := {}  # Vector2i -> which variation the bush there is (see MergeBoard.BUSH_LOOKS)
 var _tip_jars := {}  # Vector2i -> coins waiting in the Tip Jar there
+var _mines := {}  # Vector2i -> what the ruby mine there has dug up (see MergeBoard.work_mines)
 var _grand := {}  # Vector2i anchor -> {"phase", "work", "hired"} of each grand building (see MergeGrand)
 var _piers := {}  # Vector2i -> 1 for each water tile with a Pier on it (items can stand on them)
 var _merge_started: bool = false
@@ -193,6 +196,7 @@ var _certificates: Array[int] = []  # The grand buildings whose certificate the 
 var _moved_games: Array[int] = []
 var _kept_games: Array[int] = []
 var _away_offline := 0.0
+var _away_mining := 0.0  # All of the time away, without the limit: ruby mines go on until they are full.
 ## Seconds until what customers paid is written down, or -1 if nothing waits (see _save_soon).
 var _save_in := -1.0
 
@@ -262,6 +266,7 @@ func _read_config(found: bool) -> void:
 		_merge_items = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_MERGE_ITEMS, PackedInt32Array()))
 		_bush_looks = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_BUSH_LOOKS, PackedInt32Array()))
 		_tip_jars = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_TIP_JARS, PackedInt32Array()))
+		_mines = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_MINES, PackedInt32Array()))
 		_piers = _unpack_merge_items(_config.get_value(SECTION_MERGE, KEY_PIERS, PackedInt32Array()))
 		_grand = _unpack_grand(_config.get_value(SECTION_MERGE, KEY_GRAND, PackedInt32Array()))
 		_load_merge_plots(_config.get_value(SECTION_MERGE, KEY_MERGE_PLOTS, PackedInt32Array()))
@@ -323,6 +328,7 @@ func _read_config(found: bool) -> void:
 		_merge_items = {}
 		_bush_looks = {}
 		_tip_jars = {}
+		_mines = {}
 		_piers = {}
 		_grand = {}
 		_merge_started = false
@@ -413,6 +419,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MERGE_ITEMS, _pack_merge_items(_merge_items))
 	_config.set_value(SECTION_MERGE, KEY_BUSH_LOOKS, _pack_merge_items(_bush_looks))
 	_config.set_value(SECTION_MERGE, KEY_TIP_JARS, _pack_merge_items(_tip_jars))
+	_config.set_value(SECTION_MERGE, KEY_MINES, _pack_merge_items(_mines))
 	_config.set_value(SECTION_MERGE, KEY_PIERS, _pack_merge_items(_piers))
 	_config.set_value(SECTION_MERGE, KEY_GRAND, _pack_grand(_grand))
 	_config.set_value(SECTION_MERGE, KEY_MERGE_PLOTS, _pack_merge_plots(_merge_plots))
@@ -443,6 +450,7 @@ func _save() -> void:
 	_config.set_value(SECTION_CLOUD, KEY_SEEN_AT, int(Time.get_unix_time_from_system()))
 	_config.set_value(SECTION_CLOUD, KEY_AWAY_PLAYED, _away_played)
 	_config.set_value(SECTION_CLOUD, KEY_AWAY_OFFLINE, _away_offline)
+	_config.set_value(SECTION_CLOUD, KEY_AWAY_MINING, _away_mining)
 	_last_save_ok = _config.save(SAVE_PATH) == OK
 
 
@@ -503,6 +511,7 @@ func reset_progress() -> void:
 	_merge_items = {}
 	_bush_looks = {}
 	_tip_jars = {}
+	_mines = {}
 	_piers = {}
 	_grand = {}
 	_merge_started = false
@@ -628,8 +637,8 @@ static func hash_of(config: ConfigFile) -> String:
 		for key in portable.get_section_keys(section):
 			# (Goals change on their own the first time. When one is reached, the cash it pays tells. The best
 			# income follows from the island. An older island gets its level on its own, and what gives XP
-			# changes something else too.)
-			if not key in [KEY_PLAYED_SECONDS, KEY_GOALS, KEY_BEST_INCOME, KEY_XP, KEY_LEVEL_SEEN, KEY_BUILT, KEY_KEPT_OPEN]:
+			# changes something else too. Mines fill up on their own, and emptying one changes the rubies.)
+			if not key in [KEY_PLAYED_SECONDS, KEY_GOALS, KEY_BEST_INCOME, KEY_XP, KEY_LEVEL_SEEN, KEY_BUILT, KEY_KEPT_OPEN, KEY_MINES]:
 				parts.append("%s/%s=%s" % [section, key, var_to_str(portable.get_value(section, key))])
 	parts.sort()
 	return "\n".join(parts).sha256_text()
@@ -704,6 +713,7 @@ func import_save(config: ConfigFile) -> bool:
 	# Another island: the time still to be paid for belonged to the one that was here.
 	incoming.set_value(SECTION_CLOUD, KEY_AWAY_PLAYED, 0.0)
 	incoming.set_value(SECTION_CLOUD, KEY_AWAY_OFFLINE, 0.0)
+	incoming.set_value(SECTION_CLOUD, KEY_AWAY_MINING, 0.0)
 	incoming.set_value(SECTION_SETTINGS, KEY_LANGUAGE, _language)
 	if incoming.save(SAVE_PATH) != OK:
 		_config.save(SAVE_PATH)
@@ -772,6 +782,7 @@ func add_played_seconds(seconds: int) -> void:
 func _load_away_time(now: int) -> void:
 	_away_played = maxf(float(_config.get_value(SECTION_CLOUD, KEY_AWAY_PLAYED, 0.0)), 0.0)
 	_away_offline = maxf(float(_config.get_value(SECTION_CLOUD, KEY_AWAY_OFFLINE, 0.0)), 0.0)
+	_away_mining = maxf(float(_config.get_value(SECTION_CLOUD, KEY_AWAY_MINING, 0.0)), 0.0)
 	var seen_at := int(_config.get_value(SECTION_CLOUD, KEY_SEEN_AT, 0))
 	if seen_at > 0:
 		add_away_time(0.0, float(now - seen_at))
@@ -783,6 +794,7 @@ func add_away_time(played: float, offline: float) -> void:
 		return
 	_away_played += maxf(played, 0.0)
 	_away_offline = minf(_away_offline + maxf(offline, 0.0), Economy.AWAY_LIMIT)
+	_away_mining += maxf(played, 0.0) + maxf(offline, 0.0)
 
 
 func get_away_played() -> float:
@@ -793,6 +805,10 @@ func get_away_offline() -> float:
 	return _away_offline
 
 
+func get_away_mining() -> float:
+	return _away_mining
+
+
 ## The game may be closed any moment now: writes down when that was.
 func note_seen() -> void:
 	_save()
@@ -801,6 +817,7 @@ func note_seen() -> void:
 func _forget_away_time() -> void:
 	_away_played = 0.0
 	_away_offline = 0.0
+	_away_mining = 0.0
 
 
 ## The time away has been paid for: `cash` comes in (or goes out, for wages).
@@ -1255,6 +1272,18 @@ func set_tip_jar(cell: Vector2i, coins: int) -> void:
 		_save()
 
 
+## What each ruby mine has dug up: Vector2i anchor -> ore (see MergeBoard.work_mines).
+func get_mines() -> Dictionary:
+	return _mines.duplicate()
+
+
+## It changes every second, so it's only written for a whole ruby (`write`), or along with the next save.
+func set_mine(anchor: Vector2i, ore: int, write: bool) -> void:
+	_mines[anchor] = ore
+	if write:
+		_save_soon()
+
+
 ## How far each grand building is: Vector2i anchor -> {"phase", "work", "hired"} (see MergeGrand). One
 ## without an entry has only just been put down.
 func get_grand() -> Dictionary:
@@ -1268,9 +1297,9 @@ func set_grand_state(anchor: Vector2i, state: Dictionary, write: bool = true) ->
 		_save()
 
 
-## `bush_looks`, `tip_jars` and `grand` replace the saved ones; without them, those of bushes, jars and
-## grand buildings that stay put are kept.
-func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null, tip_jars: Variant = null, grand: Variant = null) -> void:
+## `bush_looks`, `tip_jars`, `grand` and `mines` replace the saved ones; without them, those of bushes, jars,
+## grand buildings and mines that stay put are kept.
+func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant = null, tip_jars: Variant = null, grand: Variant = null, mines: Variant = null) -> void:
 	if bush_looks is Dictionary:
 		_bush_looks = (bush_looks as Dictionary).duplicate()
 	else:
@@ -1289,6 +1318,12 @@ func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant
 		for cell in _grand.keys():
 			if items.get(cell, -1) != _merge_items.get(cell, -1):
 				_grand.erase(cell)
+	if mines is Dictionary:
+		_mines = (mines as Dictionary).duplicate()
+	else:
+		for cell in _mines.keys():
+			if items.get(cell, -1) != _merge_items.get(cell, -1):
+				_mines.erase(cell)
 	_merge_items = items.duplicate()
 	_merge_started = true
 	_save()
@@ -1314,6 +1349,7 @@ func clear_merge_island() -> void:
 	_merge_items = {}
 	_bush_looks = {}
 	_tip_jars = {}
+	_mines = {}
 	_piers = {}
 	_grand = {}
 	_merge_started = false
@@ -1410,7 +1446,7 @@ func get_boxed_grand(id: int, state: Dictionary) -> Dictionary:
 ## Puts the item that went into the cardboard box last back on the island (see MergeBoard.undo): `items`,
 ## `piers` and the rest are the island with it on. Returns false if it isn't there anymore. `kept` is how far
 ## a grand building was when it was put away, or {}.
-func take_back_from_box(id: int, kept: Dictionary, items: Dictionary, piers: Dictionary, looks: Dictionary, tips: Dictionary, grand: Dictionary) -> bool:
+func take_back_from_box(id: int, kept: Dictionary, items: Dictionary, piers: Dictionary, looks: Dictionary, tips: Dictionary, grand: Dictionary, mines: Dictionary = {}) -> bool:
 	if _box.is_empty() or _box.back() != id:
 		return false
 	_box.pop_back()
@@ -1419,7 +1455,7 @@ func take_back_from_box(id: int, kept: Dictionary, items: Dictionary, piers: Dic
 			_boxed_grand.remove_at(i)
 			break
 	_piers = piers.duplicate()
-	set_merge_items(items, true, looks, tips, grand)
+	set_merge_items(items, true, looks, tips, grand, mines)
 	box_changed.emit()
 	return true
 

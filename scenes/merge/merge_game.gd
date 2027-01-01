@@ -105,6 +105,7 @@ func _ready() -> void:
 	_board.customer_paid.connect(_on_customer_paid)
 	_board.customer_lucky.connect(_on_customer_lucky)
 	_board.ruby_dropped.connect(_on_ruby_dropped)
+	_board.mine_emptied.connect(_show_ruby_pay)
 	_board.forest_burnt.connect(_on_forest_burnt)
 	_board.item_vanished.connect(_on_item_vanished)
 	_board.wages_paid.connect(_on_wages_paid)
@@ -298,7 +299,7 @@ func _catch_up() -> void:
 	if not AwayClock.enabled:
 		return
 	var info := MergeAway.settle(_board)
-	if info.is_empty() or (int(info["earned"]) == 0 and (info["sites"] as Array).is_empty()):
+	if info.is_empty() or (int(info["earned"]) == 0 and int(info["rubies"]) == 0 and (info["sites"] as Array).is_empty()):
 		return
 	if float(info["offline"]) >= Economy.AWAY_CARD_AFTER and not MergeTutorial.should_run():
 		_welcome_modal.open(info)
@@ -310,6 +311,8 @@ func _catch_up() -> void:
 		lines.append(Loc.t("away.earned", [UITheme.format_number(int(info["earned"]))]))
 	if int(info["wages"]) > 0:
 		lines.append(Loc.t("away.wages", [UITheme.format_number(int(info["wages"]))]))
+	if int(info["rubies"]) > 0:
+		lines.append(Loc.t("away.rubies", [int(info["rubies"])]))
 	_toasts.show_toast(Loc.t("away.toast"), "\n".join(lines), PixelIcons.get_icon("coin"), UITheme.GOLD, 2.4)
 
 
@@ -814,12 +817,15 @@ func _on_board_merged(new_level: int, screen_pos: Vector2) -> void:
 	var colors := [UITheme.GOLD, UITheme.ORANGE, UITheme.PINK, UITheme.GREEN, UITheme.BLUE, UITheme.GOLD] if juice else [UITheme.ORANGE, UITheme.BLUE, UITheme.PINK]
 	var burst := PixelBurst.new()
 	burst.color = colors[clampi(tier, 0, colors.size() - 1)]
-	if MergeBoard.is_ruby(new_level):
+	if MergeBoard.is_ruby(new_level) or MergeBoard.is_mine(new_level):
 		burst.color = UITheme.RUBY
 	burst.count = 10 + tier * 4
 	burst.position = screen_pos
 	_fx_layer.add_child(burst)
-	if MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level) or MergeBoard.is_fruit_shop(new_level) or GameShops.has(new_level) or MergeBoard.is_ruby(new_level):
+	if MergeBoard.is_mine(new_level):
+		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), RubyMine.describe(new_level), MergeBoard.item_texture(new_level), UITheme.RUBY, 3.2, true)
+		AudioManager.play_toast(true)
+	elif MergeBoard.is_dojo(new_level) or MergeBoard.is_bush(new_level) or MergeBoard.is_fruit_shop(new_level) or GameShops.has(new_level) or MergeBoard.is_ruby(new_level):
 		_toasts.show_toast(Loc.t("merge.unlocked", [Loc.t(MergeBoard.item_name_key(new_level))]), "", PixelIcons.get_icon("star"), UITheme.GOLD, 1.6, true)
 		AudioManager.play_toast(true)
 	elif juice and tier >= 2:
@@ -1259,6 +1265,21 @@ func _collect_ruby(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 	AudioManager.play_pop(1.4 + float(tier) * 0.2)
 
 
+## Tapping a mine takes the rubies out of it, and says how full it is and how fast it digs.
+func _tap_mine(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
+	var amount := _board.take_rubies(cell)
+	SaveManager.add_rubies(amount)
+	if amount > 0:
+		_show_ruby_pay(amount, screen_pos)
+	_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), RubyMine.describe(item_id, _board.rubies_in(cell)), MergeBoard.item_texture(MergeBoard.RUBY), UITheme.RUBY, 2.4)
+
+
+func _show_ruby_pay(amount: int, screen_pos: Vector2) -> void:
+	_ruby_burst(screen_pos, 12 + mini(amount, 24))
+	_float_text("+%d" % amount, UITheme.RUBY.lightened(0.2), screen_pos)
+	AudioManager.play_pop(1.7)
+
+
 func _ruby_burst(screen_pos: Vector2, count: int) -> void:
 	var burst := PixelBurst.new()
 	burst.color = UITheme.RUBY
@@ -1313,10 +1334,10 @@ func _float_text(text: String, color: Color, screen_pos: Vector2) -> void:
 	tw.chain().tween_callback(lbl.queue_free)
 
 
-## Two items matched but the bigger result has no free 2x2 space around the target.
-func _on_merge_blocked(_screen_pos: Vector2) -> void:
+## Two items matched but the bigger result, `size` tiles wide, has no free space around the target.
+func _on_merge_blocked(_screen_pos: Vector2, size: int) -> void:
 	AudioManager.play_pop(0.6)
-	_toasts.show_toast(Loc.t("merge.need_space"), "", PixelIcons.get_icon("land"), UITheme.ORANGE)
+	_toasts.show_toast(Loc.t("merge.need_space").replace("2x2", "%dx%d" % [size, size]), "", PixelIcons.get_icon("land"), UITheme.ORANGE)
 
 
 func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
@@ -1336,6 +1357,8 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 		_show_cash_pop(amount, screen_pos, 1.15 + float(tier) * 0.2)
 	elif MergeBoard.is_ruby(item_id):
 		_collect_ruby(item_id, screen_pos, cell)
+	elif MergeBoard.is_mine(item_id):
+		_tap_mine(item_id, screen_pos, cell)
 	elif MergeBoard.is_juice_stand(item_id) or MergeBoard.is_dojo(item_id) or MergeBoard.is_grill(item_id) or MergeBoard.is_fruit_shop(item_id) or MergeBoard.is_orchard(item_id) or MergeBoard.is_bakery(item_id) or MergeBoard.is_cafe(item_id) or MergeBoard.is_boat_shop(item_id) or GameShops.has(item_id):
 		_play_item = item_id
 		_juice_modal.open(item_id, _board.beauty_of(cell))

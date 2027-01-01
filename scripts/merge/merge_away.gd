@@ -4,14 +4,15 @@ extends RefCounted
 ## What the island did while nobody was looking (see AwayClock): an estimate worked out from the time that
 ## passed, not a replay of every cat. It goes by the real shops, bushes, walks, seats, customer limit and
 ## support items, and leans to the low side, so watching always pays at least as well.
-## No rubies turn up while the player is away, and nothing counts towards the daily missions.
+## Ruby mines go on digging at full speed for as long as it takes to fill them (see RubyMine). Otherwise no rubies turn up
+## while the player is away, and nothing counts towards the daily missions.
 
 const SPREAD_STEPS := 24  # Rounds to work out how the customers spread over the shops.
 
 
 ## Pays for the time SaveManager has counted and moves the building sites along. Returns what happened, for
 ## the player to be told, or {} if no time has passed:
-## {"offline": seconds away from the game, "earned", "wages", "broke", "sites": [see work_out]}
+## {"offline": seconds away from the game, "earned", "wages", "broke", "sites": [see work_out], "rubies": dug up by mines}
 static func settle(board: MergeBoard) -> Dictionary:
 	var played := SaveManager.get_away_played()
 	var offline := SaveManager.get_away_offline()
@@ -20,7 +21,8 @@ static func settle(board: MergeBoard) -> Dictionary:
 		return {}
 	var out := work_out(board, seconds, SaveManager.get_cash())
 	var tips := tip_rates(board)
-	# The cash, the building sites and the time used up are written in one go: a crash can't pay twice.
+	out["rubies"] = board.work_mines(SaveManager.get_away_mining())
+	# The cash, the building sites, the mines and the time used up are written in one go: a crash can't pay twice.
 	for site in out["sites"]:
 		SaveManager.set_grand_state(site["anchor"], site["state"], false)
 	SaveManager.settle_away(int(out["earned"]) - int(out["wages"]))
