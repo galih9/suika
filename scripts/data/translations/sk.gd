@@ -1144,6 +1144,7 @@ const STRINGS := {
 	"settings.tester_level": "Tester: ďalšia úroveň",
 	"settings.redeem": "Zadať kód",
 	"settings.go_home": "Späť na môj ostrov",
+	"settings.privacy": "Zásady ochrany súkromia",
 	"redeem.title": "Povedz čarovné slovo",
 	"redeem.body": "To správne ťa vezme na výnimočné miesto.",
 	"redeem.placeholder": "Čarovné slovo",

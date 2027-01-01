@@ -1144,6 +1144,7 @@ const STRINGS := {
 	"settings.tester_level": "Tester: następny poziom",
 	"settings.redeem": "Wpisz kod",
 	"settings.go_home": "Wróć na moją wyspę",
+	"settings.privacy": "Polityka prywatności",
 	"redeem.title": "Powiedz magiczne słowo",
 	"redeem.body": "Właściwe zabierze cię w wyjątkowe miejsce.",
 	"redeem.placeholder": "Magiczne słowo",

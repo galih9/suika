@@ -11738,6 +11738,7 @@ func _test_showcase_island() -> void:
 	settings.refresh_language()
 	settings._redeem_button.pressed.emit()
 	_assert(pressed["redeem"] == 1 and settings._reset_button.visible, "At home, Settings must have Redeem")
+	_assert(settings._privacy_button.text == Loc.t("settings.privacy") and settings._privacy_button.pressed.is_connected(settings._on_privacy_pressed), "Settings must link to the privacy policy")
 	settings.queue_free()
 
 	if not backup.is_empty():

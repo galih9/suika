@@ -22,6 +22,8 @@ const SHOW_TESTER_TOOLS := false
 static var show_tester_tools := SHOW_TESTER_TOOLS
 const TESTER_CASH := 10000
 const TESTER_RUBIES := 1000
+## Google Play wants the privacy policy inside the game too. Opens in the browser.
+const PRIVACY_POLICY_URL := "https://galih9-porto-nuxt.vercel.app/projects/fruityzer/privacy-policy"
 
 var _dim: ColorRect
 var _card: PanelContainer
@@ -39,6 +41,7 @@ var _power_ups_button: Button
 var _cloud_button: Button  # Only where there is Google Play Games.
 var _redeem_button: Button  # On the showcase island it's the way back instead.
 var _reset_button: Button
+var _privacy_button: Button
 var _tester_cash_button: Button
 var _tester_ruby_button: Button
 var _tester_level_button: Button
@@ -200,6 +203,13 @@ func _build_main_page(parent: Control) -> void:
 	_reset_button.pressed.connect(_on_reset_pressed)
 	_main_page.add_child(_reset_button)
 
+	_privacy_button = Button.new()
+	_privacy_button.custom_minimum_size = Vector2(0, 64)
+	_privacy_button.focus_mode = Control.FOCUS_NONE
+	UITheme.style_secondary_button(_privacy_button, 22, 22)
+	_privacy_button.pressed.connect(_on_privacy_pressed)
+	_main_page.add_child(_privacy_button)
+
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		_quit_button = Button.new()
 		_quit_button.custom_minimum_size = Vector2(0, 72)
@@ -336,6 +346,7 @@ func refresh_language() -> void:
 	UITheme.set_button_content(_redeem_button, "home" if visiting else "sparkle", Loc.t("settings.go_home" if visiting else "settings.redeem"), 26, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 28.0)
 	_reset_button.visible = not visiting  # There is nothing to reset on a visit.
 	UITheme.set_button_content(_reset_button, "trash", Loc.t("settings.reset"), 26, Color.WHITE, UITheme.DANGER_SHADOW.darkened(0.2), 28.0)
+	_privacy_button.text = Loc.t("settings.privacy")
 	if _tester_cash_button != null:
 		UITheme.set_button_content(_tester_cash_button, "coin", Loc.t("settings.tester_cash", [UITheme.format_number(TESTER_CASH)]), 24, Color.WHITE, UITheme.GOLD_SHADOW.darkened(0.2), 28.0)
 	if _tester_ruby_button != null:
@@ -464,6 +475,11 @@ func _on_confirm_delete() -> void:
 		return
 	_is_open = false
 	reset_confirmed.emit()
+
+
+func _on_privacy_pressed() -> void:
+	AudioManager.play_click()
+	OS.shell_open(PRIVACY_POLICY_URL)
 
 
 func _on_quit_pressed() -> void:

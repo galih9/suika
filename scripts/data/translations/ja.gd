@@ -1144,6 +1144,7 @@ const STRINGS := {
 	"settings.tester_level": "テスター: 次のレベル",
 	"settings.redeem": "コードを入力",
 	"settings.go_home": "自分の島に戻る",
+	"settings.privacy": "プライバシーポリシー",
 	"redeem.title": "魔法の言葉をどうぞ",
 	"redeem.body": "正しい言葉で特別な場所へ行けます。",
 	"redeem.placeholder": "魔法の言葉",

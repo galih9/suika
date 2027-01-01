@@ -1144,6 +1144,7 @@ const STRINGS := {
 	"settings.tester_level": "Penguji: level berikutnya",
 	"settings.redeem": "Tukar kode",
 	"settings.go_home": "Kembali ke pulauku",
+	"settings.privacy": "Kebijakan privasi",
 	"redeem.title": "Ucapkan kata ajaibnya",
 	"redeem.body": "Kata yang benar membawamu ke tempat istimewa.",
 	"redeem.placeholder": "Kata ajaib",
