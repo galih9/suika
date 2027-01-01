@@ -64,6 +64,7 @@ const TESTS: Array[String] = [
 	"_test_play_games_leaderboards",
 	"_test_leaderboard_buttons",
 	"_test_lumberjack_achievement",
+	"_test_island_achievements",
 	"_test_slash_mode",
 	"_test_cash_store_and_merge_island",
 	"_test_touch_scroll",
@@ -5030,6 +5031,9 @@ class _MockPlayGamesBackend extends RefCounted:
 	func reportAchievement(id: String, count: int, needed: int) -> void:
 		achievements.append([id, count, needed])
 
+	func reports_for(id: String) -> Array:
+		return achievements.filter(func(report: Array) -> bool: return report[0] == id)
+
 	func showLeaderboard(leaderboard_id: String) -> void:
 		shown_leaderboards.append(leaderboard_id)
 
@@ -5368,6 +5372,83 @@ func _test_leaderboard_buttons() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash() - prev_cash)
 
 
+func _test_island_achievements() -> void:
+	SaveManager._save()
+	var backup := SaveManager._config
+	var sent := PlayGamesManager._sent_scores.duplicate()
+	SaveManager.reset_progress()
+	_assert(Achievements.done_count() == 0, "New islands start without achievements")
+	for i in range(1, 11):
+		SaveManager.add_merge_plot(Vector2i(i, 0))
+		_assert(Achievements.count_of(Achievements.LANDLORD) == i, "The initial plot is free")
+	SaveManager.add_cash(99999)
+	_assert(not SaveManager.spend_cash(100000), "Spending must fail without enough gold")
+	SaveManager.spend_cash(99999)
+	SaveManager.settle_away(50000, 1)
+	_assert(Achievements.count_of(Achievements.RICH) == 100000, "Count only actual spending, including wages")
+	_assert(Achievements.count_of(Achievements.PASSIVE_INCOME) == 50000, "Away income is before wages")
+	SaveManager.set_night(true)
+	SaveManager.set_night(true)
+	SaveManager.set_night(false)
+	SaveManager.set_weather(MergeWeather.Kind.RAIN)
+	SaveManager.set_weather(MergeWeather.Kind.RAIN)
+	SaveManager.set_weather(MergeWeather.Kind.STORM)
+	SaveManager.set_weather(MergeWeather.Kind.CLEAR)
+	_assert(Achievements.count_of(Achievements.WEATHER_REPORT) == 5, "Only sky changes count")
+	SaveManager.add_xp(Levels.xp_for(10))
+	for building in [87, 101, 102, 102]:
+		SaveManager.add_certificate(building, 0, [])
+	var lb := PlayGamesManager.get_leaderboard_id(GameMode.Mode.NORMAL)
+	PlayGamesManager._on_plugin_score_submitted(lb, 20, false, "failed")
+	for points in [1, 2, 2, 3, 4]:
+		PlayGamesManager._on_plugin_score_submitted(lb, points, true, "")
+	_assert(Achievements.count_of(Achievements.CHAMPION_CANDIDATES) == 4, "Failures and resyncs must not count")
+	PlayGamesManager._on_plugin_score_submitted(lb, 5, true, "")
+	SaveManager.try_update_high_score(10000, GameMode.Mode.FRENZY)
+	SaveManager.try_update_high_score(9999)
+	_assert(Achievements.count_of(Achievements.BIG_LEAGUES) == 9999, "Only Fruit Drop counts")
+	SaveManager.try_update_high_score(10000)
+	var store := StoreModal.new()
+	add_child(store)
+	await get_tree().process_frame
+	store.select_tab(Economy.store_tab_of(15))
+	SaveManager.advance_achievement(Achievements.PERFECTIONIST, 49)
+	store._on_buy_pressed(15)
+	store.queue_free()
+	var board := MergeBoard.new()
+	add_child(board)
+	await get_tree().process_frame
+	var js := MergeBoard.JUICE_STAND
+	SaveManager.set_merge_items({Vector2i.ZERO: js, Vector2i.RIGHT: js})
+	await get_tree().process_frame
+	SaveManager.advance_achievement(Achievements.ARCHITECT, 24)
+	board._merge(board._items[Vector2i.ZERO], Vector2i.ZERO, board._items[Vector2i.RIGHT], Vector2i.RIGHT)
+	board._save_board()
+	board.queue_free()
+	await get_tree().process_frame
+	SaveManager._config = ConfigFile.new()
+	SaveManager._load()
+	var backend := _MockPlayGamesBackend.new()
+	PlayGamesManager.set_test_backend(backend)
+	backend.sign_in_result.emit(true, "")
+	PlayGamesManager.sync_achievements()
+	var expected: Array[Array] = []
+	for a in Achievements.ALL:
+		if a["id"] != Achievements.LUMBERJACK:
+			_assert(Achievements.is_done(a), "Missing achievement after reload: " + str(a["id"]))
+			var play_id: String = Achievements.PLAY_IDS[a["id"]]
+			_assert(play_id.begins_with("CgkIsO-U8bYREAIQ") and not Leaderboards.IDS.values().has(play_id), "Invalid Play ID for " + str(a["id"]))
+			expected.append([play_id, a["needed"], a["needed"]])
+	_assert(backend.achievements == expected, "Sign-in must report every completed standard achievement exactly once")
+	PlayGamesManager.reset_for_tests()
+	SaveManager.reset_progress()
+	_assert(Achievements.done_count() == 0, "Reset must clear the achievements")
+	PlayGamesManager._sent_scores = sent
+	SaveManager._config = backup
+	SaveManager._read_config(true)
+	SaveManager._save()
+
+
 func _test_lumberjack_achievement() -> void:
 	var id := Achievements.LUMBERJACK
 	_assert(id.begins_with("CgkIsO-U8bYREAIQ") and not Leaderboards.IDS.values().has(id), "Lumberjack must have an ID of this game that is no leaderboard's")
@@ -5386,25 +5467,25 @@ func _test_lumberjack_achievement() -> void:
 
 	# Signed out: nothing is sent, but it isn't lost either.
 	SaveManager.add_cash(MergeBoard.forest_price())
-	_assert(MergeBoard.pay_to_clear_forest(Vector2i(0, 0)) and backend.achievements.is_empty(), "Nothing may be sent while signed out")
+	_assert(MergeBoard.pay_to_clear_forest(Vector2i(0, 0)) and backend.reports_for(id).is_empty(), "Nothing may be sent while signed out")
 	backend.sign_in_result.emit(true, "")
-	_assert(backend.achievements == [[id, 1, 3]], "Signing in must send the forest cleared before it")
+	_assert(backend.reports_for(id) == [[id, 1, 3]], "Signing in must send the forest cleared before it")
 	var target := MergeBoard.forest_challenge_target()
 	MergeBoard.resolve_forest_challenge(Vector2i(2, 0), target, target)
-	_assert(backend.achievements.size() == 2 and backend.achievements[1] == [id, 2, 3], "Winning a forest must count, and two aren't enough")
+	_assert(backend.reports_for(id).size() == 2 and backend.reports_for(id)[1] == [id, 2, 3], "Winning a forest must count, and two aren't enough")
 	# The last two go up in flames together.
 	MergeBoard.burn_forests(Vector2i.ZERO)
-	_assert(backend.achievements.size() == 3 and backend.achievements[2] == [id, 3, 3], "The third forest must finish the achievement")
+	_assert(backend.reports_for(id).size() == 3 and backend.reports_for(id)[2] == [id, 3, 3], "The third forest must finish the achievement")
 	_assert(SaveManager.get_forests_cleared() == 2 and SaveManager.get_forests_gone() == 4, "Burnt forests must count without making the next one dearer")
 	SaveManager._read_config(true)
 	_assert(SaveManager.get_forests_gone() == 4, "The count must be saved")
 	PlayGamesManager.sync_achievements()
-	_assert(backend.achievements.size() == 3, "A finished achievement must not be sent again")
+	_assert(backend.reports_for(id).size() == 3, "A finished achievement must not be sent again")
 	# Someone who cleared their forests before this update.
 	backend.achievements.clear()
 	PlayGamesManager.set_test_backend(backend)
 	backend.sign_in_result.emit(true, "")
-	_assert(backend.achievements == [[id, 3, 3]], "Earlier forests must count at the next sign-in")
+	_assert(backend.reports_for(id) == [[id, 3, 3]], "Earlier forests must count at the next sign-in")
 
 	PlayGamesManager.reset_for_tests()
 	SaveManager._forests_burnt = prev_burnt

@@ -160,7 +160,12 @@ func sync_achievements() -> void:
 	if not _signed_in or not is_plugin_configured() or SaveManager.is_visiting():
 		return
 	for a in Achievements.ALL:
-		_send_achievement(a["id"], Achievements.count_of(a["id"]), a["needed"])
+		var play_id: String = Achievements.PLAY_IDS[a["id"]]
+		if play_id.is_empty():
+			continue
+		# The new standard achievements only need one unlock. Lumberjack also reports steps.
+		if a["id"] == Achievements.LUMBERJACK or Achievements.is_done(a):
+			_send_achievement(play_id, Achievements.count_of(a["id"]), a["needed"])
 
 
 func _send_achievement(id: String, count: int, needed: int) -> void:
@@ -236,6 +241,7 @@ func _on_plugin_score_submitted(lb_id: String, score: int, success: bool, messag
 	for mode: int in Leaderboards.IDS:
 		if get_leaderboard_id(mode as GameMode.Mode) == lb_id and not lb_id.is_empty():
 			if success:
+				SaveManager.record_publication(mode, score)
 				_sent_scores[mode] = maxi(int(_sent_scores.get(mode, 0)), score)
 			score_submitted.emit(mode, score, success, message)
 			return

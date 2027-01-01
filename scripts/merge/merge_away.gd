@@ -25,7 +25,7 @@ static func settle(board: MergeBoard) -> Dictionary:
 	# The cash, the building sites, the mines and the time used up are written in one go: a crash can't pay twice.
 	for site in out["sites"]:
 		SaveManager.set_grand_state(site["anchor"], site["state"], false)
-	SaveManager.settle_away(int(out["earned"]) - int(out["wages"]))
+	SaveManager.settle_away(int(out["earned"]), int(out["wages"]))
 	for site in out["sites"]:
 		board.get_customers().get_grand().catch_up(site["item"], site["state"])
 	for shop in tips.keys():

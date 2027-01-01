@@ -3957,6 +3957,7 @@ func _merge(item: Sprite2D, from: Vector2i, target: Sprite2D, to: Vector2i) -> v
 	var lift := 12.0 * float(item_size(new_level))
 	merged.emit(new_level, get_global_transform_with_canvas() * (footprint_center(at, new_level) - Vector2(0.0, lift)))
 	if is_building(new_level):
+		SaveManager.advance_achievement(Achievements.ARCHITECT, 1, false)  # Saved with the board.
 		drop_ruby(at)
 		if is_max_tier(new_level):
 			for i in range(roundi(Certificates.bonus(Certificates.Perk.TOP_RUBY))):

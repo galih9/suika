@@ -825,8 +825,11 @@ func _forget_away_time() -> void:
 	_away_mining = 0.0
 
 
-## The time away has been paid for: `cash` comes in (or goes out, for wages).
-func settle_away(cash: int) -> void:
+## Track gross earnings and wages separately, then settle the net amount.
+func settle_away(earned: int, wages: int = 0) -> void:
+	var cash := earned - wages
+	advance_achievement(Achievements.PASSIVE_INCOME, earned, false)
+	advance_achievement(Achievements.RICH, wages, false)
 	_forget_away_time()
 	_cash = maxi(_cash + cash, 0)
 	_save()
@@ -1094,6 +1097,7 @@ func try_update_high_score(score: int, mode: GameMode.Mode = GameMode.Mode.NORMA
 			if score > _high_score:
 				_high_score = score
 				_save()
+				PlayGamesManager.sync_achievements()
 				return true
 			return false
 
@@ -1174,6 +1178,37 @@ func mark_power_up_seen(prop: int) -> void:
 
 # --- Lifetime stats -------------------------------------------------------------------------
 
+## Stored directly in stats so save transfers, resets and visits use the same lifetime totals.
+func achievement_total(id: String) -> int:
+	return maxi(0, int(_config.get_value(SECTION_STATS, "ach_" + id, 0)))
+
+
+## Call before the action's save, or persist separately for events without a wallet change.
+func advance_achievement(id: String, amount: int = 1, persist: bool = true) -> void:
+	if is_visiting() or amount <= 0:
+		return
+	_config.set_value(SECTION_STATS, "ach_" + id, achievement_total(id) + amount)
+	if persist:
+		_save()
+	PlayGamesManager.sync_achievements()
+
+
+func published_scores() -> PackedStringArray:
+	return _config.get_value(SECTION_STATS, "published_scores", PackedStringArray())
+
+
+## Signing in replays saved scores. Keep only the first five distinct board/score pairs.
+func record_publication(mode: int, score: int) -> void:
+	var scores := published_scores()
+	var key := "%d/%d" % [mode, score]
+	if is_visiting() or score <= 0 or scores.size() >= Achievements.PUBLICATION_TARGET or scores.has(key):
+		return
+	scores.append(key)
+	_config.set_value(SECTION_STATS, "published_scores", scores)
+	_save()
+	PlayGamesManager.sync_achievements()
+
+
 func get_total_merges() -> int:
 	return _total_merges
 
@@ -1213,6 +1248,7 @@ func spend_cash(amount: int, soon: bool = false) -> bool:
 	if amount < 0 or amount > _cash:
 		return false
 	_cash -= amount
+	advance_achievement(Achievements.RICH, amount, false)
 	if soon:
 		_save_soon()
 	else:
@@ -1648,6 +1684,7 @@ func _set_xp(xp: int) -> void:
 		return
 	_xp = now
 	_save()
+	PlayGamesManager.sync_achievements()
 	xp_changed.emit()
 
 
@@ -1691,6 +1728,7 @@ func add_certificate(building: int, rubies: int, gift: Array) -> void:
 	for id in gift:
 		_stash.append(int(id))
 	_save()
+	PlayGamesManager.sync_achievements()
 	rubies_changed.emit(_rubies)
 	stash_changed.emit()
 
@@ -1757,6 +1795,7 @@ func add_merge_plot(plot: Vector2i) -> bool:
 		return false
 	_merge_plots.append(plot)
 	_save()
+	PlayGamesManager.sync_achievements()
 	merge_land_changed.emit()
 	return true
 
@@ -1794,6 +1833,7 @@ func set_night(on: bool) -> void:
 	if on == _night:
 		return
 	_night = on
+	advance_achievement(Achievements.WEATHER_REPORT, 1, false)
 	_save()
 	sky_changed.emit()
 
@@ -1807,6 +1847,7 @@ func set_weather(kind: int) -> void:
 	if kind == _weather:
 		return
 	_weather = kind
+	advance_achievement(Achievements.WEATHER_REPORT, 1, false)
 	_save()
 	weather_changed.emit()
 

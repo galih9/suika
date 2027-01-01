@@ -310,6 +310,9 @@ func _on_buy_pressed(level: int) -> void:
 		_set_status(Loc.t("store.not_enough_rubies" if rubies else "store.not_enough"), UITheme.DANGER_SHADOW)
 		AudioManager.play_pop(0.6)
 		return
+	var tab := Economy.store_tab_of(level)
+	if tab >= 0 and Economy.STORE_TABS[tab]["key"] in ["store.tab_decoration", "store.tab_lands"]:
+		SaveManager.advance_achievement(Achievements.PERFECTIONIST, 1, false)
 	SaveManager.add_to_stash(level)
 	Levels.note_bought(level)
 	AudioManager.play_unlock()

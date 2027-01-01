@@ -304,6 +304,10 @@ func _process_merge_queue() -> void:
 	var gained := int(result.get("gained_score", 0))
 	if gained > 0:
 		score += gained
+		# Unlock during play without changing the end-of-run personal best check.
+		if game_mode == GameMode.Mode.NORMAL and score >= Achievements.FRUIT_DROP_TARGET and score - gained < Achievements.FRUIT_DROP_TARGET:
+			if Achievements.count_of(Achievements.BIG_LEAGUES) < Achievements.FRUIT_DROP_TARGET:
+				SaveManager.advance_achievement(Achievements.BIG_LEAGUES, Achievements.FRUIT_DROP_TARGET)
 		if score > best_score:
 			best_score = score
 		score_changed.emit(score, best_score, gained)
