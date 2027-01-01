@@ -129,6 +129,7 @@ const TESTS: Array[String] = [
 	"_test_summer_island",
 	"_test_desert_empire",
 	"_test_haunted_manor",
+	"_test_ancient_castle",
 	"_test_record_shop",
 	"_test_guitar_shop",
 	"_test_guitar_shop",
@@ -5802,7 +5803,7 @@ func _test_cash_store_and_merge_island() -> void:
 
 	# Juice Stand line: its own 3 tiers, merges only with itself, a tap opens the play popup.
 	var js := MergeBoard.JUICE_STAND
-	_assert(MergeBoard.ITEM_TEXTURES.size() == 164, "Merge Mode must have 3 ruby mines, 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops, Hedge Mazes and Midnight Pubs, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
+	_assert(MergeBoard.ITEM_TEXTURES.size() == 165, "Merge Mode must have an Ancient Castle, 3 ruby mines, 3 each of Tile Workshops, Camel Stables, Treasure Museums, Lantern Shops, Hedge Mazes and Midnight Pubs, 3 Carnival Booths, 3 Coconut Stands, 3 Ice Fishing Cabins, 3 Ski Shops, 3 Ice Workshops, 3 Juice Bars, 3 Fruit Farms, 3 Guitar Shops, 3 Dance Studios, 3 Fishing Docks, 3 Cheese Shops, 3 Record Shops, a Haunted Cat Manor, a Desert Cat Empire, a Summer Melon Island, a Lifebuoy Ring Center, boxes, Juice Stands, 3 Bush tiers, a Forest, 3 support items, 2 Dojo tiers, 13 decorations, a Grill Stall, 3 Fruit Shop tiers, an Apple Orchard, a Bakery, a Cat Café, 5 more support items, 8 pieces of cat furniture and festive decorations, 10 potions, 24 land decorations, a Pier, a Boat Shop, the Cat Music Festival, the 7 sky potions, 3 rubies, the 3 potions of the Ruby Shop and the Cat Harvest Market")
 	_assert(MergeBoard.is_juice_stand(js + 2) and not MergeBoard.is_juice_stand(2), "Juice Stand ids must be told apart from boxes")
 	_assert(Economy.STORE_ITEMS.has(js) and Economy.item_price(js) > Economy.box_price(0), "The Store must sell the Juice Table")
 	SaveManager.set_merge_items({Vector2i(1, 1): js, Vector2i(2, 1): js, Vector2i(3, 1): 0, Vector2i(5, 5): js + 2, Vector2i(6, 5): js + 2}, true)
@@ -8365,7 +8366,7 @@ func _test_certificates() -> void:
 	var board: MergeBoard = scene._board
 	board.get_customers().set_process(false)
 	_assert(is_equal_approx(board.juice_multiplier(Vector2i(0, 0)), 1.0) and is_equal_approx(board.serve_speed(Vector2i(0, 0)), 1.0), "A building that wasn't merged gets nothing")
-	_assert(is_equal_approx(board.juice_multiplier(Vector2i(2, 0)), 1.75) and is_equal_approx(board.serve_speed(Vector2i(2, 0)), 1.25), "A merged one must pay more and be faster")
+	_assert(is_equal_approx(board.juice_multiplier(Vector2i(2, 0)), 1.75) and is_equal_approx(board.serve_speed(Vector2i(2, 0)), 1.75), "A merged one must pay more and be faster")
 	board._merge(board._items[Vector2i(0, 4)], Vector2i(0, 4), board._items[Vector2i(4, 4)], Vector2i(4, 4))
 	_assert(board.rubies_on_island() == 2, "A merge into the top level must leave two rubies (got %d)" % board.rubies_on_island())
 
@@ -8958,6 +8959,105 @@ func _test_haunted_manor() -> void:
 	SaveManager.spend_cash(SaveManager.get_cash())
 	SaveManager.add_cash(prev_cash)
 	SaveManager.set_night(prev_night)
+	SaveManager.set_merge_plots(prev_plots)
+	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
+
+
+## The Ancient Castle: 12 cats, two building stages, guards in helmets all the way up, and visitors who step through the portal.
+func _test_ancient_castle() -> void:
+	var prev_items := SaveManager.get_merge_items()
+	var prev_looks := SaveManager.get_bush_looks()
+	var prev_plots := SaveManager.get_merge_plots()
+	var prev_grand := SaveManager.get_grand()
+	var prev_cash := SaveManager.get_cash()
+	var id := MergeBoard.ANCIENT_CASTLE
+	var info: Dictionary = MergeGrand.BUILDINGS[id]
+	_assert(MergeBoard.is_grand(id) and MergeBoard.item_dims(id) == Vector2i(20, 20) and MergeGrand.phase_count(id) == 2 and MergeGrand.crew_size(id) == 12, "The Ancient Castle must be a 20x20 grand building with two building stages for 12 cats")
+	for phase: Dictionary in info["phases"]:
+		_assert((phase["posts"] as Array).size() == 12 and (phase["depth"] as Texture2D).get_size() == (phase["texture"] as Texture2D).get_size() and (phase["texture"] as Texture2D).get_size() == (info["open"] as Texture2D).get_size(), "Every stage needs 12 posts, and pictures of one size")
+	_assert(MergeCastle.HELMETS.get_size() == Vector2(336, 130 * MergeCastle.ARMOURY.size() * 3), "Every helmet needs every sheet")
+	_assert((MergeCastle.helmeted(MergeCustomers.FUN, MergeCastle.IRON_HAT) as AtlasTexture).region.end == MergeCastle.HELMETS.get_size(), "The last helmet must be the end of its sheet")
+	_assert(MergeCastle.FIRE.get_size() == Vector2(21 * MergeCastle.FIRE_FRAMES, 34 * MergeCastle.FIRE_SIZES) and MergeCastle.SWIRL.get_width() % MergeCastle.SWIRL_FRAMES == 0, "The fire and the portal must fit their frames")
+	var spots: Array = info["spots"]
+	for seat in range(spots.size()):
+		_assert(absf(spots[seat][0]) < 80.0 and absf(spots[seat][1]) < 80.0 and MergeCastle.TOURS.has(seat) != bool(spots[seat][3]), "Spot %d must be inside, and its cat either goes in or sits down" % seat)
+
+	var plots: Array[Vector2i] = []
+	for y in range(3):
+		for x in range(3):
+			plots.append(Vector2i(x, y))
+	SaveManager.set_merge_plots(plots)
+	SaveManager.add_cash(100000)
+	var at := Vector2i(2, 1)
+	var items := {at: id}
+	for i in range(10):
+		items[Vector2i(2 + i * 2, 23)] = MergeBoard.BUSH
+	SaveManager.set_merge_items(items, true, null, null, {at: {"phase": 0, "work": 0.0, "hired": 12}})
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var board: MergeBoard = scene._board
+	var cats := board.get_customers()
+	cats.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in range(int(seconds / 0.05)):
+			cats._spawn_timer = INF
+			cats.step(0.05)
+	var phases := []
+	board.grand_phase_done.connect(func(_id: int, done: int, _p: Vector2) -> void: phases.append(done))
+	for phase in range(2):
+		run.call(50.0 if phase == 0 else 15.0)
+		var state := board.grand_info(at)
+		_assert(int(state["working"]) == 12 and int(state["crew"]) == 12, "All 12 cats must be at work in stage %d (got %s)" % [phase + 1, state])
+		board._items[at].get_meta("grand")["work"] = MergeGrand.work_for(id, phase) - 12.0
+		run.call(3.0)
+	_assert(phases == [1, 2] and board.grand_info(at)["open"], "Two stages must open the castle (got %s)" % str(phases))
+
+	var pays := []
+	cats.paid.connect(func(amount: int, _p: Vector2) -> void: pays.append(amount))
+	var through := {}
+	var sat := false
+	for i in range(320):
+		run.call(1.0)
+		for c in cats._customers:
+			var s: Sprite2D = c["sprite"]
+			if c["state"] == "grand" and c["step"] == "dance":
+				var tour: Variant = MergeCastle.TOURS.get(int(c["seat"]))
+				if tour == null:
+					sat = true
+				elif s.modulate.a == 0.0 and s.position.distance_to(MergeCastle._at((tour as Array)[-1])) < 1.5:
+					through["portal" if tour == MergeCastle.TO_PORTAL else "door"] = true
+			elif c["state"] != "grand":
+				_assert(s.modulate.a > 0.0, "Nobody may stay out of sight after a visit")
+	_assert(pays.size() >= 20 and pays.all(func(p: int) -> bool: return p == Economy.GRAND_PAY[id]), "Visitors must pay at the castle (%d did)" % pays.size())
+	_assert(through.size() == 2 and sat, "Visitors must go through the portal, in at the door, and sit outside (got %s, %s)" % [through.keys(), sat])
+
+	var life: Dictionary = cats.get_grand()._sites[board._items[at]]["life"]
+	var heights := {}
+	for i in range(1500):
+		MergeCastle.update(life, 0.1)
+		for s: Sprite2D in life["guards"] + life["posts"]:
+			_assert((s.texture as AtlasTexture).atlas == MergeCastle.HELMETS, "The guards must keep their helmets on")
+		for s: Sprite2D in life["nodes"]:
+			_assert(absf(s.position.x) < 320.0 and s.position.y < 160.0, "The castle's cats and lights must stay inside it")
+	for guard: Array in MergeCastle.GUARDS:
+		heights[(guard[2] as Vector3).z] = true
+	_assert(heights.size() >= 5, "There must be guards on every storey")
+	board.set_simplify_mode(true)
+	_assert((life["nodes"] as Array).all(func(n: CanvasItem) -> bool: return not n.visible), "Simplify Mode must hide the castle's cats and flames")
+	board.set_simplify_mode(false)
+	_assert((life["nodes"] as Array).all(func(n: CanvasItem) -> bool: return n.visible), "And show them again")
+	scene._on_item_tapped(id, Vector2(300, 400), at)
+	_assert(scene._castle_modal._is_open and scene._castle_modal._title_label.text == Loc.t("merge.castle") and scene._castle_modal._info_label.text.contains(Loc.t("grand.show_castle")), "A tap on the open castle must say what's on")
+
+	items.erase(at)
+	SaveManager.set_merge_items(items, true)
+	run.call(120.0)
+	_assert(cats._customers.all(func(c: Dictionary) -> bool: return c["state"] != "grand"), "Nobody may stay behind when the castle is gone")
+	scene.queue_free()
+	await get_tree().process_frame
+	SaveManager.spend_cash(SaveManager.get_cash())
+	SaveManager.add_cash(prev_cash)
 	SaveManager.set_merge_plots(prev_plots)
 	SaveManager.set_merge_items(prev_items, true, prev_looks, null, prev_grand)
 

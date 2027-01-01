@@ -69,6 +69,7 @@ var _resort_modal: FestivalModal
 var _summer_modal: FestivalModal
 var _empire_modal: FestivalModal
 var _manor_modal: FestivalModal
+var _castle_modal: FestivalModal
 var _purgatory_modal: PurgatoryModal
 var _welcome_modal: WelcomeBackModal
 var _undo_button: Button
@@ -152,6 +153,9 @@ func _ready() -> void:
 	_manor_modal = FestivalModal.new(MergeBoard.HAUNTED_MANOR)
 	_manor_modal.play_pressed.connect(launch_minigame)
 	add_child(_manor_modal)
+	_castle_modal = FestivalModal.new(MergeBoard.ANCIENT_CASTLE)
+	_castle_modal.play_pressed.connect(launch_minigame)
+	add_child(_castle_modal)
 	_purgatory_modal = PurgatoryModal.new()
 	_purgatory_modal.confirmed.connect(_on_purgatory_confirmed)
 	_purgatory_modal.closed.connect(func() -> void: _board.mark_doomed(MergeBoard.NO_CELL))
@@ -1370,6 +1374,8 @@ func _on_item_tapped(item_id: int, screen_pos: Vector2, cell: Vector2i) -> void:
 			_empire_modal.open(String(info["show"]))
 		elif info["open"] and item_id == MergeBoard.HAUNTED_MANOR:
 			_manor_modal.open(String(info["show"]))
+		elif info["open"] and item_id == MergeBoard.ANCIENT_CASTLE:
+			_castle_modal.open(String(info["show"]))
 		elif info["open"]:
 			_toasts.show_toast(Loc.t(MergeBoard.item_name_key(item_id)), Loc.t(info["show"]) + "\n" + Loc.t("grand.pays", [int(MergeCustomers.pay_for(item_id))]) + "\n" + Loc.t("grand.move_hint"), MergeBoard.item_texture(item_id), UITheme.GOLD, 2.6)
 		else:
@@ -1769,6 +1775,7 @@ func _on_language_changed(_code: String) -> void:
 	_summer_modal.refresh_language()
 	_empire_modal.refresh_language()
 	_manor_modal.refresh_language()
+	_castle_modal.refresh_language()
 	_purgatory_modal.refresh_language()
 	_welcome_modal.refresh_language()
 	_goal_card.refresh()

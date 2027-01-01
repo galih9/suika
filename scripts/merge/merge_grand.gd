@@ -2,7 +2,7 @@ class_name MergeGrand
 extends RefCounted
 
 ## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
-## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island, the Desert Cat Empire and the Haunted Cat Manor. While one is being built, the player picks how many cats work on it (up to
+## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island, the Desert Cat Empire, the Haunted Cat Manor and the Ancient Castle. While one is being built, the player picks how many cats work on it (up to
 ## Economy.MAX_WORKERS, or its own "crew"). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
@@ -44,7 +44,7 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 ## water, and cats swim to it and land on a beach: see MergeSummer. "depth": how near each pixel of the picture is, so
 ## cats can walk behind things (see hide_behind). "by_day", "by_night": spots only used then. A sixth value on a spot:
 ## the cat toasts a marshmallow there. "crew": how many cats may work on it, if not Economy.MAX_WORKERS. "desert": see
-## MergeDesert. "manor": see MergeManor. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
+## MergeDesert. "manor": see MergeManor. "castle": see MergeCastle. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
 ## ends with whether it goes to and fro along u, not v.
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
@@ -272,6 +272,36 @@ const BUILDINGS := {
 		],
 		"manor": true,
 		"shows": [{"key": "grand.show_manor", "band": []}],
+		"stage_height": 0.0,
+	},
+	MergeBoard.ANCIENT_CASTLE: {
+		"crew": 12,
+		"phases": [
+			{"texture": preload("res://assets/merge/castle_1.png"), "depth": preload("res://assets/merge/castle_1_depth.png"), "posts": [
+				[4, -2.0, -26.0, 1.0, false], [4, -42.0, -18.0, 1.0, true], [4, 48.0, 66.0, 1.0, false], [4, 65.0, 40.0, 1.0, true],
+				[4, 26.0, 65.5, 1.0, false], [0, -9.0, 20.0, 1.0, true], [0, -44.0, -52.0, 3.5, false], [0, 34.0, -26.0, 3.5, true],
+				[2, 20.0, -12.0, 3.5, false], [2, 22.0, 17.0, 5.0, true], [8, -30.0, 75.0, 1.0, false, true], [8, 36.0, 75.0, 1.0, false, true],
+			]},
+			{"texture": preload("res://assets/merge/castle_2.png"), "depth": preload("res://assets/merge/castle_2_depth.png"), "posts": [
+				[2, -38.0, -4.5, 58.0, false], [0, 16.0, -4.5, 58.0, true], [0, 10.0, -28.0, 107.0, false], [2, -22.0, -36.0, 131.0, true],
+				[0, -9.0, -19.5, 96.0, false], [0, -52.0, -18.0, 63.0, true], [2, 26.0, 63.5, 20.0, false], [0, 54.5, 30.0, 25.0, true],
+				[0, -12.0, 30.0, 14.0, false], [2, 12.5, 20.0, 14.0, true], [0, -8.0, 55.0, 37.0, false], [8, -6.0, 77.0, 1.0, false, true],
+			]},
+		],
+		"bar": Vector2(0.0, 156.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/castle_3.png"),
+		"depth": preload("res://assets/merge/castle_3_depth.png"),
+		"reach": 165.0,
+		"gate": Vector2(-8.0, 86.0),
+		"inside": Vector2(-8.0, 77.0),
+		"spots": [
+			[-8.0, 67.0, 3.0, false], [-11.0, 69.0, 3.0, false], [-5.0, 69.0, 3.0, false], [-8.0, 71.5, 3.0, false], [-12.0, 72.5, 3.0, false], [-4.0, 72.5, 3.0, false],
+			[-36.0, 72.8, 0.0, true], [-54.5, 72.8, 0.0, true], [25.0, 72.8, 0.0, true], [48.0, 72.8, 0.0, true],
+			[72.8, 45.0, 0.0, true], [72.8, 15.0, 0.0, true], [72.8, -15.0, 0.0, true], [72.8, -46.0, 0.0, true],
+		],
+		"castle": true,
+		"shows": [{"key": "grand.show_castle", "band": []}],
 		"stage_height": 0.0,
 	},
 }
@@ -638,6 +668,8 @@ func set_simplified(on: bool) -> void:
 				MergeSummer.show_all(site["life"], not on)
 			elif (site["life"] as Dictionary).has("manor"):
 				MergeManor.show_all(site["life"], not on)
+			elif (site["life"] as Dictionary).has("castle"):
+				MergeCastle.show_all(site["life"], not on)
 			elif (site["life"] as Dictionary).has("shoppers"):
 				MergeDesert.show_all(site["life"], not on)
 			else:
@@ -716,6 +748,8 @@ func _open_up(item: Sprite2D, site: Dictionary) -> void:
 		site["life"] = MergeDesert.open_up(item, not _board.is_simplify_mode())
 	if info.has("manor"):
 		site["life"] = MergeManor.open_up(item, not _board.is_simplify_mode(), _board.night > 0.5)
+	if info.has("castle"):
+		site["life"] = MergeCastle.open_up(item, not _board.is_simplify_mode())
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -789,6 +823,10 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 		for node: Sprite2D in site["life"]["nodes"]:
 			if node.visible:
 				hide_behind(item, node)
+	if info.has("castle") and not _board.is_simplify_mode():
+		MergeCastle.update(site["life"], delta)
+		for node: Sprite2D in site["life"]["solid"]:
+			hide_behind(item, node)
 	var beat := int(float(site["t"]) / SHOW_BEAT)
 	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
@@ -996,6 +1034,8 @@ static func _turns(c: Dictionary) -> Array:
 		return MergeDesert.turns(int(c["seat"]))
 	if BUILDINGS[_id(c["item"])].has("manor"):
 		return MergeManor.turns(int(c["seat"]))
+	if BUILDINGS[_id(c["item"])].has("castle"):
+		return MergeCastle.turns(int(c["seat"]))
 	var ways: Dictionary = BUILDINGS[_id(c["item"])].get("ways", {})
 	return (ways.get(int(c["seat"]), []) as Array).map(func(at: Vector2) -> Vector2: return _iso(at, MergeSki.FLOOR))
 
@@ -1160,6 +1200,9 @@ func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
 	if BUILDINGS[_id(c["item"])].has("desert") and MergeDesert.shop(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
 		return
 	if BUILDINGS[_id(c["item"])].has("manor") and MergeManor.visit(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
+		return
+	if BUILDINGS[_id(c["item"])].has("castle"):
+		MergeCastle.visit(c, s, spot, t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t)
 		return
 	if spot[3]:
 		# On a blanket: watching, wagging along, smiling now and then.

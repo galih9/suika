@@ -36,23 +36,23 @@ GUARDS=[(0,0,0,[(-58,76),(-30,76)],.1),(3,1,0,[(12,76),(50,76)],.55),(4,2,0,[(76
  (1,1,YZ,[(-19,36),(-19,16)],.25),(3,2,YZ,[(-10,12),(-2,30)],.5)]
 # sheet, row, frames, place, flipped, helmet: sentries that sit at the bridge, the door and the portal
 POSTS=[('cat_actions',2,(0,1),-19,73,0,0,0),('cat_actions',1,(1,0),3.5,73,0,1,0),('cat_actions',4,(0,1),-19.5,8.5,YZ,0,1),('cat_actions',0,(1,0),12.5,20,YZ,0,0),('cat_actions',2,(0,1),-10,-6,74,0,1),('cat_fun',0,(8,9),-45.5,29,YZ,0,2)]
-def flame(w,h,t,seed):
+def flame(w,h,t,seed,cyc=None):
     """A tongue of blue fire in hard pixel tones; it comes round again after T seconds."""
-    a=np.zeros((h+6,w*2+7,4)); cx=w+3; ph=seed*2.4; n1,n2=10+seed%3,14+seed%2
+    a=np.zeros((h+6,w*2+7,4)); cx=w+3; ph=seed*2.4; n1,n2,n3=cyc or (10+seed%3,14+seed%2,5)
     y,x=np.mgrid[0:h+6,0:w*2+7]; k=(h+5-y)/h; X=x-cx
     top=.84+.13*math.sin(TAU*n1*t/T+ph)+.06*math.sin(TAU*n2*t/T+ph*2); off=(np.sin(k*4.2-TAU*n1*t/T+ph)*.95+np.sin(k*7-TAU*n2*t/T)*.5)*np.clip(k,0,1.2)*w*.34
     q=k/top; wd=w*np.sqrt(np.clip(np.where(q<.24,.45+q*2.3,1.),0,1))*np.clip(1-np.clip((q-.2)/.8,0,1)**1.35,0,1)
     d=np.abs(X-off)/np.maximum(wd,.01); on=(d<=1)&(q<=1)
     heat=(1-d)*.62+(1-q)*.5; pal=[CY_[4],CY_[3],CY_[2],CY_[1],CY_[0]]; a[on,:3]=pick(np.digitize(heat,[.2,.42,.68,.88]),pal)[on]; a[on,3]=255
     for j in range(2 if w>3 else 1):                               # sparks
-        f=(t/T*5+j*.5+seed*.37)%1; sx=int(cx+math.sin(f*5+seed+j)*w*.6); sy=int((h+5)*(1-.45-f*.55))
+        f=(t/T*n3+j*.5+seed*.37)%1; sx=int(cx+math.sin(f*5+seed+j)*w*.6); sy=int((h+5)*(1-.45-f*.55))
         if 0<=sy<h+6 and f<.9: a[sy,sx]=[*CY_[1 if f<.5 else 2],255]
     return Image.fromarray(a.astype('uint8'))
 def discmap(sc):
     u0,v0,z0,r=PORTAL; zc=z0+r*ZK*.94; a=(xx+.5-CX)/2; v=v0+.5; u=a+v; z=u+v-(yy+.5-CY); m=(np.abs(sc.rgb-CY_[3]).sum(-1)<2)|False
     X,Y=(u-u0)/r,(z-zc)/ZK/r; rr=np.hypot(X,Y); t=sc.t; return m&(rr<1.05)&(np.abs(t-z/2)<1.2)&(z>=z0-1),X,Y,rr
-def swirl(X,Y,r,t):
-    an=np.arctan2(Y,X); a=an*3+5.2*np.log(r+.16)-TAU*4*t/T; b=an*2+3.4*np.log(r+.2)-TAU*3*t/T+1
+def swirl(X,Y,r,t,cyc=(4,3)):
+    an=np.arctan2(Y,X); a=an*3+5.2*np.log(r+.16)-TAU*cyc[0]*t/T; b=an*2+3.4*np.log(r+.2)-TAU*cyc[1]*t/T+1
     q=.5+.5*np.sin(a); q2=.5+.5*np.sin(b); h=q**2.2*.52+q2**3*.26+np.clip(.50-r,0,1)*1.25+np.clip(r-.86,0,1)*1.9-.04
     pal=[C('#12307E'),CY_[4],CY_[3],CY_[2],CY_[1],CY_[0]]; return pick(np.digitize(h+(DIT-.5)*.07,[.14,.30,.50,.74,.98]),pal)
 def motes(R,t):
@@ -65,15 +65,19 @@ def motes(R,t):
             R[0][y,x]=CY_[0 if s>.7 else 1]; R[2][y,x]=True
             if s>.8 and i%3==0: R[0][y,x+1]=R[0][y+1,x]=R[0][y,x-1]=R[0][y-1,x]=CY_[2]; R[2][y-1:y+2,x]=True; R[2][y,x-1:x+2]=True
 MOON=np.array([.36,.41,.66])
+def pools(fl):
+    """How much of the fires' light, and of the warm light of the windows, reaches each place."""
+    B=np.zeros((H,W)); A=np.zeros((H,W)); add=lambda G,u,v,z,r,k:np.maximum(G,k*np.clip(1-np.hypot(xx-scr(u,v,z)[0],(yy-scr(u,v,z)[1])*1.35)/r,0,1)**.8)
+    for u,v,z,s in fl: B=add(B,u,v,z+6*s,22+22*s,.95); B=add(B,u,v,max(z-16*s,0),46+18*s,.6)
+    u,v,z,r=PORTAL; B=add(B,u,v+6,z+12,54,1.); B=add(B,u-2,v+9,YZ,64,.6); B=add(B,-10,0,YZ+38,34,.5); B=add(B,-12,-22,84,46,.6)
+    for u,v,z,r_,k in ((-44,-8,38,26,.55),(36,-30,34,40,.5),(-38,-22,84,26,.5),(5,-22,84,28,.5),(24,-35,84,26,.5),(-18,-28,128,24,.5),(6,-40,128,24,.5),(-46,22,YZ+8,30,.6),(-34,13,YZ+6,26,.5),(-12,-32,190,20,.4)): A=add(A,u,v,z,r_,k)
+    return B,A
 def scenes():
     castle.DAY=True; d=Scene(); build(d); fl=list(FLAMES); castle.DAY=False; n=Scene(); build(n); castle.DAY=True; sh=Scene.shadows; Scene.shadows=lambda s:None; p=Scene(); build(p); Scene.shadows=sh
     em=np.abs(n.rgb-p.rgb).sum(-1)>12; dark=em&(n.rgb[...,2]>n.rgb[...,0]); magic=np.zeros((H,W),bool)
     for c in CY_[1:]: magic|=np.abs(n.rgb-c).sum(-1)<1.5
     water=(n.t==0); magic&=~water
-    B=np.zeros((H,W)); A=np.zeros((H,W)); add=lambda G,u,v,z,r,k:np.maximum(G,k*np.clip(1-np.hypot(xx-scr(u,v,z)[0],(yy-scr(u,v,z)[1])*1.35)/r,0,1)**.8)
-    for u,v,z,s in fl: B=add(B,u,v,z+6*s,22+22*s,.95); B=add(B,u,v,max(z-16*s,0),46+18*s,.6)
-    u,v,z,r=PORTAL; B=add(B,u,v+6,z+12,54,1.); B=add(B,u-2,v+9,YZ,64,.6); B=add(B,-10,0,YZ+38,34,.5); B=add(B,-12,-22,84,46,.6)
-    for u,v,z,r_,k in ((-44,-8,38,26,.55),(36,-30,34,40,.5),(-38,-22,84,26,.5),(5,-22,84,28,.5),(24,-35,84,26,.5),(-18,-28,128,24,.5),(6,-40,128,24,.5),(-46,22,YZ+8,30,.6),(-34,13,YZ+6,26,.5),(-12,-32,190,20,.4)): A=add(A,u,v,z,r_,k)
+    B,A=pools(fl)
     st=lambda G:np.clip(np.floor(G*6+DIT)/6,0,1)[...,None]; sb,sa=st(B),st(A)
     L=MOON*(1-np.maximum(sb,sa))+np.maximum(np.array([.66,1.0,1.26])*sb,np.array([1.14,.94,.68])*sa)
     rgb=n.rgb*L; lit=em&~dark; rgb[lit]=n.rgb[lit]; rgb[dark]=n.rgb[dark]*.95; rgb[magic]=n.rgb[magic]
