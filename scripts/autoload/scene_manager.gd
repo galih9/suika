@@ -31,6 +31,7 @@ const DIG_SCENE := "res://scenes/desert/dig_game.tscn"
 const GHOST_SCENE := "res://scenes/manor/ghost_game.tscn"
 const MAZE_SCENE := "res://scenes/manor/labyrinth_game.tscn"
 const POUR_SCENE := "res://scenes/manor/pour_game.tscn"
+const POTIONS_SCENE := "res://scenes/castle/potion_game.tscn"
 ## The game revolves around Merge Mode: the island is home, and the falling-fruit and Slash
 ## games are mini-games opened from production items on it. "Home" always means the island.
 const HOME_SCENE := MERGE_SCENE

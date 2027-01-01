@@ -33,6 +33,7 @@ enum Mode {
 	GHOST = 25,
 	MAZE = 26,
 	POUR = 27,
+	POTIONS = 28,
 }
 
 ## What the menus of the grand buildings offer. Games with a building of their own are in GameShops instead.
@@ -106,13 +107,15 @@ static func get_display_name(mode: Mode) -> String:
 			return Loc.t("mode.maze")
 		Mode.POUR:
 			return Loc.t("mode.pour")
+		Mode.POTIONS:
+			return Loc.t("mode.sort")
 		_:
 			return Loc.t("mode.normal")
 
 
 ## Name of a mini-game in missions and forest challenges ("Fruit Drop", "Frenzy", "Slash",
 ## "Skewer Sizzle", "Juice Jumble", "Fruit Basket", "Cake Stack", "Café Rush",
-## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Pyramid Tiles", "Cat Caravan", "Treasure Dig", "Ghost Light", "Haunted Labyrinth", "Purrfect Pour").
+## "Banana Boat Dash", "Dance Floor", "DJ Cats", "Cat Band", "Protect the Fruit", "Whack-a-Rat", "Juice Slide", "Build the Igloo", "Ski Race", "Patch the Ice", "Hook a Fish", "Lucky Coco", "Fruit Shooter", "Pyramid Tiles", "Cat Caravan", "Treasure Dig", "Ghost Light", "Haunted Labyrinth", "Purrfect Pour", "Potion Sort").
 static func get_minigame_name(mode: int) -> String:
 	if mode > Mode.MERGE:
 		return Loc.t("minigame.%d" % mode)
@@ -175,5 +178,7 @@ static func get_badge_text(mode: Mode) -> String:
 			return "MAZE"
 		Mode.POUR:
 			return "POUR"
+		Mode.POTIONS:
+			return "POTIONS"
 		_:
 			return "NORMAL"

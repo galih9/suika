@@ -2040,6 +2040,8 @@ static func challenge_scene(mode: int) -> String:
 			return SceneManager.MAZE_SCENE
 		GameMode.Mode.POUR:
 			return SceneManager.POUR_SCENE
+		GameMode.Mode.POTIONS:
+			return SceneManager.POTIONS_SCENE
 	return SceneManager.GAME_SCENE
 
 

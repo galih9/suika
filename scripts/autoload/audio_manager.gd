@@ -58,6 +58,7 @@ const MUSIC_PATHS := {
 	GameMode.Mode.GHOST: "res://assets/audio/music/manor_ghost_loop.wav",
 	GameMode.Mode.MAZE: "res://assets/audio/music/manor_maze_loop.wav",
 	GameMode.Mode.POUR: "res://assets/audio/music/manor_pour_loop.wav",
+	GameMode.Mode.POTIONS: "res://assets/audio/music/castle_potion_loop.wav",
 }
 ## The sound of each weather over the island: its loop, how loud, and its pitch.
 const WEATHER_SOUNDS := {

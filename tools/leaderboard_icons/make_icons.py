@@ -369,3 +369,14 @@ g.alpha_composite(sheet('manor/pour_edges').crop((128, 28*6, 192, 29*6)), (0, li
 i.put(g, 98, 77, 'top')
 for x, y in ((10, 12), (100, 12), (118, 26)): i.spark(x, y, 4)
 i.save('purrfect-pour')
+
+# 28. Potion Sort: a bottle pours its blue potion onto the blue of another, the wizard looks on.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'potion_art'))
+import make_sheets as P
+i = Icon(108, '#3c2f7a', '#55449e', mid=(54, 42))
+i.put(P.wizard_bust(), 25, 79)
+p = Image.new('RGBA', (108, 108)); P.paint(p, 3, 0, 83, 45, [P.PUR, P.BLU]); i.put(p, 54, 54)
+p = Image.new('RGBA', (108, 108)); P.paint(p, 3, 16, 83, 31, [P.YEL, P.RED, P.BLU]); i.put(p, 54, 54)
+i.d('fg').rectangle((82, 37, 84, 73), fill='#'+P.BLU)
+for x, y in ((14, 14), (94, 15), (58, 88)): i.spark(x, y, 4)
+i.save('potion-sort')
