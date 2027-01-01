@@ -1150,4 +1150,12 @@ const STRINGS := {
 	"store.group_merge": "Gabung",
 	"store.group_shops": "Kedai",
 	"store.group_grand": "Agung",
+	"book.title": "Buku Koleksi",
+	"book.achievements": "Pencapaian",
+	"book.built": "Sudah dibina",
+	"book.merge_two": "Gabungkan dua: %s",
+	"book.buy": "Dijual di Kedai Bangunan",
+	"book.finish": "Sedang dibina",
+	"ach.lumberjack": "Pembalak",
+	"ach.lumberjack_text": "Bersihkan %d hutan dari pulau anda",
 }

@@ -1150,4 +1150,12 @@ const STRINGS := {
 	"store.group_merge": "Merge",
 	"store.group_shops": "Shops",
 	"store.group_grand": "Grand",
+	"book.title": "Collection Book",
+	"book.achievements": "Achievements",
+	"book.built": "Built",
+	"book.merge_two": "Merge two: %s",
+	"book.buy": "Sold in the Building Shop",
+	"book.finish": "Being built",
+	"ach.lumberjack": "Lumberjack",
+	"ach.lumberjack_text": "Clear %d forests from your island",
 }

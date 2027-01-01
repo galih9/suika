@@ -104,6 +104,8 @@ const KEY_LEVEL_SEEN := "level_seen"
 const KEY_BUILT := "built"
 const KEY_KEPT_OPEN := "kept_open"
 const KEY_CERTIFICATES := "certificates"
+## Every building that has ever stood on the island, by item id (see BuildingBook).
+const KEY_BOOK := "book"
 ## Mini-games that have moved to a building of their own (see GameShops): those this save has been checked for, and
 ## those that stay open without that building, because the player had them before.
 const KEY_MOVED_GAMES := "moved_games"
@@ -193,6 +195,7 @@ var _level_seen := 1
 var _built: Array[int] = []
 var _kept_open: Array[int] = []
 var _certificates: Array[int] = []  # The grand buildings whose certificate the player has (see Certificates).
+var _book := {}  # Item id -> true for every building the player has ever built (see BuildingBook).
 var _moved_games: Array[int] = []
 var _kept_games: Array[int] = []
 var _away_offline := 0.0
@@ -437,6 +440,7 @@ func _save() -> void:
 	_config.set_value(SECTION_MERGE, KEY_MOVED_GAMES, PackedInt32Array(_moved_games))
 	_config.set_value(SECTION_MERGE, KEY_KEPT_GAMES, PackedInt32Array(_kept_games))
 	_config.set_value(SECTION_MERGE, KEY_CERTIFICATES, PackedInt32Array(_certificates))
+	_config.set_value(SECTION_MERGE, KEY_BOOK, PackedInt32Array(_book.keys()))
 	if _goals != null:
 		_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(_goals))
 	elif _config.has_section_key(SECTION_MERGE, KEY_GOALS):
@@ -584,6 +588,7 @@ func start_visit() -> bool:
 	_config.set_value(SECTION_MERGE, KEY_LEVEL_SEEN, Levels.MOST)
 	_config.set_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array(Levels.BUILDINGS))
 	_config.set_value(SECTION_MERGE, KEY_CERTIFICATES, PackedInt32Array(Certificates.buildings()))
+	_config.set_value(SECTION_MERGE, KEY_BOOK, PackedInt32Array(BuildingBook.all()))
 	_config.set_value(SECTION_MERGE, KEY_GOALS, PackedStringArray(IslandGoals.GOALS.map(func(g: Dictionary) -> String: return g["id"])))
 	_read_config(true)
 	_forget_away_time()
@@ -637,8 +642,8 @@ static func hash_of(config: ConfigFile) -> String:
 		for key in portable.get_section_keys(section):
 			# (Goals change on their own the first time. When one is reached, the cash it pays tells. The best
 			# income follows from the island. An older island gets its level on its own, and what gives XP
-			# changes something else too. Mines fill up on their own, and emptying one changes the rubies.)
-			if not key in [KEY_PLAYED_SECONDS, KEY_GOALS, KEY_BEST_INCOME, KEY_XP, KEY_LEVEL_SEEN, KEY_BUILT, KEY_KEPT_OPEN, KEY_MINES]:
+			# changes something else too, and so does what gets into the book. Mines fill up on their own, and emptying one changes the rubies.)
+			if not key in [KEY_PLAYED_SECONDS, KEY_GOALS, KEY_BEST_INCOME, KEY_XP, KEY_LEVEL_SEEN, KEY_BUILT, KEY_KEPT_OPEN, KEY_MINES, KEY_BOOK]:
 				parts.append("%s/%s=%s" % [section, key, var_to_str(portable.get_value(section, key))])
 	parts.sort()
 	return "\n".join(parts).sha256_text()
@@ -1325,6 +1330,9 @@ func set_merge_items(items: Dictionary, notify: bool = true, bush_looks: Variant
 			if items.get(cell, -1) != _merge_items.get(cell, -1):
 				_mines.erase(cell)
 	_merge_items = items.duplicate()
+	for id: int in _merge_items.values():
+		if not _book.has(id) and BuildingBook.is_building(id):
+			_book[id] = true
 	_merge_started = true
 	_save()
 	if notify:
@@ -1567,6 +1575,7 @@ func _forget_levels() -> void:
 	_built.clear()
 	_kept_open.clear()
 	_certificates.clear()
+	_book.clear()
 
 
 ## Comes after the items: a save from before there were levels starts at the level its island is worth.
@@ -1578,6 +1587,7 @@ func _load_levels() -> void:
 		_level_seen = clampi(int(_config.get_value(SECTION_MERGE, KEY_LEVEL_SEEN, 1)), 1, Levels.MOST)
 		_built.assign(Array(_config.get_value(SECTION_MERGE, KEY_BUILT, PackedInt32Array())))
 		_kept_open.assign(Array(_config.get_value(SECTION_MERGE, KEY_KEPT_OPEN, PackedInt32Array())))
+		_load_book()
 		return
 	var owned: Array = _merge_items.values() + _stash + _box
 	if not _piers.is_empty():
@@ -1587,6 +1597,18 @@ func _load_levels() -> void:
 	_level_seen = Levels.level_at(_xp)
 	_built.assign(start["built"])
 	_kept_open.assign(start["kept"])
+	_load_book()
+
+
+func _load_book() -> void:
+	var known: Array = Array(_config.get_value(SECTION_MERGE, KEY_BOOK)) if _config.has_section_key(SECTION_MERGE, KEY_BOOK) else BuildingBook.from_owned(_merge_items.values() + _box, _built)
+	for id in known:
+		_book[int(id)] = true
+
+
+## Whether that building has ever stood on the island.
+func was_built(item_id: int) -> bool:
+	return _book.has(item_id)
 
 
 ## Comes last: whoever played a game at its grand building, or had that finished, keeps the game when it moves.

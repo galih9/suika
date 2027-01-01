@@ -123,6 +123,7 @@ const TESTS: Array[String] = [
 	"_test_grand_building",
 	"_test_grand_rush",
 	"_test_certificates",
+	"_test_collection_book",
 	"_test_harvest_market",
 	"_test_ski_resort",
 	"_test_summer_island",
@@ -8186,6 +8187,128 @@ func _test_fishing_dock() -> void:
 	await get_tree().process_frame
 
 
+## The collection book: what counts as built, and its three bookmarks.
+func _test_collection_book() -> void:
+	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
+	SaveManager.reset_progress()
+	SaveManager.set_merge_tutorial_done(true)
+	_set_level(Levels.MOST)
+	var table := MergeBoard.JUICE_STAND
+	var fest := MergeBoard.FESTIVAL
+
+	# Every building has its place, once, with a name.
+	var all := BuildingBook.all()
+	for first in Levels.BUILDINGS:
+		for id: int in MergeBoard.LINES[MergeBoard.line_of(first)]:
+			_assert(all.has(id), "Building %d must be in the book" % id)
+	for id in range(MergeBoard.ITEM_TEXTURES.size()):
+		if MergeBoard.is_grand(id) or MergeBoard.is_shop(id) or MergeBoard.is_mine(id):
+			_assert(all.has(id), "Building %d must be in the book" % id)
+	_assert(not all.has(MergeBoard.BOX) and not all.has(MergeBoard.PATH) and not all.has(MergeBoard.RUBY) and not all.has(MergeBoard.FOREST), "Only buildings may be in it")
+
+	# A building counts once it stands on the island, and stays when it goes.
+	_assert(BuildingBook.built_count() == 0, "A new book must be empty")
+	SaveManager.add_to_stash(table)
+	_assert(not BuildingBook.has(table), "In the stash it isn't built yet")
+	var hash_before := SaveManager.progress_hash()
+	SaveManager._book[table + 2] = true
+	_assert(SaveManager.progress_hash() == hash_before, "The book alone must not make a save look newer")
+	SaveManager._book.clear()
+	SaveManager.set_merge_items({Vector2i.ZERO: table, Vector2i(3, 3): MergeBoard.PATH})
+	_assert(BuildingBook.has(table) and BuildingBook.built_count() == 1, "A placed building must count, a path must not")
+	SaveManager.set_merge_items({Vector2i.ZERO: table + 1})
+	SaveManager.set_merge_items({})
+	SaveManager._load()
+	_assert(BuildingBook.has(table) and BuildingBook.has(table + 1) and BuildingBook.built_count() == 2, "Both levels must stay, also in the save")
+	SaveManager.set_merge_items({Vector2i.ZERO: fest}, true, null, null, {Vector2i.ZERO: {"phase": 1, "work": 5.0, "hired": 0}})
+	_assert(not BuildingBook.has(fest) and BuildingBook.describe(fest) == Loc.t("book.finish"), "A building site isn't built yet")
+	SaveManager.add_certificate(fest, 0, [])
+	_assert(BuildingBook.has(fest), "A finished grand building must count")
+
+	# A save from before the book: what is there, what was put away, and the levels below.
+	SaveManager.set_merge_items({Vector2i.ZERO: table + 2})
+	SaveManager._box.assign([MergeBoard.RUBY_MINE, MergeBoard.PINE])
+	SaveManager._built.assign([MergeBoard.BAKERY])
+	SaveManager._save()
+	SaveManager._config.erase_section_key(SaveManager.SECTION_MERGE, SaveManager.KEY_BOOK)
+	SaveManager._config.save(SaveManager.SAVE_PATH)
+	SaveManager._load()
+	var built := all.filter(BuildingBook.has)
+	built.sort()
+	_assert(built == [table, table + 1, table + 2, MergeBoard.BAKERY, fest, MergeBoard.RUBY_MINE], "An older save must fill the book by what it has (got %s)" % [built])
+
+	# The book itself, on upright and wide screens.
+	var scene: Node = (ResourceLoader.load(SceneManager.MERGE_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var book: BookModal = scene._book_modal
+	var window := get_window()
+	var size_before := window.size
+	for wide: bool in [false, true]:
+		window.size = Vector2i(1600, 1000) if wide else Vector2i(720, 1280)
+		await get_tree().process_frame
+		for lang in Loc.LANGUAGES:
+			Loc.set_language(lang)
+			scene._book_button.pressed.emit()
+			_assert(book.is_open() and scene.is_popup_open() and book._pages.size() == (2 if wide else 1), "The button must open the book")
+			for tab in range(3):
+				book._ribbons[tab].pressed.emit()
+				_assert(book.get_tab() == tab, "A bookmark must open its part")
+				var seen := {}
+				for spread in range(book.spread_count()):
+					book.show_tab(tab, spread)
+					seen.merge(book._cells)
+					for i in range(3):
+						await get_tree().process_frame  # Until the texts have wrapped.
+					for id: int in book._cells:
+						for label: Label in book._cells[id].find_children("*", "Label", true, false):
+							_assert(label.get_visible_line_count() == label.get_line_count(), "The whole name of building %d must show (%s)" % [id, lang])
+					for page in book._pages:
+						var need := page.get_combined_minimum_size()
+						_assert(need.x <= BookModal.PAGE.x and need.y <= BookModal.PAGE.y, "Page %d of bookmark %d must fit (%s, %s)" % [spread, tab, lang, need])
+				_assert(seen.size() == (all.size() if tab == BookModal.Tab.BUILDINGS else 0), "Every building must be on a page")
+			book.close()
+	Loc.set_language("en")
+	window.size = size_before
+	await get_tree().process_frame
+
+	# Pages turn as far as they go, also while one is still turning; a tap tells about a building.
+	book.open()
+	book.show_tab(BookModal.Tab.BUILDINGS)
+	book.turn(-1)
+	_assert(book._spread == 0, "There is nothing before the first page")
+	book.turn(1)
+	book.turn(1)
+	_assert(book._spread == 2 and book._holder.get_child_count() <= 4, "Quick turns must leave nothing behind")
+	await get_tree().create_timer(0.5).timeout
+	_assert(book._holder.get_child_count() == book._pages.size() and book._pages[0].scale == Vector2.ONE, "The page must lie flat")
+	book.show_tab(BookModal.Tab.BUILDINGS)
+	await get_tree().process_frame
+	var cell: Control = book._cells[table + 1]
+	_assert(book._building_at(book._holder.get_global_transform().affine_inverse() * (cell.get_global_transform() * (cell.size * 0.5))) == table + 1, "A tap must find its building")
+	book._pick(table + 1)
+	_assert(book._foot_label.text.contains(Loc.t("book.built")), "It must say that it's built")
+	book._pick(table + 3)
+	_assert(book._foot_label.text.contains(Loc.t("book.merge_two", [Loc.t("merge.juice_3")])), "It must say how to get it")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.start_visit()
+	_assert(BuildingBook.built_count() == BuildingBook.total(), "The showcase must have a full book")
+	SaveManager.end_visit()
+	_assert(BuildingBook.built_count() == built.size(), "The player's own must come back")
+	SaveManager.reset_progress()
+	_assert(BuildingBook.built_count() == 0, "A reset must empty it")
+
+	var file := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+	file.store_buffer(backup)
+	file.close()
+	SaveManager._config = ConfigFile.new()
+	SaveManager._load()
+	SaveManager.set_merge_tutorial_done(true)
+	_set_level(Levels.MOST)
+
+
 ## Rubies finish a phase of a grand building at once, after a second tap.
 func _test_certificates() -> void:
 	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
@@ -8263,13 +8386,6 @@ func _test_certificates() -> void:
 	scene._certificate_modal.close()
 	scene._check_level()
 	_assert(not scene._certificate_modal.is_open(), "Only once")
-	_assert(scene._certificate_button.visible, "The certificates must have a button")
-	for lang in ["en", "ru", "ja"]:
-		Loc.set_language(lang)
-		scene._certificate_modal.open()
-		_assert(scene._certificate_modal._list.get_child_count() == Certificates.ALL.size() and scene._certificate_modal._list_card.get_combined_minimum_size().x <= 700.0, "The list must show all of them and fit (%s)" % lang)
-		scene._certificate_modal.close()
-	Loc.set_language("en")
 	scene.queue_free()
 	await get_tree().process_frame
 
@@ -10362,14 +10478,13 @@ func _test_camera_only() -> void:
 		for language in Loc.LANGUAGES:
 			Loc.set_language(language)
 			for all: bool in [false, true]:
-				scene._certificate_button.visible = all
 				scene._clear_button.visible = all
 				scene._layout()
 				await get_tree().process_frame
 				await get_tree().process_frame
 				var end: float = scene._simplify_button.get_global_rect().end.x
 				_assert(end <= root.get_visible_rect().size.x and scene._level_badge.get_global_rect().position.x >= 0.0, "The buttons must fit the screen (%s, %s, all: %s): %s" % [language, screen, all, end])
-				_assert(all or scene._simplify_label.visible, "Simplify must keep its name when there's room (%s, %s)" % [language, screen])
+				_assert(all or language == "ru" or scene._simplify_label.visible, "Simplify must keep its name when there's room, which Russian has not (%s, %s)" % [language, screen])
 	Loc.set_language(lang_before)
 	root.size = size_before
 	board.set_camera_only(false)

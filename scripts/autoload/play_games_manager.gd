@@ -159,7 +159,8 @@ func sync_saved_high_scores() -> void:
 func sync_achievements() -> void:
 	if not _signed_in or not is_plugin_configured() or SaveManager.is_visiting():
 		return
-	_send_achievement(Achievements.LUMBERJACK, SaveManager.get_forests_gone(), Achievements.LUMBERJACK_FORESTS)
+	for a in Achievements.ALL:
+		_send_achievement(a["id"], Achievements.count_of(a["id"]), a["needed"])
 
 
 func _send_achievement(id: String, count: int, needed: int) -> void:

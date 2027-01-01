@@ -1150,4 +1150,12 @@ const STRINGS := {
 	"store.group_merge": "合体",
 	"store.group_shops": "お店",
 	"store.group_grand": "大型建築",
+	"book.title": "コレクションブック",
+	"book.achievements": "実績",
+	"book.built": "建築ずみ",
+	"book.merge_two": "2つ合体: %s",
+	"book.buy": "建物ショップで買える",
+	"book.finish": "建設中",
+	"ach.lumberjack": "きこり",
+	"ach.lumberjack_text": "島の森を%dか所なくそう",
 }

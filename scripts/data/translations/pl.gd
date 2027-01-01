@@ -1150,4 +1150,12 @@ const STRINGS := {
 	"store.group_merge": "Łączenie",
 	"store.group_shops": "Sklepy",
 	"store.group_grand": "Wielkie",
+	"book.title": "Księga kolekcji",
+	"book.achievements": "Osiągnięcia",
+	"book.built": "Zbudowano",
+	"book.merge_two": "Połącz dwa: %s",
+	"book.buy": "Do kupienia w sklepie z budynkami",
+	"book.finish": "W budowie",
+	"ach.lumberjack": "Drwal",
+	"ach.lumberjack_text": "Usuń lasy ze swojej wyspy (%d)",
 }

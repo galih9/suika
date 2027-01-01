@@ -265,7 +265,7 @@ func _on_item_tapped(item_id: int, _screen_pos: Vector2, _cell: Vector2i) -> voi
 ## Empty: nothing to point at.
 func _targets() -> Array[Vector2]:
 	var out: Array[Vector2] = []
-	var modal_open: bool = _store_open() or _game._forest_modal.is_open() or _game._juice_modal.is_open() or _game._settings_modal.is_open() or _game._language_modal.is_open() or _game._skin_modal.is_open() or _game._leaderboard_modal.is_open() or _game._power_up_modal.is_open() or _game._potion_modal.is_open() or _game._box_modal.is_open() or _game._cloud_modal.is_open() or _game._level_modal.is_open()
+	var modal_open: bool = _store_open() or _game._forest_modal.is_open() or _game._juice_modal.is_open() or _game._settings_modal.is_open() or _game._language_modal.is_open() or _game._skin_modal.is_open() or _game._leaderboard_modal.is_open() or _game._power_up_modal.is_open() or _game._potion_modal.is_open() or _game._box_modal.is_open() or _game._cloud_modal.is_open() or _game._level_modal.is_open() or _game._book_modal.is_open()
 	match _step:
 		Step.PLAY:
 			var stand := _first_stand()

@@ -1150,4 +1150,12 @@ const STRINGS := {
 	"store.group_merge": "Слияние",
 	"store.group_shops": "Лавки",
 	"store.group_grand": "Большие",
+	"book.title": "Книга коллекций",
+	"book.achievements": "Достижения",
+	"book.built": "Построено",
+	"book.merge_two": "Соедини две штуки: %s",
+	"book.buy": "Продаётся в магазине построек",
+	"book.finish": "Строится",
+	"ach.lumberjack": "Дровосек",
+	"ach.lumberjack_text": "Убери леса со своего острова (%d)",
 }

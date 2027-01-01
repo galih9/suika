@@ -1150,4 +1150,12 @@ const STRINGS := {
 	"store.group_merge": "Spojování",
 	"store.group_shops": "Obchody",
 	"store.group_grand": "Velké",
+	"book.title": "Sběratelská kniha",
+	"book.achievements": "Úspěchy",
+	"book.built": "Postaveno",
+	"book.merge_two": "Spoj dva kusy: %s",
+	"book.buy": "K dostání v obchodě s budovami",
+	"book.finish": "Staví se",
+	"ach.lumberjack": "Dřevorubec",
+	"ach.lumberjack_text": "Vykliď z ostrova lesy (%d)",
 }

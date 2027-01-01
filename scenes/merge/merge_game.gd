@@ -26,7 +26,8 @@ var _missions_badge: Label
 var _missions_modal: MissionsModal
 var _quick_button: Button
 var _leaderboard_button: Button
-var _certificate_button: Button
+var _book_button: Button
+var _book_modal: BookModal
 var _certificate_modal: CertificateModal
 var _certificates_due := true  # Whether a certificate may be waiting to be handed out.
 var _quick_modal: QuickPlayModal
@@ -162,6 +163,8 @@ func _ready() -> void:
 	add_child(_level_modal)
 	_certificate_modal = CertificateModal.new()
 	add_child(_certificate_modal)
+	_book_modal = BookModal.new()
+	add_child(_book_modal)
 	_build_settings()
 	_missions_modal = MissionsModal.new()
 	add_child(_missions_modal)
@@ -245,16 +248,7 @@ func _hand_out_certificate() -> void:
 	if not _certificates_due:
 		return
 	_board.forget_undo()
-	_refresh_certificate_button()
 	_certificate_modal.open(certificate["building"])
-
-
-## Certificates have a button from the level that opens the first grand building.
-func _refresh_certificate_button() -> void:
-	var on := Levels.is_open(MergeBoard.FESTIVAL) or not SaveManager.get_certificates().is_empty()
-	if _certificate_button.visible != on:
-		_certificate_button.visible = on
-		_layout.call_deferred()
 
 
 ## Whether any popup or shop is open.
@@ -326,8 +320,6 @@ func _exit_tree() -> void:
 		SaveManager.weather_changed.disconnect(_on_weather_changed)
 	if SaveManager.cash_changed.is_connected(_on_cash_changed):
 		SaveManager.cash_changed.disconnect(_on_cash_changed)
-	if SaveManager.xp_changed.is_connected(_refresh_certificate_button):
-		SaveManager.xp_changed.disconnect(_refresh_certificate_button)
 	if Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
 	if SaveManager.missions_changed.is_connected(_refresh_missions_badge):
@@ -430,12 +422,10 @@ func _build_hud() -> void:
 	_leaderboard_button.pressed.connect(func() -> void: _leaderboard_modal.open())
 	simplify_row.add_child(_leaderboard_button)
 
-	_certificate_button = UITheme.make_icon_button("medal", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.PURPLE, 56.0, 28.0)
-	_certificate_button.pressed.connect(func() -> void: _certificate_modal.open())
-	simplify_row.add_child(_certificate_button)
-	_certificate_button.visible = false
-	_refresh_certificate_button()
-	SaveManager.xp_changed.connect(_refresh_certificate_button)
+	# The collection book: achievements, certificates and buildings.
+	_book_button = UITheme.make_icon_button("book", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.PURPLE, 56.0, 28.0)
+	_book_button.pressed.connect(func() -> void: _book_modal.open())
+	simplify_row.add_child(_book_button)
 
 	# Clear sky: weather lasts until the player has had enough of it.
 	_clear_button = Button.new()
@@ -450,7 +440,7 @@ func _build_hud() -> void:
 	simplify_row.add_child(gap)
 
 	# Zoom/pan reset, for when the player gets lost looking around.
-	simplify_row.add_theme_constant_override("separation", 10)
+	simplify_row.add_theme_constant_override("separation", 7)
 	_recenter_button = UITheme.make_icon_button("focus", UITheme.CARD_WHITE, UITheme.CARD_SHADOW, UITheme.TEXT_DARK, 56.0, 28.0)
 	_recenter_button.pressed.connect(_on_recenter_pressed)
 	simplify_row.add_child(_recenter_button)
@@ -729,7 +719,7 @@ func _refresh_texts() -> void:
 	_missions_button.tooltip_text = Loc.t("missions.title")
 	_quick_button.tooltip_text = Loc.t("quick.title")
 	_leaderboard_button.tooltip_text = Loc.t("lb.title")
-	_certificate_button.tooltip_text = Loc.t("cert.all")
+	_book_button.tooltip_text = Loc.t("book.title")
 	_cash_chip.tooltip_text = Loc.t("store.title")
 	_box_button.tooltip_text = Loc.t("box.title")
 	_ruby_chip.tooltip_text = Loc.t("store.tab_ruby")
@@ -1746,7 +1736,6 @@ func _on_skin_changed(_skin_id: String) -> void:
 
 func _on_cloud_restored() -> void:
 	_certificates_due = true
-	_refresh_certificate_button()
 	_toasts.show_toast(Loc.t("cloud.restored"), Loc.t("cloud.restored_sub"), PixelIcons.get_icon("cloud"), UITheme.BLUE, 3.0, true)
 
 
@@ -1786,6 +1775,7 @@ func _on_language_changed(_code: String) -> void:
 	_level_badge.refresh()
 	_level_modal.refresh_language()
 	_certificate_modal.refresh_language()
+	_book_modal.refresh_language()
 	_missions_modal.refresh_language()
 	_quick_modal.refresh_language()
 	_settings_modal.refresh_language()
