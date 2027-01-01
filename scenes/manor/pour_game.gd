@@ -16,6 +16,7 @@ const FOAMS: Array[Texture2D] = [  # One for each of PurrfectPour.GLASSES.
 ]
 const PUDDLE := preload("res://assets/manor/pour_puddle.png")
 const WALL := preload("res://assets/manor/pour_wall.png")
+const DRINKS := preload("res://assets/manor/pour_drinks.png")
 const DISPENSER := preload("res://assets/manor/pour_dispenser.png")
 const BAR := preload("res://assets/manor/pour_bar.png")
 const HEARTS := preload("res://assets/summer/coco_hearts.png")
@@ -26,14 +27,15 @@ enum {BORED, CURIOUS, EAGER, HAPPY, BLISS, CROSS, IMPATIENT, SOAKED}
 const ROWS := 320  # Of the picture. What has to be on the screen: from the patience bar
 const FIRST_ROW := 100  # to the bottom.
 const BAR_ROW := 254
-const CAT_AT := Vector2(-23, 104)
-const GLASS_AT := Vector2(89, 172)
-const TAP_AT := Vector2(107, 116)  # A second tap could go on the same panel.
-const PANEL_AT := Vector2(151, 198)  # Its lowest piece; the rest goes up from there to the top of the screen.
+const CAT_AT := Vector2(-25, 104)
+const GLASS_AT := Vector2(86, 172)
+const TAP_AT := Vector2(104, 116)  # A second tap could go on the same panel.
+const PANEL_AT := Vector2(146, 198)  # Its lowest piece; the rest goes up from there to the top of the screen.
 const PANEL_ROWS := 40
-const SPOUT := 121  # The column under the spout,
+const ICON_AT := Vector2(153, 120)  # Next to the tap. Other drinks fit above it, 27 rows apart.
+const SPOUT := 118  # The column under the spout,
 const SPOUT_ROW := 150  # and the row where the soda comes out.
-const SPILL_AT := Vector2(55, 158)
+const SPILL_AT := Vector2(52, 158)
 const SPILL_FPS := 20.0
 const SPILL_FRAMES := 80
 const EDGE_FIRST := 12
@@ -320,11 +322,12 @@ func _paint() -> void:
 
 ## The dispenser: a panel from above the screen down to the bar.
 func _paint_panel() -> void:
-	_art(DISPENSER, 48, 64, 0, 0, PANEL_AT.x, PANEL_AT.y)
+	_art(DISPENSER, 40, 64, 0, 0, PANEL_AT.x, PANEL_AT.y)
 	var row := PANEL_AT.y
 	while row > _up:
 		row -= PANEL_ROWS
-		_canvas.draw_texture_rect_region(DISPENSER, Rect2(PANEL_AT.x * PX, row * PX, 48 * PX, PANEL_ROWS * PX), Rect2(0, 0, 48, PANEL_ROWS))
+		_canvas.draw_texture_rect_region(DISPENSER, Rect2(PANEL_AT.x * PX, row * PX, 40 * PX, PANEL_ROWS * PX), Rect2(0, 0, 40, PANEL_ROWS))
+	_art(DRINKS, 24, 24, 0, 0, ICON_AT.x, ICON_AT.y)
 
 
 func _paint_bar(span: Vector2) -> void:
