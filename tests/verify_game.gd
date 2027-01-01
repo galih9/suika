@@ -115,6 +115,7 @@ const TESTS: Array[String] = [
 	"_test_ghost_light",
 	"_test_haunted_labyrinth",
 	"_test_purrfect_pour",
+	"_test_potion_sort",
 	"_test_quick_play",
 	"_test_wide_screens",
 	"_test_pier_and_boat_shop",
@@ -11476,6 +11477,174 @@ func _test_purrfect_pour() -> void:
 	_assert(DailyMissions._open_games(SaveManager.get_merge_items().values()).has(mode), "A Midnight Pub must bring it to the missions")
 	_assert(QuickPlayModal.is_unlocked(mode) and QuickPlayModal.scene_for(mode) == SceneManager.POUR_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.POUR_SCENE, "Quick Play must open Purrfect Pour")
 	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.pour"), "It needs its picture and name")
+	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for it")
+	SaveManager.set_merge_items(items, true, null, null, grand)
+	SaveManager.set_music_enabled(music)
+
+
+## Potion Sort, the Ancient Castle's mini-game: the rules, then the scene playing them.
+func _test_potion_sort() -> void:
+	var P := PotionSort
+	_assert(P.size_of(1).x == 6, "Level 1 must have 6 bottles")
+	for n in range(1, 20):
+		var now := P.size_of(n)
+		var next := P.size_of(n + 1)
+		_assert(next.x >= now.x and next.y >= now.y and next.x <= P.MOST_BOTTLES and next.y <= P.MOST_LAYERS, "Later levels must never have fewer bottles or layers")
+		_assert(n >= P.LEVELS.size() or next != now, "Every level must be bigger than the one before, up to the last size")
+		_assert(PotionBottles.ALL.has(now.y), "There must be a bottle for %d layers" % now.y)
+	_assert(P.size_of(99) == Vector2i(P.MOST_BOTTLES, P.MOST_LAYERS) and P.time_for(15) < P.time_for(12) and P.time_for(99) >= P.time_for(12) * 0.49, "After that there must be less and less time, but never none")
+	for n in range(1, 14):  # Every level can be done, and is done by the way the solver found.
+		for seed_value in range(1, 4):
+			var deal := PotionSort.new(seed_value)
+			deal.level = n
+			deal._deal()
+			var counts := {}
+			var empty := 0
+			for b in deal.bottles:
+				empty += int(b.is_empty())
+				_assert(b.is_empty() or (b.size() == deal.layers and not P._is_plain(b)), "Bottles must start full and mixed, or empty")
+				for color in b:
+					counts[color] = int(counts.get(color, 0)) + 1
+			_assert(deal.bottles.size() == P.size_of(n).x and empty == P.EMPTY and counts.values().all(func(c: int) -> bool: return c % deal.layers == 0), "The potions must fill whole bottles")
+			var way := P.solve(deal.bottles, deal.layers)
+			for m in way:
+				_assert(not deal.pour(m.x, m.y).is_empty(), "The way out must be made of pours that work")
+			_assert(not way.is_empty() and deal.is_cleared() and deal.score == P.LAYER_POINTS * deal.layers * (deal.bottles.size() - P.EMPTY), "Level %d must be possible" % n)
+
+	# Single pours.
+	var run := PotionSort.new(1)
+	var set_up := func(bottles: Array) -> void:
+		run.bottles.clear()
+		for b: Array in bottles:
+			run.bottles.append(PackedInt32Array(b))
+		run._history.clear()
+	set_up.call([[1, 2, 2], [2], [1, 1], [], [3, 3, 3], [2, 1]])
+	_assert(run.amount(0, 2) == 0 and run.amount(0, 0) == 0 and run.amount(3, 0) == 0 and run.amount(4, 3) == 0, "Another colour, itself, nothing and a finished bottle must not be poured")
+	var got := run.pour(0, 1)
+	_assert(got["count"] == 2 and got["done"] and not got["clear"] and run.bottles[0] == PackedInt32Array([1]) and run.is_done(1) and run.score == 15, "All of the top colour must go, and finish the bottle")
+	_assert(run.undo() and run.score == 0 and run.finished == 0 and run.bottles[0] == PackedInt32Array([1, 2, 2]) and run.bottles[1] == PackedInt32Array([2]) and not run.undo(), "Undo must take back the pour and its points")
+	_assert(run.pour(5, 2)["count"] == 1 and run.pour(0, 3)["count"] == 2, "Empty bottles must take any colour")
+	_assert(run.start_over() and run.bottles[0].size() == 3 and run.bottles[3].is_empty() and run.score == 0, "Start over must go back to how the level began")
+	set_up.call([[1, 1, 2], [2, 2, 1], [3, 3]])
+	_assert(run.is_stuck() and run.pour(0, 1).is_empty(), "No pour left must count as stuck")
+	set_up.call([[1, 1], [3, 3, 3], []])
+	_assert(run.is_stuck(), "Moving one colour to an empty bottle must not count as a way out")
+	set_up.call([[1, 1, 2, 2], [2, 2, 2, 1], []])
+	run.layers = 4
+	_assert(not run.is_stuck(), "An empty bottle must")
+	_assert(not run.step(1.0) and run.step(999.0) and run.is_over() and not run.step(1.0) and run.pour(0, 2).is_empty() and not run.can_undo(), "The run must end once, when the time runs out")
+
+	# The bottles of the sheets: tilting lets more and more out, and all of it in the end.
+	for layers: int in PotionBottles.ALL:
+		var s: Dictionary = PotionBottles.ALL[layers]
+		var hold: Array = s["hold"]
+		_assert(hold.size() == PotionBottles.FRAMES and (s["lips"] as Array).size() == PotionBottles.FRAMES and (s["areas"] as Array).size() == PotionBottles.FRAMES and hold[0] >= s["layer"] * layers and hold[-1] == 0, "A standing bottle must hold everything, a tilted one nothing")
+		for f in range(1, hold.size()):
+			_assert(hold[f] <= hold[f - 1], "Tilting must never make room")
+
+	# The scene.
+	var mode := GameMode.Mode.POTIONS
+	var music := SaveManager.is_music_enabled()
+	SaveManager.set_music_enabled(false)
+	SaveManager.set_festival_tutorial_seen(mode, false)
+	var scene := _festival_scene(mode)
+	await get_tree().process_frame
+	_assert(scene.is_tutorial_open(), "Potion Sort must open its how-to card the first time")
+	var full: float = scene.run.time_left
+	scene._process(2.0)
+	_assert(scene.run.time_left == full, "The time must wait for the how-to card")
+	scene.close_tutorial()
+	scene.start_run(5)
+	scene.set_process(false)
+	var go := func(seconds: float) -> void:  # Painted all the way.
+		for i in range(ceili(seconds / 0.05)):
+			scene._process(0.05)
+			if i % 4 == 0:
+				await get_tree().process_frame
+	var press := func(b: int) -> void:
+		var at: Vector2 = scene._to_screen(scene._spots[b] + Vector2(0, 30))
+		scene._on_pad_input(_touch_event(at, true, 0))
+		scene._on_pad_input(_touch_event(at, false, 0))
+	_assert(scene._spots.size() == 6, "Six bottles must stand on the shelves")
+	press.call(0)
+	_assert(scene.picked == -1, "Bottles must not be picked while they come in")
+	await go.call(0.9)
+	press.call(5)
+	_assert(scene.picked == -1, "An empty bottle can't be picked")
+	press.call(0)
+	_assert(scene.picked == 0, "A tap must pick a bottle")
+	press.call(0)
+	_assert(scene.picked == -1, "And another must put it back")
+	press.call(0)
+	press.call(5)
+	_assert(scene._pours.size() == 1 and scene.picked == -1 and not scene.run.bottles[5].is_empty(), "The next tap must pour it")
+	var before: Array = scene._contents(5)
+	_assert(before.size() == 1 and before[0][1] < 1.0, "What hasn't arrived yet must not be shown")
+	press.call(5)
+	_assert(scene.picked == 5 and scene._pours.size() == 1 and scene._contents(5)[0][1] > 60.0, "A bottle that's still being filled must be ready at once for somebody quick")
+	press.call(4)
+	_assert(scene._pours.size() == 2 and scene._pours[1]["from"] == 5 and scene.run.bottles[5].is_empty(), "And pour at once")
+	await go.call(1.0)
+	_assert(scene._pours.is_empty() and scene._contents(5).is_empty() and scene._contents(4)[0][1] > 60.0, "Then it must be in the other bottle")
+	press.call(0)
+	press.call(5)
+	await go.call(1.0)
+	scene._on_undo_pressed()
+	_assert(scene.run.bottles[5].is_empty(), "The arrow must take it back")
+	for m in P.solve(scene.run.bottles, scene.run.layers):  # As fast as nobody can.
+		press.call(m.x)
+		press.call(m.y)
+	_assert(scene.run.is_cleared(), "No tap may get lost, however fast they come")
+	await go.call(1.2)
+	_assert(scene._corks.size() == 4 and scene.current_score() > 60 + P.CLEAR_POINTS, "And everything must still be counted")
+	scene.start_run(5)
+	await go.call(0.9)
+	for n in range(2):  # Two levels, and everything about them painted.
+		var bottles: int = scene.run.bottles.size()
+		for m in P.solve(scene.run.bottles, scene.run.layers):
+			press.call(m.x)
+			press.call(m.y)
+			await go.call(0.8)
+		_assert(scene.run.is_cleared() and scene.run.level == n + 1 and scene._corks.size() == bottles - P.EMPTY, "Every finished bottle must get its cork")
+		_assert(scene.current_score() > P.CLEAR_POINTS, "And the level its points")
+		await go.call(scene.PARTY_TIME + 1.6)
+		_assert(scene.run.level == n + 2 and scene._spots.size() == scene.run.bottles.size(), "Then the next level must come")
+	for n: int in [7, 12]:  # The big ones must fit, on every shape of screen.
+		scene.run.level = n
+		scene.run._deal()
+		scene._fresh_level()
+		scene._layout()
+		await go.call(0.9)
+		for i in range(scene._spots.size()):
+			var foot: Vector2 = scene._to_screen(scene._spots[i] + Vector2(0, scene._sizes()["tall"]))
+			var mouth: Vector2 = scene._to_screen(scene._spots[i])
+			_assert(mouth.y > scene._bar["back"].position.y + 40.0 and foot.y < scene._undo_button.position.y and mouth.x > 30.0 and mouth.x < scene.size.x - 30.0, "Bottle %d of level %d must be between the bar and the buttons" % [i, n])
+			_assert(scene.bottle_at(scene._spots[i] + Vector2(0, 30)) == i, "Every bottle must have a place of its own to tap")
+	scene.run.time_left = 5.0
+	await go.call(0.1)
+	_assert(scene._hurries(), "The wizard must worry near the end")
+	for i in range(200):
+		if scene.is_over():
+			break
+		scene._process(0.05)
+	_assert(scene.is_over() and scene._over_layer.visible, "The run must end when the time is up")
+	_assert(SaveManager.get_high_score(mode) >= scene.current_score(), "The run must count for the best score")
+	scene._on_again_pressed()
+	_assert(not scene.is_over() and scene.current_score() == 0 and scene.run.level == 1 and scene._spots.size() == 6, "Play Again must start afresh")
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# It's played at the Ancient Castle, once that's finished.
+	var items := SaveManager.get_merge_items().duplicate()
+	var grand := SaveManager.get_grand().duplicate(true)
+	var castle := MergeBoard.ANCIENT_CASTLE
+	_assert(FestivalModal.GAMES[castle] == [mode], "The castle's menu must offer it")
+	SaveManager.set_merge_items({Vector2i(2, 1): castle}, true, null, null, {Vector2i(2, 1): {"phase": 0, "work": 0.0, "hired": 1}})
+	_assert(not QuickPlayModal.is_unlocked(mode) and not DailyMissions._open_games([castle]).has(mode), "A castle that's being built must not open it")
+	SaveManager.set_merge_items({Vector2i(2, 1): castle}, true, null, null, {Vector2i(2, 1): {"phase": MergeGrand.phase_count(castle), "work": 0.0, "hired": 1}})
+	_assert(QuickPlayModal.is_unlocked(mode) and DailyMissions._open_games([castle]).has(mode), "A finished one must")
+	_assert(QuickPlayModal.scene_for(mode) == SceneManager.POTIONS_SCENE and MergeBoard.challenge_scene(mode) == SceneManager.POTIONS_SCENE, "Quick Play must open Potion Sort")
+	_assert(QuickPlayModal.game_texture(mode).get_size() == Vector2(56, 56) and GameMode.get_minigame_name(mode) == Loc.t("mode.sort"), "It needs its picture and name")
 	_assert(Economy.FOREST_CHALLENGE_MODES.has(mode) and Economy.FOREST_CHALLENGE_TARGETS.has(mode) and DailyMissions.SCORE_GOALS.has(mode), "Forests must sometimes ask for it")
 	SaveManager.set_merge_items(items, true, null, null, grand)
 	SaveManager.set_music_enabled(music)

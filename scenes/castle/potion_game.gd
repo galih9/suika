@@ -212,21 +212,38 @@ func _tap(b: int) -> void:
 			AudioManager.play_drop()
 		picked = -1
 		return
-	if picked >= 0 and run.amount(picked, b) > 0 and not _is_pouring(b):
+	if picked >= 0 and run.amount(picked, b) > 0:
 		_start_pour(picked, b)
 		return
 	# It can't go there: this bottle is picked instead, if it can be.
-	if run.bottles[b].is_empty() or run.is_done(b) or _is_pouring(b) or _is_filling(b):
+	if run.bottles[b].is_empty() or run.is_done(b):
 		_shaken[b] = _time
 		AudioManager.play_squeak(0.8)
 		picked = -1
 		return
+	_hurry(b, true)
 	picked = b
 	_picked_at = _time
 	AudioManager.play_pop(1.2)
 
 
+## Somebody quick wants a bottle that's still busy: what it pours, and if `both` what's poured into it, is done at once.
+func _hurry(b: int, both: bool) -> void:
+	for i in range(_pours.size() - 1, -1, -1):
+		var p := _pours[i]
+		if p["from"] != b and not (both and p["to"] == b):
+			continue
+		if not p["landed"]:
+			p["landed"] = true
+			p["at"] = _time - FLY_TIME - _pour_time(p)  # The other bottle goes back.
+			_landed(p)
+		if p["from"] == b:
+			_pours.remove_at(i)
+
+
 func _start_pour(from: int, to: int) -> void:
+	_hurry(from, true)
+	_hurry(to, false)
 	var result := run.pour(from, to)
 	if result.is_empty():
 		return
@@ -238,10 +255,6 @@ func _start_pour(from: int, to: int) -> void:
 
 func _is_pouring(b: int) -> bool:
 	return _pours.any(func(p: Dictionary) -> bool: return p["from"] == b)
-
-
-func _is_filling(b: int) -> bool:
-	return _pours.any(func(p: Dictionary) -> bool: return p["to"] == b and not p["landed"])
 
 
 func _on_undo_pressed() -> void:

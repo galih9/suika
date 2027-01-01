@@ -75,6 +75,8 @@ const SUMMER_MINIGAMES: Array[int] = []
 ## And for the Desert Cat Empire.
 const DESERT_MINIGAMES: Array[int] = []
 const MANOR_MINIGAMES: Array[int] = []
+## Potion Sort joins them once the Ancient Castle is open.
+const CASTLE_MINIGAMES: Array[int] = [28]
 
 ## Missions completed since a scene last announced them (descriptions), whatever completed them.
 ## Run summaries and Merge Mode's toasts take them with take_completed().
@@ -187,6 +189,8 @@ static func _open_games(items: Array) -> Array[int]:
 		games.append_array(DESERT_MINIGAMES)
 	if MergeGrand.any_open(MergeBoard.HAUNTED_MANOR):
 		games.append_array(MANOR_MINIGAMES)
+	if MergeGrand.any_open(MergeBoard.ANCIENT_CASTLE):
+		games.append_array(CASTLE_MINIGAMES)
 	for first: int in GameShops.ALL:
 		var mode := GameShops.mode_of(first)
 		if SaveManager.is_game_kept(mode) or items.any(func(id: Variant) -> bool: return MergeBoard.line_of(int(id)) == MergeBoard.line_of(first)):

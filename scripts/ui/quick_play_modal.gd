@@ -42,6 +42,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.GHOST, "item": MergeBoard.LANTERN_SHOP, "hint": "load.ghost"},
 	{"mode": GameMode.Mode.MAZE, "item": MergeBoard.HEDGE_MAZE, "hint": "load.maze"},
 	{"mode": GameMode.Mode.POUR, "item": MergeBoard.MIDNIGHT_PUB, "hint": "load.pour"},
+	{"mode": GameMode.Mode.POTIONS, "item": MergeBoard.ANCIENT_CASTLE, "hint": "load.sort"},
 ]
 
 var _dim: ColorRect

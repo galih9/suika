@@ -50,7 +50,7 @@ const DESERT: Array[int] = []
 ## The mini-games of the Haunted Cat Manor.
 const MANOR: Array[int] = []
 ## The mini-games of the Ancient Castle.
-const CASTLE: Array[int] = []
+const CASTLE: Array[int] = [Mode.POTIONS]
 
 
 static func get_display_name(mode: Mode) -> String:
