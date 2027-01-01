@@ -53,13 +53,16 @@ def panel():
     m=(X>1)&(X<39)&(Y<62); p.put(m,ramp(NAVY,v+.05*k)); p.on((X>1)&(X<4),BRASS[2]); p.on((X>1)&(X<2),BRASS[3]); p.on((X>=4)&(X<5),NAVY[0]); p.on(X>36,NAVY[0]); p.on((X>=5)&(X<6),NAVY[3])
     m=(X>0)&(X<40)&(Y>50)&(Y<63); p.edge(m); p.put(m,ramp(NAVY,v-.12)); p.on(m&(Y<52),BRASS[2]); p.on(m&(Y>60),NAVY[0])
     a=np.array(p.done()); a[:49]=np.where((np.arange(49)%2==0)[:,None,None],a[20].copy(),a[21].copy()); return Image.fromarray(a)
-# --- the drinks' icons, 24 x 24 each, side by side: one flat shape in one colour, on the panel next to its tap
-DRINKS=dict(soda=('........####','........##..','........##..','############','############','............','.##########.','.##########.','.##########.','.##########.','..########..','..########..','..########..','..########..','..########..','...######...'))
+# --- the drinks' icons, 24 x 24 each, side by side, on the panel next to their tap: a flat circle in the drink's
+# colour with a thin cream ring, and a flat cream sign inside. soda = three bubbles: (left, top, size)
+DRINKS=dict(soda=(SODA[1],((6,11,6),(13,7,4),(14,14,2))))
+def disc(x,y,n):                                                                # an even size keeps small bubbles round
+    c=n/2; return (x+.5-c)**2+(y+.5-c)**2<=c*c-(.3 if n==4 else 0)
 def icon(name):
-    s=Image.new('RGBA',(24,24)); rows=DRINKS[name]
-    for y,r in enumerate(rows):
-        for x,c in enumerate(r):
-            if c=='#': s.putpixel(((24-len(r))//2+x,(24-len(rows))//2+y),(*hx(CREAM),255))
+    s=Image.new('RGBA',(24,24)); fill,dots=DRINKS[name]
+    for y in range(24):
+        for x in range(24):
+            if disc(x-1,y-1,22): s.putpixel((x,y),(*hx(CREAM if not disc(x-3,y-3,18) or any(disc(x-a,y-b,n) for a,b,n in dots) else fill),255))
     return s
 # --- the tap: 48 x 40; the spout's end at (14, 34), the panel's side at x 45
 def tap():
