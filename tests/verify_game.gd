@@ -10997,7 +10997,7 @@ func _test_purrfect_pour() -> void:
 		while good.served == n:
 			good.step(0.05)
 		_assert(good.cat != was and good.hearts == P.HEARTS, "Then another cat comes")
-	_assert(good.score == 600 and good.purrfects == 60, "Sixty Purrfect pours must be 600 points")
+	_assert(good.score == 60 * P.POINTS[P.PURRFECT] and good.purrfects == 60, "Every Purrfect pour must count")
 	# Too little and too much cost no heart, a tap by accident isn't a pour.
 	var run := PurrfectPour.new(4)
 	while run.state == P.COMING:
@@ -11025,6 +11025,7 @@ func _test_purrfect_pour() -> void:
 
 	# The scene.
 	var mode := GameMode.Mode.POUR
+	_assert(Economy.cash_for_run(5000, mode) < 2 * Economy.cash_for_run(300, GameMode.Mode.MAZE) and Economy.cash_for_run(5000, mode) > Economy.cash_for_run(100, GameMode.Mode.MAZE), "Its high scores must not pay more than other games do")
 	var music := SaveManager.is_music_enabled()
 	var items := SaveManager.get_merge_items().duplicate()
 	var grand := SaveManager.get_grand().duplicate(true)
@@ -11043,6 +11044,11 @@ func _test_purrfect_pour() -> void:
 				await get_tree().process_frame
 	await go.call(0.8)
 	_assert(scene.mood() == scene.BORED, "A cat that waits must look bored")
+	var hearts: Rect2 = scene.hearts_rect()
+	var score_at: Rect2 = scene._score_label.get_rect()
+	_assert(hearts.end.x <= scene.size.x and hearts.position.x > scene.size.x * 0.5 and hearts.position.y < scene._home_button.position.y + scene._home_button.size.y, "The hearts must be in the top right corner")
+	_assert(score_at.end.x <= hearts.position.x and score_at.position.x >= scene._leaderboard_button.position.x + LeaderboardButton.SIDE and absf(score_at.get_center().y - hearts.get_center().y) < 4.0, "With the score beside them")
+	_assert(UITheme.get_font(true).get_string_size("12,345", HORIZONTAL_ALIGNMENT_LEFT, -1, scene.SCORE_FONT).x <= score_at.size.x, "And room for a high one")
 	scene._on_pad_input(_touch_event(Vector2(300, 600), true, 0))
 	_assert(scene.run.state == P.POURING, "A finger anywhere must open the tap")
 	scene._on_pad_input(_touch_event(Vector2(500, 600), true, 1))
@@ -11057,7 +11063,7 @@ func _test_purrfect_pour() -> void:
 	_assert(seen.has(scene.CURIOUS) and seen.has(scene.EAGER), "The cat must get excited while the glass fills")
 	scene._on_pad_input(_touch_event(Vector2(300, 600), false, 0))
 	await go.call(1.6)
-	_assert(scene.run.is_face() and scene.current_score() == 10, "Purrfect must fill the screen with the cat's face")
+	_assert(scene.run.is_face() and scene.current_score() == P.POINTS[P.PURRFECT], "Purrfect must fill the screen with the cat's face")
 	for i in range(200):
 		if scene.run.served > 0:
 			break

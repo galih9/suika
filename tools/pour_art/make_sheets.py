@@ -7,7 +7,7 @@ pour_glass.png    64x106  0 empty, 1 full of soda, 2 full of foam; the game puts
 pour_edges.png    64x6    a row for each level (12 and down): the bubbly top of the foam, where foam meets soda, the cat's line
 pour_foam.png    132x170  the overflow in front of the glass, 10 in a row, 20 a second
 pour_puddle.png  132x66   the same behind the glass, on the bar
-pour_wall.png    240x320, pour_sign.png 32x176, pour_bar.png 240x66
+pour_wall.png    240x320, pour_sign.png 32x122, pour_bar.png 240x66
 pour_menu.png    140x56   the picture in Quick Play"""
 import pour as P
 from pour import *
@@ -45,8 +45,8 @@ if __name__=='__main__':
     sheet('pour_tap',[tap(i/4) for i in range(5)],5); sheet('pour_glass',[glass(94,0,None),glass(12,0,None),glass(94,82,None)],3); strips()
     yy,xx=np.mgrid[0:320,-30:210]; k=np.clip(1-np.hypot((xx-84)/118,(yy-168)/132),0,1)*2.3; bay=(xx%2*.5+(yy%2)*.75)%1; i=np.clip(np.floor(k+bay*.55-.2),0,2).astype(int)
     Image.fromarray(np.array([rgb(c) for c in WALL])[i].astype('uint8')).save(OUT+'pour_wall.png',optimize=True)
-    p=pic(32,176,'2A1614'); X,Y=D.XX,D.YY; m=(X>2)&(X<30)&(Y>2)&(Y<172); p.put(m,ramp(BRASS,.62-.03*X)); m=(X>5)&(X<27)&(Y>5.4)&(Y<168.6); p.put(m,'243564'); p.on(m&(X<7),'18244A'); s=p.done()
-    for j,ch in enumerate('MOON SODA'): pixtext(s,ch,16,18+j*11,13,'FFE9B0') if ch!=' ' else None
+    p=pic(32,122,'2A1614'); X,Y=D.XX,D.YY; m=(X>2)&(X<30)&(Y>2)&(Y<118); p.put(m,ramp(BRASS,.62-.03*X)); m=(X>5)&(X<27)&(Y>5.4)&(Y<114.6); p.put(m,'243564'); p.on(m&(X<7),'18244A'); s=p.done()
+    for j,ch in enumerate('SODA'): pixtext(s,ch,16,16+j*12,13,'FFE9B0')
     s.save(OUT+'pour_sign.png',optimize=True); P.W=240; b=bar(); P.W=180; b.save(OUT+'pour_bar.png',optimize=True)
     # Quick Play shows the middle 56 columns.
     m=Image.open(OUT+'pour_wall.png').convert('RGBA').crop((40,120,180,176)); c=Cat('gus',pose('happy')).draw(.4)[0]; c=c.crop(c.getbbox()); m.alpha_composite(c,(39,56-min(56,c.height-4)),(0,0,c.width,min(56,c.height-4)))

@@ -8,6 +8,8 @@ extends RefCounted
 const RUN_BASE_CASH := 10
 ## Plus one cash for every this many points scored.
 const POINTS_PER_CASH := 5
+## Games with much higher scores than the others: this many of their points count as one.
+const BIG_POINTS := {27: 28}  # Purrfect Pour.
 ## Runs and daily missions pay more on an island that earns more: this much extra, as a share, for every
 ## cash a minute of its best income so far (see SaveManager.get_best_income), up to REWARD_SCALE_MOST times.
 const REWARD_PER_INCOME := 1.0 / 150.0
@@ -75,7 +77,7 @@ const FOREST_CHALLENGE_TARGETS := {
 	24: [150, 25, 400],  # Treasure Dig (a whole level is about 200: 1 a square, 110 for the treasures, 50 for the level)
 	25: [150, 25, 450],  # Ghost Light (rooms 1 to 3 are worth about 90, 220 and 390 together)
 	26: [150, 25, 450],  # Haunted Labyrinth (a maze is worth about 250: 1 a candy, 30 for the last one, 10 to 80 a ghost)
-	27: [80, 15, 220],  # Purrfect Pour (about 110 for slow hands, 180 for usual ones, 290 for quick ones; 3 to 10 a glass)
+	27: [2000, 400, 6000],  # Purrfect Pour (about 3,000 for slow hands, 5,000 for usual ones, 8,500 for quick ones; 75 to 300 a glass)
 }
 
 ## Support items: how far each reaches (tiles, diagonals included) and what it adds to the shops
@@ -285,7 +287,8 @@ static func reward_scale() -> float:
 	return clampf(1.0 + SaveManager.get_best_income() * REWARD_PER_INCOME, 1.0, REWARD_SCALE_MOST)
 
 
-static func cash_for_run(score: int) -> int:
+static func cash_for_run(score: int, mode: int = -1) -> int:
+	score = score / int(BIG_POINTS.get(mode, 1))
 	return floori(float(RUN_BASE_CASH + floori(float(maxi(score, 0)) / float(POINTS_PER_CASH))) * reward_scale())
 
 
@@ -349,7 +352,7 @@ static func customer_pay(juice_tier: int) -> float:
 ## Pays out a finished run, cash and XP, and returns the cash, for the game-over card. Every mini-game
 ## ends here, so this is also where its score goes to its leaderboard.
 static func award_run(score: int, mode: int) -> int:
-	var amount := cash_for_run(score)
+	var amount := cash_for_run(score, mode)
 	SaveManager.add_xp(Levels.run_xp(mode, score))
 	SaveManager.add_cash(amount)
 	PlayGamesManager.submit_score(score, mode as GameMode.Mode, false)

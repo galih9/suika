@@ -33,8 +33,9 @@ const SPILL_FPS := 20.0
 const SPILL_FRAMES := 80
 const EDGE_FIRST := 12
 const HAND_ROW := 16  # This row of a hand goes on the line.
-const HEARTS_AT := Vector2(120, 299)
-const SCORE_AT := Vector2(9, 307)
+const HEART_PX := 3.0  # The hearts are in the corner of the screen, not in the picture.
+const HEART_STEP := 54.0
+const SCORE_FONT := 44
 const PATIENCE_AT := Vector2(14, 104)
 const ZOOMS: Array[float] = [PX, 11.0 / 3.0, 10.0 / 3.0, 3.0, 8.0 / 3.0, 7.0 / 3.0, 2.0, 5.0 / 3.0]
 const WALL_COLOR := Color("#38222E")
@@ -89,7 +90,6 @@ func _announce() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
-	_score_label.visible = not run.is_face()
 	_hint.visible = is_running() and run.served < 2 and (run.state == PurrfectPour.WAITING or run.state == PurrfectPour.POURING and run.since < 0.5)
 
 
@@ -127,8 +127,8 @@ func _happened(e: Dictionary) -> void:
 			if run.result == PurrfectPour.PURRFECT:
 				AudioManager.play_wave_clear()
 				var at := _face_top()
-				_float_text(Loc.t(WORDS[run.result]), Vector2(90, _row(maxf(at + 6.0, _up + 49.0))), 92, Color.WHITE, 1.0)
-				_float_text("+%d" % e["points"], Vector2(90, _row(maxf(at + 36.0, _up + 74.0))), 64, Color("#FFF3A8"), 1.0)
+				_float_text(Loc.t(WORDS[run.result]), Vector2(90, _row(maxf(at + 6.0, _up + 57.0))), 80, Color.WHITE, 1.0)
+				_float_text("+%d" % e["points"], Vector2(90, _row(maxf(at + 36.0, _up + 79.0))), 64, Color("#FFF3A8"), 1.0)
 			else:
 				AudioManager.play_squeak(1.2)
 				_say(UITheme.GOLD)
@@ -193,7 +193,7 @@ func _build_more_hud() -> void:
 func _place() -> void:
 	var below := float(_foot) * PX
 	var top := _home_button.position.y
-	_leaderboard_button.place(top, size.x)  # The score is out of its way here.
+	_leaderboard_button.place(top, size.x)
 	var free := top + 96.0
 	if not _challenge.is_empty():
 		_challenge_label.position = Vector2(40.0, top + 92.0)
@@ -205,11 +205,21 @@ func _place() -> void:
 			_zoom = z
 			break
 	_up = ROWS - floori((size.y - below) / _zoom)
-	_score_label.size = Vector2(380.0, 80.0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_score_label.position = _to_screen(Vector2(SCORE_AT.x, _row(SCORE_AT.y))) - Vector2(0.0, 40.0)
+	var hearts := hearts_rect()
+	var from := _leaderboard_button.position.x + LeaderboardButton.SIDE + 4.0
+	_score_label.add_theme_font_size_override("font_size", SCORE_FONT)
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_score_label.position = Vector2(from, hearts.get_center().y - 40.0)
+	_score_label.size = Vector2(hearts.position.x - 12.0 - from, 80.0)
 	_hint.size = Vector2(size.x, 60.0)
 	_hint.position = Vector2(0.0, _to_screen(Vector2(0, _row(289))).y - 30.0)
+
+
+## Where the hearts are on the screen: in the top right corner, in line with the buttons.
+func hearts_rect() -> Rect2:
+	var wide := HEART_STEP * (PurrfectPour.HEARTS - 1) + 17.0 * HEART_PX
+	return Rect2(size.x - 24.0 - wide, _home_button.position.y + (LeaderboardButton.SIDE - 16.0 * HEART_PX) * 0.5, wide, 16.0 * HEART_PX)
 
 
 func _left() -> float:
@@ -264,11 +274,12 @@ func _paint() -> void:
 	_canvas.draw_set_transform(Vector2(_left(), -_up * _zoom), 0.0, Vector2(z, z))
 	if run.is_face():
 		_paint_face()
+		_paint_hearts()
 		return
 	var span := _columns()
 	_box(span.x, _up - 1, span.y - span.x, BAR_ROW - _up + 2, WALL_COLOR)
 	_canvas.draw_texture_rect_region(WALL, Rect2(-30 * PX, 0, 240 * PX, BAR_ROW * PX), Rect2(0, 0, 240, BAR_ROW))
-	_art(SIGN, 32, 176, 0, 0, 156, 12)
+	_art(SIGN, 32, 122, 0, 0, 156, 66)
 
 	# 0 when the cat and the glass aren't there, 1 when they are.
 	var here := 1.0
@@ -297,9 +308,9 @@ func _paint() -> void:
 	if spilled >= 0:
 		_art(FOAM, 132, 170, spilled % 10, spilled / 10, SPILL_AT.x + away, SPILL_AT.y)
 	_art(TAP, 96, 76, roundi(_pull * 4.0), 0, TAP_AT.x, TAP_AT.y)
-	_paint_hearts()
 	if run.state == PurrfectPour.WAITING or run.state == PurrfectPour.POURING:
 		_paint_patience()
+	_paint_hearts()
 
 
 func _paint_bar(span: Vector2) -> void:
@@ -347,14 +358,16 @@ func _paint_stream() -> void:
 		_box(SPOUT + roundf(((t * 5 + j * 7) % 11 - 5) * 1.3), bottom - 2 - (j * 3 + t) % 5, 2, 2, Color.WHITE)
 
 
-## The game's own hearts on the bar. A lost one hops, flickers and goes grey.
+## The game's own hearts, painted last. A lost one hops, flickers and goes grey.
 func _paint_hearts() -> void:
+	_canvas.draw_set_transform(Vector2.ZERO)
+	var at := hearts_rect().position
 	var lost := _time - _lost_at
 	for i in range(PurrfectPour.HEARTS):
 		var going := i == run.hearts and lost < 0.7
 		var full := i < run.hearts or (going and fmod(lost, 0.2) < 0.1)
-		var hop := roundf(5.0 * sin(PI * lost / 0.4)) if going and lost < 0.4 else 0.0
-		_canvas.draw_texture_rect_region(HEARTS, Rect2((HEARTS_AT.x + i * 18) * PX, (HEARTS_AT.y - hop) * PX, 17 * PX, 16 * PX), Rect2(0 if full else 17, 0, 17, 16))
+		var hop := HEART_PX * roundf(5.0 * sin(PI * lost / 0.4)) if going and lost < 0.4 else 0.0
+		_canvas.draw_texture_rect_region(HEARTS, Rect2(at.x + i * HEART_STEP, at.y - hop, 17.0 * HEART_PX, 16.0 * HEART_PX), Rect2(0 if full else 17, 0, 17, 16))
 
 
 func _paint_patience() -> void:
@@ -399,7 +412,7 @@ func _paint_face() -> void:
 		_canvas.draw_colored_polygon(PackedVector2Array([middle * PX, (middle + Vector2.from_angle(a) * far) * PX, (middle + Vector2.from_angle(a + PI / 16.0) * far) * PX]), RAY)
 	_art(FACES, 240, 286, run.cat, 0, 90 - 100, top + roundf(maxf(0.0, 0.4 - run.since) * 180.0))
 	for i in range(5):
-		var star: Vector3 = [Vector3(22, 62, 7), Vector3(158, 48, 9), Vector3(150, 158, 6), Vector3(18, 170, 8), Vector3(90, 20, 6)][i]
+		var star: Vector3 = [Vector3(22, 62, 7), Vector3(158, 48, 9), Vector3(150, 158, 6), Vector3(18, 170, 8), Vector3(168, 104, 6)][i]
 		var r := roundf(star.z * (0.6 + 0.4 * sin(run.since * 10.0 + i * 2.0)))
 		for k in range(int(r) + 1):  # A star of four points.
 			var w := maxf(roundf((r - k) * 0.3 if k > 0 else r), 0.0)
