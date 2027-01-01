@@ -53,13 +53,13 @@ def panel():
     m=(X>1)&(X<39)&(Y<62); p.put(m,ramp(NAVY,v+.05*k)); p.on((X>1)&(X<4),BRASS[2]); p.on((X>1)&(X<2),BRASS[3]); p.on((X>=4)&(X<5),NAVY[0]); p.on(X>36,NAVY[0]); p.on((X>=5)&(X<6),NAVY[3])
     m=(X>0)&(X<40)&(Y>50)&(Y<63); p.edge(m); p.put(m,ramp(NAVY,v-.12)); p.on(m&(Y<52),BRASS[2]); p.on(m&(Y>60),NAVY[0])
     a=np.array(p.done()); a[:49]=np.where((np.arange(49)%2==0)[:,None,None],a[20].copy(),a[21].copy()); return Image.fromarray(a)
-# --- the drinks' icons, 24 x 24 each, side by side; an icon sits on the panel next to its tap
-DRINKS=dict(soda=(dict(K=INK,W='FFFFFF',w='B9D8EE',L=SODA[2],B=SODA[1],D=SODA[0],b='BFE6FF',R='E8484E'),('.......RRR.','......RR...','KKKKKKRKKKK','KWWWWWRWWWK','KWwWWWWWWwK','KLLBBBBBBDK','KLBbBBBBBDK','.KLBBBbBDK.','.KLBBBBBDK.','.KLBbBBBDK.','.KLBBBBBDK.','..KKKKKKK..')))
+# --- the drinks' icons, 24 x 24 each, side by side: one flat shape in one colour, on the panel next to its tap
+DRINKS=dict(soda=('........####','........##..','........##..','############','############','............','.##########.','.##########.','.##########.','.##########.','..########..','..########..','..########..','..########..','..########..','...######...'))
 def icon(name):
-    p=pic(24,24,'1A1020'); X,Y=D.XX,D.YY; p.put(ell(12,12,11,11),BRASS[2]); p.on(ell(12,12,11,11)&(X+Y>27),BRASS[1]); p.on(ell(12,12,9.4,9.4),CREAM); s=p.done(); pal,rows=DRINKS[name]
+    s=Image.new('RGBA',(24,24)); rows=DRINKS[name]
     for y,r in enumerate(rows):
         for x,c in enumerate(r):
-            if c!='.': s.putpixel((7+x,5+y),(*hx(pal[c]),255))
+            if c=='#': s.putpixel(((24-len(r))//2+x,(24-len(rows))//2+y),(*hx(CREAM),255))
     return s
 # --- the tap: 48 x 40; the spout's end at (14, 34), the panel's side at x 45
 def tap():
