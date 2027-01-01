@@ -1,6 +1,7 @@
 extends Node
 
 ## Central AdMob manager handling Families-compliant top banner ads.
+## AdsConfig.ENABLED switches all of it on or off.
 ## Set USE_TEST_ADS to false and populate PROD_* ad unit IDs before releasing to production.
 
 signal sdk_initialized
@@ -52,6 +53,8 @@ func _exit_tree() -> void:
 
 
 func is_ads_runtime_supported() -> bool:
+	if not AdsConfig.ENABLED:
+		return false
 	if DisplayServer.get_name() == "headless":
 		return false
 	var os_name := OS.get_name()

@@ -4707,6 +4707,7 @@ func _test_ad_manager_and_banner_layout() -> void:
 	_assert(AdManager.process_mode == Node.PROCESS_MODE_ALWAYS, "AdManager must stay active while paused")
 	_assert(not AdManager.get_banner_ad_unit_id().is_empty(), "Banner ad unit ID must not be empty")
 	_assert(not AdManager.has_method("show_rewarded_ad"), "Rewarded ads must be removed for Families compliance")
+	_assert(AdsConfig.ENABLED or not (AdManager.is_ads_runtime_supported() or AdManager._is_initialized), "Without ads the SDK must stay off")
 	_assert(AdManager.TAG_CHILD_DIRECTED, "TAG_CHILD_DIRECTED must be enabled")
 	_assert(AdManager.MAX_AD_RATING == RequestConfiguration.MAX_AD_CONTENT_RATING_G, "MAX_AD_RATING must be G")
 	var req_cfg: RequestConfiguration = AdManager._build_request_configuration()
