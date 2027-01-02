@@ -27,6 +27,7 @@ const OWN_PICTURES := {
 	GameMode.Mode.MAZE: preload("res://assets/manor/labyrinth_menu.png"),
 	GameMode.Mode.POUR: preload("res://assets/manor/pour_menu.png"),
 	GameMode.Mode.POTIONS: preload("res://assets/castle/potion_menu.png"),
+	GameMode.Mode.FRENZY: preload("res://assets/tournament/frenzy_menu.png"),
 }
 const PICTURE := Vector2(140.0, 56.0)
 const CARD_ROWS := 48.0  # What a card shows of it, so all three fit on a short screen.

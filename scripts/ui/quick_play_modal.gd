@@ -85,6 +85,8 @@ static func is_unlocked(mode: int) -> bool:
 	var item_id := int(game_info(mode)["item"])
 	if SaveManager.is_game_kept(mode):
 		return true
+	if mode == GameMode.Mode.FRENZY and MergeGrand.any_open(MergeBoard.SUMMER_TOURNAMENT):
+		return true  # The stadium has it too.
 	if mode == GameMode.Mode.FRENZY and not Levels.is_mode_open(mode):
 		return false
 	return MergeGrand.any_open(item_id) if MergeBoard.is_grand(item_id) else owns_line(item_id)

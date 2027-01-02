@@ -9239,6 +9239,9 @@ func _test_summer_tournament() -> void:
 	_assert((life["crowds"] as Array).all(func(n: CanvasItem) -> bool: return n.visible) and not (life["beams"] as CanvasItem).visible, "And show who is on again")
 	scene._on_item_tapped(id, Vector2(300, 400), at)
 	_assert(scene._tournament_modal._is_open and scene._tournament_modal._title_label.text == Loc.t("merge.tournament") and scene._tournament_modal._info_label.text.contains(Loc.t("grand.show_tournament")), "A tap on the open stadium must say what's on")
+	_assert(FestivalModal.GAMES[id] == [GameMode.Mode.FRENZY] and FestivalModal.picture(GameMode.Mode.FRENZY).get_size() == FestivalModal.PICTURE and scene._tournament_modal.get_play_button(GameMode.Mode.FRENZY).is_visible_in_tree(), "The stadium's menu must offer Frenzy")
+	_assert(scene._tournament_modal.play_pressed.is_connected(scene.launch_minigame) and QuickPlayModal.scene_for(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE, "Its Play button must start Frenzy")
+	_assert(not QuickPlayModal.owns_line(MergeBoard.JUICE_STAND) and QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY) and not QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL), "An open stadium must open Frenzy in Quick Play, without a Juice Stand")
 
 	items.erase(at)
 	SaveManager.set_merge_items(items, true)
