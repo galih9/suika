@@ -2,14 +2,13 @@ class_name JuiceStandModal
 extends Control
 
 ## Opens when the player taps a production item in Merge Mode and asks whether to go play its
-## mini-game: a Juice Stand offers the falling-fruit game (Play, or Frenzy with power-up fruits),
+## mini-game: a Juice Stand offers the falling-fruit game (its late game flavour, Frenzy, is at the Grand Summer Tournament),
 ## a Dojo offers Fruit Slash, a Grill Stall offers Skewer Sizzle, a Fruit Shop offers Juice Jumble, an
 ## Apple Orchard offers Fruit Basket, a Bakery offers Cake Stack, a Cat
-## Café offers Café Rush, a Boat Shop offers Banana Boat Dash. Confirming emits play_confirmed / frenzy_confirmed; the scene
+## Café offers Café Rush, a Boat Shop offers Banana Boat Dash. Confirming emits play_confirmed; the scene
 ## starts the game.
 
 signal play_confirmed
-signal frenzy_confirmed
 signal closed
 
 var _dim: ColorRect
@@ -21,7 +20,6 @@ var _beauty_label: Label
 var _beauty := -1  # Garden beauty points around the stand (-1: not shown, e.g. the Dojo).
 var _play_button: Button
 var _cancel_button: Button
-var _frenzy_button: Button
 var _is_open: bool = false
 var _item_id: int = MergeBoard.JUICE_STAND
 
@@ -106,13 +104,6 @@ func _build() -> void:
 	_play_button.pressed.connect(_on_play_pressed)
 	buttons.add_child(_play_button)
 
-	# Juice Stands also offer Frenzy, the power-up flavour of the falling-fruit game.
-	_frenzy_button = Button.new()
-	_frenzy_button.custom_minimum_size = Vector2(0, 84)
-	_frenzy_button.focus_mode = Control.FOCUS_NONE
-	_frenzy_button.pressed.connect(_on_frenzy_pressed)
-	col.add_child(_frenzy_button)
-
 	refresh_language()
 
 
@@ -139,15 +130,6 @@ func refresh_language() -> void:
 	_body_label.text = Loc.t(prompt)
 	_cancel_button.text = Loc.t("juice.cancel")
 	UITheme.set_button_content(_play_button, "play", Loc.t("menu.play"), 32, Color.WHITE, UITheme.GREEN_SHADOW.darkened(0.2), 32.0)
-	var frenzy_open := Levels.is_mode_open(GameMode.Mode.FRENZY)
-	_frenzy_button.disabled = not frenzy_open
-	if frenzy_open:
-		UITheme.style_accent_button(_frenzy_button, 26, 32)
-		UITheme.set_button_content(_frenzy_button, "fire", Loc.t("menu.frenzy"), 32, Color.WHITE, UITheme.PINK_SHADOW.darkened(0.2), 32.0)
-	else:
-		UITheme.style_secondary_button(_frenzy_button, 26, 26)
-		UITheme.set_button_content(_frenzy_button, "lock", "%s · %s" % [Loc.t("menu.frenzy"), Loc.t("store.level", [Levels.FRENZY_LEVEL])], 26, UITheme.TEXT_MUTED, Color(0, 0, 0, 0), 28.0)
-	_frenzy_button.visible = MergeBoard.is_juice_stand(_item_id)
 	_beauty_label.visible = _beauty >= 0
 	if _beauty > 0:
 		var pct := roundi(Economy.beauty_bonus(_beauty) * 100.0)
@@ -204,13 +186,6 @@ func _on_play_pressed() -> void:
 		return
 	_is_open = false
 	play_confirmed.emit()
-
-
-func _on_frenzy_pressed() -> void:
-	if not _is_open:
-		return
-	_is_open = false
-	frenzy_confirmed.emit()
 
 
 func _on_dim_input(event: InputEvent) -> void:

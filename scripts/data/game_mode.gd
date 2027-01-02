@@ -51,7 +51,7 @@ const DESERT: Array[int] = []
 const MANOR: Array[int] = []
 ## The mini-games of the Ancient Castle.
 const CASTLE: Array[int] = [Mode.POTIONS]
-## The mini-games of the Grand Summer Tournament. Frenzy is also played at the Juice Stands.
+## The mini-games of the Grand Summer Tournament.
 const TOURNAMENT: Array[int] = [Mode.FRENZY]
 
 

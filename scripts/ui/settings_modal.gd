@@ -293,7 +293,8 @@ func _refresh_best_row() -> void:
 		_best_row.remove_child(child)
 		child.queue_free()
 	_best_row.add_child(_make_chip("crown", UITheme.GOLD, Loc.t("menu.best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.NORMAL))])))
-	_best_row.add_child(_make_chip("fire", UITheme.PINK, Loc.t("menu.frenzy_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.FRENZY))])))
+	if QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY):
+		_best_row.add_child(_make_chip("fire", UITheme.PINK, Loc.t("menu.frenzy_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.FRENZY))])))
 	_best_row.add_child(_make_chip("sword", UITheme.ORANGE, Loc.t("menu.slash_best", [UITheme.format_number(SaveManager.get_high_score(GameMode.Mode.SLASH))])))
 
 

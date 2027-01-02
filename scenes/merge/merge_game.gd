@@ -9,7 +9,7 @@ extends Control
 ## tapped onto the island. Dropping something from the island on the cardboard box button puts it away;
 ## tapping the button shows what's inside. Expand buys more 8x8 land. Everything is saved.
 ## Production items open the mini-games: a Juice Stand (any tier) plays the falling-fruit game
-## (normal or Frenzy) and a Dojo plays Fruit Slash. The gear button opens Settings (sound,
+## and a Dojo plays Fruit Slash. The gear button opens Settings (sound,
 ## language, skins, leaderboards, power-ups, best scores and Reset progress). The play button
 ## next to it opens Quick Play: every mini-game in one list, locked ones showing what unlocks them.
 
@@ -127,7 +127,6 @@ func _ready() -> void:
 	_board.undo_changed.connect(_on_undo_changed)
 	_juice_modal = JuiceStandModal.new()
 	_juice_modal.play_confirmed.connect(_on_juice_play_confirmed)
-	_juice_modal.frenzy_confirmed.connect(_on_juice_frenzy_confirmed)
 	add_child(_juice_modal)
 	_forest_modal = ForestModal.new()
 	_forest_modal.pay_pressed.connect(_on_forest_pay)
@@ -1485,11 +1484,6 @@ func _announce_forest_result() -> void:
 		AudioManager.play_unlock()
 	else:
 		_toasts.show_toast(Loc.t("forest.still_there"), "", PixelIcons.get_icon("land"), UITheme.ORANGE, 2.0)
-
-
-## Frenzy button in the Juice Stand popup: the falling-fruit game with power-up fruits.
-func _on_juice_frenzy_confirmed() -> void:
-	launch_minigame(GameMode.Mode.FRENZY)
 
 
 ## Play in a production item's popup: the Dojo plays Slash, the Grill Stall Skewer Sizzle, the

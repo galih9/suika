@@ -16,7 +16,6 @@ signal closed
 ## item's line counts) and the Loading screen's hint.
 const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.NORMAL, "item": MergeBoard.JUICE_STAND, "hint": "load.filling"},
-	{"mode": GameMode.Mode.FRENZY, "item": MergeBoard.JUICE_STAND, "hint": "load.charging"},
 	{"mode": GameMode.Mode.SLASH, "item": MergeBoard.DOJO, "hint": "load.sharpening"},
 	{"mode": GameMode.Mode.SKEWER, "item": MergeBoard.GRILL, "hint": "load.grill"},
 	{"mode": GameMode.Mode.JUMBLE, "item": MergeBoard.FRUIT_SHOP, "hint": "load.squeeze"},
@@ -43,6 +42,7 @@ const GAMES: Array[Dictionary] = [
 	{"mode": GameMode.Mode.MAZE, "item": MergeBoard.HEDGE_MAZE, "hint": "load.maze"},
 	{"mode": GameMode.Mode.POUR, "item": MergeBoard.MIDNIGHT_PUB, "hint": "load.pour"},
 	{"mode": GameMode.Mode.POTIONS, "item": MergeBoard.ANCIENT_CASTLE, "hint": "load.sort"},
+	{"mode": GameMode.Mode.FRENZY, "item": MergeBoard.SUMMER_TOURNAMENT, "hint": "load.charging"},
 ]
 
 var _dim: ColorRect
@@ -85,10 +85,6 @@ static func is_unlocked(mode: int) -> bool:
 	var item_id := int(game_info(mode)["item"])
 	if SaveManager.is_game_kept(mode):
 		return true
-	if mode == GameMode.Mode.FRENZY and MergeGrand.any_open(MergeBoard.SUMMER_TOURNAMENT):
-		return true  # The stadium has it too.
-	if mode == GameMode.Mode.FRENZY and not Levels.is_mode_open(mode):
-		return false
 	return MergeGrand.any_open(item_id) if MergeBoard.is_grand(item_id) else owns_line(item_id)
 
 

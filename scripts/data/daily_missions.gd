@@ -49,7 +49,7 @@ const RUBY_GOALS := {
 	CLEAR_FOREST: [4, 5],
 	CUSTOMER_CASH: [150, 200],
 }
-const MINIGAMES: Array[int] = [0, 1]  # Fruit Drop, Frenzy (once it's open, see Levels)
+const MINIGAMES: Array[int] = [0]  # Fruit Drop
 ## Slash joins them once the island has a Dojo.
 const DOJO_MINIGAME := 2
 ## Skewer Sizzle joins the mini-game missions once the island has a Grill Stall to play it at.
@@ -77,6 +77,8 @@ const DESERT_MINIGAMES: Array[int] = []
 const MANOR_MINIGAMES: Array[int] = []
 ## Potion Sort joins them once the Ancient Castle is open.
 const CASTLE_MINIGAMES: Array[int] = [28]
+## And Frenzy once the Grand Summer Tournament is, or for those who had it before it moved there.
+const TOURNAMENT_MINIGAMES: Array[int] = [1]
 
 ## Missions completed since a scene last announced them (descriptions), whatever completed them.
 ## Run summaries and Merge Mode's toasts take them with take_completed().
@@ -164,7 +166,7 @@ static func _has_customers(items: Array) -> bool:
 
 ## The mini-games that can be played with these items on the island.
 static func _open_games(items: Array) -> Array[int]:
-	var games: Array[int] = MINIGAMES.filter(Levels.is_mode_open)
+	var games: Array[int] = MINIGAMES.duplicate()
 	if items.any(func(id: Variant) -> bool: return MergeBoard.is_dojo(int(id))):
 		games.append(DOJO_MINIGAME)
 	if items.has(MergeBoard.GRILL):
@@ -191,6 +193,8 @@ static func _open_games(items: Array) -> Array[int]:
 		games.append_array(MANOR_MINIGAMES)
 	if MergeGrand.any_open(MergeBoard.ANCIENT_CASTLE):
 		games.append_array(CASTLE_MINIGAMES)
+	if QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY):
+		games.append_array(TOURNAMENT_MINIGAMES)
 	for first: int in GameShops.ALL:
 		var mode := GameShops.mode_of(first)
 		if SaveManager.is_game_kept(mode) or items.any(func(id: Variant) -> bool: return MergeBoard.line_of(int(id)) == MergeBoard.line_of(first)):
@@ -382,7 +386,7 @@ static func describe(m: Dictionary) -> String:
 		SCORE_MODE:
 			return Loc.t("mission.score_mode", [UITheme.format_number(goal), game])
 		FRUIT_MERGES:
-			return Loc.t("mission.fruit_merges", [goal])
+			return Loc.t("mission.fruit_merges" if QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY) else "mission.fruit_merges_drop", [goal])
 		MERGE_ITEMS:
 			return Loc.t("mission.merge_items", [goal])
 		CLEAR_FOREST:

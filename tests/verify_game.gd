@@ -864,7 +864,7 @@ func _test_fruit_basket() -> void:
 	_assert(SaveManager.get_cash() >= before + 4 * MergeCustomers.pay_for(id), "Orchard cats must pay for their apples")
 	home._on_item_tapped(id, Vector2.ZERO, Vector2i(3, 3))
 	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping an Apple Orchard must open the play popup")
-	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("orchard.prompt"), "The Apple Orchard popup must offer Fruit Basket only")
+	_assert(home._juice_modal._body_label.text == Loc.t("orchard.prompt"), "The Apple Orchard popup must offer Fruit Basket only")
 	home.queue_free()
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
@@ -1032,7 +1032,7 @@ func _test_cake_stack() -> void:
 	_assert(SaveManager.get_cash() >= purse + 3 * Economy.BAKERY_PAY, "Bakery cats must pay for their cake")
 	home._on_item_tapped(id, Vector2.ZERO, Vector2i(3, 3))
 	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping a Bakery must open the play popup")
-	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("bakery.prompt"), "The Bakery popup must offer Cake Stack only")
+	_assert(home._juice_modal._body_label.text == Loc.t("bakery.prompt"), "The Bakery popup must offer Cake Stack only")
 	home.queue_free()
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
@@ -1235,7 +1235,7 @@ func _test_cafe_rush() -> void:
 	_assert(SaveManager.get_cash() >= purse + 4 * Economy.CAFE_PAY, "Café cats must pay")
 	home._on_item_tapped(id, Vector2.ZERO, Vector2i(2, 2))
 	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping a Cat Café must open the play popup")
-	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("cafe.prompt"), "The Cat Café popup must offer Café Rush only")
+	_assert(home._juice_modal._body_label.text == Loc.t("cafe.prompt"), "The Cat Café popup must offer Café Rush only")
 	home.queue_free()
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
@@ -1421,7 +1421,7 @@ func _test_boat_dash() -> void:
 	home._on_item_tapped(id, Vector2.ZERO, Vector2i(2, 2))
 	_assert(home._juice_modal.is_open() and home._play_item == id, "Tapping a Boat Shop must open the play popup")
 	_assert(home._juice_modal._icon.texture == MergeBoard.item_texture(id), "The popup must show one Boat Shop, not all its facings")
-	_assert(not home._juice_modal._frenzy_button.visible and home._juice_modal._body_label.text == Loc.t("boat.prompt"), "The Boat Shop popup must offer Banana Boat Dash only")
+	_assert(home._juice_modal._body_label.text == Loc.t("boat.prompt"), "The Boat Shop popup must offer Banana Boat Dash only")
 	home.queue_free()
 	await get_tree().process_frame
 	SaveManager.set_merge_items(island)
@@ -1463,7 +1463,7 @@ func _test_cheese_shop() -> void:
 	get_tree().root.add_child(home)
 	await get_tree().process_frame
 	home._on_item_tapped(first, Vector2.ZERO, Vector2i(6, 0))
-	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("cheese.prompt") and not home._juice_modal._frenzy_button.visible, "Tapping it must offer Whack-a-Rat")
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("cheese.prompt"), "Tapping it must offer Whack-a-Rat")
 	home._juice_modal.close()
 	var board: MergeBoard = home._board
 	var crowd := board.get_customers()
@@ -1529,7 +1529,7 @@ func _test_fruit_farm() -> void:
 	get_tree().root.add_child(home)
 	await get_tree().process_frame
 	home._on_item_tapped(first, Vector2.ZERO, Vector2i(6, 0))
-	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("farm.prompt") and not home._juice_modal._frenzy_button.visible, "Tapping it must offer Protect the Fruit")
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("farm.prompt"), "Tapping it must offer Protect the Fruit")
 	home._juice_modal.close()
 	var board: MergeBoard = home._board
 	var crowd := board.get_customers()
@@ -1874,7 +1874,7 @@ func _test_ice_cabin() -> void:
 	get_tree().root.add_child(home)
 	await get_tree().process_frame
 	home._on_item_tapped(first, Vector2.ZERO, Vector2i(6, 0))
-	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("cabin.prompt") and not home._juice_modal._frenzy_button.visible, "Tapping it must offer Patch the Ice")
+	_assert(home._juice_modal.is_open() and home._juice_modal._body_label.text == Loc.t("cabin.prompt"), "Tapping it must offer Patch the Ice")
 	home._juice_modal.close()
 	var board: MergeBoard = home._board
 	var crowd := board.get_customers()
@@ -3205,7 +3205,7 @@ func _test_quick_play() -> void:
 		_assert(not QuickPlayModal.is_unlocked(int(g["mode"])), "With no stalls no mini-game may be open (%d)" % int(g["mode"]))
 	SaveManager.set_merge_items({Vector2i(0, 0): MergeBoard.JUICE_STAND + 2, Vector2i(4, 4): MergeBoard.FRUIT_SHOP + 1})
 	SaveManager.add_to_stash(MergeBoard.GRILL)
-	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL) and QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY), "Any Juice Stand tier must open Fruit Drop and Frenzy")
+	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL) and not QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY), "Any Juice Stand tier must open Fruit Drop, and none Frenzy")
 	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.JUMBLE), "Any Fruit Shop tier must open Juice Jumble")
 	_assert(QuickPlayModal.is_unlocked(GameMode.Mode.SKEWER), "A Grill Stall waiting in the stash must open Skewer Sizzle")
 	_assert(not QuickPlayModal.is_unlocked(GameMode.Mode.SLASH), "Slash must stay locked without a Dojo")
@@ -5904,7 +5904,7 @@ func _test_cash_store_and_merge_island() -> void:
 	board._drop(stand_at, true)
 	_assert(tapped[0] == js + 2, "Tapping a Juice Stand must report the tap")
 	_assert(scene._juice_modal.is_open(), "Tapping a Juice Stand must open the play popup")
-	_assert(scene._juice_modal._frenzy_button.visible, "The Juice Stand popup must offer Frenzy")
+	_assert(scene._juice_modal.find_children("*", "Button", true, false).size() == 2, "The Juice Stand popup must only offer Cancel and Fruit Drop, not Frenzy")
 	_assert(SaveManager.get_merge_items().has(Vector2i(5, 5)), "A tapped Juice Stand must stay where it is")
 	scene._juice_modal.close()
 	await get_tree().create_timer(0.3).timeout
@@ -6057,7 +6057,6 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 0)]), "Two Dojos must merge into a Grand Dojo")
 	scene._on_item_tapped(dojo, Vector2.ZERO, Vector2i(0, 0))
 	_assert(scene._juice_modal.is_open() and scene._play_item == dojo, "Tapping a Dojo must open the play popup for Slash")
-	_assert(not scene._juice_modal._frenzy_button.visible, "The Dojo popup must not offer Frenzy")
 	scene._juice_modal.close()
 	SaveManager.set_merge_items({Vector2i(0, 0): dojo, Vector2i(2, 6): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
@@ -6087,7 +6086,7 @@ func _test_cash_store_and_merge_island() -> void:
 	_assert(not board._can_merge(board._items[Vector2i(0, 0)], board._items[Vector2i(4, 0)]), "Grill Stalls must not merge (one tier)")
 	scene._on_item_tapped(grill, Vector2.ZERO, Vector2i(0, 0))
 	_assert(scene._juice_modal.is_open() and scene._play_item == grill, "Tapping a Grill Stall must open the play popup for Skewer Sizzle")
-	_assert(not scene._juice_modal._frenzy_button.visible and scene._juice_modal._body_label.text == Loc.t("grill.prompt"), "The Grill Stall popup must offer Skewer Sizzle only")
+	_assert(scene._juice_modal._body_label.text == Loc.t("grill.prompt"), "The Grill Stall popup must offer Skewer Sizzle only")
 	scene._juice_modal.close()
 	SaveManager.set_merge_items({Vector2i(0, 0): grill, Vector2i(2, 6): MergeBoard.BUSH}, true)
 	await get_tree().process_frame
@@ -6120,7 +6119,7 @@ func _test_cash_store_and_merge_island() -> void:
 	await get_tree().process_frame
 	scene._on_item_tapped(fs, Vector2.ZERO, Vector2i(2, 2))
 	_assert(scene._juice_modal.is_open() and scene._play_item == fs, "Tapping a Fruit Shop must open the play popup for Juice Jumble")
-	_assert(not scene._juice_modal._frenzy_button.visible and scene._juice_modal._body_label.text == Loc.t("fruit.prompt"), "The Fruit Shop popup must offer Juice Jumble only")
+	_assert(scene._juice_modal._body_label.text == Loc.t("fruit.prompt"), "The Fruit Shop popup must offer Juice Jumble only")
 	scene._juice_modal.close()
 	_assert(board._can_merge(board._items[Vector2i(2, 2)], board._items[Vector2i(5, 5)]), "Two Fruit Crates must merge")
 	board._merge(board._items[Vector2i(2, 2)], Vector2i(2, 2), board._items[Vector2i(5, 5)], Vector2i(5, 5))
@@ -9242,6 +9241,7 @@ func _test_summer_tournament() -> void:
 	_assert(FestivalModal.GAMES[id] == [GameMode.Mode.FRENZY] and FestivalModal.picture(GameMode.Mode.FRENZY).get_size() == FestivalModal.PICTURE and scene._tournament_modal.get_play_button(GameMode.Mode.FRENZY).is_visible_in_tree(), "The stadium's menu must offer Frenzy")
 	_assert(scene._tournament_modal.play_pressed.is_connected(scene.launch_minigame) and QuickPlayModal.scene_for(GameMode.Mode.FRENZY) == SceneManager.GAME_SCENE, "Its Play button must start Frenzy")
 	_assert(not QuickPlayModal.owns_line(MergeBoard.JUICE_STAND) and QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY) and not QuickPlayModal.is_unlocked(GameMode.Mode.NORMAL), "An open stadium must open Frenzy in Quick Play, without a Juice Stand")
+	_assert(DailyMissions._open_games([]).has(GameMode.Mode.FRENZY), "And missions may ask for it")
 
 	items.erase(at)
 	SaveManager.set_merge_items(items, true)
@@ -9858,7 +9858,7 @@ func _test_levels() -> void:
 	var all_modes: Array[int] = []
 	for level in range(1, Levels.MOST + 1):
 		all_modes.append_array(Levels.modes_at(level))
-	_assert(all_modes.size() == QuickPlayModal.GAMES.size() and Levels.modes_at(3) == ([GameMode.Mode.FRENZY] as Array[int]) and Levels.modes_at(12).size() == 2, "Every mini-game must open at one level")
+	_assert(all_modes.size() == QuickPlayModal.GAMES.size() and Levels.modes_at(3).is_empty() and Levels.modes_at(Levels.MOST).has(GameMode.Mode.FRENZY) and Levels.modes_at(12).size() == 2, "Every mini-game must open at one level")
 
 	var backup := FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH)
 	SaveManager.reset_progress()
@@ -9868,9 +9868,26 @@ func _test_levels() -> void:
 	for x in range(0, 16, 2):
 		_assert(MergeBoard.forest_challenge_mode(Vector2i(x, 3)) == GameMode.Mode.NORMAL, "At level 1 forests may only ask for Fruit Drop")
 	_assert(DailyMissions._open_games([]) == ([GameMode.Mode.NORMAL] as Array[int]), "Missions may only ask for open mini-games")
-	SaveManager.try_update_high_score(10, GameMode.Mode.FRENZY)
-	_assert(Levels.is_mode_open(GameMode.Mode.FRENZY), "Frenzy must stay open for those who have played it")
-	SaveManager._frenzy_high_score = 0
+	# Frenzy is for the late game. Who played it before it moved to the stadium keeps it, in Quick Play and missions.
+	var frenzy := GameMode.Mode.FRENZY
+	_assert(DailyMissions.describe({"type": DailyMissions.FRUIT_MERGES, "goal": 30}) == Loc.t("mission.fruit_merges_drop", [30]), "Missions must not name Frenzy before it's open")
+	for played in [0, 120]:
+		SaveManager.reset_progress()
+		SaveManager.set_merge_tutorial_done(true)
+		SaveManager.set_merge_items({Vector2i(1, 1): MergeBoard.JUICE_STAND}, true)
+		SaveManager.try_update_high_score(played, frenzy)
+		SaveManager._moved_games.erase(frenzy)  # A save from before the move.
+		SaveManager._kept_games.clear()
+		SaveManager._save()
+		SaveManager._load()
+		_assert(SaveManager.is_game_kept(frenzy) == (played > 0) and QuickPlayModal.is_unlocked(frenzy) == (played > 0) and Levels.is_mode_open(frenzy) == (played > 0) and DailyMissions._open_games([]).has(frenzy) == (played > 0), "Only who played Frenzy before may keep it without the stadium (best score %d)" % played)
+		SaveManager.set_daily_missions({"day": DailyMissions.today(), "list": [], "ruby": {"type": DailyMissions.PLAY_MODE, "goal": 2, "mode": frenzy, "progress": 0, "rubies": 3, "claimed": false}})
+		SaveManager._save()
+		SaveManager._load()
+		_assert(SaveManager.is_game_kept(frenzy) == (played > 0), "That must be saved")
+		_assert(int(SaveManager.get_daily_missions()["ruby"]["mode"]) == (frenzy if played > 0 else GameMode.Mode.NORMAL), "A mission for Frenzy must turn into one for Fruit Drop for who can't play it")
+	SaveManager.reset_progress()
+	SaveManager.set_merge_tutorial_done(true)
 
 	# The goals skip what isn't open yet.
 	SaveManager.start_goals(["juice_table", "bush", "juice_cart"])
@@ -9920,7 +9937,7 @@ func _test_levels() -> void:
 	cash = SaveManager.get_cash()
 	var ups := Levels.take_level_ups()
 	_assert(ups["level"] == 3 and ups["cash"] == Levels.reward_for(2)["cash"] + Levels.reward_for(3)["cash"] and SaveManager.get_cash() == cash + int(ups["cash"]), "Every level must pay its reward")
-	_assert((ups["items"] as Array).has(MergeBoard.FRUIT_SHOP) and (ups["items"] as Array).has(MergeBoard.TOILET) and ups["modes"] == [GameMode.Mode.JUMBLE, GameMode.Mode.FRENZY], "A level-up must tell all that opened")
+	_assert((ups["items"] as Array).has(MergeBoard.FRUIT_SHOP) and (ups["items"] as Array).has(MergeBoard.TOILET) and ups["modes"] == [GameMode.Mode.JUMBLE], "A level-up must tell all that opened")
 	_assert(Levels.take_level_ups().is_empty(), "A level may only pay once")
 	_assert(Levels.reward_for(17)["cash"] > Levels.reward_for(18)["cash"] and Levels.reward_for(20)["rubies"] == 10, "Levels that open nothing must pay more")
 	SaveManager.add_xp(999999)

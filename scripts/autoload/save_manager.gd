@@ -297,6 +297,10 @@ func _read_config(found: bool) -> void:
 		_load_moved_games()
 		var missions: Variant = _config.get_value(SECTION_MISSIONS, KEY_MISSIONS, {})
 		_missions = missions if missions is Dictionary else {}
+		if not QuickPlayModal.is_unlocked(GameMode.Mode.FRENZY):  # Missions from when it was open to all.
+			for m: Dictionary in _missions.get("list", []) + ([_missions["ruby"]] if _missions.has("ruby") else []):
+				if int(m.get("mode", -1)) == GameMode.Mode.FRENZY:
+					m["mode"] = GameMode.Mode.NORMAL
 	else:
 		_high_score = 0
 		_frenzy_high_score = 0
@@ -345,7 +349,7 @@ func _read_config(found: bool) -> void:
 		_goals = null
 		_best_income = 0.0
 		_forget_levels()
-		_moved_games = GameShops.modes()
+		_moved_games = _all_moved_games()
 		_kept_games.clear()
 		_missions = {}
 		_stash.clear()
@@ -529,7 +533,7 @@ func reset_progress() -> void:
 	_goals = null
 	_best_income = 0.0
 	_forget_levels()
-	_moved_games = GameShops.modes()
+	_moved_games = _all_moved_games()
 	_kept_games.clear()
 	_missions = {}
 	_stash.clear()
@@ -1651,13 +1655,23 @@ func was_built(item_id: int) -> bool:
 func _load_moved_games() -> void:
 	_moved_games.assign(Array(_config.get_value(SECTION_MERGE, KEY_MOVED_GAMES, PackedInt32Array())))
 	_kept_games.assign(Array(_config.get_value(SECTION_MERGE, KEY_KEPT_GAMES, PackedInt32Array())))
-	for mode in GameShops.modes():
+	for mode in _all_moved_games():
 		if _moved_games.has(mode):
 			continue
 		_moved_games.append(mode)
+		if mode == GameMode.Mode.FRENZY:  # From the Juice Stands to the Grand Summer Tournament.
+			if get_high_score(mode) > 0:
+				_kept_games.append(mode)
+			continue
 		var old_home := GameShops.old_home(mode)
 		if get_high_score(mode as GameMode.Mode) > 0 or _certificates.has(old_home) or MergeGrand.any_open(old_home):
 			_kept_games.append(mode)
+
+
+static func _all_moved_games() -> Array[int]:
+	var out := GameShops.modes()
+	out.append(GameMode.Mode.FRENZY)
+	return out
 
 
 ## Whether a mini-game that has moved stays open for this player without its new building.

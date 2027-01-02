@@ -43,8 +43,6 @@ const OPENS := {
 	19: [152, 155, 101],  # Lantern Stall, Little Hedge Maze, Cat Harvest Market
 	20: [158, 102, 104, 105, 106, 164, 165],  # Little Midnight Pub, Winter Skiing Resort, Summer Melon Island, Desert Cat Empire, Haunted Cat Manor, Ancient Castle, Grand Summer Tournament
 }
-## Frenzy is played at a Juice Stand like Fruit Drop, but opens later.
-const FRENZY_LEVEL := 3
 ## The buildings that give FIRST_BUILDING_XP, by the first item of their line. An island from before there were
 ## levels starts at the level of the furthest one it has.
 const BUILDINGS: Array[int] = [3, 9, 30, 29, 35, 16, 110, 36, 113, 37, 122, 116, 119, 134, 137, 140, 86, 107, 125, 128, 131, 143, 146, 149, 152, 155, 158, 87, 101, 102, 104, 105, 106, 164, 165]
@@ -98,13 +96,11 @@ static func is_open(item_id: int) -> bool:
 
 ## The level that opens a mini-game: that of the building it's played at.
 static func level_for_mode(mode: int) -> int:
-	return FRENZY_LEVEL if mode == GameMode.Mode.FRENZY else level_for(int(QuickPlayModal.game_info(mode)["item"]))
+	return level_for(int(QuickPlayModal.game_info(mode)["item"]))
 
 
-## Whether a mini-game can turn up yet. Frenzy stays open for those who have played it already.
+## Whether a mini-game can turn up yet.
 static func is_mode_open(mode: int) -> bool:
-	if mode == GameMode.Mode.FRENZY:
-		return current() >= FRENZY_LEVEL or SaveManager.get_high_score(GameMode.Mode.FRENZY) > 0
 	return SaveManager.is_game_kept(mode) or is_open(int(QuickPlayModal.game_info(mode)["item"]))
 
 
