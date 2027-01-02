@@ -24,6 +24,7 @@ const ALL: Array[Dictionary] = [
 	{"building": MergeBoard.HAUNTED_MANOR, "perk": Perk.RUBY_CHANCE, "amount": 1.0, "rubies": 15, "gift": [31, 31, 31, 31]},  # 4 Fruit Counters
 	{"building": MergeBoard.ANCIENT_CASTLE, "perk": Perk.SPEED, "amount": 0.5, "rubies": 18, "gift": [16, 16, 16, 16]},  # 4 Dojos
 	{"building": MergeBoard.DESERT_EMPIRE, "perk": Perk.PAY, "amount": 0.5, "rubies": 20, "gift": [7, 7]},  # 2 Juice Bars
+	{"building": MergeBoard.SUMMER_TOURNAMENT, "perk": Perk.TOP_RUBY, "amount": 1.0, "rubies": 22, "gift": [6, 6, 6, 6]},  # 4 Juice Corners
 ]
 
 const MEDALS := preload("res://assets/certificates/medals.png")

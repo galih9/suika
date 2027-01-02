@@ -41,6 +41,8 @@ const GOALS: Array[Dictionary] = [
 	{"id": "castle_open", "kind": OPEN, "item": 164, "cash": 2750},
 	{"id": "empire", "kind": HAVE, "item": 105, "cash": 1500},
 	{"id": "empire_open", "kind": OPEN, "item": 105, "cash": 3000},
+	{"id": "tournament", "kind": HAVE, "item": 165, "cash": 1600},
+	{"id": "tournament_open", "kind": OPEN, "item": 165, "cash": 3250},
 ]
 
 

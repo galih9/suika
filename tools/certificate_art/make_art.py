@@ -122,6 +122,22 @@ SIGNS = [
         "XoooooXooooddX"[:13],
         "XXXXXXXXXXXXX",
     ]),
+    # A gold cup: Grand Summer Tournament
+    (("1F7F99", "2FAEBB", "7BE3DE"), "FFF3D6", {"X": "6E4010", "o": "FFD54A", "w": "FFF6C8", "r": "E4524F", "d": "E09A2C"}, [
+        "..XXXXXXXXX..",
+        "XXXwooooodXXX",
+        "XoXwooooodXoX",
+        "XoXworrrodXoX",
+        "XooXwooodXooX",
+        ".XXXwooodXXX.",
+        "....XwodX....",
+        ".....XoX.....",
+        ".....XoX.....",
+        "....XwodX....",
+        "...XXXXXXX...",
+        "...XrrrrrX...",
+        "...XXXXXXX...",
+    ]),
 ]
 
 

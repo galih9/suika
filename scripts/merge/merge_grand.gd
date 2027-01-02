@@ -2,7 +2,7 @@ class_name MergeGrand
 extends RefCounted
 
 ## Grand buildings: big projects that go up in phases and then open for business: the Cat Music
-## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island, the Desert Cat Empire, the Haunted Cat Manor and the Ancient Castle. While one is being built, the player picks how many cats work on it (up to
+## Festival, the Cat Harvest Market, the Winter Skiing Resort, the Summer Melon Island, the Desert Cat Empire, the Haunted Cat Manor, the Ancient Castle and the Grand Summer Tournament. While one is being built, the player picks how many cats work on it (up to
 ## Economy.MAX_WORKERS, or its own "crew"). They come out of the bushes, each at a post of its own, and are paid from the
 ## wallet every Economy.WAGE_TIME seconds. More cats, faster work; without cash they sit down and wait.
 ## Once every phase is done the cats go home and the building earns: visitors come for the show.
@@ -44,7 +44,7 @@ const DANCER := -1  # On stage, but dancing (cat_fun.png).
 ## water, and cats swim to it and land on a beach: see MergeSummer. "depth": how near each pixel of the picture is, so
 ## cats can walk behind things (see hide_behind). "by_day", "by_night": spots only used then. A sixth value on a spot:
 ## the cat toasts a marshmallow there. "crew": how many cats may work on it, if not Economy.MAX_WORKERS. "desert": see
-## MergeDesert. "manor": see MergeManor. "castle": see MergeCastle. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
+## MergeDesert. "manor": see MergeManor. "castle": see MergeCastle. "tournament": see MergeTournament. "reach": the depth pictures go from -reach to reach (DEPTH_REACH). A post for a carrier (column CARRY of cat_workers.png)
 ## ends with whether it goes to and fro along u, not v.
 const BUILDINGS := {
 	MergeBoard.FESTIVAL: {
@@ -302,6 +302,41 @@ const BUILDINGS := {
 		],
 		"castle": true,
 		"shows": [{"key": "grand.show_castle", "band": []}],
+		"stage_height": 0.0,
+	},
+	MergeBoard.SUMMER_TOURNAMENT: {
+		"crew": 20,
+		"phases": [
+			{"texture": preload("res://assets/merge/tournament_1.png"), "depth": preload("res://assets/merge/tournament_1_depth.png"), "posts": [
+				[4, -31.0, -31.0, 1.0, false], [4, 3.0, -29.0, 1.0, true], [4, -9.0, -53.0, 1.0, false], [0, 42.0, 68.0, 0.0, true],
+				[2, 54.0, 68.0, 1.0, false], [0, -69.0, -1.0, 1.0, true], [2, 3.0, 25.0, 1.0, false], [0, 49.0, -35.0, 1.0, true],
+				[8, -23.0, -27.0, 1.0, false, false], [8, 13.0, -41.0, 0.0, false, false], [4, -60.0, 70.0, 1.0, false], [4, -80.0, 80.0, 1.0, true],
+				[4, 80.0, -60.0, 1.0, false], [8, 30.0, 80.0, 1.0, false, true], [8, 90.0, 64.0, 1.0, false, false], [0, 18.0, 58.0, 1.0, true],
+				[4, 82.0, -76.0, 1.0, false], [8, -10.0, 76.0, 1.0, false, true], [2, -17.0, -89.0, 5.0, false], [4, -90.0, 56.0, 1.0, true],
+			]},
+			{"texture": preload("res://assets/merge/tournament_2.png"), "depth": preload("res://assets/merge/tournament_2_depth.png"), "posts": [
+				[6, -81.4, -50.8, 24.0, false], [0, 36.2, -72.8, 11.5, true], [2, -27.2, -88.0, 29.0, false], [0, -37.0, -67.0, 34.0, true],
+				[0, -66.0, -37.0, 34.0, false], [2, -7.0, 46.0, 26.0, true], [4, -21.0, -25.0, 1.0, false], [4, -11.0, -43.0, 0.0, true],
+				[8, -35.0, -19.0, 1.0, false, false], [8, 3.0, -17.0, 1.0, false, false], [0, 48.0, 80.0, 1.0, false], [2, 60.0, 80.0, 10.0, true],
+				[4, -60.0, 62.0, 1.0, false], [4, -76.0, 80.0, 1.0, true], [4, 80.0, -50.0, 4.0, false], [0, 25.0, 67.0, 3.0, true],
+				[8, 10.0, 88.0, 1.0, false, true], [8, 90.0, 74.0, 1.0, false, true], [2, 82.0, 70.0, 1.0, false], [2, 84.0, -2.0, 1.0, true],
+			]},
+		],
+		"bar": Vector2(0.0, 192.0),
+		"blinks": 1,
+		"open": preload("res://assets/merge/tournament_3.png"),
+		"depth": preload("res://assets/merge/tournament_3_depth.png"),
+		"reach": 205.0,
+		"gate": Vector2(-17.0, 104.0),
+		"inside": Vector2(-17.0, 91.0),
+		"spots": [
+			[-17.0, 46.0, 0.0, false], [-21.0, 48.0, 0.0, false], [-13.0, 48.0, 0.0, false], [-17.0, 51.0, 0.0, false], [-22.0, 52.5, 0.0, false], [-12.0, 52.5, 0.0, false],
+			[23.0, 85.5, 0.0, false], [29.0, 86.0, 0.0, false],
+			[55.0, 70.0, 0.0, false, false], [69.0, 70.5, 0.0, false, false], [84.0, 70.5, 0.0, false, false],
+			[-32.0, 62.0, 0.0, true], [-31.0, 74.0, 0.0, true], [-32.0, 86.0, 0.0, true], [-2.0, 60.0, 0.0, true], [-1.0, 74.0, 0.0, true],
+		],
+		"tournament": true,
+		"shows": [{"key": "grand.show_tournament", "band": []}],
 		"stage_height": 0.0,
 	},
 }
@@ -670,6 +705,8 @@ func set_simplified(on: bool) -> void:
 				MergeManor.show_all(site["life"], not on)
 			elif (site["life"] as Dictionary).has("castle"):
 				MergeCastle.show_all(site["life"], not on)
+			elif (site["life"] as Dictionary).has("tournament"):
+				MergeTournament.show_all(site["life"], not on)
 			elif (site["life"] as Dictionary).has("shoppers"):
 				MergeDesert.show_all(site["life"], not on)
 			else:
@@ -750,6 +787,8 @@ func _open_up(item: Sprite2D, site: Dictionary) -> void:
 		site["life"] = MergeManor.open_up(item, not _board.is_simplify_mode(), _board.night > 0.5)
 	if info.has("castle"):
 		site["life"] = MergeCastle.open_up(item, not _board.is_simplify_mode())
+	if info.has("tournament"):
+		site["life"] = MergeTournament.open_up(item, not _board.is_simplify_mode(), _board.night > 0.5)
 	_start_show(item, site, randi() % (info["shows"] as Array).size())
 
 
@@ -827,6 +866,11 @@ func _update_open(item: Sprite2D, site: Dictionary, delta: float) -> void:
 		MergeCastle.update(site["life"], delta)
 		for node: Sprite2D in site["life"]["solid"]:
 			hide_behind(item, node)
+	if info.has("tournament") and not _board.is_simplify_mode():
+		MergeTournament.update(site["life"], delta, _board.night > 0.5)
+		for node: Sprite2D in site["life"]["moving"]:
+			if node.visible:
+				hide_behind(item, node)
 	var beat := int(float(site["t"]) / SHOW_BEAT)
 	var blinks := int(info["blinks"])
 	if beat != int(site["beat"]):
@@ -1015,7 +1059,7 @@ static func hide_behind(item: Sprite2D, s: Sprite2D) -> void:
 		info = info["phases"][int(state_of(item)["phase"])]
 	if not info.has("depth"):
 		return
-	var map: Texture2D = info["depth"]
+	var map: Texture2D = item.get_meta("depth_map", info["depth"]) if is_open(item) else info["depth"]  # What is played in a stadium changes it.
 	if not _depth_materials.has(map):
 		var m := ShaderMaterial.new()
 		m.shader = DEPTH_SHADER
@@ -1036,6 +1080,8 @@ static func _turns(c: Dictionary) -> Array:
 		return MergeManor.turns(int(c["seat"]))
 	if BUILDINGS[_id(c["item"])].has("castle"):
 		return MergeCastle.turns(int(c["seat"]))
+	if BUILDINGS[_id(c["item"])].has("tournament"):
+		return MergeTournament.turns(int(c["seat"]))
 	var ways: Dictionary = BUILDINGS[_id(c["item"])].get("ways", {})
 	return (ways.get(int(c["seat"]), []) as Array).map(func(at: Vector2) -> Vector2: return _iso(at, MergeSki.FLOOR))
 
@@ -1200,6 +1246,8 @@ func _show_dance(c: Dictionary, s: Sprite2D, t: float) -> void:
 	if BUILDINGS[_id(c["item"])].has("desert") and MergeDesert.shop(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
 		return
 	if BUILDINGS[_id(c["item"])].has("manor") and MergeManor.visit(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
+		return
+	if BUILDINGS[_id(c["item"])].has("tournament") and MergeTournament.visit(c, s, Vector2(spot[0], spot[1]), t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t):
 		return
 	if BUILDINGS[_id(c["item"])].has("castle"):
 		MergeCastle.visit(c, s, spot, t * float(c["speed"]) / Economy.FESTIVAL_VISIT_TIME, t)

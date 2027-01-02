@@ -46,6 +46,11 @@ const HAT_ROOM := 6.0
 ## follow the HATS. See tools/haunted_manor/costumes.py.
 const COSTUME_CATS := preload("res://assets/merge/cat_costumes.png")
 const COSTUMES := 3
+## And in what they come out of the Grand Summer Tournament in: a straw hat, a cap or a sun hat, each with sunglasses. Their numbers
+## follow the COSTUMES. See tools/summer_tournament/export.py.
+const SUMMER_CATS := preload("res://assets/merge/cat_summer.png")
+const SUMMER_HAT := HATS + COSTUMES
+const SUMMER_HATS := 3
 const FUN_PROPS := preload("res://assets/merge/cat_fun_props.png")
 const FUN_PROP_COLUMNS := 3  # A marshmallow: white, toasted, half eaten.
 const RECORD_PROPS := preload("res://assets/merge/record_props.png")
@@ -474,14 +479,14 @@ static func dressed(sheet: Texture2D, look: int) -> Texture2D:
 	return _outfits[at]
 
 
-## One of the cat sheets in something from the Desert Cat Empire, or a costume from the Haunted Cat Manor. Draw it HAT_ROOM higher.
+## One of the cat sheets in something from the Desert Cat Empire, a costume from the Haunted Cat Manor, or a hat from the Grand Summer Tournament. Draw it HAT_ROOM higher.
 static func hatted(sheet: Texture2D, hat: int) -> Texture2D:
 	var at := hat * WARDROBE.size() + WARDROBE.find(sheet)
 	if not _hatted.has(at):
 		var tall := sheet.get_height() + int(HAT_ROOM) * VARIANTS
 		var tex := AtlasTexture.new()
-		tex.atlas = HEADWEAR if hat < HATS else COSTUME_CATS
-		tex.region = Rect2(0.0, float((at if hat < HATS else at - HATS * WARDROBE.size()) * tall), sheet.get_width(), tall)
+		tex.atlas = HEADWEAR if hat < HATS else COSTUME_CATS if hat < SUMMER_HAT else SUMMER_CATS
+		tex.region = Rect2(0.0, float((at - (0 if hat < HATS else HATS if hat < SUMMER_HAT else SUMMER_HAT) * WARDROBE.size()) * tall), sheet.get_width(), tall)
 		_hatted[at] = tex
 	return _hatted[at]
 
@@ -531,7 +536,7 @@ func _dress_up(c: Dictionary) -> void:
 	if c.get("worker", false) or not is_instance_valid(sprite) or (sprite as Node).is_queued_for_deletion():
 		return
 	var s := sprite as Sprite2D
-	if c.has("hat"):  # From the Desert Cat Empire or the Haunted Cat Manor: on until it's home, over anything else.
+	if c.has("hat"):  # From the Desert Cat Empire, the Haunted Cat Manor or the Grand Summer Tournament: on until it's home, over anything else.
 		if WARDROBE.has(s.texture):
 			c["hatless"] = s.texture
 			s.texture = hatted(s.texture, int(c["hat"]))
@@ -874,8 +879,11 @@ func _seat(c: Dictionary) -> Array:
 
 func _item_ok(c: Dictionary) -> bool:
 	var item: Variant = c["item"]
-	return is_instance_valid(item) and not (item as Node).is_queued_for_deletion() \
-		and int(c["seat"]) < seats_for(int((item as Sprite2D).get_meta("level"))).size()
+	if not is_instance_valid(item) or (item as Node).is_queued_for_deletion():
+		return false
+	var id := int((item as Sprite2D).get_meta("level"))
+	# A building site can have more posts for workers than the finished building has spots for visitors.
+	return int(c["seat"]) < (MergeGrand.crew_size(id) if c.get("worker", false) and MergeBoard.is_grand(id) else seats_for(id).size())
 
 
 func _update(c: Dictionary, delta: float) -> void:

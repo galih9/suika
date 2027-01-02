@@ -8,7 +8,7 @@ signal play_pressed(mode: int)
 signal closed
 
 ## The mini-games of each grand building, and the sheets with pictures of the first ones.
-const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER, MergeBoard.DESERT_EMPIRE: GameMode.DESERT, MergeBoard.HAUNTED_MANOR: GameMode.MANOR, MergeBoard.ANCIENT_CASTLE: GameMode.CASTLE}
+const GAMES := {MergeBoard.FESTIVAL: GameMode.FESTIVAL, MergeBoard.HARVEST: GameMode.HARVEST, MergeBoard.SKI_RESORT: GameMode.RESORT, MergeBoard.SUMMER_ISLAND: GameMode.SUMMER, MergeBoard.DESERT_EMPIRE: GameMode.DESERT, MergeBoard.HAUNTED_MANOR: GameMode.MANOR, MergeBoard.ANCIENT_CASTLE: GameMode.CASTLE, MergeBoard.SUMMER_TOURNAMENT: GameMode.TOURNAMENT}
 const PICTURES := {MergeBoard.FESTIVAL: preload("res://assets/festival/menu.png"), MergeBoard.HARVEST: preload("res://assets/harvest/menu.png")}
 ## The rows of those sheets. A game that moves to a building of its own (see GameShops) keeps its row.
 const ROWS := {MergeBoard.FESTIVAL: [GameMode.Mode.DANCE, GameMode.Mode.DJ, GameMode.Mode.BAND], MergeBoard.HARVEST: [GameMode.Mode.GUARD, GameMode.Mode.WHACK, GameMode.Mode.SIP]}
